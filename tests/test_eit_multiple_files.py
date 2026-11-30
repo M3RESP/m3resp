@@ -84,7 +84,7 @@ def test_a_pause_between_files_is_kept_and_reported(tmp_path):
     assert time[400] - time[399] == pytest.approx(20.05)
 
 
-@pytest.mark.parametrize("option", [{"first_frame": 10}, {"max_frames": 100}])
+@pytest.mark.parametrize("option", [{"first_frame": 10}, {"max_n_frames": 100}])
 def test_frame_limits_are_refused_with_several_files(two_halves, option):
     with pytest.raises(
         ValueError, match="cannot be used when loading several EIT files"
@@ -95,7 +95,7 @@ def test_frame_limits_are_refused_with_several_files(two_halves, option):
 def test_one_file_in_a_list_reads_like_a_single_path():
     session = M3Session()
 
-    load(session, file_path=[DRAEGER_PATH], vendor="draeger", max_frames=30)
+    load(session, file_path=[DRAEGER_PATH], vendor="draeger", max_n_frames=30)
 
     assert session.eit.pixel_impedance.values.shape[0] == 30
 

@@ -117,15 +117,15 @@ class TestReadEitFile:
             _upstream_load(TEST_FILES[vendor], vendor=vendor, first_frame=-1)
 
     @pytest.mark.parametrize("vendor", sorted(TEST_FILES))
-    @pytest.mark.parametrize("max_frames", [0, -3])
-    def test_max_frames_below_one_raises(self, vendor, max_frames):
-        with pytest.raises(ValueError, match="`max_frames` must be at least 1"):
-            read_eit_file(TEST_FILES[vendor], vendor, max_frames=max_frames)
+    @pytest.mark.parametrize("max_n_frames", [0, -3])
+    def test_max_frames_below_one_raises(self, vendor, max_n_frames):
+        with pytest.raises(ValueError, match="`max_n_frames` must be at least 1"):
+            read_eit_file(TEST_FILES[vendor], vendor, max_n_frames=max_n_frames)
 
     @pytest.mark.parametrize("first_frame", [None, 2])
     def test_first_frame_none_is_zero(self, first_frame):
         result = read_eit_file(
-            TEST_FILES["draeger"], "draeger", first_frame=first_frame, max_frames=10
+            TEST_FILES["draeger"], "draeger", first_frame=first_frame, max_n_frames=10
         )
 
         start = 0 if first_frame is None else 2

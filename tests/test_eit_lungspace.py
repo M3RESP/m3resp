@@ -26,6 +26,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from reference.eitprocessing._breath_detection import use_edge_valley_loop
 
 from m3resp.data import BreathEvent, PixelMap, PixelMask, Signal
 from m3resp.eit.processing import (
@@ -64,6 +65,11 @@ EXACT_CAPTURES = {
     "excluded peaks",
     "included watershed regions",
 }
+
+
+@pytest.fixture(autouse=True)
+def _edge_valley_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    use_edge_valley_loop(monkeypatch)
 
 
 def _watershed_expected(

@@ -313,7 +313,7 @@ class EITProcessingAdapter:
                 the other.
             vendor: ``"draeger"``, ``"sentec"`` or ``"timpel"``.
             **kwargs: ``sample_frequency``, ``first_frame`` and
-                ``max_frames`` for the reader; ``label``, ``name`` and
+                ``max_n_frames`` for the reader; ``label``, ``name`` and
                 ``description`` for the Sequence.
 
         Returns:
@@ -322,7 +322,7 @@ class EITProcessingAdapter:
 
         Raises:
             ValueError: If vendor is None; if ``first_frame`` or
-                ``max_frames`` is set with more than one file; or if the files
+                ``max_n_frames`` is set with more than one file; or if the files
                 cannot be joined.
             TypeError: If a keyword argument is unknown.
             OptionalDependencyError: If eitprocessing is not installed.
@@ -347,20 +347,20 @@ class EITProcessingAdapter:
             for key in ("label", "name", "description")
             if key in kwargs
         }
-        unknown = set(kwargs) - {"sample_frequency", "first_frame", "max_frames"}
+        unknown = set(kwargs) - {"sample_frequency", "first_frame", "max_n_frames"}
         if unknown:
             raise TypeError(
                 f"Unknown EIT loading option(s) {sorted(unknown)}. Known: "
-                "sample_frequency, first_frame, max_frames, label, name, "
+                "sample_frequency, first_frame, max_n_frames, label, name, "
                 "description."
             )
 
         paths = eit_file_paths(path)
         if len(paths) > 1 and (
-            kwargs.get("first_frame") or kwargs.get("max_frames") is not None
+            kwargs.get("first_frame") or kwargs.get("max_n_frames") is not None
         ):
             raise ValueError(
-                "first_frame and max_frames cannot "
+                "first_frame and max_n_frames cannot "
                 "be used when loading several EIT files at once. Load the "
                 "files, then cut the recording with eit.slice_recording "
                 "(session.slice_eit)."

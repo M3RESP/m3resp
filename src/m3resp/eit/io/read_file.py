@@ -19,7 +19,7 @@ Modified for M3RESP:
       exists, and the call to the reader of the vendor. It returns an
       `EITFileData`. Several files are joined by the caller.
     - The `first_frame` check raises only for a negative value. A check
-      that `max_frames` is at least 1 is added, with the same error for
+      that `max_n_frames` is at least 1 is added, with the same error for
       all three vendors.
     - The vendor is a text: ``"draeger"``, ``"sentec"`` or ``"timpel"``
       (or an object whose ``value`` is one of these, such as the
@@ -61,7 +61,7 @@ def read_eit_file(
     *,
     sample_frequency: float | None = None,
     first_frame: int | None = 0,
-    max_frames: int | None = None,
+    max_n_frames: int | None = None,
 ) -> EITFileData:
     """Read one EIT file of a Draeger, Sentec or Timpel device.
 
@@ -75,7 +75,7 @@ def read_eit_file(
             Sentec, and 50 Hz for Timpel.
         first_frame (int | None): The index of the first frame to read,
             counted from 0. ``None`` means 0.
-        max_frames (int | None): The largest number of frames to read.
+        max_n_frames (int | None): The largest number of frames to read.
             ``None`` reads up to the end of the file.
 
     Returns:
@@ -83,14 +83,14 @@ def read_eit_file(
 
     Raises:
         NotImplementedError: If there is no reader for ``vendor``.
-        ValueError: If ``first_frame`` is negative, or ``max_frames`` is 0
+        ValueError: If ``first_frame`` is negative, or ``max_n_frames`` is 0
             or negative. The vendor readers raise more errors, see
             ``read_draeger``, ``read_sentec`` and ``read_timpel``.
         FileNotFoundError: If the file does not exist.
     """
     reader = _reader_for(vendor)
     first_frame = _check_first_frame(first_frame)
-    _check_max_frames(max_frames)
+    _check_max_frames(max_n_frames)
     path = Path(path)
     if not path.exists():
         raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), str(path))
@@ -98,7 +98,7 @@ def read_eit_file(
         path,
         sample_frequency=sample_frequency,
         first_frame=first_frame,
-        max_frames=max_frames,
+        max_n_frames=max_n_frames,
     )
 
 
@@ -116,14 +116,14 @@ def _check_first_frame(first_frame: int | None) -> int:
     return first_frame
 
 
-def _check_max_frames(max_frames: int | None) -> None:
-    """Check that ``max_frames`` is ``None`` or at least 1.
+def _check_max_frames(max_n_frames: int | None) -> None:
+    """Check that ``max_n_frames`` is ``None`` or at least 1.
 
     Raises:
-        ValueError: If ``max_frames`` is 0 or negative.
+        ValueError: If ``max_n_frames`` is 0 or negative.
     """
-    if max_frames is not None and max_frames < 1:
-        msg = f"`max_frames` must be at least 1, but was given as {max_frames}"
+    if max_n_frames is not None and max_n_frames < 1:
+        msg = f"`max_n_frames` must be at least 1, but was given as {max_n_frames}"
         raise ValueError(msg)
 
 

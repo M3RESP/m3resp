@@ -84,6 +84,8 @@ def _write_zri(
 
 def _upstream_load(path, **kwargs):
     loading = pytest.importorskip("eitprocessing.datahandling.loading")
+    if "max_n_frames" in kwargs:
+        kwargs["max_frames"] = kwargs.pop("max_n_frames")
     return loading.load_eit_data(path, vendor="sentec", **kwargs)
 
 
@@ -158,11 +160,11 @@ class TestSameAsEitprocessing:
         assert np.all(np.diff(ours.pixel_impedance.time) > 0)
 
     @pytest.mark.parametrize(
-        ("first_frame", "max_frames"), [(0, 5), (10, None), (0, 40), (5, 30)]
+        ("first_frame", "max_n_frames"), [(0, 5), (10, None), (0, 40), (5, 30)]
     )
-    def test_first_frame_and_max_frames(self, tmp_path, first_frame, max_frames):
+    def test_first_frame_and_max_frames(self, tmp_path, first_frame, max_n_frames):
         path = _write_zri(tmp_path)
-        options = {"first_frame": first_frame, "max_frames": max_frames}
+        options = {"first_frame": first_frame, "max_n_frames": max_n_frames}
 
         ours = read_sentec(path, **options)
 
@@ -184,18 +186,18 @@ class TestFirstFrameWithMaxFrames:
     """Bug fix: eitprocessing 1.8.7 raises IndexError for these options."""
 
     @pytest.mark.parametrize(
-        ("first_frame", "max_frames"), [(5, 10), (1, 29), (20, 10), (29, 1)]
+        ("first_frame", "max_n_frames"), [(5, 10), (1, 29), (20, 10), (29, 1)]
     )
     def test_gives_the_frames_after_first_frame(
-        self, tmp_path, first_frame, max_frames
+        self, tmp_path, first_frame, max_n_frames
     ):
         path = _write_zri(tmp_path)
         whole = read_sentec(path)
 
-        ours = read_sentec(path, first_frame=first_frame, max_frames=max_frames)
+        ours = read_sentec(path, first_frame=first_frame, max_n_frames=max_n_frames)
 
-        frames = slice(first_frame, first_frame + max_frames)
-        assert ours.pixel_impedance.n_samples == max_frames
+        frames = slice(first_frame, first_frame + max_n_frames)
+        assert ours.pixel_impedance.n_samples == max_n_frames
         np.testing.assert_array_equal(
             ours.pixel_impedance.values, whole.pixel_impedance.values[frames]
         )
@@ -207,7 +209,7 @@ class TestFirstFrameWithMaxFrames:
     def test_same_as_eitprocessing_without_max_frames(self, tmp_path):
         path = _write_zri(tmp_path)
 
-        ours = read_sentec(path, first_frame=5, max_frames=10)
+        ours = read_sentec(path, first_frame=5, max_n_frames=10)
         sequence = _upstream_load(path, first_frame=5)
 
         raw = sequence.eit_data["raw"]
@@ -220,13 +222,13 @@ class TestFirstFrameWithMaxFrames:
         path = _write_zri(tmp_path)
 
         with pytest.raises(IndexError):
-            _upstream_load(path, first_frame=5, max_frames=10)
+            _upstream_load(path, first_frame=5, max_n_frames=10)
 
     def test_too_many_frames_after_first_frame_warns(self, tmp_path):
         path = _write_zri(tmp_path)
 
         with pytest.warns(RuntimeWarning, match="25 frames were loaded"):
-            ours = read_sentec(path, first_frame=5, max_frames=40)
+            ours = read_sentec(path, first_frame=5, max_n_frames=40)
 
         assert ours.pixel_impedance.n_samples == 25
 
@@ -242,7 +244,7 @@ class TestChecks:
         path = _write_zri(tmp_path, n_frames=4)
 
         with pytest.warns(RuntimeWarning, match="4 frames were loaded"):
-            ours = read_sentec(path, max_frames=10)
+            ours = read_sentec(path, max_n_frames=10)
 
         assert ours.pixel_impedance.n_samples == 4
 

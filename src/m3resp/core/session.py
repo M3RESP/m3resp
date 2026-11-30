@@ -288,7 +288,7 @@ class M3Session:
                 files recorded one after the other, read as one recording.
                 The files are joined in the given order; a pause between two
                 files stays in the time axis and gives a warning. With
-                ``first_frame``/``max_frames`` apply to one file; use
+                ``first_frame``/``max_n_frames`` apply to one file; use
                 ``slice_eit`` after loading several files.
             vendor (str | None): The EIT device maker, passed to
                 the M3Resp reader (for example ``"draeger"``).
@@ -298,7 +298,7 @@ class M3Session:
                 ``"auto"`` uses that custom loader when there is one, else
                 the vendor reader.
             **kwargs (Any): Passed on to the EIT file reader:
-                ``sample_frequency`` (Hz), ``first_frame`` and ``max_frames``,
+                ``sample_frequency`` (Hz), ``first_frame`` and ``max_n_frames``,
                 or the options of the custom loader.
 
         Returns:

@@ -90,6 +90,8 @@ def _marked_file(tmp_path) -> str:
 
 def _upstream_load(path, **kwargs):
     loading = pytest.importorskip("eitprocessing.datahandling.loading")
+    if "max_n_frames" in kwargs:
+        kwargs["max_frames"] = kwargs.pop("max_n_frames")
     return loading.load_eit_data(path, vendor="draeger", **kwargs)
 
 
@@ -236,11 +238,11 @@ class TestSameAsEitprocessing:
         np.testing.assert_array_equal([e.time for e in maxima], time[2::3])
 
     @pytest.mark.parametrize(
-        ("first_frame", "max_frames"), [(0, 5), (10, None), (11, 9), (25, None)]
+        ("first_frame", "max_n_frames"), [(0, 5), (10, None), (11, 9), (25, None)]
     )
-    def test_first_frame_and_max_frames(self, tmp_path, first_frame, max_frames):
+    def test_first_frame_and_max_frames(self, tmp_path, first_frame, max_n_frames):
         path = _marked_file(tmp_path)
-        options = {"first_frame": first_frame, "max_frames": max_frames}
+        options = {"first_frame": first_frame, "max_n_frames": max_n_frames}
 
         ours = read_draeger(path, **options)
 
@@ -281,7 +283,7 @@ class TestChecks:
         path = _regular_file(tmp_path, n_frames=4)
 
         with pytest.warns(RuntimeWarning, match="4 frames will be loaded"):
-            ours = read_draeger(path, max_frames=10)
+            ours = read_draeger(path, max_n_frames=10)
 
         assert ours.pixel_impedance.n_samples == 4
 
