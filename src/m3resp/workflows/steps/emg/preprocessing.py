@@ -16,7 +16,7 @@ which breath detection reads.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, cast, get_args
+from typing import Any, cast
 
 import numpy as np
 
@@ -452,7 +452,7 @@ def bandpass_filter(
             value_type="choice",
             required=False,
             default="rms",
-            choices=get_args(ENVELOPE_METHODS),
+            choices=ENVELOPE_METHODS,
             description=(
                 "rms (root mean square, the usual sEMG envelope), arv (average "
                 "rectified value) or median (median of the absolute signal, "
@@ -513,8 +513,8 @@ def envelope(
 
     _require_positive_seconds("window_seconds", window_seconds)
 
-    if method not in get_args(ENVELOPE_METHODS):
-        msg = f"emg.envelope: method must be one of {get_args(ENVELOPE_METHODS)}; got {method!r}."
+    if method not in ENVELOPE_METHODS:
+        msg = f"emg.envelope: method must be one of {ENVELOPE_METHODS}; got {method!r}."
         raise ValueError(msg)
     source = resolve_emg_source(processed_emg, source, "emg.envelope")
     fs = float(processed_emg["fs"])
