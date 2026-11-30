@@ -124,7 +124,7 @@ class _CoreMixin:
         if self._loader is not None:
             return self._loader(path, **kwargs)
 
-        from m3resp.adapters.resurfemg_adapter import ReSurfEMGAdapter
+        from m3resp.emg import ReSurfEMG as ReSurfEMGAdapter
 
         return ReSurfEMGAdapter().load(path, **kwargs)
 

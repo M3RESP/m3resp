@@ -3,7 +3,7 @@
 The original copyright and license notices are retained per Apache-2.0 §4.
 Full attribution notice: see top-level NOTICE.md.
 ---------------------------------------------------------------------------
-"""  # noqa: CPY001
+"""
 
 from __future__ import annotations
 

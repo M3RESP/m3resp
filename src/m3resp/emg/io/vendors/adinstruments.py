@@ -2,7 +2,7 @@
 
 The class AdichtReader is designed to load EMG data from an ADInstruments
 device using the .adicht file format (Labchart) and prepares it for use in
-ReSurfEMG. The foundation of the AdichtReader class is the repository
+M3Resp. The foundation of the AdichtReader class is the repository
 "adinstruments_sdk_python" by Jim Hokanson, available at:
 https://github.com/JimHokanson/adinstruments_sdk_python
 
@@ -14,13 +14,14 @@ interpreter and not when imported as a module.
 from __future__ import annotations
 
 import platform
+import warnings
 from pathlib import Path
 from typing import Any, TypeVar
 
 import numpy as np
 import pandas as pd
 from prettytable import PrettyTable
-import warnings
+
 from m3resp.processing.validation import _validate_incompatible_kwargs
 
 KT = TypeVar("KT")
@@ -39,7 +40,6 @@ if platform.system() == "Windows":
 else:
     msg = "AdichtReader is only available on Windows."
     warnings.warn(msg, ImportWarning)
-    # raise ImportError(msg)
 
 
 class AdichtReader:
