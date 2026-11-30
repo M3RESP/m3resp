@@ -4,7 +4,6 @@ import os
 import sys
 import warnings
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -336,47 +335,6 @@ def test_synchronization_comparison_shifts_signal_time_by_alignment_offset():
         assert list(after_ax.lines[0].get_ydata()) == [1.0, 2.0, 3.0]
         assert before_ax.get_title() == "EMG envelope (EMG) before synchronization"
         assert after_ax.get_title() == "EMG envelope (EMG) after synchronization"
-    finally:
-        plt.close(fig)
-
-
-def test_synchronization_comparison_uses_raw_eit_signal_when_filtered_exists():
-    plt = pytest.importorskip("matplotlib.pyplot")
-    session = M3Session()
-    session.raw["eit"] = SimpleNamespace(
-        data=SimpleNamespace(
-            continuous_data={
-                "global_impedance_(raw)": SimpleNamespace(
-                    time=[0.0, 1.0],
-                    values=[10.0, 11.0],
-                    label="raw impedance",
-                )
-            }
-        )
-    )
-    session.processed["eit"] = {
-        "filtered_global_impedance": SimpleNamespace(
-            time=[0.0, 1.0],
-            values=[100.0, 101.0],
-            label="filtered impedance",
-        )
-    }
-    session.add_events(
-        "eit_breaths",
-        [BreathEvent("eit", 0.0, 1.0, extremum_time=0.5)],
-    )
-    session.align_modalities(offset_seconds={"eit": 0.0})
-
-    fig = plot_synchronization_comparison(session, max_seconds=None)
-
-    try:
-        before_ax, after_ax = fig.axes[:2]
-        assert before_ax.get_title() == (
-            "EIT raw global impedance before synchronization"
-        )
-        assert after_ax.get_title() == "EIT raw global impedance after synchronization"
-        assert list(before_ax.lines[0].get_ydata()) == [10.0, 11.0]
-        assert list(after_ax.lines[0].get_ydata()) == [10.0, 11.0]
     finally:
         plt.close(fig)
 

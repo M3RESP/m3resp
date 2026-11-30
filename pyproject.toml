@@ -28,33 +28,38 @@ dependencies = [
   "matplotlib-widget",
   "mypy>=2.4.0",
   "neurokit2==0.2.13",
+  "matplotlib>=3.9",
   "numpy",
   "pandas",
   "prettytable>=3.18.0",
   "pydantic>=2",
   "pytest>=9.1.1",
   "PyYAML",
+  "scikit-image>=0.25.2",
   "scipy",
   "sphinx>=9.1.1",
 ]
 dynamic = ["version"]
 
 [project.optional-dependencies]
-eit = [
-  "eitprocessing @ git+https://github.com/M3RESP/eitprocessing.git@m3resp-integration",
+# Interactive figures (backend="plotly").
+interactive = [
   "plotly>=6.1",
 ]
+# resurfemg.pipelines needs ipywidgets when it loads.
 emg = [
   "resurfemg @ git+https://github.com/M3RESP/ReSurfEMG.git@fix/gating_window_computation",
   "ipywidgets",
-  "plotly>=6.1",
   "mne" # required by poly5reader
 ]
 all = [
-  "eitprocessing @ git+https://github.com/M3RESP/eitprocessing.git@m3resp-integration",
   "resurfemg @ git+https://github.com/M3RESP/ReSurfEMG.git@fix/gating_window_computation",
   "ipywidgets",
   "plotly>=6.1",
+]
+# eitprocessing for the tests that compare m3resp with it (pytest -m reference).
+reference = [
+  "eitprocessing==1.8.7",
 ]
 dev = [
   "pre-commit",
@@ -104,11 +109,14 @@ packages = ["src/m3resp"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests"]
+# `reference` (the eitprocessing reference code) and the shared test helpers
+# are imported from the tests folder.
 # Tests on the full recordings are slow and need files outside the
 # repository; run them with `pytest -m real_data`.
 addopts = "-m 'not real_data'"
 markers = [
   "real_data: runs on recorded data from tests/regression/real_data/datasets.yaml",
+  "reference: compares m3resp with eitprocessing; needs the `reference` extra",
 ]
 xfail_strict = true
 
@@ -223,13 +231,13 @@ packages = ["m3resp"]
 [[tool.mypy.overrides]]
 
 module = [
-  "eitprocessing.*",
   "matplotlib.*",
   "plotly.*",
   "resurfemg.*",
   "mne", "mne.*", "adi", "adi.*",
   "m3resp.emg.io.vendors.*",
   "pywt",
+  "skimage.*",
 ]
 ignore_missing_imports = true
 
