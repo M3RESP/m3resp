@@ -144,8 +144,8 @@ def _read_vendor_files(
 
     Raises:
         ValueError: If ``vendor`` is None, if ``first_frame`` or
-            ``max_frames`` is set with more than one file (they would apply
-            to each file), or if the files cannot be joined.
+            ``max_frames`` is set with more than one file, or if the files
+            cannot be joined.
         TypeError: If an option is unknown.
     """
 
@@ -164,7 +164,7 @@ def _read_vendor_files(
         options.get("first_frame") or options.get("max_frames") is not None
     ):
         raise ValueError(
-            "first_frame and max_frames apply to each file, so they cannot "
+            "first_frame and max_frames cannot "
             "be used when loading several EIT files at once. Load the "
             "files, then cut the recording with eit.slice_recording "
             "(session.slice_eit)."
