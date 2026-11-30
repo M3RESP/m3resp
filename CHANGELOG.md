@@ -71,6 +71,9 @@ A recording loaded with `M3Session().load_eit` holds the m3resp data next to the
 - `read_draeger`: the error for a file of unknown size says that files exported with the Draeger software SW 1.2 and SW 1.3 are supported (#154).
 - The error for `first_frame` or `max_n_frames` with several EIT files says that they cannot be used, and how to cut the joined recording (#164).
 - The largest number of frames to read is `max_n_frames` (it was `max_frames`) in `read_eit_file`, `read_draeger`, `read_sentec`, `read_timpel`, `session.load_eit` and the step `eit.load`. A workflow file with `max_frames` gets the error for an unknown setting (#160).
+- The Draeger, Sentec and Timpel readers check the time axis with `m3resp.data.time_axis.check_loaded_time_axis`. Times that do not increase, steps that differ from the median step by more than 0.1 %, and a sample frequency that differs from 1 / median step by more than 0.1 % raise a `ValueError`. A gap (a step longer than 1.5 median steps) gives a `UserWarning` with its place and length. A `sample_frequency` given to `read_draeger` must match the time axis within 0.1 % (#150).
+- `read_sentec`: without a sample frequency in the file, the sample frequency is 1 / the median step of the time stamps (it was 50.2 Hz) (#150).
+- The EIT Butterworth filter, `mdn_filter` and `detect_rates` give one `UserWarning` when the time axis has gaps or uneven steps, for example after a join of files with a pause. They treat the samples as evenly spaced (#188).
 
 ### The EIT steps pass Signals
 

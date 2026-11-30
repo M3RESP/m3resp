@@ -65,6 +65,7 @@ from numpy.typing import NDArray
 from m3resp.data.event_data import EventData, IntervalData
 from m3resp.data.events import BreathEvent, Event
 from m3resp.data.signals import Signal
+from m3resp.data.time_axis import check_loaded_time_axis
 from m3resp.eit.io.file_data import EITFileData
 
 VENDOR = "timpel"
@@ -262,6 +263,8 @@ def read_timpel(
             },
         )
     }
+
+    check_loaded_time_axis(time, sample_frequency, name=path.name)
 
     return EITFileData(
         vendor=VENDOR,

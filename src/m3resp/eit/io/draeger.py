@@ -71,6 +71,7 @@ from numpy.typing import NDArray
 from m3resp.data.event_data import EventData
 from m3resp.data.events import Event
 from m3resp.data.signals import Signal
+from m3resp.data.time_axis import check_loaded_time_axis
 from m3resp.eit.io.binreader import BinReader
 from m3resp.eit.io.file_data import EITFileData
 
@@ -99,9 +100,8 @@ def read_draeger(
 
     Args:
         path (str | os.PathLike[str]): The ``.bin`` file.
-        sample_frequency (float | None): The sample frequency in Hz. If it
-            differs from the estimate by more than 1 in 10,000, a warning is
-            given, and this value is used. ``None`` uses the estimate.
+        sample_frequency (float | None): The sample frequency in Hz. It must
+            match the time axis within 0.1 %. ``None`` uses the estimate.
         first_frame (int): The index of the first frame to read, counted
             from 0.
         max_n_frames (int | None): The largest number of frames to read.
@@ -116,15 +116,17 @@ def read_draeger(
         OSError: If the file size is not a whole number of frames of a known
             format.
         ValueError: If ``first_frame`` is after the last frame, no frame is
-            left to read, the time does not increase from frame to frame, or
-            the sample frequency cannot be estimated and none is given.
+            left to read, the time does not increase from frame to frame,
+            the steps of the time axis differ by more than 0.1 %, the sample
+            frequency differs from the time axis by more than 0.1 %, or the
+            sample frequency cannot be estimated and none is given.
         TypeError: If ``sample_frequency`` is not a number.
 
     Warns:
         RuntimeWarning: If ``max_n_frames`` is more than the frames left after
-            ``first_frame``, a frame has a timing error, a frame has a breath
-            flag other than -1, 0 or 1, or the given sample frequency differs
-            from the estimate.
+            ``first_frame``, a frame has a timing error, or a frame has a
+            breath flag other than -1, 0 or 1.
+        UserWarning: If the time axis has gaps (``check_loaded_time_axis``).
     """
     path = Path(path)
     file_size = path.stat().st_size
@@ -262,6 +264,8 @@ def read_draeger(
         ),
     }
 
+    check_loaded_time_axis(time, sample_frequency, name=path.name)
+
     return EITFileData(
         vendor=VENDOR,
         paths=(path,),
@@ -317,7 +321,8 @@ def _estimate_sample_frequency(
 
     Returns:
         float: The given sample frequency, or else the estimate rounded to
-            4 digits.
+            4 digits. ``read_draeger`` checks the result against the time
+            axis (``check_loaded_time_axis``).
 
     Raises:
         ValueError: If the estimate fails (too few frames) and no sample
@@ -326,8 +331,7 @@ def _estimate_sample_frequency(
 
     Warns:
         RuntimeWarning: If the estimate fails and a sample frequency is
-            given, or the given value differs from the estimate by more
-            than 1 in 10,000.
+            given.
     """
     with catch_warnings():
         warnings.filterwarnings("ignore", category=RuntimeWarning)
@@ -361,23 +365,6 @@ def _estimate_sample_frequency(
             "should be int or float."
         )
         raise TypeError(msg)
-
-    if not np.isclose(
-        sample_frequency,
-        unrounded_estimated_sample_frequency,
-        rtol=10**-SAMPLE_FREQUENCY_ESTIMATION_PRECISION,
-        atol=0,
-    ):
-        digits = SAMPLE_FREQUENCY_ESTIMATION_PRECISION + 2
-        msg = (
-            "Provided sample frequency "
-            f"({sample_frequency:.{digits}f} Hz) "
-            "does not match the estimated sample frequency "
-            f"({unrounded_estimated_sample_frequency:.{digits}f} Hz) "
-            f"within {SAMPLE_FREQUENCY_ESTIMATION_PRECISION} digits. "
-            "Note that the estimate might not be as accurate for very short signals."
-        )
-        warnings.warn(msg, RuntimeWarning, stacklevel=2)
 
     return float(sample_frequency)
 

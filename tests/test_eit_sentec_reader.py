@@ -143,16 +143,27 @@ class TestSameAsEitprocessing:
 
         assert ours.pixel_impedance.values[1, 0, 1] == -2.0
 
-    def test_no_sample_frequency_in_the_file(self, tmp_path):
+    def test_no_sample_frequency_in_the_file_uses_the_time_stamps(self, tmp_path):
         path = _write_zri(tmp_path, sample_frequency=None)
 
         ours = read_sentec(path)
 
-        assert ours.sample_frequency == 50.2
-        _assert_same_as_upstream(ours, _upstream_load(path))
+        time = ours.pixel_impedance.time
+        assert ours.sample_frequency == 1.0 / np.median(np.diff(time))
+        assert ours.pixel_impedance.sample_frequency == ours.sample_frequency
+        reference = _upstream_load(path).eit_data["raw"]
+        np.testing.assert_array_equal(time, reference.time)
+        np.testing.assert_array_equal(
+            ours.pixel_impedance.values, reference.pixel_impedance
+        )
 
     def test_time_stamps_that_start_again(self, tmp_path):
-        path = _write_zri(tmp_path, start_us=2**32 - 1 - 100_000, step_us=40_000)
+        path = _write_zri(
+            tmp_path,
+            sample_frequency=25.0,
+            start_us=2**32 - 1 - 100_000,
+            step_us=40_000,
+        )
 
         ours = read_sentec(path)
 
