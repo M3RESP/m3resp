@@ -30,9 +30,7 @@ def _recording() -> dict:
 
 def _session() -> M3Session:
     # Every load reads the file again, as the real loader does.
-    return M3Session(
-        emg_adapter=ReSurfEMG(loader=lambda *args, **kwargs: _recording())
-    )
+    return M3Session(emg_adapter=ReSurfEMG(loader=lambda *args, **kwargs: _recording()))
 
 
 def _standalone_session() -> M3Session:

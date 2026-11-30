@@ -67,9 +67,7 @@ class _CoreMixin:
                 "EMG support requires the optional dependency `resurfemg`. "
                 'Install with `pip install "m3resp[emg]"` or inject a loader.'
             )
-            raise OptionalDependencyError(
-                msg
-            ) from exc
+            raise OptionalDependencyError(msg) from exc
 
         array, dataframe, metadata = load_file(path, **kwargs)
         return {
@@ -135,9 +133,7 @@ class _CoreMixin:
                 "pass `compute=callable`. The built-in per-breath measures "
                 "are the emg.* feature steps and session.postprocess_emg()."
             )
-            raise UnsupportedWorkflowError(
-                msg
-            )
+            raise UnsupportedWorkflowError(msg)
         return compute(signal, events, **kwargs)
 
     def to_signals(self, processed_emg: dict[str, Any]) -> list[Signal]:
@@ -150,9 +146,7 @@ class _CoreMixin:
 
         if not isinstance(processed_emg, dict) or "fs" not in processed_emg:
             msg = "to_signals expects processed EMG data from preprocess_emg()."
-            raise UnsupportedWorkflowError(
-                msg
-            )
+            raise UnsupportedWorkflowError(msg)
 
         fs = float(processed_emg["fs"])
         channel = processed_emg.get("channel")
@@ -304,10 +298,10 @@ class _CoreMixin:
         """
 
         if function_name not in POSTPROCESSING_FUNCTIONS.get(category, ()):
-            msg = f"Unknown ReSurfEMG postprocessing function {category}.{function_name}."
-            raise ValueError(
-                msg
+            msg = (
+                f"Unknown ReSurfEMG postprocessing function {category}.{function_name}."
             )
+            raise ValueError(msg)
 
         try:
             module = import_module(_POSTPROCESSING_MODULES[category])
@@ -316,9 +310,7 @@ class _CoreMixin:
                 "EMG postprocessing requires the optional dependency `resurfemg`. "
                 'Install with `pip install "m3resp[emg]"`.'
             )
-            raise OptionalDependencyError(
-                msg
-            ) from exc
+            raise OptionalDependencyError(msg) from exc
 
         return getattr(module, function_name)(*args, **kwargs)
 

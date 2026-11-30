@@ -54,9 +54,7 @@ def save_eit_figures(
             "Saving EIT figures requires matplotlib. Install the EIT optional "
             "dependencies, or install matplotlib directly."
         )
-        raise ImportError(
-            msg
-        ) from exc
+        raise ImportError(msg) from exc
 
     figures_dir = Path(output_dir) / "figures"
     figures_dir.mkdir(parents=True, exist_ok=True)

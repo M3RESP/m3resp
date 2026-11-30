@@ -28,7 +28,7 @@ Full attribution notice: see top-level NOTICE.md.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -186,7 +186,9 @@ def _gate_fill_rms(gating_context: _GateContext) -> np.ndarray:
     rms[np.array(gating_context.gate_mask, dtype=np.bool_)] = np.nan
     rms = rolling_rms(values=rms, window_length=gating_context.gate_width_samples)
     window = max(1, 2 * int(1.5 * gating_context.gate_width_samples) + 1)
-    closed = "neither" if gating_context.gate_width_samples % 2 == 0 else "left"
+    closed: Literal["neither", "left"] = (
+        "neither" if gating_context.gate_width_samples % 2 == 0 else "left"
+    )
     local_mean = (
         pd.Series(rms)
         .rolling(window=window, center=True, min_periods=1, closed=closed)

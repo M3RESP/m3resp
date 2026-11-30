@@ -353,17 +353,13 @@ class _OutputsDocument(BaseModel):
                 f"outputs.mode={self.mode!r} requires outputs.dir to be set "
                 "(nothing to write into otherwise)."
             )
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
         if self.dir is not None and self.mode is None:
             msg = (
                 "outputs.mode must be set ('automatic', 'explicit', or "
                 "'none') whenever outputs.dir is set in a versioned spec."
             )
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
         return self
 
 
@@ -422,17 +418,13 @@ def _parse_versioned_spec(raw: dict[str, Any], *, root: Path) -> WorkflowSpec:
             f"Unsupported schema_version {schema_version!r}; this version of "
             f"m3resp supports schema_version {_SUPPORTED_SCHEMA_VERSIONS!r}."
         )
-        raise WorkflowSpecError(
-            msg
-        )
+        raise WorkflowSpecError(msg)
 
     try:
         document = _SpecDocument.model_validate(raw)
     except ValidationError as exc:
         msg = f"Workflow spec failed strict validation:\n{exc}"
-        raise WorkflowSpecError(
-            msg
-        ) from exc
+        raise WorkflowSpecError(msg) from exc
 
     step_ids = _finalize_step_ids(
         [step.id for step in document.steps], [step.uses for step in document.steps]
@@ -569,9 +561,7 @@ def _parse_legacy_output_mode(raw: Any) -> OutputMode | None:
         return None
     if raw not in _OUTPUT_MODES:
         msg = f"Workflow 'outputs.mode' must be one of {_OUTPUT_MODES}, got {raw!r}."
-        raise WorkflowSpecError(
-            msg
-        )
+        raise WorkflowSpecError(msg)
     return cast("OutputMode", raw)
 
 
@@ -590,9 +580,7 @@ def _parse_legacy_outputs(raw: Any, *, root: Path) -> SpecOutputsConfig:
             f"Workflow 'outputs.mode' {mode!r} requires 'outputs.dir' to be "
             "set (nothing to write into otherwise)."
         )
-        raise WorkflowSpecError(
-            msg
-        )
+        raise WorkflowSpecError(msg)
     return SpecOutputsConfig(
         dir=resolved_dir,
         mode=mode,
@@ -648,9 +636,7 @@ def _parse_legacy_execution(raw: Any) -> SpecExecutionConfig:
             f"Unsupported execution.error_policy {error_policy!r}; Stage 2 "
             "supports only 'fail_fast'."
         )
-        raise WorkflowSpecError(
-            msg
-        )
+        raise WorkflowSpecError(msg)
     seed = raw.get("seed")
     return SpecExecutionConfig(
         error_policy="fail_fast", seed=int(seed) if seed is not None else None
@@ -717,8 +703,6 @@ def _finalize_step_ids(raw_ids: list[str | None], uses_list: list[str]) -> list[
                 f"#{position}). Supply distinct 'id' values or omit them to "
                 "use generated ids."
             )
-            raise WorkflowSpecError(
-                msg
-            )
+            raise WorkflowSpecError(msg)
         seen[step_id] = position
     return resolved

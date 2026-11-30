@@ -10,7 +10,7 @@ from __future__ import annotations
 import copy
 import warnings
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 import numpy as np
 
@@ -613,7 +613,7 @@ def _disable_selected_function(
 def _build_context(
     envelope: np.ndarray, fs: float, peak_indices: np.ndarray, **kwargs
 ) -> _PostprocessingContext:
-    context = {
+    context: dict[str, Any] = {
         "envelope": envelope,
         "fs": fs,
         "peak_indices": peak_indices,
@@ -622,11 +622,12 @@ def _build_context(
     context["ecg_peak_indices"] = kwargs.pop("ecg_peak_indices", None)
     for param, default in EMG_PROCESSING_DEFAULT_PARAMETERS.items():
         context[f"{param}"] = kwargs.pop(f"{param}", default)
+    fs = context["fs"]
     context["window_samples"] = max(
-        1, int(context["baseline_window_seconds"] * context["fs"])
+        1, int(cast("float", context.get("baseline_window_seconds", 0.0)) * fs)
     )
     context["step_samples"] = max(
-        1, int(context["baseline_step_seconds"] * context["fs"])
+        1, int(cast("float", context.get("baseline_step_seconds", 0.0)) * fs)
     )
     context["ventilator_signals"] = ventilator_signals(
         ventilator=kwargs.pop("ventilator", None),
@@ -657,7 +658,7 @@ def _build_context(
         else None
     )
     context["slope_window_samples"] = max(
-        1, int(context["slope_window_seconds"] * context["fs"])
+        1, int(cast("float", context.get("slope_window_seconds", 0.0)) * context["fs"])
     )
 
     context["selected_functions"] = copy.deepcopy(

@@ -201,9 +201,7 @@ def sample_window(
     payload = ventilator_payload(recording)
     if payload is None:
         msg = f"slice_ventilator: ventilator recording {name!r} holds no sample array."
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
     fs = float(payload["metadata"]["fs"])
     n_samples = np.asarray(payload["array"]).shape[-1]
     duration = n_samples / fs
@@ -215,9 +213,7 @@ def sample_window(
             f"(the length of ventilator recording {name!r}); got "
             f"start={start_seconds!r}, end={end_seconds!r}."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
     start_index = round(start * fs)
     return TimeWindow(
         start_seconds=start,
@@ -282,7 +278,5 @@ def cut_seconds_off_ends(
             f"{front_seconds!r} s off the start and {back_seconds!r} s off the "
             f"end of {n_samples} samples at {fs!r} Hz."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
     keep_samples(recording, start_index, end_index)

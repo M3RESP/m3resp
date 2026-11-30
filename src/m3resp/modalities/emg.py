@@ -75,9 +75,7 @@ def sample_window(
             f"recording's length); got start={start_seconds!r}, "
             f"end={end_seconds!r}."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
     start_index = round(start * fs)
     return TimeWindow(
         start_seconds=start,

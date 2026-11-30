@@ -200,9 +200,7 @@ def load(
             "eit.load 'loader_options' must be a mapping of keyword arguments "
             f"for M3Session.load_eit(), got {type(loader_options).__name__}."
         )
-        raise TypeError(
-            msg
-        )
+        raise TypeError(msg)
 
     extra = dict(loader_options or {})
     # The three reading parameters are declared in their own right, so a GUI
@@ -216,9 +214,7 @@ def load(
             "of this step and must be set directly, not inside "
             "'loader_options'."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
 
     read_options: dict[str, Any] = {"first_frame": first_frame}
     if sample_frequency is not None:
@@ -313,9 +309,7 @@ def load_custom(
             "eit.load_custom 'loader_options' must be a mapping of keyword "
             f"arguments for the loader, got {type(loader_options).__name__}."
         )
-        raise TypeError(
-            msg
-        )
+        raise TypeError(msg)
     extra = dict(loader_options or {})
     session.load_eit(file_path, loader="custom", **extra)
     loader = getattr(session.eit_adapter, "_loader", None)

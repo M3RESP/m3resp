@@ -125,7 +125,7 @@ class EMGPreset(Preset):
                 "EMG that breath detection uses."
             )
             raise TypeError(msg)
-        settings = {
+        settings: dict[str, Any] = {
             name: float(options.get(name, default))
             for name, default in _BASELINE_DEFAULTS.items()
         }

@@ -49,9 +49,7 @@ def _session_with_ventilator(
         "array": np.zeros((3, n_samples)),
         "metadata": {"fs": fs, "labels": ["pressure", "flow", "volume"]},
     }
-    session = M3Session(
-        emg_adapter=ReSurfEMG(loader=lambda path, **kwargs: payload)
-    )
+    session = M3Session(emg_adapter=ReSurfEMG(loader=lambda path, **kwargs: payload))
     session.load_ventilator("vent.txt", **load_kwargs)
     return session
 

@@ -150,9 +150,7 @@ def detect_rates(
                 "that the signal covers enough breaths and that the subject "
                 "type matches the expected rate range."
             )
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
         # A rate outside the search band cannot come from eitprocessing, but
         # this step runs against whichever detector `session.eit_adapter`
         # wraps, and a substituted or custom one is under no such constraint.
@@ -161,9 +159,7 @@ def detect_rates(
                 f"eit.detect_rates produced an implausible {name}: {value!r}. "
                 "A rate must be finite and greater than zero."
             )
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
 
     metadata = _upstream_metadata(
         source_function="eitprocessing.features.rate_detection.RateDetection.apply",

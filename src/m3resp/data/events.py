@@ -124,9 +124,7 @@ class Interval:
                 f"{type(self).__name__}.end_time ({self.end_time}) must not be "
                 f"before start_time ({self.start_time})"
             )
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
 
     @property
     def duration(self) -> float:
@@ -322,9 +320,7 @@ def coerce_breath_event(
                 f"Cannot use a {name!r} interval as a breath. Only intervals "
                 f"named 'breath' (or with no name) can become a BreathEvent."
             )
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
         turning_time, turning_index, _ = _turning_point(value, warn=True)
         return BreathEvent(
             **_interval_fields(value, modality=modality, source=source),
@@ -418,9 +414,7 @@ def coerce_interval(
                     f"({turning_key!r}), which an Interval cannot keep. Only "
                     f"breaths keep a turning point."
                 )
-                raise ValueError(
-                    msg
-                )
+                raise ValueError(msg)
             return coerce_breath_event(value, modality=modality, source=source)
         if resolved_name == "breath":
             return coerce_breath_event(value, modality=modality, source=source)
@@ -624,18 +618,14 @@ def _coerce_positional_sequence(
             f"object with the right attributes, or a sequence of "
             f"{min_length} to {max_length} values."
         )
-        raise TypeError(
-            msg
-        )
+        raise TypeError(msg)
     length = len(value)
     if not min_length <= length <= max_length:
         msg = (
             f"Cannot coerce a length-{length} sequence into a {target}: "
             f"expected {min_length} to {max_length} values, got {tuple(value)!r}."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
     return tuple(value)
 
 
@@ -647,9 +637,7 @@ def _raise_missing_times(value: Mapping[str, Any], target: str) -> NoReturn:
         f"Cannot make {target} from this dictionary: it has no "
         f"{' or '.join(missing)} entry."
     )
-    raise ValueError(
-        msg
-    )
+    raise ValueError(msg)
 
 
 def reuse_matching_breaths(
@@ -704,14 +692,10 @@ def check_breath_scope(
             f"breath_ids={breath_ids!r}; set breath_id for one breath or "
             "breath_ids for several breaths."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
     if breath_ids is not None and len(breath_ids) == 0:
         msg = (
             f"{owner}.breath_ids is an empty list; leave it as None when the "
             "result covers no specific breaths."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)

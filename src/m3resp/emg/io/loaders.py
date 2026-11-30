@@ -152,7 +152,7 @@ def _load_biopac_txt(path: str) -> dict[str, Any]:
         skiprows = 7
         first_channel_column = 0
         has_time_column = False
-        first_column = 0
+        first_column = ""
 
     dataframe = pd.read_csv(
         path,

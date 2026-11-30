@@ -78,9 +78,7 @@ def estimate_peep(
             "PEEP estimation needs airway pressure and volume sampled on the "
             f"same time base; got {pressure.shape} and {volume.shape}."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
 
     end_expiration = detect_peaks(volume, invert=True)
     if len(end_expiration) == 0:
@@ -88,9 +86,7 @@ def estimate_peep(
             "Cannot estimate PEEP: no end-expiratory minima found in the "
             "ventilator volume signal. Pass an explicit `peep` value."
         )
-        raise MissingModalityDataError(
-            msg
-        )
+        raise MissingModalityDataError(msg)
 
     end_expiratory_pressure = pressure[end_expiration]
     if np.all(np.isnan(end_expiratory_pressure)):
@@ -98,9 +94,7 @@ def estimate_peep(
             "Cannot estimate PEEP: airway pressure is missing at every "
             "end-expiratory sample. Pass an explicit `peep` value."
         )
-        raise MissingModalityDataError(
-            msg
-        )
+        raise MissingModalityDataError(msg)
 
     peep = float(np.nanmedian(end_expiratory_pressure))
     return float(np.round(peep)) if round_to_integer else peep

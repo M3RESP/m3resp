@@ -76,9 +76,7 @@ def _slice_time_series(data: TimeSeries, kept: slice) -> TimeSeries:
             f"Slicing {data.name or type(data).__name__!r} keeps no samples "
             f"(samples {start_index} to {end_index} of {len(data.time)})."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
     metadata = dict(data.metadata)
     metadata["slice"] = {"start_index": start_index, "end_index": end_index}
     return dataclasses.replace(

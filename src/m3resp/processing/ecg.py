@@ -137,9 +137,7 @@ def estimated_ecg_subtraction(
             "Estimated ECG Subtraction found too few potential QRS segments "
             f"({len(candidate_peaks)}); at least {minimum_template_beats} are needed."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
 
     corrected_peaks, rejected_peaks, restored_peaks = _correct_qrs_periodicity(
         candidate_peaks,
@@ -160,9 +158,7 @@ def estimated_ecg_subtraction(
             "Estimated ECG Subtraction found too few complete QRS templates "
             f"({len(qrs_indices)}); at least {minimum_template_beats} are needed."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
     _validate_qrs_rate(
         qrs_indices[:, 1],
         sample_frequency=fs,
@@ -258,9 +254,7 @@ def _validate_input(
     low, high = detection_band_hz
     if not (0 < low < high < sample_frequency / 2):
         msg = "detection_band_hz must be positive, increasing, and below Nyquist"
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
     if filter_order < 1:
         msg = "filter_order must be positive"
         raise ValueError(msg)
@@ -293,9 +287,7 @@ def _validate_input(
         and minimum_qrs_interval_seconds >= maximum_qrs_interval_seconds
     ):
         msg = "minimum_qrs_interval_seconds must be below maximum_qrs_interval_seconds"
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
     if np.ptp(signal) <= np.finfo(float).eps:
         msg = "values must have non-zero amplitude"
         raise ValueError(msg)
@@ -303,9 +295,7 @@ def _validate_input(
         output_low, output_high = output_bandpass_hz
         if not (0 < output_low < output_high < sample_frequency / 2):
             msg = "output_bandpass_hz must be positive, increasing, and below Nyquist"
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
         if output_bandpass_order < 1:
             msg = "output_bandpass_order must be positive"
             raise ValueError(msg)
@@ -314,9 +304,7 @@ def _validate_input(
                 "output_bandpass_stage must be 'before_subtraction' or "
                 "'after_subtraction'"
             )
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
     return signal
 
 
@@ -339,9 +327,7 @@ def _validate_qrs_rate(
             "beats/min). Review the detection signal and threshold, or lower "
             "minimum_qrs_interval_seconds only if this rate is expected."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
     if (
         maximum_interval_seconds is not None
         and median_interval > maximum_interval_seconds
@@ -352,9 +338,7 @@ def _validate_qrs_rate(
             "beats/min). Review missed detections, or raise "
             "maximum_qrs_interval_seconds only if this rate is expected."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
 
 
 def _window_samples(duration_seconds: float, sample_frequency: float) -> int:

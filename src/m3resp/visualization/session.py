@@ -67,9 +67,7 @@ def plot_session_overview(
             "No plottable EIT or EMG data found. Load data and run EMG "
             "preprocessing before calling plot_session_overview."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
 
     if backend == "plotly":
         panels = []
@@ -88,9 +86,7 @@ def plot_session_overview(
             "Session visualization requires matplotlib. Install the EIT or EMG "
             "optional dependencies, or install matplotlib directly."
         )
-        raise ImportError(
-            msg
-        ) from exc
+        raise ImportError(msg) from exc
 
     fig, axes = plt.subplots(
         len(rows),
@@ -198,9 +194,7 @@ def plot_eit_processing_summary(
             "EIT visualization requires matplotlib. Install the EIT optional "
             "dependencies, or install matplotlib directly."
         )
-        raise ImportError(
-            msg
-        ) from exc
+        raise ImportError(msg) from exc
 
     fig, axes = plt.subplots(2, 2, figsize=(12, 7), constrained_layout=True)
     ax_signal, ax_tiv, ax_eeli, ax_map = axes.ravel()
@@ -277,9 +271,7 @@ def plot_synchronization_comparison(
             "No synchronization data found. Run synchronize_raw_modalities before "
             "calling plot_synchronization_comparison."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
 
     offsets = session.parameters.get("raw_alignment", {}).get(
         "offset_seconds",
@@ -292,9 +284,7 @@ def plot_synchronization_comparison(
     rows = _get_synchronization_plot_rows(session, emg_channel, eit_waveform, offsets)
     if not rows:
         msg = "No plottable EIT or EMG signals found for synchronization comparison."
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
 
     if backend == "plotly":
         panels = []
@@ -349,9 +339,7 @@ def plot_synchronization_comparison(
             "Synchronization visualization requires matplotlib. Install the EIT "
             "or EMG optional dependencies, or install matplotlib directly."
         )
-        raise ImportError(
-            msg
-        ) from exc
+        raise ImportError(msg) from exc
 
     fig, axes = plt.subplots(
         len(rows),
@@ -578,9 +566,7 @@ def _get_emg_rows(
             f"processed data is for channel {processed_channel}. Preprocess the "
             "requested channel before plotting it."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
     metadata = processed.get("metadata", {})
     labels = metadata.get("labels") or []
     units = metadata.get("units") or []

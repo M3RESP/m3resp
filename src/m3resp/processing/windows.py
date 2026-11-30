@@ -41,7 +41,7 @@ Full attribution notice: see top-level NOTICE.md.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, get_args
 
 import numpy as np
 import pandas as pd
@@ -243,14 +243,15 @@ def rolling_median_absolute(
 #: literature specifies, and ARV differs from it by more than a constant
 #: factor on real, bursty sEMG, so the two are not interchangeable. "median"
 #: (median absolute value) resists short spikes such as heartbeat leftovers.
-ENVELOPE_METHODS = ("rms", "arv", "median")
+EnvelopeMethod = Literal["rms", "arv", "median"]
+ENVELOPE_METHODS = get_args(EnvelopeMethod)
 
 
 def rolling_envelope(
     values: np.ndarray,
     *,
     window_length: int,
-    method: str = "rms",
+    method: EnvelopeMethod = "rms",
     center: bool = True,
     min_periods: int = 1,
 ) -> np.ndarray:

@@ -57,9 +57,7 @@ class _TimedData:
                     f"{type(item).__name__}. Use {self._convert_with}() to "
                     f"convert other types first."
                 )
-                raise TypeError(
-                    msg
-                )
+                raise TypeError(msg)
         _check_one_value_each(self.values, len(items), owner)
         self.unit = normalize_unit(self.unit)
         self.category = normalize_category(self.category) or self.category
@@ -227,9 +225,7 @@ def _check_one_value_each(values: Any, expected: int, owner: str) -> None:
             f"{owner}.values has {len(values)} entries but there are {expected} "
             f"items; there must be exactly one value per item."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
 
 
 def _values_equal(first: Any, second: Any) -> bool:

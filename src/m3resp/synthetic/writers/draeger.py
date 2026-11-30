@@ -91,9 +91,7 @@ def save_draeger_bin(
                     f"Packed frame has {len(frame_bytes)} bytes, "
                     f"expected {data.frame_size}"
                 )
-                raise ValueError(
-                    msg
-                )
+                raise ValueError(msg)
             file_obj.write(frame_bytes)
     return path
 

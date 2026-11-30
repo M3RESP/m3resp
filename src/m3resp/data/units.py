@@ -149,9 +149,7 @@ def load_unit_aliases(path: str | Path, *, replace: bool = False) -> dict[str, s
             f"Unit alias file {resolved} must be a mapping of "
             f"alias -> canonical, got {type(raw).__name__}."
         )
-        raise TypeError(
-            msg
-        )
+        raise TypeError(msg)
 
     if replace:
         reset_unit_aliases()

@@ -59,9 +59,7 @@ def join_eit_sequences(sequences: Sequence[Any], paths: Sequence[str]) -> Any:
                 f"before {before_path!r} ends (t = {before_end:.3f} s). List "
                 "the files in recording order, without overlap."
             )
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
         frame_interval = (
             float(np.median(np.diff(before_time))) if before_time.size > 1 else 0.0
         )
@@ -84,6 +82,4 @@ def join_eit_sequences(sequences: Sequence[Any], paths: Sequence[str]) -> Any:
             "These EIT files cannot be joined into one recording: they differ "
             f"in device, image size or sampling rate ({exc})."
         )
-        raise ValueError(
-            msg
-        ) from exc
+        raise ValueError(msg) from exc

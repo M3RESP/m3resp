@@ -179,7 +179,7 @@ def ecg_gating(
         fill_method=fill_method,
         capture_mask=capture_gate_mask,
     )
-    gate_mask = capture_gate_mask.get("gate_mask", None)
+    gate_mask = np.asarray(capture_gate_mask.get("gate_mask", None), dtype=np.bool_)
 
     processed_emg_after_ecg = {
         **processed_emg,

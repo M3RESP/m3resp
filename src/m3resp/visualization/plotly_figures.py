@@ -301,9 +301,7 @@ def _import_plotly() -> tuple[Any, Any]:
             "Interactive figures require plotly. Install the EIT or EMG optional "
             "dependencies, or install plotly directly."
         )
-        raise ImportError(
-            msg
-        ) from exc
+        raise ImportError(msg) from exc
     return go, make_subplots
 
 

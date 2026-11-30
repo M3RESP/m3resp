@@ -53,9 +53,7 @@ def _resolve_peep(ventilator_signals: Any, pressure: Any, peep: float | None) ->
             "ventilator volume signal, which is not present here. Provide "
             "the volume channel or pass an explicit `peep` value."
         )
-        raise MissingModalityDataError(
-            msg
-        )
+        raise MissingModalityDataError(msg)
     return estimate_peep(pressure, volume)
 
 
@@ -634,9 +632,7 @@ def pocc_time_product(
                 "The area under the baseline is sought around each Pocc peak; "
                 "pass `pocc_indices` or set include_aub=False."
             )
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
         # ReSurfEMG PTPocc (calculate_time_products with the pressure
         # baseline as reference): adds the area between the baseline and its
         # highest value near the occlusion, so a baseline that dips during
