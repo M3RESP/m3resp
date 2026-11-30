@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
@@ -47,9 +49,7 @@ def resolve_ventilator_source(path: Any, source: str | None = None) -> str:
                 f"Ventilator load `source` must be 'eit', 'emg' or "
                 f"'ventilator', got {source!r}."
             )
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
         return source
 
     registered = registered_ventilator_loader(path)
@@ -105,7 +105,6 @@ class _CoreMixin:
         EIT or sEMG file share that modality's clock, which is what `source`
         records.
         """
-
         explicit_source = kwargs.pop("source", None)
         if explicit_source is None:
             registered = registered_ventilator_loader(path)
@@ -213,9 +212,7 @@ class _CoreMixin:
             or "fs" not in processed_ventilator
         ):
             msg = "to_signals expects the bundle from preprocess_ventilator()."
-            raise UnsupportedWorkflowError(
-                msg
-            )
+            raise UnsupportedWorkflowError(msg)
 
         sample_frequency = float(processed_ventilator["fs"])
         units = processed_ventilator.get("units") or {}

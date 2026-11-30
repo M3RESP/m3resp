@@ -48,6 +48,7 @@ emg = [
   "resurfemg @ git+https://github.com/M3RESP/ReSurfEMG.git@fix/gating_window_computation",
   "ipywidgets",
   "plotly>=6.1",
+  "mne" # required by poly5reader
 ]
 all = [
   "eitprocessing @ git+https://github.com/M3RESP/eitprocessing.git@m3resp-integration",
