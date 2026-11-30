@@ -106,7 +106,7 @@ _LOAD_OUTPUTS = (
             description="Index of the first frame to read. Defaults to the start of the recording.",
         ),
         StepParameter(
-            name="max_frames",
+            name="max_n_frames",
             value_type="integer",
             required=False,
             default=None,
@@ -127,7 +127,7 @@ def load(
     vendor: str,
     sample_frequency: float | None = None,
     first_frame: int = 0,
-    max_frames: int | None = None,
+    max_n_frames: int | None = None,
 ) -> dict[str, Any]:
     """Load an EIT recording and add its raw signals to the session.
 
@@ -140,7 +140,7 @@ def load(
         vendor: Device maker: ``"draeger"``, ``"sentec"`` or ``"timpel"``.
         sample_frequency: Sampling rate in Hz; ``None`` uses the reader's value.
         first_frame: Index of the first frame to read, starting at zero.
-        max_frames: Maximum number of frames to read; ``None`` reads to the end.
+        max_n_frames: Maximum number of frames to read; ``None`` reads to the end.
 
     Returns:
         dict[str, Any]: ``raw_eit``, the raw pixel impedance as a Signal
@@ -149,7 +149,7 @@ def load(
             sampling rate and impedance unit of the recording.
 
     Raises:
-        ValueError: If ``first_frame`` or ``max_frames`` is set with several
+        ValueError: If ``first_frame`` or ``max_n_frames`` is set with several
             files, or if the files are out of order, overlap, or cannot be
             joined.
     """
@@ -157,8 +157,8 @@ def load(
     read_options: dict[str, Any] = {"first_frame": first_frame}
     if sample_frequency is not None:
         read_options["sample_frequency"] = sample_frequency
-    if max_frames is not None:
-        read_options["max_frames"] = max_frames
+    if max_n_frames is not None:
+        read_options["max_n_frames"] = max_n_frames
 
     session.load_eit(file_path, vendor=vendor, loader="vendor", **read_options)
     return {
@@ -172,7 +172,7 @@ def load(
                 "vendor": vendor,
                 "sample_frequency": sample_frequency,
                 "first_frame": first_frame,
-                "max_frames": max_frames,
+                "max_n_frames": max_n_frames,
             },
         ),
     }

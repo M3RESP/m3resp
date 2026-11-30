@@ -33,12 +33,12 @@ Modified for M3RESP:
       with the pixel impedance as a `Signal`.
     - Docstrings and comments are reworded.
     - Bug fix: each image is stored at its place after `first_frame`
-      (`index - first_frame`). The image store has room for `max_frames`
+      (`index - first_frame`). The image store has room for `max_n_frames`
       frames, and the original stores each image at `index`, which also
       counts the skipped frames. So with `first_frame` above 0 and
-      `max_frames` both given, eitprocessing 1.8.7 stops with an IndexError
-      once `index` reaches `max_frames`. The fix gives the frames
-      `first_frame` up to `first_frame + max_frames`. The results for all
+      `max_n_frames` both given, eitprocessing 1.8.7 stops with an IndexError
+      once `index` reaches `max_n_frames`. The fix gives the frames
+      `first_frame` up to `first_frame + max_n_frames`. The results for all
       other options are unchanged.
 
 The original copyright and license notices are retained per Apache-2.0 §4.
@@ -72,7 +72,7 @@ def read_sentec(
     *,
     sample_frequency: float | None = None,
     first_frame: int = 0,
-    max_frames: int | None = None,
+    max_n_frames: int | None = None,
 ) -> EITFileData:
     """Read one Sentec ``.zri`` file.
 
@@ -88,7 +88,7 @@ def read_sentec(
             or else 50.2 Hz.
         first_frame (int): The index of the first frame to read, counted
             from 0.
-        max_frames (int | None): The largest number of frames to read.
+        max_n_frames (int | None): The largest number of frames to read.
             ``None`` reads up to the end of the file.
 
     Returns:
@@ -103,7 +103,7 @@ def read_sentec(
 
     Warns:
         RuntimeWarning: If the given sample frequency differs from the value
-            in the file, or fewer than ``max_frames`` frames are read.
+            in the file, or fewer than ``max_n_frames`` frames are read.
     """
     path = Path(path)
     time: list[float] = []
@@ -116,15 +116,15 @@ def read_sentec(
         reader = BinReader(fh, endian="little")
         version = reader.uint8()
 
-        max_n_frames = int(file_length / 32 / 32 / 4)
-        if max_frames is not None:
-            max_n_frames = min(max_n_frames, max_frames)
+        n_frames_to_read = int(file_length / 32 / 32 / 4)
+        if max_n_frames is not None:
+            n_frames_to_read = min(n_frames_to_read, max_n_frames)
 
-        image = np.full(shape=(max_n_frames, 32, 32), fill_value=np.nan)
+        image = np.full(shape=(n_frames_to_read, 32, 32), fill_value=np.nan)
 
         # Read records until the end of the file, or until enough time
         # stamps are read.
-        while fh.tell() < file_length and (len(time) < max_n_frames):
+        while fh.tell() < file_length and (len(time) < n_frames_to_read):
             _ = reader.uint64()  # the time stamp of the record is not used
             domain_id = reader.uint8()
             number_data_fields = reader.uint8()
@@ -152,9 +152,9 @@ def read_sentec(
     image = image[: index - first_frame, :, :]
     n_frames = len(image)
 
-    if max_frames and n_frames != max_frames:
+    if max_n_frames and n_frames != max_n_frames:
         msg = (
-            f"The number of frames requested ({max_frames}) is larger "
+            f"The number of frames requested ({max_n_frames}) is larger "
             f"than the available number ({n_frames}) of frames after "
             f"the first frame selected ({first_frame}, total frames: "
             f"{index}).\n {n_frames} frames were loaded."

@@ -125,7 +125,7 @@ class EITRecording:
 EITLoaderChoice = Literal["auto", "vendor", "custom"]
 
 #: The reading options of the vendor readers (``m3resp.eit.io.read_eit_file``).
-_READ_OPTIONS = ("sample_frequency", "first_frame", "max_frames")
+_READ_OPTIONS = ("sample_frequency", "first_frame", "max_n_frames")
 
 
 def _read_vendor_files(
@@ -137,14 +137,14 @@ def _read_vendor_files(
         paths (tuple[Path, ...]): The files, in recording order.
         vendor (str | None): ``"draeger"``, ``"sentec"`` or ``"timpel"``.
         **options (Any): ``sample_frequency``, ``first_frame`` and
-            ``max_frames`` for ``m3resp.eit.io.read_eit_file``.
+            ``max_n_frames`` for ``m3resp.eit.io.read_eit_file``.
 
     Returns:
         EITFileData: The data of all files, joined in the given order.
 
     Raises:
         ValueError: If ``vendor`` is None, if ``first_frame`` or
-            ``max_frames`` is set with more than one file, or if the files
+            ``max_n_frames`` is set with more than one file, or if the files
             cannot be joined.
         TypeError: If an option is unknown.
     """
@@ -161,10 +161,10 @@ def _read_vendor_files(
             f"{', '.join(_READ_OPTIONS)}."
         )
     if len(paths) > 1 and (
-        options.get("first_frame") or options.get("max_frames") is not None
+        options.get("first_frame") or options.get("max_n_frames") is not None
     ):
         raise ValueError(
-            "first_frame and max_frames cannot "
+            "first_frame and max_n_frames cannot "
             "be used when loading several EIT files at once. Load the "
             "files, then cut the recording with eit.slice_recording "
             "(session.slice_eit)."
@@ -202,7 +202,7 @@ def load(
             ``EITFileData``. With ``loader="custom"``, ``vendor`` is None.
         loader (EITLoaderChoice): ``"auto"``, ``"vendor"`` or ``"custom"``.
         **kwargs (Any): For the vendor reader: ``sample_frequency`` (Hz),
-            ``first_frame`` and ``max_frames``. For a custom loader: its
+            ``first_frame`` and ``max_n_frames``. For a custom loader: its
             own options.
 
     Returns:

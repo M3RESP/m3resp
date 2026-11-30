@@ -14,6 +14,7 @@ import warnings
 
 import numpy as np
 import pytest
+from reference.eitprocessing._breath_detection import use_edge_valley_loop
 
 from m3resp.data import BreathEvent, IntervalData, Signal
 from m3resp.eit.processing import (
@@ -32,6 +33,11 @@ with open(os.path.join(GOLDEN_DIR, "manifest.json"), encoding="utf-8") as _handl
 DATASETS = sorted(MANIFEST["inputs"])
 MINIMUM_DURATION = MANIFEST["settings"]["breath_detection"]["minimum_duration_s"]
 SEEDS = range(20)
+
+
+@pytest.fixture(autouse=True)
+def _edge_valley_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    use_edge_valley_loop(monkeypatch)
 
 
 def _golden(dataset: str, name: str) -> dict[str, np.ndarray]:

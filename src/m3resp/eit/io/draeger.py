@@ -88,7 +88,7 @@ def read_draeger(
     *,
     sample_frequency: float | None = None,
     first_frame: int = 0,
-    max_frames: int | None = None,
+    max_n_frames: int | None = None,
 ) -> EITFileData:
     """Read one Draeger ``.bin`` file.
 
@@ -104,7 +104,7 @@ def read_draeger(
             given, and this value is used. ``None`` uses the estimate.
         first_frame (int): The index of the first frame to read, counted
             from 0.
-        max_frames (int | None): The largest number of frames to read.
+        max_n_frames (int | None): The largest number of frames to read.
             ``None`` reads up to the end of the file.
 
     Returns:
@@ -121,7 +121,7 @@ def read_draeger(
         TypeError: If ``sample_frequency`` is not a number.
 
     Warns:
-        RuntimeWarning: If ``max_frames`` is more than the frames left after
+        RuntimeWarning: If ``max_n_frames`` is more than the frames left after
             ``first_frame``, a frame has a timing error, a frame has a breath
             flag other than -1, 0 or 1, or the given sample frequency differs
             from the estimate.
@@ -157,15 +157,15 @@ def read_draeger(
 
     n_frames = min(
         total_frames - first_frame,
-        max_frames if max_frames is not None else sys.maxsize,
+        max_n_frames if max_n_frames is not None else sys.maxsize,
     )
     if n_frames < 1:
-        msg = f"No frames to load with `{first_frame=}` and `{max_frames=}`."
+        msg = f"No frames to load with `{first_frame=}` and `{max_n_frames=}`."
         raise ValueError(msg)
 
-    if max_frames and max_frames != n_frames:
+    if max_n_frames and max_n_frames != n_frames:
         msg = (
-            f"The number of frames requested ({max_frames}) is larger "
+            f"The number of frames requested ({max_n_frames}) is larger "
             f"than the available number ({n_frames}) of frames after "
             f"the first frame selected ({first_frame}, total frames: "
             f"{total_frames}).\n {n_frames} frames will be loaded."

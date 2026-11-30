@@ -44,7 +44,7 @@ def test_eit_load_needs_a_vendor():
 def test_eit_load_reads_with_the_vendor_reader_when_a_custom_loader_is_set():
     session = M3Session(eit_loader=_failing_loader)
 
-    result = load(session, file_path=DRAEGER_PATH, vendor="draeger", max_frames=50)
+    result = load(session, file_path=DRAEGER_PATH, vendor="draeger", max_n_frames=50)
 
     assert result["raw_eit"].values.shape[0] == 50
 
@@ -61,15 +61,15 @@ def test_eit_load_custom_passes_its_options_to_the_loader():
 
     def loader(path: str, **kwargs: Any) -> Any:
         calls.append((path, kwargs))
-        return _read_draeger(path, max_frames=kwargs["max_frames"])
+        return _read_draeger(path, max_n_frames=kwargs["max_n_frames"])
 
     session = M3Session(eit_loader=loader)
 
     result = load_custom(
-        session, file_path=DRAEGER_PATH, loader_options={"max_frames": 20}
+        session, file_path=DRAEGER_PATH, loader_options={"max_n_frames": 20}
     )
 
-    assert calls == [(DRAEGER_PATH, {"vendor": None, "max_frames": 20})]
+    assert calls == [(DRAEGER_PATH, {"vendor": None, "max_n_frames": 20})]
     assert set(get_step("eit.load_custom").writes) <= set(result)
     assert result["raw_eit"].values.shape[0] == 20
 

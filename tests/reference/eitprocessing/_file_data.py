@@ -203,7 +203,7 @@ def load_eit_file_as_sequence(
         vendor,
         sample_frequency=sample_frequency,
         first_frame=first_frame,
-        max_frames=max_frames,
+        max_n_frames=max_frames,
     )
     return file_data_to_sequence(
         file_data, label=label, name=name, description=description

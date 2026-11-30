@@ -174,7 +174,7 @@ def test_load_step_works_without_eitprocessing_and_matches_declared_writes(
 
 
 def test_load_step_forwards_the_declared_reading_parameters(fake_reader):
-    """sample_frequency, first_frame and max_frames reach the vendor reader."""
+    """sample_frequency, first_frame and max_n_frames reach the vendor reader."""
 
     session = M3Session()
 
@@ -184,13 +184,13 @@ def test_load_step_forwards_the_declared_reading_parameters(fake_reader):
         vendor="draeger",
         sample_frequency=20.0,
         first_frame=5,
-        max_frames=100,
+        max_n_frames=100,
     )
 
     forwarded = fake_reader
     assert forwarded["sample_frequency"] == 20.0
     assert forwarded["first_frame"] == 5
-    assert forwarded["max_frames"] == 100
+    assert forwarded["max_n_frames"] == 100
 
 
 def test_load_step_omits_unset_reading_parameters(fake_reader):
@@ -202,7 +202,7 @@ def test_load_step_omits_unset_reading_parameters(fake_reader):
 
     forwarded = fake_reader
     assert "sample_frequency" not in forwarded
-    assert "max_frames" not in forwarded
+    assert "max_n_frames" not in forwarded
     assert forwarded["first_frame"] == 0
 
 
