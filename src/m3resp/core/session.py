@@ -14,6 +14,7 @@ from m3resp.adapters.ventilator_adapter import (
     VentilatorAdapter,
     infer_ventilator_duration,
     infer_ventilator_fs,
+    infer_ventilator_time,
     iter_ventilator_detections,
     normalize_ventilator_breath,
     primary_channel,
@@ -1864,6 +1865,7 @@ class M3Session:
                 fs=fs,
                 width_seconds=width_seconds,
                 duration_seconds=duration_seconds,
+                time=infer_ventilator_time(ventilator),
             )
             for detection in iter_ventilator_detections(detections)
         ]

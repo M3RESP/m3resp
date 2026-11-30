@@ -25,7 +25,7 @@ The results of each modality stay on the clock of their recording. For example, 
 
 $$t_{shared} = t_{modality} - t_{modality}(0) + t_{start}$$
 
-The first time $t_{modality}(0)$ is 0 s for EMG and ventilator data. An EIT file has the time of day instead, for example 36528.6 s in a Dräger file. So M3Resp subtracts the first EIT time.
+The first time $t_{modality}(0)$ is the time of the first sample on the recording's own clock. An EIT file has the time of day, for example 36528.6 s in a Dräger file, and so does the ventilator data from that file. A ventilator reader can give its own times in `metadata["time"]` (see {doc}`../how-to/read-a-ventilator-file`). A recording without times starts at 0 s. M3Resp subtracts the first time in every case.
 
 ## Ventilator recordings
 

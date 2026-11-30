@@ -32,31 +32,39 @@ def normalize_ventilator_breath(
     fs: float | None,
     width_seconds: float,
     duration_seconds: float | None = None,
+    time: Any | None = None,
 ) -> BreathEvent:
     """Convert one ventilator detection into a `BreathEvent`.
 
-    A sample index becomes a window centred on its turning-point time.
-    The start is clipped at zero; the end is clipped at the recording duration
-    when supplied. The turning-point time remains the detected sample time.
+    A sample index becomes a window centred on its turning-point time. With
+    the time axis of the recording, the turning-point time is the time of
+    that sample, the start is clipped at the first sample, and the end at one
+    median step after the last sample. Without it, the turning-point time is
+    index / fs, the start is clipped at zero, and the end at the recording
+    duration when supplied.
 
     Args:
         detection: A sample index, BreathEvent, or mapping or object with
             start/end times in seconds. Mappings and objects are read by
             `coerce_breath_event`, including its turning-point field precedence
             and warnings for older field names.
-        fs: Sampling rate in Hz, required for a sample-index detection.
+        fs: Sampling rate in Hz, required for a sample-index detection without
+            ``time``.
         width_seconds: Total window width in seconds for a sample index.
-        duration_seconds: Recording duration in seconds, or None.
+        duration_seconds: Recording duration in seconds, or None. Used
+            without ``time``.
+        time: The time of each sample in seconds, or None.
 
     Returns:
         BreathEvent: A new breath with modality ``"ventilator"``. For an index,
-            ``extremum_time`` is index/fs and metadata records the index,
-            sampling rate and window width. For an existing breath, its other
-            fields are retained, including its identifier and metadata.
+            ``extremum_time`` is the time of the sample and metadata records
+            the index, sampling rate and window width. For an existing breath,
+            its other fields are retained, including its identifier and
+            metadata.
 
     Raises:
-        ValueError: If an index detection has no sampling rate, or a mapping
-            or object cannot be converted to a breath.
+        ValueError: If an index detection has no sampling rate and no time
+            axis, or a mapping or object cannot be converted to a breath.
     """
 
     if isinstance(detection, BreathEvent):
@@ -73,19 +81,28 @@ def normalize_ventilator_breath(
         )
         return replace(breath, modality=VENTILATOR)
 
-    if fs is None:
+    sample_index = int(detection)
+    if time is not None:
+        times = np.asarray(time, dtype=float)
+        peak_time = float(times[sample_index])
+        first_time = float(times[0])
+        last_time: float | None = float(times[-1]) + (
+            float(np.median(np.diff(times))) if times.size > 1 else 0.0
+        )
+    elif fs is None:
         raise ValueError(
             "Ventilator breath indices require a ventilator sampling rate. "
             "Pass ventilator_fs or include metadata['fs'] in the ventilator input."
         )
-
-    sample_index = int(detection)
-    peak_time = sample_index / float(fs)
+    else:
+        peak_time = sample_index / float(fs)
+        first_time = 0.0
+        last_time = None if duration_seconds is None else float(duration_seconds)
     half_width = width_seconds / 2
-    start_time = max(0.0, peak_time - half_width)
+    start_time = max(first_time, peak_time - half_width)
     end_time = peak_time + half_width
-    if duration_seconds is not None:
-        end_time = max(start_time, min(end_time, float(duration_seconds)))
+    if last_time is not None:
+        end_time = max(start_time, min(end_time, last_time))
     return BreathEvent(
         modality=VENTILATOR,
         start_time=start_time,
@@ -94,7 +111,7 @@ def normalize_ventilator_breath(
         source="resurfemg.detect_ventilator_breath",
         metadata={
             "sample_index": sample_index,
-            "fs": float(fs),
+            "fs": None if fs is None else float(fs),
             "width_seconds": width_seconds,
         },
     )
@@ -110,6 +127,16 @@ def infer_ventilator_fs(
         metadata = ventilator.get("metadata", {})
         if isinstance(metadata, Mapping) and metadata.get("fs") is not None:
             return float(metadata["fs"])
+    return None
+
+
+def infer_ventilator_time(ventilator: Any | None) -> np.ndarray | None:
+    """The time axis that the reader gave in ``metadata["time"]``, or None."""
+
+    if isinstance(ventilator, Mapping):
+        metadata = ventilator.get("metadata", {})
+        if isinstance(metadata, Mapping) and metadata.get("time") is not None:
+            return np.asarray(metadata["time"], dtype=float)
     return None
 
 

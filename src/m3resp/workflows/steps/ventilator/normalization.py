@@ -103,6 +103,7 @@ def normalize_breaths(
             fs=fs,
             width_seconds=breath_width_seconds,
             duration_seconds=duration_seconds,
+            time=ventilator_signals.get("time"),
         )
         for detection in iter_ventilator_detections(ventilator_breath_indices)
     ]
