@@ -74,6 +74,7 @@ A recording loaded with `M3Session().load_eit` holds the m3resp data next to the
 - The Draeger, Sentec and Timpel readers check the time axis with `m3resp.data.time_axis.check_loaded_time_axis`. Times that do not increase, steps that differ from the median step by more than 0.1 %, and a sample frequency that differs from 1 / median step by more than 0.1 % raise a `ValueError`. A gap (a step longer than 1.5 median steps) gives a `UserWarning` with its place and length. A `sample_frequency` given to `read_draeger` must match the time axis within 0.1 % (#150).
 - `read_sentec`: without a sample frequency in the file, the sample frequency is 1 / the median step of the time stamps (it was 50.2 Hz) (#150).
 - The EIT Butterworth filter, `mdn_filter` and `detect_rates` give one `UserWarning` when the time axis has gaps or uneven steps, for example after a join of files with a pause. They treat the samples as evenly spaced (#188).
+- Ventilator signals and breaths use the time axis that the reader gives in `metadata["time"]`, after the check of the time axis. Ventilator data from an EIT file has the EIT frame times, so it starts at the time of day as the EIT data does. Without `metadata["fs"]`, the sample frequency is 1 / the median step. The synchronization reads the first time of each recording from its time axis, also for EMG and ventilator data. The ventilator slicing and the synchronization traces use the same times (#187).
 
 ### The EIT steps pass Signals
 
