@@ -59,20 +59,19 @@ def read_eit_file(
     path: str | os.PathLike[str],
     vendor: Any,
     *,
-    sample_frequency: float | None = None,
     first_frame: int | None = 0,
     max_n_frames: int | None = None,
 ) -> EITFileData:
     """Read one EIT file of a Draeger, Sentec or Timpel device.
 
+    The sample frequency of a Draeger or Sentec file comes from its frame
+    times. A Timpel file holds no times, so its frames are 1 / 50 s apart; to
+    read a Timpel file at another sample frequency, call ``read_timpel``.
+
     Args:
         path (str | os.PathLike[str]): The file.
         vendor (Any): The device maker: ``"draeger"``, ``"sentec"`` or
             ``"timpel"``, in lower case.
-        sample_frequency (float | None): The sample frequency in Hz.
-            ``None`` uses the value of the reader: the estimate from the
-            frame times for Draeger, the value in the file (or 50.2 Hz) for
-            Sentec, and 50 Hz for Timpel.
         first_frame (int | None): The index of the first frame to read,
             counted from 0. ``None`` means 0.
         max_n_frames (int | None): The largest number of frames to read.
@@ -96,7 +95,6 @@ def read_eit_file(
         raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), str(path))
     return reader(
         path,
-        sample_frequency=sample_frequency,
         first_frame=first_frame,
         max_n_frames=max_n_frames,
     )

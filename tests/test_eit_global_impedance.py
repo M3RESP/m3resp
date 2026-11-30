@@ -7,6 +7,7 @@ import os
 
 import numpy as np
 import pytest
+from reference.eitprocessing._sentec import sentec_with_stated_frequency
 
 from m3resp.core.session import M3Session
 from m3resp.data import Signal
@@ -78,7 +79,8 @@ def test_filtered_global_impedance_equals_eitprocessing(dataset):
             },
         ],
     }
-    filtered = run_workflow(spec, session=M3Session()).value("filtered_eit")
+    with sentec_with_stated_frequency():
+        filtered = run_workflow(spec, session=M3Session()).value("filtered_eit")
     upstream = signal_to_eit_data(filtered).get_summed_impedance()
 
     result = global_impedance(filtered)

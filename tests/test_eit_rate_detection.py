@@ -12,6 +12,7 @@ import warnings
 
 import numpy as np
 import pytest
+from reference.eitprocessing._sentec import sentec_with_stated_frequency
 
 from m3resp.data import Signal
 from m3resp.eit.io import read_eit_file
@@ -39,15 +40,20 @@ CAPTURE_KEYS = (
 
 @pytest.fixture(scope="module")
 def images() -> dict[str, Signal]:
-    """The EIT images of the 3 test files, read by m3resp."""
+    """The EIT images of the 3 test files, read by m3resp.
 
-    return {
-        dataset: read_eit_file(
-            os.path.join(REPO_ROOT, MANIFEST["inputs"][dataset]["file"]),
-            MANIFEST["inputs"][dataset]["vendor"],
-        ).pixel_impedance
-        for dataset in DATASETS
-    }
+    The Sentec file is read with the sample frequency that it states, as in
+    the golden files.
+    """
+
+    with sentec_with_stated_frequency():
+        return {
+            dataset: read_eit_file(
+                os.path.join(REPO_ROOT, MANIFEST["inputs"][dataset]["file"]),
+                MANIFEST["inputs"][dataset]["vendor"],
+            ).pixel_impedance
+            for dataset in DATASETS
+        }
 
 
 def _synthetic_pixels(

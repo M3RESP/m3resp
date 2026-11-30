@@ -84,20 +84,6 @@ _LOAD_OUTPUTS = (
             description="Device maker of the recording. For other files, use 'eit.load_custom'.",
         ),
         StepParameter(
-            name="sample_frequency",
-            value_type="number",
-            required=False,
-            default=None,
-            unit="Hz",
-            minimum=0,
-            description=(
-                "Sampling rate of the recording. Left unset, Draeger files are "
-                "read from the file itself, Timpel assumes 50 Hz and Sentec "
-                "50.2 Hz. Setting it on a Draeger file warns if it disagrees "
-                "with what the file says."
-            ),
-        ),
-        StepParameter(
             name="first_frame",
             value_type="integer",
             required=False,
@@ -125,20 +111,20 @@ def load(
     *,
     file_path: str | list[str],
     vendor: str,
-    sample_frequency: float | None = None,
     first_frame: int = 0,
     max_n_frames: int | None = None,
 ) -> dict[str, Any]:
     """Load an EIT recording and add its raw signals to the session.
 
-    Loading and signal conversion are recorded in the session's history.
+    Loading and signal conversion are recorded in the session's history. The
+    sampling rate comes from the frame times of a Draeger or Sentec file, and
+    is 50 Hz for a Timpel file.
 
     Args:
         session: Session that loads and stores the recording and signals.
         file_path: EIT recording to read, or a list of files joined in the
             given order.
         vendor: Device maker: ``"draeger"``, ``"sentec"`` or ``"timpel"``.
-        sample_frequency: Sampling rate in Hz; ``None`` uses the reader's value.
         first_frame: Index of the first frame to read, starting at zero.
         max_n_frames: Maximum number of frames to read; ``None`` reads to the end.
 
@@ -155,8 +141,6 @@ def load(
     """
 
     read_options: dict[str, Any] = {"first_frame": first_frame}
-    if sample_frequency is not None:
-        read_options["sample_frequency"] = sample_frequency
     if max_n_frames is not None:
         read_options["max_n_frames"] = max_n_frames
 
@@ -170,7 +154,6 @@ def load(
             operation="eit.load",
             parameters={
                 "vendor": vendor,
-                "sample_frequency": sample_frequency,
                 "first_frame": first_frame,
                 "max_n_frames": max_n_frames,
             },

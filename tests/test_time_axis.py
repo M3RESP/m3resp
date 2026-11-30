@@ -11,6 +11,7 @@ from m3resp.data import Signal
 from m3resp.data.time_axis import (
     check_loaded_time_axis,
     describe_time_axis,
+    estimate_sample_frequency,
     warn_for_uneven_time_axis,
 )
 from m3resp.eit.processing import butterworth_filter_pixels
@@ -105,6 +106,32 @@ def test_several_gaps_name_the_first_one() -> None:
 
 def test_fewer_than_two_samples_are_not_checked() -> None:
     assert np.isnan(check_loaded_time_axis([1.0], FS, name="file.bin").median_step)
+
+
+@pytest.mark.parametrize(
+    ("time", "expected"),
+    [
+        (_time(), 20.0),
+        # Whole microseconds of a 50.8626272 Hz clock: steps of 19,660 and
+        # 19,661 microseconds.
+        (np.floor(np.arange(5000) * 1e6 / 50.8626272) / 1e6, 50.8626),
+    ],
+)
+def test_the_sample_frequency_is_one_over_the_mean_step(
+    time: np.ndarray, expected: float
+) -> None:
+    assert estimate_sample_frequency(time, name="file.bin") == expected
+
+
+def test_a_gap_does_not_change_the_estimated_sample_frequency() -> None:
+    time = _with_gap(_time(), at=40, seconds=3.0)
+
+    assert estimate_sample_frequency(time, name="file.bin") == FS
+
+
+def test_one_sample_gives_no_estimated_sample_frequency() -> None:
+    with pytest.raises(ValueError, match="file.bin has 1 sample"):
+        estimate_sample_frequency([1.0], name="file.bin")
 
 
 def test_a_step_before_a_filter_warns_once_for_gaps_and_uneven_steps() -> None:

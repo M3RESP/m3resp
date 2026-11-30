@@ -312,8 +312,7 @@ class EITProcessingAdapter:
             path: The EIT file to read, or a list of files recorded one after
                 the other.
             vendor: ``"draeger"``, ``"sentec"`` or ``"timpel"``.
-            **kwargs: ``sample_frequency``, ``first_frame`` and
-                ``max_n_frames`` for the reader; ``label``, ``name`` and
+            **kwargs: ``first_frame`` and ``max_n_frames`` for the reader; ``label``, ``name`` and
                 ``description`` for the Sequence.
 
         Returns:
@@ -347,12 +346,11 @@ class EITProcessingAdapter:
             for key in ("label", "name", "description")
             if key in kwargs
         }
-        unknown = set(kwargs) - {"sample_frequency", "first_frame", "max_n_frames"}
+        unknown = set(kwargs) - {"first_frame", "max_n_frames"}
         if unknown:
             raise TypeError(
                 f"Unknown EIT loading option(s) {sorted(unknown)}. Known: "
-                "sample_frequency, first_frame, max_n_frames, label, name, "
-                "description."
+                "first_frame, max_n_frames, label, name, description."
             )
 
         paths = eit_file_paths(path)

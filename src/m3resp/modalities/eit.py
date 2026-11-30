@@ -125,7 +125,7 @@ class EITRecording:
 EITLoaderChoice = Literal["auto", "vendor", "custom"]
 
 #: The reading options of the vendor readers (``m3resp.eit.io.read_eit_file``).
-_READ_OPTIONS = ("sample_frequency", "first_frame", "max_n_frames")
+_READ_OPTIONS = ("first_frame", "max_n_frames")
 
 
 def _read_vendor_files(
@@ -136,8 +136,8 @@ def _read_vendor_files(
     Args:
         paths (tuple[Path, ...]): The files, in recording order.
         vendor (str | None): ``"draeger"``, ``"sentec"`` or ``"timpel"``.
-        **options (Any): ``sample_frequency``, ``first_frame`` and
-            ``max_n_frames`` for ``m3resp.eit.io.read_eit_file``.
+        **options (Any): ``first_frame`` and ``max_n_frames`` for
+            ``m3resp.eit.io.read_eit_file``.
 
     Returns:
         EITFileData: The data of all files, joined in the given order.
@@ -201,9 +201,8 @@ def load(
             ``custom_loader(path, vendor=..., **kwargs)`` that returns an
             ``EITFileData``. With ``loader="custom"``, ``vendor`` is None.
         loader (EITLoaderChoice): ``"auto"``, ``"vendor"`` or ``"custom"``.
-        **kwargs (Any): For the vendor reader: ``sample_frequency`` (Hz),
-            ``first_frame`` and ``max_n_frames``. For a custom loader: its
-            own options.
+        **kwargs (Any): For the vendor reader: ``first_frame`` and
+            ``max_n_frames``. For a custom loader: its own options.
 
     Returns:
         EITRecording: The recording.
