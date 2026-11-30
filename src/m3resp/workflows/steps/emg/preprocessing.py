@@ -16,7 +16,7 @@ which breath detection reads.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, cast, get_args
 
 import numpy as np
 
@@ -27,7 +27,7 @@ from m3resp.emg.processing.defaults import (
     default_low_pass_hz,
     notch_max_frequency_hz,
 )
-from m3resp.processing.windows import ENVELOPE_METHODS
+from m3resp.processing.windows import ENVELOPE_METHODS, EnvelopeMethod
 from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
 
 from ._shared import (
@@ -63,18 +63,14 @@ def _filter_input(processed_emg: Any, step_name: str) -> tuple[str, np.ndarray]:
             "processed EMG has already been cleaned of ECG. Move the filter "
             "step before the ECG-removal step."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
     key = "filtered" if processed_emg.get("filtered") is not None else "raw_channel"
     if processed_emg.get(key) is None:
         msg = (
             f"{step_name}: the processed EMG holds no samples; start it with "
             "'emg.select_channel' or 'emg.preprocess'."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
     return key, np.asarray(processed_emg[key], dtype=float)
 
 
@@ -394,9 +390,7 @@ def bandpass_filter(
             f"emg.bandpass_filter: high_pass_hz ({high_pass_hz}) must be below "
             f"low_pass_hz ({effective_low_pass_hz})."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
     filtered = session.emg_adapter.bandpass_filter_emg(
         values,
         sample_frequency=fs,
@@ -458,7 +452,7 @@ def bandpass_filter(
             value_type="choice",
             required=False,
             default="rms",
-            choices=ENVELOPE_METHODS,
+            choices=get_args(ENVELOPE_METHODS),
             description=(
                 "rms (root mean square, the usual sEMG envelope), arv (average "
                 "rectified value) or median (median of the absolute signal, "
@@ -518,16 +512,18 @@ def envelope(
     """
 
     _require_positive_seconds("window_seconds", window_seconds)
-    if method not in ENVELOPE_METHODS:
-        msg = f"emg.envelope: method must be one of {ENVELOPE_METHODS}; got {method!r}."
-        raise ValueError(
-            msg
-        )
+
+    if method not in get_args(ENVELOPE_METHODS):
+        msg = f"emg.envelope: method must be one of {get_args(ENVELOPE_METHODS)}; got {method!r}."
+        raise ValueError(msg)
     source = resolve_emg_source(processed_emg, source, "emg.envelope")
     fs = float(processed_emg["fs"])
     values = np.asarray(processed_emg[source], dtype=float)
     envelope_values = session.emg_adapter.emg_envelope(
-        values, sample_frequency=fs, window_seconds=window_seconds, method=method
+        values,
+        sample_frequency=fs,
+        window_seconds=window_seconds,
+        method=cast(EnvelopeMethod, method),
     )
     settings = {
         "envelope_window_seconds": window_seconds,
@@ -714,9 +710,7 @@ def preprocess(
             "'emg.envelope' step, which computes the envelope after ECG "
             "removal. Set them there."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
     processed_emg = session.preprocess_emg(
         variant=variant,
         channel=channel,

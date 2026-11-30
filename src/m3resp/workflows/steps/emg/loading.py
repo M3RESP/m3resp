@@ -83,9 +83,7 @@ def load(
             "emg.load 'loader_options' must be a mapping of keyword arguments "
             f"for M3Session.load_emg(), got {type(loader_options).__name__}."
         )
-        raise TypeError(
-            msg
-        )
+        raise TypeError(msg)
 
     session.load_emg(file_path, verbose=False, **dict(loader_options or {}))
     return {

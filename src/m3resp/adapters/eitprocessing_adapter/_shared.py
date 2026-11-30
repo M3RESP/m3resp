@@ -127,9 +127,7 @@ def filter_pixels_preserving_gaps(
             "those pixels first. Pixels missing for the whole recording need "
             "no action - they stay missing through the filter."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
 
     unmeasured = missing_per_pixel == n_samples
     placeholder = values.copy()
@@ -211,9 +209,7 @@ def continuous_data_to_signal(
             "cannot be trusted for a transformed signal, since upstream "
             "filter operations may silently leave a stale value there."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
 
     return Signal(
         values=obj.values,
@@ -289,9 +285,7 @@ def sparse_data_to_interval_data(
             f"Got {len(values)} per-breath values but {len(breaths)} breaths; "
             "the breaths must be the ones the values were computed over."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
     name = getattr(obj, "label", None) or getattr(obj, "name", None) or "parameter"
     unit = getattr(obj, "unit", None)
     per_breath: list[Any] | np.ndarray = values

@@ -23,9 +23,7 @@ def _load_resurfemg_synthetic() -> Any:
             "dependency `resurfemg`. Install m3resp with the EMG/all extra or "
             "disable generate_emg and generate_ventilator."
         )
-        raise RuntimeError(
-            msg
-        ) from exc
+        raise RuntimeError(msg) from exc
 
 
 @contextlib.contextmanager

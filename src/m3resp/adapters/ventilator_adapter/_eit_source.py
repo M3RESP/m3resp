@@ -54,9 +54,7 @@ def _continuous_data_items(sequence: Any) -> list[tuple[str, Any]]:
             "eitprocessing Sequence (with `.continuous_data`), got "
             f"{type(sequence).__name__}."
         )
-        raise TypeError(
-            msg
-        )
+        raise TypeError(msg)
     try:
         return list(collection.items())
     except AttributeError:  # pragma: no cover - defensive
@@ -128,9 +126,7 @@ def _sample_frequency(channels: list[Any], fs: float | None) -> float:
         "Ventilator channels from this EIT recording carry no sample "
         "frequency and no usable time axis. Pass `fs=` explicitly."
     )
-    raise TypeError(
-        msg
-    )
+    raise TypeError(msg)
 
 
 def ventilator_payload_from_sequence(
@@ -169,9 +165,7 @@ def ventilator_payload_from_sequence(
             f"Unknown ventilator channel(s) {unknown}. Known channels: "
             f"{sorted(CHANNEL_CATEGORIES)}."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
 
     specs, _, values_by_index = _sequence_channel_specs(sequence, requested)
     available = available_ventilator_channels(sequence)
@@ -184,9 +178,7 @@ def ventilator_payload_from_sequence(
             "ventilator waveforms only when Medibus was connected during "
             "recording; the pressure-pod channels need a pressure pod."
         )
-        raise UnsupportedWorkflowError(
-            msg
-        )
+        raise UnsupportedWorkflowError(msg)
 
     resolved = [values_by_index[spec.index or 0] for spec in specs]
     sample_frequency = _sample_frequency(resolved, fs)
@@ -206,9 +198,7 @@ def ventilator_payload_from_sequence(
                 "so this usually means the ventilator was not connected, or "
                 "that no pressure pod was attached."
             )
-            raise UnsupportedWorkflowError(
-                msg
-            )
+            raise UnsupportedWorkflowError(msg)
         rows.append(values)
 
     lengths = {row.size for row in rows}
@@ -218,9 +208,7 @@ def ventilator_payload_from_sequence(
             f"lengths {sorted(lengths)}; they are expected to share one time "
             "axis."
         )
-        raise UnsupportedWorkflowError(
-            msg
-        )
+        raise UnsupportedWorkflowError(msg)
 
     time = np.asarray(getattr(resolved[0], "time", ()), dtype=float)
     return {

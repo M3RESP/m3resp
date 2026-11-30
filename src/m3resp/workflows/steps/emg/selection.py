@@ -213,18 +213,14 @@ def _failed_flags_per_breath(
                     f"Quality flag '{name}' is not a per-breath flag, so it "
                     "cannot be used to remove breaths."
                 )
-                raise ValueError(
-                    msg
-                )
+                raise ValueError(msg)
             latest[int(peak)] = flag.passed
         if not latest:
             msg = (
                 f"No EMG quality flag named '{name}' was found. Run the step "
                 "that produces it before 'emg.remove_invalid_breaths'."
             )
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
         for peak, passed in latest.items():
             position = position_of_peak.get(peak)
             if position is not None and not passed:
@@ -247,7 +243,5 @@ def _keep_rows(name: str, value: Any, keep: np.ndarray) -> Any:
             f"'{name}' has {len(array)} values but there are {len(keep)} "
             "breaths; they must match one to one."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
     return array[keep]

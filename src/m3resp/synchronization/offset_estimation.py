@@ -64,9 +64,7 @@ def estimate_sync_offset(
 
     if method not in _METHODS:
         msg = f"Unknown method {method!r}; expected one of {sorted(_METHODS)}"
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
 
     return SyncOffsetResult(
         offset_seconds=float(manual_offset_seconds),

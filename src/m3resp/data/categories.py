@@ -201,9 +201,7 @@ def load_category_aliases(path: str | Path, *, replace: bool = False) -> dict[st
             f"Category alias file {resolved} must be a mapping of "
             f"alias -> canonical category, got {type(raw).__name__}."
         )
-        raise TypeError(
-            msg
-        )
+        raise TypeError(msg)
 
     if replace:
         reset_category_aliases()

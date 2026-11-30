@@ -81,9 +81,7 @@ def resolve_value(value: Any, inputs: dict[str, Any]) -> Any:
                 f"Workflow references unknown input '@{ref}'. "
                 f"Declared inputs: {available}."
             )
-            raise WorkflowSpecError(
-                msg
-            )
+            raise WorkflowSpecError(msg)
         return inputs[ref]
     if isinstance(value, list):
         return [resolve_value(item, inputs) for item in value]
@@ -137,9 +135,7 @@ class WorkflowContext:
                 f"Workflow step requested missing context key '{key}'. "
                 f"Available keys: {available}."
             )
-            raise WorkflowSpecError(
-                msg
-            ) from exc
+            raise WorkflowSpecError(msg) from exc
 
     def set(self, key: str, value: Any) -> None:
         """Store value under key, replacing any existing value."""

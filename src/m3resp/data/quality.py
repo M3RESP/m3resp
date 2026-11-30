@@ -61,9 +61,7 @@ class QualityFlag:
                 f"Unknown QualityFlag.severity {self.severity!r}; expected one "
                 f"of {sorted(_VALID_SEVERITIES)}"
             )
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
 
     def to_dict(self) -> dict[str, Any]:
         """JSON-serializable representation, one key per field in field order.

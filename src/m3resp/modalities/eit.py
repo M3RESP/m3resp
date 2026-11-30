@@ -69,17 +69,13 @@ def load(
                 "A custom EIT loader takes no vendor; pass reading options "
                 "for the loader as keyword arguments."
             )
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
         sequence = eit_adapter.load_with_custom_loader(source, **kwargs)
     elif loader == "auto":
         sequence = eit_adapter.load(source, vendor=vendor, **kwargs)
     else:
         msg = f"loader must be 'auto', 'eitprocessing' or 'custom'; got {loader!r}."
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
     raw = None
     global_impedance = None
     if hasattr(sequence, "eit_data"):
@@ -123,9 +119,7 @@ def frame_window(
             f"recording's length); got start={start_seconds!r}, "
             f"end={end_seconds!r}."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
 
     start_index = int(np.searchsorted(time, time[0] + start, side="left"))
     end_index = (

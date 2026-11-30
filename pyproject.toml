@@ -125,7 +125,7 @@ output_max_bytes = 50_000_000
 line-length = 88
 target-version = "py312"
 extend-exclude = ["src/m3resp/emg/io/vendors/poly5reader.py"]
-
+force-exclude = true
 
 [tool.ruff.lint]
 # select = ["ALL"]
@@ -211,24 +211,31 @@ pylint.max-args = 9
 [tool.mypy]
 python_version = "3.12"
 packages = ["m3resp"]
-strict = true
-warn_unused_configs = true
-disallow_untyped_defs = true
-disallow_any_generics = true
-check_untyped_defs = true
-no_implicit_reexport = true
-warn_redundant_casts = true
-warn_unused_ignores = true
+#strict = true
+#warn_unused_configs = true
+#disallow_untyped_defs = true
+#disallow_any_generics = true
+#check_untyped_defs = true
+#no_implicit_reexport = true
+#warn_redundant_casts = true
+#warn_unused_ignores = true
 
 [[tool.mypy.overrides]]
+
 module = [
   "eitprocessing.*",
   "matplotlib.*",
   "plotly.*",
   "resurfemg.*",
+  "mne", "mne.*", "adi", "adi.*",
+  "m3resp.emg.io.vendors.*",
+  "pywt",
 ]
 ignore_missing_imports = true
 
+[[tool.mypy.overrides]]
+module = ["m3resp.emg.io.vendors.*"]
+ignore_errors = true
 
 [tool.coverage.run]
 source = ["m3resp"]

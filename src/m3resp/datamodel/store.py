@@ -147,9 +147,7 @@ class DataModelStore:
                 f"Unknown {annotation.target_type} target id referenced: "
                 f"{annotation.target_id!r}"
             )
-            raise DataModelStoreError(
-                msg
-            )
+            raise DataModelStoreError(msg)
         self.quality_annotations[annotation.quality_annotation_id] = annotation
         return annotation
 

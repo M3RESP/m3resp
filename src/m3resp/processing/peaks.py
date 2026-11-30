@@ -190,7 +190,7 @@ def detect_emg_breath_peaks(
     )
     if distance_samples is not None:
         peaks = merge_close_peaks(
-            peaks, envelope, min_distance_samples=distance_samples
+            peaks, envelope, min_distance_samples=int(distance_samples)
         )
     return peaks
 

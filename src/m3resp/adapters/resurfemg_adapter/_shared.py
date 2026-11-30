@@ -85,7 +85,6 @@ def _load_biopac_txt(path: str) -> dict[str, Any]:
     ``(n_channels, n_samples)`` and ``metadata["fs"]`` populated.
     """
 
-
     with open(path, encoding="utf-8", errors="replace") as handle:
         header: list[str] = [handle.readline().rstrip("\n") for _ in range(3)]
 
@@ -183,9 +182,7 @@ def _choose_emg_channel(n_channels: int, labels: Sequence[str] | None) -> int:
         "for example preprocess_emg(channel=1), or "
         'session.run_preset("emg", config={"preprocess": {"channel": 1}}).'
     )
-    raise UnresolvedChannelError(
-        msg
-    )
+    raise UnresolvedChannelError(msg)
 
 
 def _emg_optional_dependency_error() -> OptionalDependencyError:
@@ -207,9 +204,7 @@ def _require_index_array(name: str, value: Any) -> np.ndarray:
     array = np.asarray(value)
     if array.ndim != 1:
         msg = f"{name} must be a 1D array of indices; got shape {array.shape}."
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
     return array.astype(int)
 
 
@@ -249,18 +244,14 @@ def _require_integer_valued_sample_frequency(sample_frequency: float) -> int:
 
     if not np.isfinite(sample_frequency) or sample_frequency <= 0:
         msg = f"sample_frequency must be finite and positive; got {sample_frequency!r}."
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
     if float(sample_frequency).is_integer():
         return int(sample_frequency)
     msg = (
         "sample_frequency must be an exact integer value for this operation "
         f"(ReSurfEMG requires an int internally); got {sample_frequency!r}."
     )
-    raise ValueError(
-        msg
-    )
+    raise ValueError(msg)
 
 
 def _computed_category(postprocessed: dict[str, Any], category: str) -> dict[str, Any]:

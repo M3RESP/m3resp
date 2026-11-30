@@ -77,9 +77,7 @@ def _airway_pressure(ventilator_signals: Any, step_name: str) -> tuple[np.ndarra
             f"{step_name} needs an 'airway_pressure' channel; ask "
             "ventilator.channels for it (e.g. airway_pressure_channel=0)."
         )
-        raise MissingModalityDataError(
-            msg
-        )
+        raise MissingModalityDataError(msg)
     units = ventilator_signals.get("units") or {}
     unit = units.get(key) or ventilator_signals.get("unit") or "cmH2O"
     return np.asarray(values, dtype=float), str(unit)

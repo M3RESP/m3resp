@@ -243,9 +243,7 @@ def _check_anchor(anchor: str) -> None:
 
     if anchor not in _ANCHORS:
         msg = f"anchor ({anchor!r}) must be one of 'start', 'extremum', 'end'"
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
 
 
 def _anchor_time(breath: BreathEvent, anchor: str) -> float | None:

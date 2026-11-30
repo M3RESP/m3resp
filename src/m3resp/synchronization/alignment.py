@@ -89,9 +89,7 @@ def align_events_manual_offset(
                 "Manual offset alignment supports only Event, Interval and "
                 "BreathEvent objects."
             )
-            raise TypeError(
-                msg
-            )
+            raise TypeError(msg)
     return aligned
 
 
@@ -167,10 +165,10 @@ def _event_modality(event: Any) -> str:
 
     if isinstance(event, (Interval, Event)):
         return event.modality
-    msg = "Manual offset alignment supports only Event, Interval and BreathEvent objects."
-    raise TypeError(
-        msg
+    msg = (
+        "Manual offset alignment supports only Event, Interval and BreathEvent objects."
     )
+    raise TypeError(msg)
 
 
 def compute_offsets_from_timestamps(
@@ -188,9 +186,7 @@ def compute_offsets_from_timestamps(
 
     if reference_modality not in timestamps:
         msg = f"reference_modality {reference_modality!r} is not in timestamps"
-        raise KeyError(
-            msg
-        )
+        raise KeyError(msg)
     reference_time = timestamps[reference_modality]
     return {modality: value - reference_time for modality, value in timestamps.items()}
 

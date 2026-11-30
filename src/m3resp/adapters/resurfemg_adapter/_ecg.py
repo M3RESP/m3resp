@@ -106,14 +106,10 @@ class _EcgMixin:
         peaks = _require_index_array("peak_indices", peak_indices)
         if fill_method not in (0, 1, 2, 3):
             msg = f"fill_method must be one of 0, 1, 2, 3; got {fill_method!r}."
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
         if gate_width_samples <= 0:
             msg = f"gate_width_samples must be positive; got {gate_width_samples!r}."
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
         return np.asarray(
             gating(
                 array,

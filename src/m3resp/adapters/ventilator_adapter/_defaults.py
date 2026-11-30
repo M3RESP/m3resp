@@ -144,9 +144,7 @@ class _DefaultsMixin:
                 "`preprocess_ventilator()`. Pass `detector=callable` to "
                 "normalize custom detections."
             )
-            raise UnsupportedWorkflowError(
-                msg
-            )
+            raise UnsupportedWorkflowError(msg)
 
         key = channel or primary_channel(processed_ventilator, "volume")
         if key is None or key not in processed_ventilator:
@@ -156,9 +154,7 @@ class _DefaultsMixin:
                 "Pass `channel=` to detect on a different one, or "
                 "`detector=callable` to normalize custom detections."
             )
-            raise UnsupportedWorkflowError(
-                msg
-            )
+            raise UnsupportedWorkflowError(msg)
 
         volume = np.asarray(processed_ventilator[key], dtype=float)
         sample_frequency = float(processed_ventilator["fs"])

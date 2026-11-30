@@ -271,9 +271,7 @@ def _pixel_breath_intervals(
             "eit.pixel_breaths: the breaths found on 'timing_data' do not match "
             f"the {len(expected)} breaths PixelBreath used (found {len(found)})."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
     return breaths
 
 
@@ -410,9 +408,7 @@ def pixel_breaths(
             f"{named}, or empty (`null` in a YAML spec, `None` from Python); "
             f"got {phase_correction_mode!r}."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
 
     result = session.eit_adapter.find_pixel_breaths(
         eit_data,

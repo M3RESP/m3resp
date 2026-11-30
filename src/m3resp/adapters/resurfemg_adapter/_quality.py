@@ -152,9 +152,7 @@ class _QualityMixin:
                 "interpeak_distance needs at least two peaks in each of "
                 "ecg_peak_indices and emg_peak_indices."
             )
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
         return bool(interpeak_dist(ecg_peaks, emg_peaks, threshold=threshold))
 
     def percentage_under_baseline(

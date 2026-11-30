@@ -67,9 +67,7 @@ def interpolate_to_time[SignalT: TimeSeries](
             f"interpolate_to_time needs a signal with at least 2 samples, got "
             f"{signal.n_samples}."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
     old_time = np.asarray(signal.time, dtype=float)
     _check_time_axis(old_time, "signal.time")
 

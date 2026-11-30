@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, cast
 
 from m3resp.core.exceptions import OptionalDependencyError, UnsupportedWorkflowError
 from m3resp.data.events import BreathEvent
@@ -32,7 +32,7 @@ from m3resp.processing.peaks import (
     merge_close_peaks,
 )
 from m3resp.processing.ventilator import estimate_peep
-from m3resp.processing.windows import rolling_envelope
+from m3resp.processing.windows import EnvelopeMethod, rolling_envelope
 
 from ._protocols import _PostprocessingOpsProtocol
 from ._shared import (
@@ -274,9 +274,7 @@ class _DefaultsMixin:
                 "EMG preprocessing requires the optional dependency `resurfemg`. "
                 'Install with `pip install "m3resp[emg]"`.'
             )
-            raise OptionalDependencyError(
-                msg
-            ) from exc
+            raise OptionalDependencyError(msg) from exc
 
         if low_pass_hz is None:
             low_pass_hz = default_low_pass_hz(sample_frequency)
@@ -352,7 +350,7 @@ class _DefaultsMixin:
         return rolling_envelope(
             values,
             window_length=max(1, int(window_seconds * sample_frequency)),
-            method=method,
+            method=cast(EnvelopeMethod, method),
         )
 
     def _detect_breaths_default(
@@ -402,18 +400,14 @@ class _DefaultsMixin:
                 "`preprocess_emg()`. Pass `detector=callable` to normalize "
                 "custom detections."
             )
-            raise UnsupportedWorkflowError(
-                msg
-            )
+            raise UnsupportedWorkflowError(msg)
         if processed_emg["envelope"] is None:
             msg = (
                 "EMG breath detection needs an EMG envelope, and the processed "
                 "EMG has none. Add an 'emg.envelope' step after filtering and "
                 "ECG removal."
             )
-            raise UnsupportedWorkflowError(
-                msg
-            )
+            raise UnsupportedWorkflowError(msg)
 
         fs = float(processed_emg["fs"])
         envelope = processed_emg["envelope"]
@@ -540,18 +534,14 @@ class _DefaultsMixin:
                 "Default EMG postprocessing expects processed EMG data from "
                 "`preprocess_emg()`."
             )
-            raise UnsupportedWorkflowError(
-                msg
-            )
+            raise UnsupportedWorkflowError(msg)
         if processed_emg["envelope"] is None:
             msg = (
                 "EMG postprocessing needs an EMG envelope, and the processed "
                 "EMG has none. Add an 'emg.envelope' step after filtering and "
                 "ECG removal."
             )
-            raise UnsupportedWorkflowError(
-                msg
-            )
+            raise UnsupportedWorkflowError(msg)
 
         envelope = np.asarray(processed_emg["envelope"], dtype=float)
         fs = float(processed_emg["fs"])

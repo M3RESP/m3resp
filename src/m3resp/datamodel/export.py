@@ -63,9 +63,7 @@ def export_store(
             "require_complete=True has no effect with validate=False: the "
             "completeness checks are part of the validation. Drop one of them."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
 
     out_path = Path(out_dir)
     out_path.mkdir(parents=True, exist_ok=True)

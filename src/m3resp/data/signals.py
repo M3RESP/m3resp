@@ -100,9 +100,7 @@ class Signal(TimeSeries):
                 f"Unknown Signal.processing_state {self.processing_state!r}; "
                 f"expected one of {sorted(_VALID_PROCESSING_STATES)}"
             )
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
         if (
             self.derived_from is not None
             and self.derived_from not in _VALID_PROCESSING_STATES
@@ -111,9 +109,7 @@ class Signal(TimeSeries):
                 f"Unknown Signal.derived_from {self.derived_from!r}; expected "
                 f"one of {sorted(_VALID_PROCESSING_STATES)}"
             )
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
 
     def __eq__(self, other: object) -> bool:
         # TimeSeries.__eq__ already handles `values`/`time` array comparison

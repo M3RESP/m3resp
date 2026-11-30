@@ -49,17 +49,13 @@ class TimeSeries:
                 f"time must be 1-dimensional (one timestamp per sample), got "
                 f"shape {self.time.shape}"
             )
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
         if self.values.shape[0] != self.time.shape[0]:
             msg = (
                 "values and time must have the same length along the time "
                 f"axis (got {self.values.shape[0]} and {self.time.shape[0]})"
             )
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
         other_axes_matching_time = [
             axis
             for axis, length in enumerate(self.values.shape[1:], start=1)

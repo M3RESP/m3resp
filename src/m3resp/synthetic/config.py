@@ -257,9 +257,7 @@ def load_synthetic_generator_config(path: str) -> SyntheticGeneratorConfig:
             "YAML configuration requires `PyYAML`. Install the project "
             "dependencies or construct SyntheticGeneratorConfig directly."
         )
-        raise RuntimeError(
-            msg
-        ) from exc
+        raise RuntimeError(msg) from exc
 
     config_path = os.path.abspath(os.path.normpath(path))
     with open(config_path, encoding="utf-8") as file_obj:

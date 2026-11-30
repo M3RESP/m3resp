@@ -186,9 +186,7 @@ def interval_data_to_rows_and_archive(
                         f"shapes {sorted(shapes)}; they cannot be stored as one "
                         "array."
                     )
-                    raise ValueError(
-                        msg
-                    )
+                    raise ValueError(msg)
                 array_key = _next_array_key(item.name, occurrence)
                 archive[array_key] = np.stack([array for _, array in arrays])
                 array_positions = {

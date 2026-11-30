@@ -341,16 +341,12 @@ def _store_compiled_outputs(
             f"Step #{compiled_step.position} '{compiled_step.operation_id}' must "
             f"return a mapping of outputs or None, got {type(result).__name__}."
         )
-        raise WorkflowSpecError(
-            msg
-        )
+        raise WorkflowSpecError(msg)
     for name, context_key in compiled_step.output_bindings.items():
         if name not in result:
             msg = (
                 f"Step #{compiled_step.position} '{compiled_step.operation_id}' "
                 f"declared output '{name}' but did not return it."
             )
-            raise WorkflowSpecError(
-                msg
-            )
+            raise WorkflowSpecError(msg)
         ctx.set(context_key, result[name])

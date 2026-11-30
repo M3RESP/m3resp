@@ -532,9 +532,7 @@ def roi_filter_by_size(
             "eit.roi_filter_by_size 'min_region_size' must be positive, "
             f"got {min_region_size!r}."
         )
-        raise ValueError(
-            msg
-        )
+        raise ValueError(msg)
 
     result = session.eit_adapter.filter_roi_by_size(
         mask, min_region_size=min_region_size, connectivity=connectivity

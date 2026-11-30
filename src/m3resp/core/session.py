@@ -385,9 +385,7 @@ class M3Session:
                 f"Loaded: {known or 'none'}. Call load_ventilator(path"
                 f"{', name=...' if known else ''}) first."
             )
-            raise MissingModalityDataError(
-                msg
-            )
+            raise MissingModalityDataError(msg)
         return self.ventilators[key]
 
     def preprocess_eit(
@@ -436,9 +434,7 @@ class M3Session:
                 f"EIT preprocessing variant {name!r} already exists; pass "
                 "a different `variant=`, or `overwrite=True` to replace it."
             )
-            raise VariantAlreadyExistsError(
-                msg
-            )
+            raise VariantAlreadyExistsError(msg)
         preprocess = kwargs.pop("preprocess", None)
         if preprocess is None:
             result = self.eit_adapter.preprocess(recording.data, **kwargs)
@@ -504,9 +500,7 @@ class M3Session:
                 f"EMG preprocessing variant {name!r} already exists; pass "
                 "a different `variant=`, or `overwrite=True` to replace it."
             )
-            raise VariantAlreadyExistsError(
-                msg
-            )
+            raise VariantAlreadyExistsError(msg)
         result = self.emg_adapter.preprocess(recording.data, **kwargs)
         if self.emg is not None and isinstance(result, dict):
             self.emg.filtered = result.get("filtered")
@@ -611,9 +605,7 @@ class M3Session:
                 "exists; pass a different `variant=`, or `overwrite=True` to "
                 "replace it."
             )
-            raise VariantAlreadyExistsError(
-                msg
-            )
+            raise VariantAlreadyExistsError(msg)
         result = self.ventilator_adapter.preprocess(recording, **kwargs)
         if target is not None and isinstance(result, dict):
             target.airway_pressure = result.get(
@@ -851,9 +843,7 @@ class M3Session:
                 "been preprocessed, and those results would still cover the "
                 "whole recording. Reload the file, slice, then preprocess."
             )
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
 
         window = frame_window(recording, start_seconds, end_seconds)
 
@@ -876,9 +866,7 @@ class M3Session:
                     f"EIT has {window.n_samples} frames, so they cannot be cut "
                     "at the same frames."
                 )
-                raise ValueError(
-                    msg
-                )
+                raise ValueError(msg)
 
         keep_frames(
             recording, window.start_index, window.end_index, adapter=self.eit_adapter
@@ -950,15 +938,13 @@ class M3Session:
         )
         if not named:
             msg = "slice_ventilator needs a loaded ventilator recording."
-            raise MissingModalityDataError(
-                msg
-            )
+            raise MissingModalityDataError(msg)
         if name is not None:
             if name not in named:
-                msg = f"No ventilator recording named {name!r}. Loaded: {sorted(named)}."
-                raise MissingModalityDataError(
-                    msg
+                msg = (
+                    f"No ventilator recording named {name!r}. Loaded: {sorted(named)}."
                 )
+                raise MissingModalityDataError(msg)
             named = {name: named[name]}
         standalone = {
             name: recording
@@ -977,9 +963,7 @@ class M3Session:
                 "standalone ventilator export, pass source='ventilator' to "
                 "load_ventilator."
             )
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
         if self.processed_variants[VENTILATOR]:
             msg = (
                 "slice_ventilator must run before preprocess_ventilator: the "
@@ -987,9 +971,7 @@ class M3Session:
                 "results would still cover the whole recording. Reload the "
                 "file, slice, then preprocess."
             )
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
 
         windows = {
             key: ventilator_sample_window(
@@ -1057,9 +1039,7 @@ class M3Session:
                     f"No EIT preprocessing variant {variant!r}; call "
                     f"preprocess_eit(variant={variant!r}, ...) first."
                 )
-                raise MissingModalityDataError(
-                    msg
-                )
+                raise MissingModalityDataError(msg)
         else:
             data = self.processed.get("eit") or self._require_raw("eit").data
         event_key = _eit_event_key(variant)
@@ -1091,9 +1071,7 @@ class M3Session:
                 f"No EMG preprocessing variant {variant!r}; call "
                 f"preprocess_emg(variant={variant!r}, ...) first."
             )
-            raise MissingModalityDataError(
-                msg
-            )
+            raise MissingModalityDataError(msg)
         return data
 
     def emg_moving_baseline(
@@ -1143,9 +1121,7 @@ class M3Session:
         processed = self._processed_emg(variant)
         if processed is None:
             msg = "No processed EMG; call preprocess_emg() first."
-            raise MissingModalityDataError(
-                msg
-            )
+            raise MissingModalityDataError(msg)
         baseline, signal, parameters = compute_moving_baseline(
             self,
             processed,
@@ -1225,9 +1201,7 @@ class M3Session:
         processed = self._processed_emg(variant)
         if processed is None:
             msg = "No processed EMG; call preprocess_emg() first."
-            raise MissingModalityDataError(
-                msg
-            )
+            raise MissingModalityDataError(msg)
         baseline, signals, _detail, parameters = compute_slopesum_baseline(
             self,
             processed,
@@ -1323,9 +1297,7 @@ class M3Session:
                     f"No ventilator preprocessing variant {variant!r}; call "
                     f"preprocess_ventilator(variant={variant!r}, ...) first."
                 )
-                raise MissingModalityDataError(
-                    msg
-                )
+                raise MissingModalityDataError(msg)
             event_key = f"ventilator_breaths:{variant}"
         else:
             data = self.processed.get(VENTILATOR)
@@ -1393,9 +1365,7 @@ class M3Session:
                     f"No EMG preprocessing variant {variant!r}; call "
                     f"preprocess_emg(variant={variant!r}, ...) first."
                 )
-                raise MissingModalityDataError(
-                    msg
-                )
+                raise MissingModalityDataError(msg)
             data = self.processed_variants["emg"][variant]
         else:
             data = self.processed.get("emg")
@@ -1788,9 +1758,7 @@ class M3Session:
     def _require_raw(self, modality: str) -> Any:
         if modality not in self.raw:
             msg = f"No raw {modality.upper()} data loaded. Call load_{modality} first."
-            raise MissingModalityDataError(
-                msg
-            )
+            raise MissingModalityDataError(msg)
         return self.raw[modality]
 
     def _extend_typed_collections_from_eit(
@@ -1843,9 +1811,7 @@ class M3Session:
                     f"Start time {key!r}: no ventilator recording named "
                     f"{name!r}. Loaded: {sorted(self.ventilators) or 'none'}."
                 )
-                raise ValueError(
-                    msg
-                )
+                raise ValueError(msg)
             clock = ventilator_clock(recording)
             if clock != VENTILATOR:
                 msg = (
@@ -1853,9 +1819,7 @@ class M3Session:
                     f"inside the {clock.upper()} file, so it always uses the "
                     f"{clock!r} start time. Give that one instead."
                 )
-                raise ValueError(
-                    msg
-                )
+                raise ValueError(msg)
 
     def _normalize_ventilator_breaths(
         self,
