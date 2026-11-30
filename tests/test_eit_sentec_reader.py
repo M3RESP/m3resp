@@ -162,7 +162,7 @@ class TestSameAsEitprocessing:
     @pytest.mark.parametrize(
         ("first_frame", "max_n_frames"), [(0, 5), (10, None), (0, 40), (5, 30)]
     )
-    def test_first_frame_and_max_frames(self, tmp_path, first_frame, max_n_frames):
+    def test_first_frame_and_max_n_frames(self, tmp_path, first_frame, max_n_frames):
         path = _write_zri(tmp_path)
         options = {"first_frame": first_frame, "max_n_frames": max_n_frames}
 
@@ -206,7 +206,7 @@ class TestFirstFrameWithMaxFrames:
         )
         assert ours.sample_frequency == whole.sample_frequency
 
-    def test_same_as_eitprocessing_without_max_frames(self, tmp_path):
+    def test_same_as_eitprocessing_without_max_n_frames(self, tmp_path):
         path = _write_zri(tmp_path)
 
         ours = read_sentec(path, first_frame=5, max_n_frames=10)

@@ -240,7 +240,7 @@ class TestSameAsEitprocessing:
     @pytest.mark.parametrize(
         ("first_frame", "max_n_frames"), [(0, 5), (10, None), (11, 9), (25, None)]
     )
-    def test_first_frame_and_max_frames(self, tmp_path, first_frame, max_n_frames):
+    def test_first_frame_and_max_n_frames(self, tmp_path, first_frame, max_n_frames):
         path = _marked_file(tmp_path)
         options = {"first_frame": first_frame, "max_n_frames": max_n_frames}
 

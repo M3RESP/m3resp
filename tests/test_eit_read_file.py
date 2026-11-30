@@ -118,7 +118,7 @@ class TestReadEitFile:
 
     @pytest.mark.parametrize("vendor", sorted(TEST_FILES))
     @pytest.mark.parametrize("max_n_frames", [0, -3])
-    def test_max_frames_below_one_raises(self, vendor, max_n_frames):
+    def test_max_n_frames_below_one_raises(self, vendor, max_n_frames):
         with pytest.raises(ValueError, match="`max_n_frames` must be at least 1"):
             read_eit_file(TEST_FILES[vendor], vendor, max_n_frames=max_n_frames)
 

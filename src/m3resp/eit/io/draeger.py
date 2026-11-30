@@ -277,9 +277,11 @@ def _phase_events(
 ) -> EventData:
     """Return the times of one min/max flag value as ``EventData``.
 
+    Only the frames whose flag equals ``flag`` give an event.
+
     Args:
-        phases (list[tuple[int, int]]): Frame index and flag of each breath
-            minimum (-1) or maximum (1).
+        phases (list[tuple[int, int]]): Frame index and flag of each frame
+            whose breath flag is not 0.
         time (NDArray): The frame times in seconds.
         flag (int): The flag to keep: -1 or 1.
         category (str): The category of the events: ``"minvalue"`` or
