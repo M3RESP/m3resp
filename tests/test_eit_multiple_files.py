@@ -86,7 +86,9 @@ def test_a_pause_between_files_is_kept_and_reported(tmp_path):
 
 @pytest.mark.parametrize("option", [{"first_frame": 10}, {"max_frames": 100}])
 def test_frame_limits_are_refused_with_several_files(two_halves, option):
-    with pytest.raises(ValueError, match="apply to each file"):
+    with pytest.raises(
+        ValueError, match="cannot be used when loading several EIT files"
+    ):
         load(M3Session(), file_path=two_halves, vendor="draeger", **option)
 
 
