@@ -90,7 +90,7 @@ def read_eit_file(
     """
     reader = _reader_for(vendor)
     first_frame = _check_first_frame(first_frame)
-    _check_max_frames(max_n_frames)
+    _check_max_n_frames(max_n_frames)
     path = Path(path)
     if not path.exists():
         raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), str(path))
@@ -116,7 +116,7 @@ def _check_first_frame(first_frame: int | None) -> int:
     return first_frame
 
 
-def _check_max_frames(max_n_frames: int | None) -> None:
+def _check_max_n_frames(max_n_frames: int | None) -> None:
     """Check that ``max_n_frames`` is ``None`` or at least 1.
 
     Raises:

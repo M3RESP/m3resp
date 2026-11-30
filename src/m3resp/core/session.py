@@ -287,9 +287,9 @@ class M3Session:
             path (str | Path | list): The EIT file to read, or a list of
                 files recorded one after the other, read as one recording.
                 The files are joined in the given order; a pause between two
-                files stays in the time axis and gives a warning. With
-                ``first_frame``/``max_n_frames`` apply to one file; use
-                ``slice_eit`` after loading several files.
+                files stays in the time axis and gives a warning.
+                ``first_frame`` and ``max_n_frames`` work with one file
+                only; use ``slice_eit`` after loading several files.
             vendor (str | None): The EIT device maker, passed to
                 the M3Resp reader (for example ``"draeger"``).
             loader (str): ``"vendor"`` reads a Draeger, Sentec or Timpel file
