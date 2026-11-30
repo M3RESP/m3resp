@@ -94,11 +94,11 @@ def _upstream_load(path, **kwargs):
 
 
 def _frame_times(event_times, raw_time) -> np.ndarray:
-    """Return the frame time of each eitprocessing event time.
+    """Return the frame time of each reference event time.
 
-    eitprocessing 1.8.7 gives the breath flags and the event markers the time
-    of day, also after midnight. `read_draeger` gives them the time of their
-    frame, which is one day later after midnight.
+    The reference reader gives the breath flags and the event markers the
+    time of day. ``read_draeger`` gives them the time of their frame, which
+    has one day added after midnight.
     """
 
     time_of_day = np.mod(raw_time, SECONDS_PER_DAY)
