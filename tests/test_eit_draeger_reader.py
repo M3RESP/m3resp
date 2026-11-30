@@ -93,6 +93,22 @@ def _upstream_load(path, **kwargs):
     return loading.load_eit_data(path, vendor="draeger", **kwargs)
 
 
+def _frame_times(event_times, raw_time) -> np.ndarray:
+    """Return the frame time of each eitprocessing event time.
+
+    eitprocessing 1.8.7 gives the breath flags and the event markers the time
+    of day, also after midnight. `read_draeger` gives them the time of their
+    frame, which is one day later after midnight.
+    """
+
+    time_of_day = np.mod(raw_time, SECONDS_PER_DAY)
+    indices = [
+        int(np.flatnonzero(np.isclose(time_of_day, t, rtol=0, atol=1e-6))[0])
+        for t in np.mod(event_times, SECONDS_PER_DAY)
+    ]
+    return np.asarray(raw_time)[indices]
+
+
 def _assert_same_as_upstream(ours, sequence) -> None:
     raw = sequence.eit_data["raw"]
     assert ours.sample_frequency == raw.sample_frequency
@@ -108,7 +124,9 @@ def _assert_same_as_upstream(ours, sequence) -> None:
     assert list(ours.events) == list(sequence.sparse_data)
     for label, data in sequence.sparse_data.items():
         marks = ours.events[label]
-        np.testing.assert_array_equal([e.time for e in marks.events], data.time)
+        np.testing.assert_array_equal(
+            [e.time for e in marks.events], _frame_times(data.time, raw.time)
+        )
         if data.values is None:
             assert marks.values is None
         else:
@@ -202,6 +220,20 @@ class TestSameAsEitprocessing:
             "event 2",
             "event 3",
         ]
+
+    def test_flags_and_markers_after_midnight_have_the_frame_time(self, tmp_path):
+        path = _marked_file(tmp_path)
+
+        ours = read_draeger(path)
+
+        time = ours.pixel_impedance.time
+        assert time[-1] > SECONDS_PER_DAY
+        events = ours.events["events_(draeger)"].events
+        minima = ours.events["minvalues_(draeger)"].events
+        maxima = ours.events["maxvalues_(draeger)"].events
+        np.testing.assert_array_equal([e.time for e in events], time[[0, 10, 20]])
+        np.testing.assert_array_equal([e.time for e in minima], time[0::3])
+        np.testing.assert_array_equal([e.time for e in maxima], time[2::3])
 
     @pytest.mark.parametrize(
         ("first_frame", "max_frames"), [(0, 5), (10, None), (11, 9), (25, None)]
