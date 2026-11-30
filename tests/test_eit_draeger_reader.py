@@ -291,6 +291,39 @@ class TestChecks:
         with pytest.warns(RuntimeWarning, match="timing error"):
             read_draeger(path)
 
+    def test_unknown_breath_flag_warns_once(self, tmp_path):
+        flags = [-1, 0, 2, 1, 0, 2, -3, 0, 1]
+        frames = [
+            _frame(1000.0 + index / 20, n_medibus=52, min_max_flag=flag)
+            for index, flag in enumerate(flags)
+        ]
+        path = _write(tmp_path / "flags.bin", frames)
+
+        with pytest.warns(RuntimeWarning) as record:
+            ours = read_draeger(path)
+
+        messages = [str(w.message) for w in record]
+        assert len(messages) == 1
+        assert messages[0].startswith(
+            "Unknown breath minimum/maximum flag values in flags.bin: "
+            "-3 (1 frame), 2 (2 frames)."
+        )
+        time = ours.pixel_impedance.time
+        minima = ours.events["minvalues_(draeger)"].events
+        maxima = ours.events["maxvalues_(draeger)"].events
+        np.testing.assert_array_equal([e.time for e in minima], time[[0]])
+        np.testing.assert_array_equal([e.time for e in maxima], time[[3, 8]])
+
+    def test_known_breath_flags_give_no_warning(self, tmp_path):
+        path = _marked_file(tmp_path)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            ours = read_draeger(path)
+
+        assert len(ours.events["minvalues_(draeger)"].events) == 10
+        assert len(ours.events["maxvalues_(draeger)"].events) == 10
+
     def test_time_that_goes_back_raises(self, tmp_path):
         frames = [_frame(t, n_medibus=52) for t in (10.0, 10.05, 10.02)]
         path = _write(tmp_path / "back.bin", frames)

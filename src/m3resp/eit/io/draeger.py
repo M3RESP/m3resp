@@ -44,6 +44,9 @@ Modified for M3RESP:
       so after midnight they are 24 hours early.
     - The error for a file of unknown size names the supported Draeger
       software versions, SW 1.2 and SW 1.3.
+    - A breath flag other than -1, 0 or 1 gives one warning for each file,
+      with the values and their number of frames. eitprocessing 1.8.7 skips
+      these frames with no message.
     - Docstrings and comments are reworded.
 
 The original copyright and license notices are retained per Apache-2.0 §4.
@@ -58,6 +61,7 @@ import mmap
 import os
 import sys
 import warnings
+from collections import Counter
 from pathlib import Path
 from typing import Any, NamedTuple
 from warnings import catch_warnings
@@ -120,8 +124,9 @@ def read_draeger(
 
     Warns:
         RuntimeWarning: If ``max_frames`` is more than the frames left after
-            ``first_frame``, a frame has a timing error, or the given sample
-            frequency differs from the estimate.
+            ``first_frame``, a frame has a timing error, a frame has a breath
+            flag other than -1, 0 or 1, or the given sample frequency differs
+            from the estimate.
     """
     path = Path(path)
     file_size = path.stat().st_size
@@ -201,6 +206,8 @@ def read_draeger(
                 phases,
                 previous_marker,
             )
+
+    _warn_unknown_phase_flags(phases, path)
 
     # The time of day starts again after 24 hours.
     time = np.unwrap(time, period=24 * 60 * 60)
@@ -445,8 +452,10 @@ def _read_frame(
         n_medibus_fields (int): The number of Medibus values in a frame.
         events (list[tuple[int, int, str]]): Frame index, marker number and
             text of each new event marker; a new one is added here.
-        phases (list[tuple[int, int]]): Frame index and flag of each breath
-            minimum (-1) or maximum (1); a new one is added here.
+        phases (list[tuple[int, int]]): Frame index and flag of each frame
+            whose breath flag is not 0: -1 for a breath minimum, 1 for a
+            maximum, or a value with no known meaning. A new one is added
+            here.
         previous_marker (int | None): The event marker of the frame before.
 
     Returns:
@@ -485,10 +494,40 @@ def _read_frame(
             RuntimeWarning,
             stacklevel=2,
         )
-    if min_max_flag in (1, -1):
+    if min_max_flag != 0:
         phases.append((index, min_max_flag))
 
     return event_marker
+
+
+def _warn_unknown_phase_flags(phases: list[tuple[int, int]], path: Path) -> None:
+    """Warn once if a breath flag is not -1, 0 or 1.
+
+    The Draeger device marks a breath minimum with -1 and a maximum with 1.
+    Frames with another flag value get no minimum or maximum event.
+
+    Args:
+        phases (list[tuple[int, int]]): Frame index and flag of each frame
+            whose breath flag is not 0.
+        path (Path): The file, for the warning text.
+
+    Warns:
+        RuntimeWarning: If a flag is not -1, 0 or 1. The warning names each
+            such value and its number of frames.
+    """
+    unknown = Counter(flag for _, flag in phases if flag not in (-1, 1))
+    if not unknown:
+        return
+    counts = ", ".join(
+        f"{flag} ({n} frame{'s' if n > 1 else ''})"
+        for flag, n in sorted(unknown.items())
+    )
+    msg = (
+        f"Unknown breath minimum/maximum flag values in {path.name}: {counts}. "
+        "The known values are -1 (minimum), 0 (none) and 1 (maximum). "
+        "These frames get no minimum or maximum event."
+    )
+    warnings.warn(msg, RuntimeWarning, stacklevel=3)
 
 
 class _MedibusField(NamedTuple):
