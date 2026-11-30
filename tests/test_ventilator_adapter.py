@@ -230,12 +230,8 @@ class TestLoad:
     def test_falls_back_to_the_resurfemg_loader(self, monkeypatch):
         # No injected loader: ventilator files share the sEMG's formats, so
         # loading delegates rather than reimplementing readers.
-        from m3resp.adapters import resurfemg_adapter
+        from m3resp.emg import ReSurfEMG
 
         payload = _payload()
-        monkeypatch.setattr(
-            resurfemg_adapter.ReSurfEMGAdapter,
-            "load",
-            lambda self, path, **kwargs: payload,
-        )
+        monkeypatch.setattr(ReSurfEMG, "load", lambda self, path, **kwargs: payload)
         assert VentilatorAdapter().load("v.txt") is payload
