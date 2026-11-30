@@ -248,16 +248,18 @@ class TestSameAsEitprocessing:
 
         _assert_same_as_upstream(ours, _upstream_load(path, **options))
 
-    def test_given_sample_frequency(self, tmp_path):
+    def test_given_sample_frequency_that_does_not_match_the_time_raises(self, tmp_path):
         path = _regular_file(tmp_path)
 
-        with pytest.warns(RuntimeWarning, match="does not match the estimated"):
-            ours = read_draeger(path, sample_frequency=25.0)
-        with pytest.warns(RuntimeWarning, match="does not match the estimated"):
-            sequence = _upstream_load(path, sample_frequency=25.0)
+        with pytest.raises(ValueError, match=r"25 Hz\) does not match its time axis"):
+            read_draeger(path, sample_frequency=25.0)
 
-        assert ours.sample_frequency == 25.0
-        _assert_same_as_upstream(ours, sequence)
+    def test_given_sample_frequency_within_the_limit_is_used(self, tmp_path):
+        path = _regular_file(tmp_path)
+
+        ours = read_draeger(path, sample_frequency=20.01)
+
+        assert ours.sample_frequency == 20.01
 
 
 class TestChecks:

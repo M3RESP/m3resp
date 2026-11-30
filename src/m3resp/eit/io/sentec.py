@@ -40,6 +40,8 @@ Modified for M3RESP:
       once `index` reaches `max_n_frames`. The fix gives the frames
       `first_frame` up to `first_frame + max_n_frames`. The results for all
       other options are unchanged.
+    - Without a sample frequency in the file, the sample frequency is
+      1 / the median step of the time stamps.
 
 The original copyright and license notices are retained per Apache-2.0 §4.
 Full attribution notice: see top-level NOTICE.md.
@@ -58,6 +60,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from m3resp.data.signals import Signal
+from m3resp.data.time_axis import check_loaded_time_axis
 from m3resp.eit.io.binreader import BinReader
 from m3resp.eit.io.file_data import EITFileData
 
@@ -85,7 +88,9 @@ def read_sentec(
         sample_frequency (float | None): The sample frequency in Hz. The
             value in the file is used when there is one; a different given
             value then gives a warning. ``None`` uses the value in the file,
-            or else 50.2 Hz.
+            or else 1 / the median step of the time stamps (50.2 Hz for a
+            single frame). The value must match the time stamps within
+            0.1 %.
         first_frame (int): The index of the first frame to read, counted
             from 0.
         max_n_frames (int | None): The largest number of frames to read.
@@ -98,12 +103,15 @@ def read_sentec(
 
     Raises:
         ValueError: If ``first_frame`` is at or after the number of frames in
-            the file.
+            the file, the time stamps do not increase, their steps differ by
+            more than 0.1 %, or the sample frequency differs from them by
+            more than 0.1 % (``check_loaded_time_axis``).
         OSError: If the size of an image does not match its width and height.
 
     Warns:
         RuntimeWarning: If the given sample frequency differs from the value
             in the file, or fewer than ``max_n_frames`` frames are read.
+        UserWarning: If the time stamps have gaps.
     """
     path = Path(path)
     time: list[float] = []
@@ -161,10 +169,14 @@ def read_sentec(
         )
         warnings.warn(msg, RuntimeWarning, stacklevel=2)
 
-    if sample_frequency is None:
-        sample_frequency = SENTEC_SAMPLE_FREQUENCY
-
     time_array = np.unwrap(np.array(time), period=np.iinfo(np.uint32).max) / 1_000_000
+
+    if sample_frequency is None:
+        sample_frequency = (
+            1.0 / float(np.median(np.diff(time_array)))
+            if time_array.size > 1
+            else SENTEC_SAMPLE_FREQUENCY
+        )
 
     pixel_signal = Signal(
         values=image,
@@ -176,6 +188,7 @@ def read_sentec(
         channel="pixel_impedance",
         source=VENDOR,
     )
+    check_loaded_time_axis(time_array, float(sample_frequency), name=path.name)
     return EITFileData(
         vendor=VENDOR,
         paths=(path,),

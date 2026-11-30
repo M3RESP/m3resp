@@ -77,6 +77,7 @@ import numpy as np
 from scipy import signal
 
 from m3resp.data.signals import Signal
+from m3resp.data.time_axis import warn_for_uneven_time_axis
 from m3resp.processing.captures import capture_value
 
 #: Public name of the function, stored as the method of each result.
@@ -221,12 +222,14 @@ def detect_rates(
 
     Warns:
         UserWarning: When the data is shorter than the Welch window. The
-            window is then the whole data.
+            window is then the whole data. Also when the time axis has gaps
+            or uneven steps (``warn_for_uneven_time_axis``).
         RuntimeWarning: When the highest point of a spectrum is at the edge
             of the rate range. The rate is then not refined.
     """
 
     _check_eit_pixels(pixel_impedance)
+    warn_for_uneven_time_axis(pixel_impedance.time, function="detect_rates")
     sample_frequency = float(cast(float, pixel_impedance.sample_frequency))
     pixels = np.asarray(pixel_impedance.values).astype(np.float32)
     summed_impedance = np.nansum(pixels, axis=(1, 2))
