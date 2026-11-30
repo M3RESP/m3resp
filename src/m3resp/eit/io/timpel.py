@@ -163,11 +163,8 @@ def read_timpel(
             )
         nframes = data.shape[0]
 
-    # The time is made for all frames from the first line on, then cut.
-    # Adding first_frame / sample_frequency to a shorter range gives other
-    # rounding errors in the last digits.
-    time = np.arange(nframes + first_frame) / sample_frequency
-    time = time[first_frame:]
+    # Frame k of the file is at k / sample_frequency seconds.
+    time = (np.arange(nframes) + first_frame) / sample_frequency
 
     pixel_impedance = data[:, :1024]
     pixel_impedance = np.reshape(pixel_impedance, (-1, 32, 32), order="C")

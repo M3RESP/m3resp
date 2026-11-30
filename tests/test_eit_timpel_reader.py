@@ -176,7 +176,9 @@ class TestSameAsEitprocessing:
         ours = read_timpel(path, **options)
 
         _assert_same_as_upstream(ours, _upstream_load(path, **options))
-        assert ours.pixel_impedance.time[0] == first_frame / 50
+        n_frames = ours.pixel_impedance.n_samples
+        expected_time = np.arange(first_frame, first_frame + n_frames) / 50
+        np.testing.assert_array_equal(ours.pixel_impedance.time, expected_time)
 
     @pytest.mark.parametrize("sample_frequency", [20.0, 0, None])
     def test_sample_frequency(self, tmp_path, sample_frequency):

@@ -35,18 +35,16 @@ Modified for M3RESP:
     - `load_from_single_path` is `read_draeger`. It returns an
       `EITFileData` of m3resp types: the pixel impedance and the waveforms are
       `Signal`s, the breath minima and maxima and the event markers are
-      `EventData`. The dictionary keys are the eitprocessing labels.
+      `EventData`. The dictionary keys are labels such as
+      ``"minvalues_(draeger)"``.
     - An event marker is an `Event` with the text as `label` and the number
       in `EventData.values`.
-    - Bug fix: the breath minima and maxima and the event markers get their
-      time after the reader adds a day at midnight, so they have the same
-      time as their frame. In eitprocessing 1.8.7 they keep the time of day,
-      so after midnight they are 24 hours early.
+    - The breath minima and maxima and the event markers get the time of
+      their frame, after the reader adds a day at midnight.
     - The error for a file of unknown size names the supported Draeger
       software versions, SW 1.2 and SW 1.3.
     - A breath flag other than -1, 0 or 1 gives one warning for each file,
-      with the values and their number of frames. eitprocessing 1.8.7 skips
-      these frames with no message.
+      with the values and their number of frames.
     - Docstrings and comments are reworded.
 
 The original copyright and license notices are retained per Apache-2.0 §4.
