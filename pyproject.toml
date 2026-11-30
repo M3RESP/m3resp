@@ -25,7 +25,6 @@ classifiers = [
 dependencies = [
   "complexipy>8.2.0",
   "loguru",
-  "matplotlib-widget",
   "mypy>=2.4.0",
   "neurokit2==0.2.13",
   "matplotlib>=3.9",
