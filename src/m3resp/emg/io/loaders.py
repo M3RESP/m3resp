@@ -1,12 +1,14 @@
-"""Loaders for various EMG data formats."""  # noqa: CPY001
+"""Loaders for various EMG data formats."""
 
+import platform
 import warnings
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 import numpy as np
 import pandas as pd
-import platform
+
 from m3resp.core.exceptions import OptionalDependencyError
 
 
@@ -103,35 +105,55 @@ def _load_biopac_txt(path: str) -> dict[str, Any]:
     ``(n_channels, n_samples)`` and ``metadata["fs"]`` populated.
     """
     with Path.open(Path(path), encoding="utf-8", errors="replace") as handle:
-        header: list[str] = [handle.readline().rstrip("\n") for _ in range(3)]
+        header: list[str] = [handle.readline().rstrip("\n") for _ in range(7)]
 
     recording_name = header[0].strip()
-    time_delta, time_unit = float(header[1].split()[0]), header[1].split()[1]
-    fs = 1000.0 / time_delta if time_unit.lower() == "msec/sample" else 1.0 / time_delta
-    n_channels = int(header[2].split()[0])
+    if "EMG" in recording_name:
+        time_delta, time_unit = (
+            float(header[1].split()[0]),
+            header[1].split()[1],
+        )
+        fs = (
+            1000.0 / time_delta
+            if time_unit.lower() == "msec/sample"
+            else 1.0 / time_delta
+        )
+        n_channels = int(header[2].split()[0])
 
-    labels: list[str] = []
-    units: list[str] = []
-    with Path.open(Path(path), encoding="utf-8", errors="replace") as handle:
-        for _ in range(3):
-            handle.readline()
-        for _ in range(n_channels):
-            label_line = handle.readline().rstrip("\n")
-            unit_line = handle.readline().rstrip("\n")
-            # "Paw - TSD104A - Blood Pressure, DA100C" -> "Paw"
-            labels.append(label_line.split(" - ")[0].strip())
-            units.append(unit_line.strip())
-        column_header = [
-            name.strip() for name in handle.readline().rstrip("\n").split("\t")
-        ]
+        labels: list[str] = []
+        units: list[str] = []
+        with Path.open(Path(path), encoding="utf-8", errors="replace") as handle:
+            for _ in range(3):
+                handle.readline()
+            for _ in range(n_channels):
+                label_line = handle.readline().rstrip("\n")
+                unit_line = handle.readline().rstrip("\n")
+                # "Paw - TSD104A - Blood Pressure, DA100C" -> "Paw"
+                labels.append(label_line.split(" - ")[0].strip())
+                units.append(unit_line.strip())
+            column_header = [
+                name.strip() for name in handle.readline().rstrip("\n").split("\t")
+            ]
+        skiprows = 3 + 2 * n_channels + 2
+        decimal = "."
+        first_column = column_header[0] if column_header else ""
+        has_time_column = bool(first_column) and not first_column.upper().startswith(
+            "CH"
+        )
+        first_channel_column = 1 if has_time_column else 0
+    else:
+        fs = float(header[4].split()[2])
+        n_channels = len(header[5].split())
+        column_header = labels = [
+            name.strip() for name in header[5].split()
+        ]  # first column is time
+        units = [name.strip() for name in header[6].split()]
+        decimal = ","
+        skiprows = 7
+        first_channel_column = 0
+        has_time_column = False
+        first_column = 0
 
-    first_column = column_header[0] if column_header else ""
-    has_time_column = bool(first_column) and not first_column.upper().startswith("CH")
-    first_channel_column = 1 if has_time_column else 0
-
-    # 3 title/rate/channel lines + 2 lines per channel + column-header row
-    # + per-channel sample-count row precede the numeric samples.
-    skiprows = 3 + 2 * n_channels + 2
     dataframe = pd.read_csv(
         path,
         sep="\t",
@@ -139,6 +161,7 @@ def _load_biopac_txt(path: str) -> dict[str, Any]:
         names=labels,
         usecols=range(first_channel_column, first_channel_column + n_channels),
         engine="c",
+        decimal=decimal,
     )
     array = dataframe.to_numpy(dtype=float).T  # channel-major (n_channels, n_samples)
     metadata = {
