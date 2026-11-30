@@ -262,8 +262,12 @@ class TestChecks:
     def test_unknown_file_size_raises(self, tmp_path):
         path = _write(tmp_path / "short.bin", [b"\x00" * 100])
 
-        with pytest.raises(OSError, match="does not match the supported"):
+        with pytest.raises(OSError, match="does not match the supported") as error:
             read_draeger(path)
+
+        assert "Files exported using SW 1.2 and SW 1.3 are supported." in str(
+            error.value
+        )
 
     def test_first_frame_after_the_end_raises(self, tmp_path):
         path = _regular_file(tmp_path, n_frames=4)
