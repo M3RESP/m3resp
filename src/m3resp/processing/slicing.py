@@ -60,19 +60,24 @@ def slice_signal_by_mode(
         return slice_by_index(data, start=int(start), end=int(end))
     if slicing_mode == "time":
         return slice_by_time(data, start=float(start), end=float(end))
-    raise ValueError("slicing_mode must be 'index' or 'time'.")
+    msg = "slicing_mode must be 'index' or 'time'."
+    raise ValueError(msg)
 
 
 def _slice_time_series(data: TimeSeries, kept: slice) -> TimeSeries:
     """A copy of `data` holding only the samples in `kept`, values and time
     axis cut together. Every other field (unit, modality, channel, ...) is
-    kept, and the kept sample range is noted in the metadata."""
+    kept, and the kept sample range is noted in the metadata.
+    """
 
     start_index, end_index, _ = kept.indices(len(data.time))
     if end_index <= start_index:
-        raise ValueError(
+        msg = (
             f"Slicing {data.name or type(data).__name__!r} keeps no samples "
             f"(samples {start_index} to {end_index} of {len(data.time)})."
+        )
+        raise ValueError(
+            msg
         )
     metadata = dict(data.metadata)
     metadata["slice"] = {"start_index": start_index, "end_index": end_index}

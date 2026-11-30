@@ -5,18 +5,17 @@ from typing import Any
 import numpy as np
 
 from m3resp.core.exceptions import MutuallyExclusiveArgsError
-import warnings
 
 
 def _validate_incompatible_kwargs(
     arg_name1: str = "Arg1",
     arg_name2: str = "Arg2",
-    arg_value1: Any | None = None,  # noqa: ANN401
-    arg_value2: Any | None = None,  # noqa: ANN401
+    arg_value1: Any | None = None,
+    arg_value2: Any | None = None,
     *,
-    default_value: Any | None = None,  # noqa: ANN401
+    default_value: Any | None = None,
     **kwargs,
-) -> Any:  # noqa: ANN401
+) -> Any:
     """Validate that two mutually exclusive parameters are not both set.
 
     Checks that only one of two mutually exclusive parameters is set,

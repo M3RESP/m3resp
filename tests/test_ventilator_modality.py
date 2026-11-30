@@ -15,8 +15,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from m3resp.emg import ReSurfEMG
 from m3resp.core.session import M3Session
+from m3resp.emg import ReSurfEMG
 from m3resp.modalities.ventilator import (
     VentilatorRecording,
     keep_samples,

@@ -82,11 +82,14 @@ class EITProcessingAdapter:
         """
 
         if self._loader is None:
-            raise UnsupportedWorkflowError(
+            msg = (
                 "No custom EIT loader is set. Create the session with "
                 "M3Session(eit_adapter=EITProcessingAdapter(loader=my_loader)), "
                 "or pass that adapter as run_workflow(..., eit_adapter=...). "
                 "Use 'eit.load' with a vendor for Draeger, Sentec or Timpel files."
+            )
+            raise UnsupportedWorkflowError(
+                msg
             )
         return self._loader(path, vendor=None, **kwargs)
 
@@ -118,9 +121,12 @@ class EITProcessingAdapter:
         """
 
         if vendor is None:
-            raise ValueError(
+            msg = (
                 "EIT loading requires an explicit vendor (e.g. 'draeger', "
                 "'sentec', or 'timpel') when no loader is injected."
+            )
+            raise ValueError(
+                msg
             )
 
         (load_eit_data,) = _lazy_import(
@@ -136,11 +142,14 @@ class EITProcessingAdapter:
             return load_eit_data(paths[0], vendor=vendor, **kwargs)
 
         if kwargs.get("first_frame") or kwargs.get("max_frames") is not None:
-            raise ValueError(
+            msg = (
                 "first_frame and max_frames apply to each file, so they cannot "
                 "be used when loading several EIT files at once. Load the "
                 "files, then cut the recording with eit.slice_recording "
                 "(session.slice_eit)."
+            )
+            raise ValueError(
+                msg
             )
         sequences = [
             load_eit_data(single_path, vendor=vendor, **kwargs) for single_path in paths
@@ -213,10 +222,13 @@ class EITProcessingAdapter:
 
         select_by_index = getattr(sequence, "select_by_index", None)
         if select_by_index is None:
-            raise TypeError(
+            msg = (
                 "Slicing EIT data needs an eitprocessing Sequence (or an "
                 "object with select_by_index); got "
                 f"{type(sequence).__name__}."
+            )
+            raise TypeError(
+                msg
             )
         return select_by_index(start=start_index, end=end_index)
 
@@ -283,8 +295,9 @@ class EITProcessingAdapter:
             ("heart_rate_hz", heart_rate_hz),
         ):
             if not math.isfinite(rate) or rate <= 0:
+                msg = f"{rate_name} must be a finite, positive value in Hz, got {rate!r}."
                 raise ValueError(
-                    f"{rate_name} must be a finite, positive value in Hz, got {rate!r}."
+                    msg
                 )
 
         apply_kwargs: dict[str, Any] = {"label": label}
@@ -525,20 +538,27 @@ class EITProcessingAdapter:
 
         value = mask.values if isinstance(mask, PixelMask) else mask
         if not isinstance(value, (np.ndarray, list, tuple)):
-            raise UnsupportedWorkflowError(
+            msg = (
                 "An ROI mask must be an m3resp PixelMask, an eitprocessing "
                 f"PixelMask, or a 2D array of pixels; got {type(mask).__name__}."
+            )
+            raise UnsupportedWorkflowError(
+                msg
             )
         try:
             array = np.asarray(value, dtype=float)
         except (TypeError, ValueError) as error:
+            msg = "An ROI mask must be a 2D (row, column) array of numbers."
             raise UnsupportedWorkflowError(
-                "An ROI mask must be a 2D (row, column) array of numbers."
+                msg
             ) from error
         if array.ndim != 2:
-            raise UnsupportedWorkflowError(
+            msg = (
                 "An ROI mask must be a 2D (row, column) array of pixels; got "
                 f"shape {array.shape}."
+            )
+            raise UnsupportedWorkflowError(
+                msg
             )
 
         (UpstreamPixelMask,) = _lazy_import("eitprocessing.roi.PixelMask")
@@ -625,17 +645,21 @@ class EITProcessingAdapter:
         if not compute_breath_intervals and (
             compute_continuous_tiv or compute_eeli or compute_pixel_tiv
         ):
-            raise ValueError(
+            msg = (
                 "EIT TIV, EELI, and pixel TIV require breath intervals. "
                 "Enable eit.processing.outputs.breath_intervals or disable "
                 "the dependent EIT outputs."
+            )
+            raise ValueError(
+                msg
             )
 
         raw_eit = self.get_raw_eit(sequence)
         normalized_filter_mode = "none" if not filter_enabled else filter_mode.lower()
         if normalized_filter_mode not in {"mdn", "lowpass", "bandpass", "none"}:
+            msg = "filter_mode must be one of: 'mdn', 'lowpass', 'bandpass', 'none'."
             raise ValueError(
-                "filter_mode must be one of: 'mdn', 'lowpass', 'bandpass', 'none'."
+                msg
             )
 
         raw_global_impedance = (
@@ -678,7 +702,7 @@ class EITProcessingAdapter:
             filter_captures = mdn_result["filter_captures"]
         elif normalized_filter_mode in {"lowpass", "bandpass"}:
             butterworth_filter_type = cast(
-                Literal["lowpass", "bandpass"], normalized_filter_mode
+                "Literal['lowpass', 'bandpass']", normalized_filter_mode
             )
             cutoff_frequency = (
                 lowpass_hz
@@ -799,10 +823,13 @@ class EITProcessingAdapter:
         detector = kwargs.pop("detector", None)
         if detector is None:
             if not isinstance(data, dict) or "breath_intervals" not in data:
-                raise UnsupportedWorkflowError(
+                msg = (
                     "Default EIT breath detection expects processed EIT data from "
                     "`preprocess_eit()`. Pass `detector=callable` to normalize "
                     "custom detections."
+                )
+                raise UnsupportedWorkflowError(
+                    msg
                 )
             detections = _breath_intervals_to_dicts(data["breath_intervals"])
             return coerce_breath_events(
@@ -819,9 +846,12 @@ class EITProcessingAdapter:
 
         compute = kwargs.pop("compute", None)
         if compute is None:
-            raise UnsupportedWorkflowError(
+            msg = (
                 "TIV computation needs an upstream callable in Stage 1. "
                 "Pass `compute=callable`."
+            )
+            raise UnsupportedWorkflowError(
+                msg
             )
         return compute(sequence, **kwargs)
 
@@ -947,9 +977,12 @@ class EITProcessingAdapter:
             return []
         breath_intervals = preprocessed.get("breath_intervals")
         if breath_intervals is None:
-            raise ValueError(
+            msg = (
                 "TIV/EELI values were given without the breaths they were "
                 "computed over ('breath_intervals')."
+            )
+            raise ValueError(
+                msg
             )
         breaths = reuse_matching_breaths(
             breath_intervals_to_breath_events(breath_intervals), stored_breaths

@@ -12,7 +12,6 @@ from m3resp.workflows.registry import StepArtifact
 
 if TYPE_CHECKING:
     from m3resp.core.session import M3Session
-    from m3resp.data.quality import Severity
 
 #: Steps that call resurfemg directly or through ReSurfEMG declare this.
 _RESURFEMG = ("resurfemg",)
@@ -112,10 +111,11 @@ def require_envelope(processed_emg: Any, step_name: str) -> np.ndarray:
         processed_emg.get("envelope") if isinstance(processed_emg, Mapping) else None
     )
     if envelope is None:
-        raise ValueError(
+        msg = (
             f"{step_name} needs an EMG envelope, and the processed EMG has "
             "none. Add an 'emg.envelope' step after filtering and ECG removal."
         )
+        raise ValueError(msg)
     return np.asarray(envelope, dtype=float)
 
 

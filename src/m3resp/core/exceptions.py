@@ -59,7 +59,8 @@ class UnknownPresetError(WorkflowError):
 class DataModelValidationError(M3RespError):
     """Raised by ``export_store`` when the data model store fails its checks,
     so nothing is written. ``problems`` lists every problem found, in the
-    words of ``validate_store``."""
+    words of ``validate_store``.
+    """
 
     def __init__(self, problems: list[str]) -> None:
         self.problems = list(problems)

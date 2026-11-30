@@ -240,7 +240,7 @@ def detect_ecg_peaks(
     Returns:
         numpy.ndarray: ECG peak indices.
     """
-    from scipy.signal import find_peaks  # noqa: PLC0415
+    from scipy.signal import find_peaks
 
     _signal = _require_1d_array("signal", signal)
     fs = _require_integer_valued_sample_frequency(sample_frequency)

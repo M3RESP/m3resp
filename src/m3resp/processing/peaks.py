@@ -68,7 +68,7 @@ def detect_peaks(
     threshold: float | None = None,
     invert: bool = False,
     captures: dict[str, Any] | None = None,
-    **kwargs: Any,  # noqa: ANN401
+    **kwargs: Any,
 ) -> np.ndarray:
     """Detect peaks in a signal.
 
@@ -437,9 +437,8 @@ def detect_pressure_dip_breaths(
     values = np.asarray(pressure, dtype=float)
     missing = ~np.isfinite(values)
     if missing.all():
-        raise ValueError(
-            "detect_pressure_dip_breaths: every pressure sample is missing."
-        )
+        msg = "detect_pressure_dip_breaths: every pressure sample is missing."
+        raise ValueError(msg)
     if missing.any():
         warnings.warn(
             f"{int(missing.sum())} airway pressure samples are missing (NaN); "

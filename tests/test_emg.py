@@ -12,7 +12,6 @@ from typing import Any
 import pytest
 
 from m3resp import BreathEvent, M3Session
-from m3resp.emg import ReSurfEMG
 from m3resp.core.exceptions import UnresolvedChannelError
 from m3resp.emg import ReSurfEMG
 from m3resp.io import load_emg

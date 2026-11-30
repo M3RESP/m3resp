@@ -20,7 +20,8 @@ def eit_file_paths(path: Any) -> list[str]:
 
     if isinstance(path, list | tuple):
         if not path:
-            raise ValueError("Give at least one EIT file to load.")
+            msg = "Give at least one EIT file to load."
+            raise ValueError(msg)
         return [os.fspath(item) for item in path]
     return [os.fspath(path)]
 
@@ -53,10 +54,13 @@ def join_eit_sequences(sequences: Sequence[Any], paths: Sequence[str]) -> Any:
         before_end = float(before_time[-1])
         after_start = float(after_time[0])
         if after_start <= before_end:
-            raise ValueError(
+            msg = (
                 f"EIT file {after_path!r} starts (t = {after_start:.3f} s) "
                 f"before {before_path!r} ends (t = {before_end:.3f} s). List "
                 "the files in recording order, without overlap."
+            )
+            raise ValueError(
+                msg
             )
         frame_interval = (
             float(np.median(np.diff(before_time))) if before_time.size > 1 else 0.0
@@ -76,7 +80,10 @@ def join_eit_sequences(sequences: Sequence[Any], paths: Sequence[str]) -> Any:
     try:
         return reduce(lambda joined, nxt: joined.concatenate(nxt), sequences)
     except EquivalenceError as exc:
-        raise ValueError(
+        msg = (
             "These EIT files cannot be joined into one recording: they differ "
             f"in device, image size or sampling rate ({exc})."
+        )
+        raise ValueError(
+            msg
         ) from exc

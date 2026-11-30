@@ -51,11 +51,14 @@ class _TimedData:
         setattr(self, self._items_field, items)
         for item in items:
             if not isinstance(item, self._item_type):
-                raise TypeError(
+                msg = (
                     f"{owner}.{self._items_field} must hold "
                     f"{self._item_type.__name__} objects, got "
                     f"{type(item).__name__}. Use {self._convert_with}() to "
                     f"convert other types first."
+                )
+                raise TypeError(
+                    msg
                 )
         _check_one_value_each(self.values, len(items), owner)
         self.unit = normalize_unit(self.unit)
@@ -220,9 +223,12 @@ def _check_one_value_each(values: Any, expected: int, owner: str) -> None:
             + "."
         )
     if len(values) != expected:
-        raise ValueError(
+        msg = (
             f"{owner}.values has {len(values)} entries but there are {expected} "
             f"items; there must be exactly one value per item."
+        )
+        raise ValueError(
+            msg
         )
 
 

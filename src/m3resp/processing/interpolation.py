@@ -63,9 +63,12 @@ def interpolate_to_time[SignalT: TimeSeries](
     new_time = np.asarray(time, dtype=float)
     _check_time_axis(new_time, "time")
     if signal.n_samples < 2:
-        raise ValueError(
+        msg = (
             f"interpolate_to_time needs a signal with at least 2 samples, got "
             f"{signal.n_samples}."
+        )
+        raise ValueError(
+            msg
         )
     old_time = np.asarray(signal.time, dtype=float)
     _check_time_axis(old_time, "signal.time")
@@ -106,10 +109,14 @@ def _check_time_axis(time: np.ndarray, label: str) -> None:
     """Raise ValueError unless `time` is a 1D, finite, strictly increasing axis."""
 
     if time.ndim != 1:
-        raise ValueError(f"{label} must be one-dimensional, got shape {time.shape}.")
+        msg = f"{label} must be one-dimensional, got shape {time.shape}."
+        raise ValueError(msg)
     if time.size == 0:
-        raise ValueError(f"{label} has no time points.")
+        msg = f"{label} has no time points."
+        raise ValueError(msg)
     if not np.all(np.isfinite(time)):
-        raise ValueError(f"{label} holds NaN or infinite values.")
+        msg = f"{label} holds NaN or infinite values."
+        raise ValueError(msg)
     if np.any(np.diff(time) <= 0):
-        raise ValueError(f"{label} must be strictly increasing.")
+        msg = f"{label} must be strictly increasing."
+        raise ValueError(msg)

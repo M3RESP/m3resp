@@ -273,7 +273,8 @@ def _replay_captured_warnings(
     ``step_warning`` event, and re-raise it through the normal warnings
     machinery so a caller's own filters/``-W error``/
     ``pytest.warns`` still see it exactly once - it was only ever
-    suppressed from display while captured, never dropped."""
+    suppressed from display while captured, never dropped.
+    """
 
     for warning in caught:
         captured = CapturedWarning(
@@ -336,14 +337,20 @@ def _store_compiled_outputs(
     """
 
     if not isinstance(result, dict):
-        raise WorkflowSpecError(
+        msg = (
             f"Step #{compiled_step.position} '{compiled_step.operation_id}' must "
             f"return a mapping of outputs or None, got {type(result).__name__}."
         )
+        raise WorkflowSpecError(
+            msg
+        )
     for name, context_key in compiled_step.output_bindings.items():
         if name not in result:
-            raise WorkflowSpecError(
+            msg = (
                 f"Step #{compiled_step.position} '{compiled_step.operation_id}' "
                 f"declared output '{name}' but did not return it."
+            )
+            raise WorkflowSpecError(
+                msg
             )
         ctx.set(context_key, result[name])

@@ -143,20 +143,26 @@ def detect_rates(
         # but a frequency bin in which no pixel was measured leaves NaN in the
         # averaged pixel power spectrum and the refinement carries it through.
         if math.isnan(value):
-            raise ValueError(
+            msg = (
                 f"eit.detect_rates could not estimate a {name}: the detector "
                 "returned NaN, which happens when the power spectrum has no "
                 "measured pixels in the frequency band being searched. Check "
                 "that the signal covers enough breaths and that the subject "
                 "type matches the expected rate range."
             )
+            raise ValueError(
+                msg
+            )
         # A rate outside the search band cannot come from eitprocessing, but
         # this step runs against whichever detector `session.eit_adapter`
         # wraps, and a substituted or custom one is under no such constraint.
         if not math.isfinite(value) or value <= 0:
-            raise ValueError(
+            msg = (
                 f"eit.detect_rates produced an implausible {name}: {value!r}. "
                 "A rate must be finite and greater than zero."
+            )
+            raise ValueError(
+                msg
             )
 
     metadata = _upstream_metadata(

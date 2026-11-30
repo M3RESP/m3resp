@@ -36,7 +36,7 @@ if TYPE_CHECKING:
         "ecg_gate_mask_result",
     ),
     summary="Remove ECG peaks from EMG by gating (zero/interpolate/replace).",
-    description="Remove ECG peaks from an EMG channel by gating each detected peak (zero/interpolate/replace), via ReSurfEMG.gate_ecg.",  # noqa: E501
+    description="Remove ECG peaks from an EMG channel by gating each detected peak (zero/interpolate/replace), via ReSurfEMG.gate_ecg.",
     category="preprocessing",
     modality="emg",
     optional_packages=_RESURFEMG,
@@ -66,7 +66,7 @@ if TYPE_CHECKING:
             value_type="string",
             required=False,
             default=None,
-            description="Key into processed_emg to gate. Defaults to the most-processed trace present: the ECG-cleaned signal when an earlier removal step produced one, otherwise the band-passed signal.",  # noqa: E501
+            description="Key into processed_emg to gate. Defaults to the most-processed trace present: the ECG-cleaned signal when an earlier removal step produced one, otherwise the band-passed signal.",
         ),
         StepParameter(
             name="gate_width_seconds",
@@ -74,7 +74,7 @@ if TYPE_CHECKING:
             required=False,
             default=None,
             unit="s",
-            description="Gate width in seconds. Mutually exclusive with 'gate_width_samples'.",  # noqa: E501
+            description="Gate width in seconds. Mutually exclusive with 'gate_width_samples'.",
         ),
         StepParameter(
             name="gate_width_samples",
@@ -82,14 +82,14 @@ if TYPE_CHECKING:
             required=False,
             default=None,
             minimum=1,
-            description="Gate width in samples. Mutually exclusive with 'gate_width_seconds'. Defaults to 205 samples (resurfemg's own default) when both are unset.",  # noqa: E501
+            description="Gate width in samples. Mutually exclusive with 'gate_width_seconds'. Defaults to 205 samples (resurfemg's own default) when both are unset.",
         ),
         StepParameter(
             name="fill_method",
             value_type="integer",
             default=1,
             choices=(0, 1, 2, 3),
-            description="Gate fill strategy: 0 zeros, 1 interpolation, 2 mean of a neighboring segment, 3 running-RMS-based replacement.",  # noqa: E501
+            description="Gate fill strategy: 0 zeros, 1 interpolation, 2 mean of a neighboring segment, 3 running-RMS-based replacement.",
         ),
     ),
     output_artifacts=(
@@ -112,7 +112,7 @@ if TYPE_CHECKING:
         StepArtifact(
             name="ecg_gate_mask_result",
             artifact_type="parameter_result",
-            description="Native array-valued ParameterResult: boolean mask of gated samples.",  # noqa: E501
+            description="Native array-valued ParameterResult: boolean mask of gated samples.",
         ),
     ),
     record=True,

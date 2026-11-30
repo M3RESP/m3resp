@@ -1,5 +1,6 @@
 """Shared execution-result type and step-registration bookkeeping for the
-engine package."""
+engine package.
+"""
 
 from __future__ import annotations
 

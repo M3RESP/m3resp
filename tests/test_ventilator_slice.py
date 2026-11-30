@@ -7,8 +7,8 @@ import numpy as np
 import pytest
 
 from m3resp import M3Session
-from m3resp.emg import ReSurfEMG
 from m3resp.core.exceptions import MissingModalityDataError
+from m3resp.emg import ReSurfEMG
 from m3resp.synchronization.start_times import shared_clock_shift
 from m3resp.workflows.steps.ventilator.loading import load
 from m3resp.workflows.steps.ventilator.slicing import slice_recording

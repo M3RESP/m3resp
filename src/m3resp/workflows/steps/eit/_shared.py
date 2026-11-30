@@ -80,7 +80,8 @@ def _upstream_metadata(
     """Build the Stage 2 EIT provenance metadata schema shared by native
     `Signal`/`ParameterResult` outputs (see `plan/stage2/
     1_eit_gap_migration_implementation_plan.md`, "Use one provenance
-    schema")."""
+    schema").
+    """
 
     return {
         "source_package": "eitprocessing",

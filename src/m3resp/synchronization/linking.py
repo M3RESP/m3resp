@@ -45,7 +45,8 @@ def link_breaths_by_time(
     """
 
     if time_tolerance < 0:
-        raise ValueError("time_tolerance must not be negative")
+        msg = "time_tolerance must not be negative"
+        raise ValueError(msg)
 
     modalities = list(breaths_by_modality or {})
     sorted_breaths = {
@@ -126,5 +127,6 @@ def _nearest_unused(
 
 def _linked_breath_anchor_time(linked: LinkedBreath) -> float:
     if not linked.breaths:
-        raise ValueError("LinkedBreath has no breath in any modality slot")
+        msg = "LinkedBreath has no breath in any modality slot"
+        raise ValueError(msg)
     return _anchor_time(next(iter(linked.breaths.values())))

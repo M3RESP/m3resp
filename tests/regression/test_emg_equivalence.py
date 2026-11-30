@@ -20,11 +20,9 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from known_divergences import *
 
 from m3resp.emg import ReSurfEMG
-
-
-from known_divergences import *
 
 
 def _synthetic_emg_signal(

@@ -31,7 +31,8 @@ def _require_equal_length(**named_arrays: Any) -> None:
 
     lengths = {name: len(array) for name, array in named_arrays.items()}
     if len(set(lengths.values())) > 1:
-        raise ValueError(f"Arrays must have equal length; got {lengths}.")
+        msg = f"Arrays must have equal length; got {lengths}."
+        raise ValueError(msg)
 
 
 def _breath_metadata(extremum_index: Any, *, fs: float | None = None) -> dict[str, Any]:

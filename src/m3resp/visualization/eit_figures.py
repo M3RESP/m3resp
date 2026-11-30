@@ -50,9 +50,12 @@ def save_eit_figures(
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
     except ImportError as exc:  # pragma: no cover - depends on local extras
-        raise ImportError(
+        msg = (
             "Saving EIT figures requires matplotlib. Install the EIT optional "
             "dependencies, or install matplotlib directly."
+        )
+        raise ImportError(
+            msg
         ) from exc
 
     figures_dir = Path(output_dir) / "figures"

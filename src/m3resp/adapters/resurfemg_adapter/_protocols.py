@@ -1,6 +1,7 @@
 """Structural protocols describing what one `ReSurfEMGAdapter` mixin calls on
 another, so mypy can type-check cross-mixin `self` calls without each mixin
-depending on the concrete (later-composed) `ReSurfEMGAdapter` class."""
+depending on the concrete (later-composed) `ReSurfEMGAdapter` class.
+"""
 
 from __future__ import annotations
 
@@ -21,7 +22,8 @@ class _DefaultsProtocol(Protocol):  # noqa: PYI046 -- used via `cast()` in _core
 
 class _PostprocessingOpsProtocol(Protocol):  # noqa: PYI046 -- used as a `self` annotation in _defaults.py
     """What `_DefaultsMixin._postprocess_default` calls on the core/baseline/
-    quality mixins."""
+    quality mixins.
+    """
 
     def run_postprocessing_function(
         self, category: str, function_name: str, *args: Any, **kwargs: Any

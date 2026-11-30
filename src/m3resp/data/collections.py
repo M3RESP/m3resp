@@ -73,7 +73,8 @@ class ParameterResultCollection:
 
     def add(self, parameter: ParameterResult) -> ParameterResult:
         """Append `parameter`, unless this exact object is already present
-        (see `SignalCollection.add`)."""
+        (see `SignalCollection.add`).
+        """
 
         if not any(parameter is existing for existing in self.items):
             self.items.append(parameter)

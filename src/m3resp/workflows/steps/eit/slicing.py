@@ -1,5 +1,6 @@
 """Registered EIT cutting steps: keep a time window of the loaded recording
-(`eit.slice_recording`) or of one signal (`eit.slice_signal`)."""
+(`eit.slice_recording`) or of one signal (`eit.slice_signal`).
+"""
 
 from __future__ import annotations
 

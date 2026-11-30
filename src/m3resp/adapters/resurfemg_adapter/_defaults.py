@@ -1,7 +1,8 @@
 """`ReSurfEMGAdapter`'s default preprocessing, breath detection and
 postprocessing, and the preprocessing parts (channel, notch filter, band-pass
 filter, envelope). The band-pass filter is ReSurfEMG's; channel choice, notch
-filter, envelope and breath detection are computed in m3resp."""
+filter, envelope and breath detection are computed in m3resp.
+"""
 
 from __future__ import annotations
 
@@ -269,9 +270,12 @@ class _DefaultsMixin:
         try:
             from resurfemg.preprocessing.filtering import emg_bandpass_butter
         except ImportError as exc:
-            raise OptionalDependencyError(
+            msg = (
                 "EMG preprocessing requires the optional dependency `resurfemg`. "
                 'Install with `pip install "m3resp[emg]"`.'
+            )
+            raise OptionalDependencyError(
+                msg
             ) from exc
 
         if low_pass_hz is None:
@@ -393,16 +397,22 @@ class _DefaultsMixin:
         """
 
         if not isinstance(processed_emg, dict) or "envelope" not in processed_emg:
-            raise UnsupportedWorkflowError(
+            msg = (
                 "Default EMG breath detection expects processed EMG data from "
                 "`preprocess_emg()`. Pass `detector=callable` to normalize "
                 "custom detections."
             )
-        if processed_emg["envelope"] is None:
             raise UnsupportedWorkflowError(
+                msg
+            )
+        if processed_emg["envelope"] is None:
+            msg = (
                 "EMG breath detection needs an EMG envelope, and the processed "
                 "EMG has none. Add an 'emg.envelope' step after filtering and "
                 "ECG removal."
+            )
+            raise UnsupportedWorkflowError(
+                msg
             )
 
         fs = float(processed_emg["fs"])
@@ -522,18 +532,25 @@ class _DefaultsMixin:
         try:
             import numpy as np
         except ImportError as exc:
-            raise OptionalDependencyError("EMG postprocessing requires numpy.") from exc
+            msg = "EMG postprocessing requires numpy."
+            raise OptionalDependencyError(msg) from exc
 
         if not isinstance(processed_emg, dict) or "envelope" not in processed_emg:
-            raise UnsupportedWorkflowError(
+            msg = (
                 "Default EMG postprocessing expects processed EMG data from "
                 "`preprocess_emg()`."
             )
-        if processed_emg["envelope"] is None:
             raise UnsupportedWorkflowError(
+                msg
+            )
+        if processed_emg["envelope"] is None:
+            msg = (
                 "EMG postprocessing needs an EMG envelope, and the processed "
                 "EMG has none. Add an 'emg.envelope' step after filtering and "
                 "ECG removal."
+            )
+            raise UnsupportedWorkflowError(
+                msg
             )
 
         envelope = np.asarray(processed_emg["envelope"], dtype=float)

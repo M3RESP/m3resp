@@ -196,9 +196,12 @@ def load(
     """
 
     if loader_options is not None and not isinstance(loader_options, Mapping):
-        raise TypeError(
+        msg = (
             "eit.load 'loader_options' must be a mapping of keyword arguments "
             f"for M3Session.load_eit(), got {type(loader_options).__name__}."
+        )
+        raise TypeError(
+            msg
         )
 
     extra = dict(loader_options or {})
@@ -207,11 +210,14 @@ def load(
     # a spec set one value in each and silently pick a winner.
     duplicated = {"sample_frequency", "first_frame", "max_frames"} & extra.keys()
     if duplicated:
-        raise ValueError(
+        msg = (
             f"eit.load: {', '.join(sorted(duplicated))} "
             f"{'is' if len(duplicated) == 1 else 'are'} declared parameter(s) "
             "of this step and must be set directly, not inside "
             "'loader_options'."
+        )
+        raise ValueError(
+            msg
         )
 
     read_options: dict[str, Any] = {"first_frame": first_frame}
@@ -303,9 +309,12 @@ def load_custom(
     """
 
     if loader_options is not None and not isinstance(loader_options, Mapping):
-        raise TypeError(
+        msg = (
             "eit.load_custom 'loader_options' must be a mapping of keyword "
             f"arguments for the loader, got {type(loader_options).__name__}."
+        )
+        raise TypeError(
+            msg
         )
     extra = dict(loader_options or {})
     session.load_eit(file_path, loader="custom", **extra)

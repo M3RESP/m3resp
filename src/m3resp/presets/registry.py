@@ -27,8 +27,9 @@ def get_preset(name: str) -> type[Preset]:
         return PRESET_REGISTRY[name]
     except KeyError as exc:
         available = ", ".join(sorted(PRESET_REGISTRY)) or "(none registered)"
+        msg = f"Unknown preset '{name}'. Available presets: {available}."
         raise UnknownPresetError(
-            f"Unknown preset '{name}'. Available presets: {available}."
+            msg
         ) from exc
 
 

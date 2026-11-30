@@ -161,7 +161,7 @@ def generate_eit_record(
     )
 
     np.save(npy_path, draeger.pixel_impedance)
-    np.savez(components_path, **cast(dict[str, Any], draeger.components))
+    np.savez(components_path, **cast("dict[str, Any]", draeger.components))
     _write_timeseries_csv(
         csv_path,
         draeger.time,
@@ -375,7 +375,8 @@ def generate_synthetic_draeger_data(
     """Generate all arrays needed for a parser-compatible Draeger file."""
 
     if config.eit.format_name not in FORMAT_SPECS:
-        raise ValueError(f"Unsupported format_name: {config.eit.format_name}")
+        msg = f"Unsupported format_name: {config.eit.format_name}"
+        raise ValueError(msg)
 
     spec = FORMAT_SPECS[config.eit.format_name]
     time_seconds, signal, components = generate_realistic_eit_signal(
@@ -400,7 +401,7 @@ def generate_synthetic_draeger_data(
     min_max_flags = detect_min_max_flags(signal)
     event_markers, event_texts = generate_event_series(time_seconds, config.events)
 
-    data = SyntheticDraegerData(
+    return SyntheticDraegerData(
         format_name=config.eit.format_name,
         frame_size=spec["frame_size"],
         sample_frequency=fs,
@@ -414,7 +415,6 @@ def generate_synthetic_draeger_data(
         unused_float32=np.zeros(len(time_seconds), dtype=DEFAULT_FLOAT32_DTYPE),
         components=components,
     )
-    return data
 
 
 def main(config_path: str | None = None) -> None:

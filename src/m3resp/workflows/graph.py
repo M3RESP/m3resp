@@ -53,7 +53,8 @@ class GraphNode:
     """One step, as a node. ``inputs``/``parameters``/``outputs`` are the
     step's raw ``in:``/``with:``/``out:`` bindings, copied verbatim from its
     ``StepSpec`` - the source of truth for round-tripping, not derived from
-    edges."""
+    edges.
+    """
 
     id: str
     operation_id: str

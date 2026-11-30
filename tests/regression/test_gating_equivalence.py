@@ -46,7 +46,7 @@ def _nested(outer, name, _cache=None):
     return fn
 
 
-def O(name):  # noqa: E743 - short alias for "original helper"
+def O(name):  # short alias for "original helper"
     return _nested(orig.gating, name)
 
 
