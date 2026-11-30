@@ -124,7 +124,7 @@ for path in sorted(output_dir.iterdir()):
 #
 # 1. loaded an EIT recording into a session with :meth:`~m3resp.M3Session.load_eit`,
 # 2. filtered it and calculated the rates, TIV and EELI with :meth:`~m3resp.M3Session.preprocess_eit`,
-# 3. found 13 breaths with :meth:`~m3resp.M3Session.detect_eit_breaths`,
+# 3. found 12 breaths with :meth:`~m3resp.M3Session.detect_eit_breaths`,
 # 4. plotted the results and wrote them to files with :meth:`~m3resp.M3Session.export_summary`.
 #
 # The ``"eit"`` :term:`preset` runs steps 2 and 3 with one call: ``session.run_preset("eit")``.
