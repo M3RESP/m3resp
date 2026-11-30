@@ -1,4 +1,8 @@
-"""`read_sentec` reads a Sentec `.zri` file the same way as eitprocessing 1.8.7."""
+"""`read_sentec` reads the images and time stamps of a Sentec `.zri` file.
+
+The images and the time stamps are checked against eitprocessing 1.8.7. The
+sample frequency comes from the time stamps.
+"""
 
 from __future__ import annotations
 
@@ -23,6 +27,9 @@ GOLDEN_READER = os.path.join(
 
 MEASUREMENT, CONFIGURATION = 16, 64
 TIMESTAMP, ZERO_REF_IMAGE, SAMPLE_FREQUENCY = 0, 5, 1
+
+#: The sample frequency of the default test file: 1 / 19,662 microseconds.
+STAMP_FREQUENCY = 50.8595
 
 
 def _field(data_id: int, payload: bytes) -> bytes:
@@ -91,7 +98,7 @@ def _upstream_load(path, **kwargs):
 
 def _assert_same_as_upstream(ours, sequence) -> None:
     raw = sequence.eit_data["raw"]
-    assert ours.sample_frequency == raw.sample_frequency
+    assert ours.sample_frequency == pytest.approx(raw.sample_frequency, rel=1e-3)
     np.testing.assert_array_equal(ours.pixel_impedance.time, raw.time)
     np.testing.assert_array_equal(ours.pixel_impedance.values, raw.pixel_impedance)
     assert ours.signals == {}
@@ -114,7 +121,8 @@ class TestGoldenFile:
         ours = read_sentec(SENTEC_FILE)
 
         assert ours.vendor == str(golden["vendor"])
-        assert ours.sample_frequency == float(golden["sample_frequency"])
+        assert ours.sample_frequency == 50.8626
+        assert float(golden["sample_frequency"]) == 50.86
         np.testing.assert_array_equal(ours.pixel_impedance.time, golden["time"])
         np.testing.assert_array_equal(
             ours.pixel_impedance.values, golden["pixel_impedance"]
@@ -143,14 +151,21 @@ class TestSameAsEitprocessing:
 
         assert ours.pixel_impedance.values[1, 0, 1] == -2.0
 
-    def test_no_sample_frequency_in_the_file_uses_the_time_stamps(self, tmp_path):
+    @pytest.mark.parametrize("stated", [50.86, None])
+    def test_sample_frequency_comes_from_the_time_stamps(self, tmp_path, stated):
+        path = _write_zri(tmp_path, sample_frequency=stated)
+
+        ours = read_sentec(path)
+
+        assert ours.sample_frequency == STAMP_FREQUENCY
+        assert ours.pixel_impedance.sample_frequency == STAMP_FREQUENCY
+
+    def test_no_sample_frequency_in_the_file_reads_the_same_frames(self, tmp_path):
         path = _write_zri(tmp_path, sample_frequency=None)
 
         ours = read_sentec(path)
 
         time = ours.pixel_impedance.time
-        assert ours.sample_frequency == 1.0 / np.median(np.diff(time))
-        assert ours.pixel_impedance.sample_frequency == ours.sample_frequency
         reference = _upstream_load(path).eit_data["raw"]
         np.testing.assert_array_equal(time, reference.time)
         np.testing.assert_array_equal(
@@ -181,17 +196,6 @@ class TestSameAsEitprocessing:
 
         _assert_same_as_upstream(ours, _upstream_load(path, **options))
 
-    def test_given_sample_frequency_differs_from_the_file(self, tmp_path):
-        path = _write_zri(tmp_path)
-
-        with pytest.warns(RuntimeWarning, match="differs from value found in file"):
-            ours = read_sentec(path, sample_frequency=20.0)
-        with pytest.warns(RuntimeWarning, match="differs from value found in file"):
-            sequence = _upstream_load(path, sample_frequency=20.0)
-
-        assert ours.sample_frequency == pytest.approx(50.86)
-        _assert_same_as_upstream(ours, sequence)
-
 
 class TestFirstFrameWithMaxFrames:
     """Bug fix: eitprocessing 1.8.7 raises IndexError for these options."""
@@ -215,7 +219,9 @@ class TestFirstFrameWithMaxFrames:
         np.testing.assert_array_equal(
             ours.pixel_impedance.time, whole.pixel_impedance.time[frames]
         )
-        assert ours.sample_frequency == whole.sample_frequency
+        # One frame has no step, so it gets the value that the file states.
+        expected = whole.sample_frequency if max_n_frames > 1 else 50.86
+        assert ours.sample_frequency == pytest.approx(expected, rel=1e-6)
 
     def test_same_as_eitprocessing_without_max_n_frames(self, tmp_path):
         path = _write_zri(tmp_path)
@@ -245,6 +251,18 @@ class TestFirstFrameWithMaxFrames:
 
 
 class TestChecks:
+    def test_sample_frequency_in_the_file_that_does_not_match_raises(self, tmp_path):
+        path = _write_zri(tmp_path, sample_frequency=50.0)
+
+        with pytest.raises(ValueError, match=r"\(50 Hz\) does not match its time"):
+            read_sentec(path)
+
+    def test_one_frame_without_a_sample_frequency_in_the_file_raises(self, tmp_path):
+        path = _write_zri(tmp_path, n_frames=1, sample_frequency=None)
+
+        with pytest.raises(ValueError, match="needs at least 2 samples"):
+            read_sentec(path)
+
     def test_first_frame_after_the_end_raises(self, tmp_path):
         path = _write_zri(tmp_path, n_frames=4)
 

@@ -45,6 +45,10 @@ Modified for M3RESP:
       software versions, SW 1.2 and SW 1.3.
     - A breath flag other than -1, 0 or 1 gives one warning for each file,
       with the values and their number of frames.
+    - `_estimate_sample_frequency` is `estimate_sample_frequency` in
+      `m3resp.data.time_axis`: 1 / the mean step of the frame times, rounded
+      to 6 significant digits. The sample frequency comes only from the
+      frame times.
     - Docstrings and comments are reworded.
 
 The original copyright and license notices are retained per Apache-2.0 §4.
@@ -54,7 +58,6 @@ Full attribution notice: see top-level NOTICE.md.
 
 from __future__ import annotations
 
-import math
 import mmap
 import os
 import sys
@@ -62,16 +65,14 @@ import warnings
 from collections import Counter
 from pathlib import Path
 from typing import Any, NamedTuple
-from warnings import catch_warnings
 
 import numpy as np
-import scipy as sp
 from numpy.typing import NDArray
 
 from m3resp.data.event_data import EventData
 from m3resp.data.events import Event
 from m3resp.data.signals import Signal
-from m3resp.data.time_axis import check_loaded_time_axis
+from m3resp.data.time_axis import check_loaded_time_axis, estimate_sample_frequency
 from m3resp.eit.io.binreader import BinReader
 from m3resp.eit.io.file_data import EITFileData
 
@@ -80,14 +81,10 @@ VENDOR = "draeger"
 #: Medibus values below this number mean "not measured" and become NaN.
 NAN_VALUE_INDICATOR = -1e30
 
-#: The estimated sample frequency is rounded to this number of digits.
-SAMPLE_FREQUENCY_ESTIMATION_PRECISION = 4
-
 
 def read_draeger(
     path: str | os.PathLike[str],
     *,
-    sample_frequency: float | None = None,
     first_frame: int = 0,
     max_n_frames: int | None = None,
 ) -> EITFileData:
@@ -95,13 +92,11 @@ def read_draeger(
 
     The time in the file is the time of day. It starts again at 0 after
     midnight, so the reader adds a day at each such jump. The sample
-    frequency comes from a straight line fit of time against frame number,
-    rounded to 4 digits.
+    frequency is 1 / the mean step of the frame times, rounded to 6
+    significant digits (``estimate_sample_frequency``).
 
     Args:
         path (str | os.PathLike[str]): The ``.bin`` file.
-        sample_frequency (float | None): The sample frequency in Hz. It must
-            match the time axis within 0.1 %. ``None`` uses the estimate.
         first_frame (int): The index of the first frame to read, counted
             from 0.
         max_n_frames (int | None): The largest number of frames to read.
@@ -117,10 +112,8 @@ def read_draeger(
             format.
         ValueError: If ``first_frame`` is after the last frame, no frame is
             left to read, the time does not increase from frame to frame,
-            the steps of the time axis differ by more than 0.1 %, the sample
-            frequency differs from the time axis by more than 0.1 %, or the
-            sample frequency cannot be estimated and none is given.
-        TypeError: If ``sample_frequency`` is not a number.
+            the steps of the time axis differ by more than 0.1 %, or only one
+            frame is read, which gives no sample frequency.
 
     Warns:
         RuntimeWarning: If ``max_n_frames`` is more than the frames left after
@@ -216,7 +209,7 @@ def read_draeger(
         msg = "The time axis is not strictly monotonically increasing."
         raise ValueError(msg)
 
-    sample_frequency = _estimate_sample_frequency(time, sample_frequency)
+    sample_frequency = estimate_sample_frequency(time, name=path.name)
 
     pixel_signal = Signal(
         values=pixel_impedance,
@@ -307,66 +300,6 @@ def _phase_events(
         category=category,
         metadata={"description": f"{kind} values detected by Draeger device."},
     )
-
-
-def _estimate_sample_frequency(
-    time: np.ndarray, sample_frequency: float | None
-) -> float:
-    """Estimate the sample frequency from the time, and compare it with the given one.
-
-    Args:
-        time (np.ndarray): The frame times in seconds.
-        sample_frequency (float | None): The sample frequency the user gave,
-            in Hz, or ``None``.
-
-    Returns:
-        float: The given sample frequency, or else the estimate rounded to
-            4 digits. ``read_draeger`` checks the result against the time
-            axis (``check_loaded_time_axis``).
-
-    Raises:
-        ValueError: If the estimate fails (too few frames) and no sample
-            frequency is given.
-        TypeError: If ``sample_frequency`` is not a number.
-
-    Warns:
-        RuntimeWarning: If the estimate fails and a sample frequency is
-            given.
-    """
-    with catch_warnings():
-        warnings.filterwarnings("ignore", category=RuntimeWarning)
-        unrounded_estimated_sample_frequency = (
-            1 / sp.stats.linregress(np.arange(len(time)), time).slope
-        )
-
-    if np.isnan(unrounded_estimated_sample_frequency):
-        msg = (
-            "Could not estimate sample frequency from time axis, "
-            f"which could be due to too few data points ({len(time)})."
-        )
-        if sample_frequency is not None:
-            warnings.warn(msg, RuntimeWarning, stacklevel=2)
-            return float(sample_frequency)
-
-        raise ValueError(msg)
-
-    # Round to a number of digits, counted from the first digit that is not 0.
-    estimated_sample_frequency = round(
-        unrounded_estimated_sample_frequency,
-        -math.ceil(np.log10(abs(unrounded_estimated_sample_frequency)))
-        + SAMPLE_FREQUENCY_ESTIMATION_PRECISION,
-    )
-
-    if sample_frequency is None:
-        return float(estimated_sample_frequency)
-    if not isinstance(sample_frequency, (int, float)):
-        msg = (
-            f"Provided sample frequency has invalid type {type(sample_frequency)}; "
-            "should be int or float."
-        )
-        raise TypeError(msg)
-
-    return float(sample_frequency)
 
 
 def _convert_medibus_data(

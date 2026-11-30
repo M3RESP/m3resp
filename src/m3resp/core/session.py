@@ -299,8 +299,8 @@ class M3Session:
                 ``"auto"`` uses that custom loader when there is one, else
                 the vendor reader.
             **kwargs (Any): Passed on to the EIT file reader:
-                ``sample_frequency`` (Hz), ``first_frame`` and ``max_n_frames``,
-                or the options of the custom loader.
+                ``first_frame`` and ``max_n_frames``, or the options of the
+                custom loader.
 
         Returns:
             EITRecording: The loaded recording (`session.eit`).

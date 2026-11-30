@@ -248,18 +248,14 @@ class TestSameAsEitprocessing:
 
         _assert_same_as_upstream(ours, _upstream_load(path, **options))
 
-    def test_given_sample_frequency_that_does_not_match_the_time_raises(self, tmp_path):
-        path = _regular_file(tmp_path)
+    @pytest.mark.parametrize(("fs", "expected"), [(20.0, 20.0), (50.8626272, 50.8626)])
+    def test_sample_frequency_comes_from_the_frame_times(self, tmp_path, fs, expected):
+        path = _regular_file(tmp_path, fs=fs)
 
-        with pytest.raises(ValueError, match=r"25 Hz\) does not match its time axis"):
-            read_draeger(path, sample_frequency=25.0)
+        ours = read_draeger(path)
 
-    def test_given_sample_frequency_within_the_limit_is_used(self, tmp_path):
-        path = _regular_file(tmp_path)
-
-        ours = read_draeger(path, sample_frequency=20.01)
-
-        assert ours.sample_frequency == 20.01
+        assert ours.sample_frequency == expected
+        assert ours.pixel_impedance.sample_frequency == expected
 
 
 class TestChecks:
@@ -335,30 +331,11 @@ class TestChecks:
         with pytest.raises(ValueError, match="not strictly monotonically"):
             read_draeger(path)
 
-    def test_one_frame_needs_a_sample_frequency(self, tmp_path):
+    def test_one_frame_gives_no_sample_frequency(self, tmp_path):
         path = _regular_file(tmp_path, n_frames=1)
 
-        with pytest.raises(ValueError, match="Could not estimate sample frequency"):
+        with pytest.raises(ValueError, match="needs at least 2 samples"):
             read_draeger(path)
-        with pytest.warns(RuntimeWarning, match="Could not estimate"):
-            ours = read_draeger(path, sample_frequency=20)
-
-        assert ours.sample_frequency == 20.0
-
-    def test_sample_frequency_must_be_a_number(self, tmp_path):
-        path = _regular_file(tmp_path)
-
-        with pytest.raises(TypeError, match="invalid type"):
-            read_draeger(path, sample_frequency="20")  # type: ignore[arg-type]
-
-    def test_close_sample_frequency_gives_no_warning(self, tmp_path):
-        path = _regular_file(tmp_path)
-
-        with warnings.catch_warnings():
-            warnings.simplefilter("error")
-            ours = read_draeger(path, sample_frequency=20.0)
-
-        assert ours.sample_frequency == 20.0
 
 
 def test_signals_are_tagged():

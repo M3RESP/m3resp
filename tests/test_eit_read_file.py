@@ -27,7 +27,6 @@ OPTIONS: tuple[dict[str, Any], ...] = (
     # see tests/test_eit_sentec_reader.py), so they are tried one at a time.
     {"first_frame": 100},
     {"max_frames": 500},
-    {"sample_frequency": 20.0},
     {"label": "rec", "name": "Recording", "description": "test"},
 )
 
@@ -49,10 +48,24 @@ def _with_float_sample_frequencies(sequence):
     return sequence
 
 
+def _with_sample_frequency_of(ours, theirs):
+    """Return ``theirs`` with the image sample frequencies of ``ours``.
+
+    m3resp takes the sample frequency of a Sentec file from its time stamps
+    (50.8626 Hz), and the file states 50.86 Hz. The two must agree within 0.1 %.
+    """
+
+    for label, data in theirs.eit_data.items():
+        sample_frequency = ours.eit_data[label].sample_frequency
+        assert sample_frequency == pytest.approx(data.sample_frequency, rel=1e-3)
+        data.sample_frequency = sample_frequency
+    return theirs
+
+
 def _assert_same_sequence(ours, theirs) -> None:
     """Equal by eitprocessing's own `==`, and in the fields it does not compare."""
 
-    theirs = _with_float_sample_frequencies(theirs)
+    theirs = _with_sample_frequency_of(ours, _with_float_sample_frequencies(theirs))
     assert ours == theirs
     assert ours.description == theirs.description
     if theirs.label.startswith("Sequence_"):

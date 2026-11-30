@@ -14,6 +14,7 @@ is not true:
 A step error of 0.1 % moves every frequency that a filter sees by 0.1 %, for
 example a 50 Hz notch by 0.05 Hz.
 
+``estimate_sample_frequency`` gives the sample frequency of a time axis.
 ``check_loaded_time_axis`` runs when a file is read: a time axis that is
 wrong gives an error, a gap gives a warning. ``warn_for_uneven_time_axis``
 runs before a filter or a rate estimate and gives one warning.
@@ -21,6 +22,7 @@ runs before a filter or a rate estimate and gives one warning.
 
 from __future__ import annotations
 
+import math
 import warnings
 from dataclasses import dataclass, field
 
@@ -33,6 +35,9 @@ STEP_TOLERANCE = 1e-3
 
 #: A step longer than this many median steps is a gap.
 GAP_FACTOR = 1.5
+
+#: ``estimate_sample_frequency`` rounds to this number of significant digits.
+SAMPLE_FREQUENCY_DIGITS = 6
 
 
 @dataclass(frozen=True)
@@ -101,6 +106,41 @@ def describe_time_axis(time: ArrayLike, *, name: str = "the data") -> TimeAxisRe
         uneven_steps=int(np.sum(error > STEP_TOLERANCE)),
         largest_step_error=float(np.max(error)),
     )
+
+
+def estimate_sample_frequency(time: ArrayLike, *, name: str) -> float:
+    """Return 1 / the mean step of a time axis, without the gaps.
+
+    The mean step uses all steps up to ``GAP_FACTOR`` times the median step.
+    The result is rounded to ``SAMPLE_FREQUENCY_DIGITS`` (6) significant
+    digits: 20 Hz frame times give 20.0 Hz, and time stamps in whole
+    microseconds of a 50.8626 Hz device give 50.8626 Hz.
+
+    Args:
+        time (ArrayLike): The sample times in seconds.
+        name (str): The name of the data, for example the file name, for the
+            error messages.
+
+    Returns:
+        float: The sample frequency in Hz.
+
+    Raises:
+        ValueError: If the time axis has fewer than 2 samples, or the times
+            do not increase from sample to sample.
+    """
+
+    times = np.asarray(time, dtype=float)
+    report = describe_time_axis(times, name=name)
+    if np.isnan(report.median_step):
+        raise ValueError(
+            f"{name} has {times.size} sample(s). The sample frequency comes "
+            "from the time axis, which needs at least 2 samples."
+        )
+    steps = np.diff(times)
+    mean_step = float(np.mean(steps[steps <= GAP_FACTOR * report.median_step]))
+    frequency = 1.0 / mean_step
+    digits = SAMPLE_FREQUENCY_DIGITS - math.ceil(math.log10(frequency))
+    return float(round(frequency, digits))
 
 
 def check_loaded_time_axis(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import os
 from pathlib import Path
 
@@ -55,6 +56,19 @@ def test_two_consecutive_files_give_the_same_recording_as_one_file(two_halves):
     )
     assert joined.eit.paths == tuple(Path(p) for p in two_halves)
     assert joined.provenance[-1].parameters["path"] == two_halves
+
+
+@pytest.mark.parametrize(("second", "joins"), [(20.0002, True), (20.05, False)])
+def test_sample_frequencies_join_within_one_in_a_thousand(two_halves, second, joins):
+    first_file, second_file = (read_eit_file(path, "draeger") for path in two_halves)
+    second_file = dataclasses.replace(second_file, sample_frequency=second)
+
+    if joins:
+        joined = join_eit_file_data([first_file, second_file])
+        assert joined.sample_frequency == 20.0
+    else:
+        with pytest.raises(ValueError, match="sample frequency 20.0 Hz and 20.05 Hz"):
+            join_eit_file_data([first_file, second_file])
 
 
 def test_files_out_of_order_are_refused(two_halves):
