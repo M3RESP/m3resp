@@ -49,10 +49,13 @@ def _continuous_data_items(sequence: Any) -> list[tuple[str, Any]]:
 
     collection = getattr(sequence, "continuous_data", None)
     if collection is None:
-        raise TypeError(
+        msg = (
             "Loading ventilator data from an EIT recording expects an "
             "eitprocessing Sequence (with `.continuous_data`), got "
             f"{type(sequence).__name__}."
+        )
+        raise TypeError(
+            msg
         )
     try:
         return list(collection.items())
@@ -121,9 +124,12 @@ def _sample_frequency(channels: list[Any], fs: float | None) -> float:
             step = float(np.median(np.diff(time)))
             if step > 0:
                 return 1.0 / step
-    raise TypeError(
+    msg = (
         "Ventilator channels from this EIT recording carry no sample "
         "frequency and no usable time axis. Pass `fs=` explicitly."
+    )
+    raise TypeError(
+        msg
     )
 
 
@@ -154,13 +160,17 @@ def ventilator_payload_from_sequence(
 
     requested = tuple(channels)
     if not requested:
-        raise ValueError("Ventilator channel selection cannot be empty.")
+        msg = "Ventilator channel selection cannot be empty."
+        raise ValueError(msg)
 
     unknown = [name for name in requested if name not in CHANNEL_CATEGORIES]
     if unknown:
-        raise ValueError(
+        msg = (
             f"Unknown ventilator channel(s) {unknown}. Known channels: "
             f"{sorted(CHANNEL_CATEGORIES)}."
+        )
+        raise ValueError(
+            msg
         )
 
     specs, _, values_by_index = _sequence_channel_specs(sequence, requested)
@@ -168,11 +178,14 @@ def ventilator_payload_from_sequence(
 
     missing = [name for name in requested if name not in {s.channel for s in specs}]
     if missing:
-        raise UnsupportedWorkflowError(
+        msg = (
             f"This EIT recording has no ventilator channel(s) {missing}. "
             f"Available: {sorted(available) or 'none'}. Draeger files carry "
             "ventilator waveforms only when Medibus was connected during "
             "recording; the pressure-pod channels need a pressure pod."
+        )
+        raise UnsupportedWorkflowError(
+            msg
         )
 
     resolved = [values_by_index[spec.index or 0] for spec in specs]
@@ -186,21 +199,27 @@ def ventilator_payload_from_sequence(
         # check below sees it and no downstream step mistakes it for a reading.
         values = np.where(values < SENTINEL_CUTOFF, np.nan, values)
         if values.size == 0 or np.all(np.isnan(values)):
-            raise UnsupportedWorkflowError(
+            msg = (
                 f"Ventilator channel {spec.key!r} ({spec.label!r}) in this "
                 "EIT recording holds no measurement. The device lists a "
                 "channel whether or not the matching sensor was recording, "
                 "so this usually means the ventilator was not connected, or "
                 "that no pressure pod was attached."
             )
+            raise UnsupportedWorkflowError(
+                msg
+            )
         rows.append(values)
 
     lengths = {row.size for row in rows}
     if len(lengths) > 1:
-        raise UnsupportedWorkflowError(
+        msg = (
             "Ventilator channels from this EIT recording have differing "
             f"lengths {sorted(lengths)}; they are expected to share one time "
             "axis."
+        )
+        raise UnsupportedWorkflowError(
+            msg
         )
 
     time = np.asarray(getattr(resolved[0], "time", ()), dtype=float)

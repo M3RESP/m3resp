@@ -77,9 +77,12 @@ def resolve_value(value: Any, inputs: dict[str, Any]) -> Any:
         ref = value[1:]
         if ref not in inputs:
             available = ", ".join(sorted(inputs)) or "(none)"
-            raise WorkflowSpecError(
+            msg = (
                 f"Workflow references unknown input '@{ref}'. "
                 f"Declared inputs: {available}."
+            )
+            raise WorkflowSpecError(
+                msg
             )
         return inputs[ref]
     if isinstance(value, list):
@@ -130,9 +133,12 @@ class WorkflowContext:
             return self.values[key]
         except KeyError as exc:
             available = ", ".join(sorted(self.values)) or "(empty)"
-            raise WorkflowSpecError(
+            msg = (
                 f"Workflow step requested missing context key '{key}'. "
                 f"Available keys: {available}."
+            )
+            raise WorkflowSpecError(
+                msg
             ) from exc
 
     def set(self, key: str, value: Any) -> None:

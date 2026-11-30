@@ -175,7 +175,8 @@ def ventilator_recording(
     session: M3Session, name: str | None = None
 ) -> tuple[Any, str]:
     """A loaded ventilator recording and its name; the primary one when
-    `name` is None. Returns ``(None, name)`` when there is none."""
+    `name` is None. Returns ``(None, name)`` when there is none.
+    """
 
     recordings = getattr(session, "ventilators", {}) or {}
     if not recordings:
@@ -199,8 +200,9 @@ def sample_window(
 
     payload = ventilator_payload(recording)
     if payload is None:
+        msg = f"slice_ventilator: ventilator recording {name!r} holds no sample array."
         raise ValueError(
-            f"slice_ventilator: ventilator recording {name!r} holds no sample array."
+            msg
         )
     fs = float(payload["metadata"]["fs"])
     n_samples = np.asarray(payload["array"]).shape[-1]
@@ -208,10 +210,13 @@ def sample_window(
     end = duration if end_seconds is None else float(end_seconds)
     start = float(start_seconds)
     if not 0.0 <= start < end <= duration:
-        raise ValueError(
+        msg = (
             f"slice_ventilator: need 0 <= start < end <= {duration:.3f} s "
             f"(the length of ventilator recording {name!r}); got "
             f"start={start_seconds!r}, end={end_seconds!r}."
+        )
+        raise ValueError(
+            msg
         )
     start_index = round(start * fs)
     return TimeWindow(
@@ -272,9 +277,12 @@ def cut_seconds_off_ends(
     start_index = round(front_seconds * float(fs))
     end_index = n_samples - round(back_seconds * float(fs))
     if end_index <= start_index:
-        raise ValueError(
+        msg = (
             "Cutting would remove every sample of a ventilator recording: "
             f"{front_seconds!r} s off the start and {back_seconds!r} s off the "
             f"end of {n_samples} samples at {fs!r} Hz."
+        )
+        raise ValueError(
+            msg
         )
     keep_samples(recording, start_index, end_index)

@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-import pytest
 
 from m3resp import M3Session
 from m3resp.processing.peaks import merge_close_peaks

@@ -35,7 +35,6 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from m3resp.data.events import BreathEvent
-from m3resp.data.events import BreathEvent
 from m3resp.processing.windows import compute_derivative
 
 if TYPE_CHECKING:
@@ -391,9 +390,9 @@ def _sample_to_time(
 
 def _scipy_signal() -> ModuleType:
     try:
-        from scipy import signal  # noqa: PLC0415
+        from scipy import signal
     except ImportError as exc:
-        from m3resp.core.exceptions import OptionalDependencyError  # noqa: PLC0415
+        from m3resp.core.exceptions import OptionalDependencyError
 
         msg = "Slope-based interval detection requires SciPy. Install `scipy` to "
         "use `m3resp.processing.intervals`."

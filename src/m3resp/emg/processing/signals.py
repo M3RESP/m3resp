@@ -6,9 +6,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-import numpy as np
-
-from m3resp.core.exceptions import OptionalDependencyError
 from m3resp.adapters.ventilator_adapter import DEFAULT_CHANNELS, split_channels
 
 if TYPE_CHECKING:
@@ -55,10 +52,12 @@ def ventilator_signals(
     metadata = ventilator.get("metadata", {}) if isinstance(ventilator, dict) else {}
     array = ventilator.get("array") if isinstance(ventilator, dict) else ventilator
     if array is None:
-        raise TypeError("Ventilator postprocessing input needs an array.")
+        msg = "Ventilator postprocessing input needs an array."
+        raise TypeError(msg)
 
     if fs is None and not metadata.get("fs"):
-        raise TypeError("Ventilator postprocessing input needs a sampling rate.")
+        msg = "Ventilator postprocessing input needs a sampling rate."
+        raise TypeError(msg)
 
     return split_channels(
         {"array": array, "metadata": metadata},

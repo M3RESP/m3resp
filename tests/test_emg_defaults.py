@@ -22,9 +22,10 @@ import numpy as np
 import pytest
 
 from m3resp.core.exceptions import UnsupportedWorkflowError
+from m3resp.data.events import coerce_breath_events
 from m3resp.emg.processing import defaults
 from m3resp.processing import intervals
-from m3resp.data.events import BreathEvent, coerce_breath_events
+
 # --------------------------------------------------------------------------- #
 # Synthetic data
 # --------------------------------------------------------------------------- #

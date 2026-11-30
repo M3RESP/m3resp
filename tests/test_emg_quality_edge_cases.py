@@ -22,7 +22,6 @@ from m3resp.workflows.steps.emg import (
     snr_pseudo,
 )
 
-
 np = pytest.importorskip("numpy")
 
 

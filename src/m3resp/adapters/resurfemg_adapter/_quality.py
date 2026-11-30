@@ -1,6 +1,7 @@
 """`ReSurfEMGAdapter` methods that run ReSurfEMG's quality checks on EMG
 breaths and Pocc manoeuvres (signal-to-noise ratio, area under the baseline,
-bell-curve fit, timing against the ventilator, ...)."""
+bell-curve fit, timing against the ventilator, ...).
+"""
 
 from __future__ import annotations
 
@@ -147,9 +148,12 @@ class _QualityMixin:
         ecg_peaks = _require_index_array("ecg_peak_indices", ecg_peak_indices)
         emg_peaks = _require_index_array("emg_peak_indices", emg_peak_indices)
         if len(ecg_peaks) < 2 or len(emg_peaks) < 2:
-            raise ValueError(
+            msg = (
                 "interpeak_distance needs at least two peaks in each of "
                 "ecg_peak_indices and emg_peak_indices."
+            )
+            raise ValueError(
+                msg
             )
         return bool(interpeak_dist(ecg_peaks, emg_peaks, threshold=threshold))
 

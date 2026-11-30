@@ -70,10 +70,13 @@ def sample_window(
     end = duration if end_seconds is None else float(end_seconds)
     start = float(start_seconds)
     if not 0.0 <= start < end <= duration:
-        raise ValueError(
+        msg = (
             f"slice_emg: need 0 <= start < end <= {duration:.3f} s (the "
             f"recording's length); got start={start_seconds!r}, "
             f"end={end_seconds!r}."
+        )
+        raise ValueError(
+            msg
         )
     start_index = round(start * fs)
     return TimeWindow(

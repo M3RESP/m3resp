@@ -48,7 +48,8 @@ def new_run_id() -> str:
 
 def optional_package_version(name: str) -> str | None:
     """Installed version of ``name``, or ``None`` if not installed - used for
-    provenance without ever importing the package itself."""
+    provenance without ever importing the package itself.
+    """
 
     try:
         return _package_version(name)

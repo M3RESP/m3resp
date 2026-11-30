@@ -1,5 +1,6 @@
 """Events, intervals and breaths shared by all modalities, and helpers that
-turn other libraries' outputs into them."""
+turn other libraries' outputs into them.
+"""
 
 from __future__ import annotations
 
@@ -119,9 +120,12 @@ class Interval:
         """Check that the interval ends at or after its start."""
 
         if self.end_time < self.start_time:
-            raise ValueError(
+            msg = (
                 f"{type(self).__name__}.end_time ({self.end_time}) must not be "
                 f"before start_time ({self.start_time})"
+            )
+            raise ValueError(
+                msg
             )
 
     @property
@@ -314,9 +318,12 @@ def coerce_breath_event(
     if _has_start_and_end(value):
         name = _read(value, "name")
         if name is not None and name != "breath":
-            raise ValueError(
+            msg = (
                 f"Cannot use a {name!r} interval as a breath. Only intervals "
                 f"named 'breath' (or with no name) can become a BreathEvent."
+            )
+            raise ValueError(
+                msg
             )
         turning_time, turning_index, _ = _turning_point(value, warn=True)
         return BreathEvent(
@@ -406,10 +413,13 @@ def coerce_interval(
         turning_key = _turning_point(value)[2]
         if turning_key is not None:
             if resolved_name not in (None, "breath"):
-                raise ValueError(
+                msg = (
                     f"This {resolved_name!r} interval has a turning point "
                     f"({turning_key!r}), which an Interval cannot keep. Only "
                     f"breaths keep a turning point."
+                )
+                raise ValueError(
+                    msg
                 )
             return coerce_breath_event(value, modality=modality, source=source)
         if resolved_name == "breath":
@@ -569,7 +579,7 @@ def event_to_dict(
         return dict(value)
     if _is_dataclass_instance(value):
         return asdict(cast("DataclassInstance", value))
-    return dict(cast(Any, value))
+    return dict(cast("Any", value))
 
 
 def _is_dataclass_instance(value: Any) -> bool:
@@ -590,7 +600,8 @@ def _required_str(value: Any, field_name: str) -> str:
     """Convert a supplied field to text, raising ``ValueError`` for ``None``."""
 
     if value is None:
-        raise ValueError(f"{field_name} is required")
+        msg = f"{field_name} is required"
+        raise ValueError(msg)
     return str(value)
 
 
@@ -608,16 +619,22 @@ def _coerce_positional_sequence(
     if isinstance(value, Mapping):
         _raise_missing_times(value, target)
     if isinstance(value, (str, bytes)) or not hasattr(value, "__len__"):
-        raise TypeError(
+        msg = (
             f"Cannot coerce {value!r} into a {target}: expected a mapping, an "
             f"object with the right attributes, or a sequence of "
             f"{min_length} to {max_length} values."
         )
+        raise TypeError(
+            msg
+        )
     length = len(value)
     if not min_length <= length <= max_length:
-        raise ValueError(
+        msg = (
             f"Cannot coerce a length-{length} sequence into a {target}: "
             f"expected {min_length} to {max_length} values, got {tuple(value)!r}."
+        )
+        raise ValueError(
+            msg
         )
     return tuple(value)
 
@@ -626,9 +643,12 @@ def _raise_missing_times(value: Mapping[str, Any], target: str) -> NoReturn:
     """Raise ``ValueError`` naming the missing interval time fields."""
 
     missing = [key for key in ("start_time", "end_time") if key not in value]
-    raise ValueError(
+    msg = (
         f"Cannot make {target} from this dictionary: it has no "
         f"{' or '.join(missing)} entry."
+    )
+    raise ValueError(
+        msg
     )
 
 
@@ -679,13 +699,19 @@ def check_breath_scope(
     """
 
     if breath_id is not None and breath_ids is not None:
-        raise ValueError(
+        msg = (
             f"{owner} got both breath_id={breath_id!r} and "
             f"breath_ids={breath_ids!r}; set breath_id for one breath or "
             "breath_ids for several breaths."
         )
-    if breath_ids is not None and len(breath_ids) == 0:
         raise ValueError(
+            msg
+        )
+    if breath_ids is not None and len(breath_ids) == 0:
+        msg = (
             f"{owner}.breath_ids is an empty list; leave it as None when the "
             "result covers no specific breaths."
+        )
+        raise ValueError(
+            msg
         )

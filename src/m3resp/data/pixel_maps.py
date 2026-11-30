@@ -202,9 +202,12 @@ class PixelMask:
         if is_boolean_mask:
             grid = raw.astype(float)
             if grid.ndim != 2:
-                raise ValueError(
+                msg = (
                     f"PixelMask.values must be a 2D grid (row, column), got "
                     f"{grid.ndim} dimension(s)."
+                )
+                raise ValueError(
+                    msg
                 )
         else:
             grid = _as_float_grid(raw, owner="PixelMask")
@@ -222,10 +225,13 @@ class PixelMask:
             and not suppress_value_range_error
             and (np.nanmin(grid) < 0 or np.nanmax(grid) > 1)
         ):
-            raise ValueError(
+            msg = (
                 "PixelMask.values must be NaN, or a number from 0 to 1 "
                 f"(found values from {np.nanmin(grid)} to {np.nanmax(grid)}). "
                 "Pass suppress_value_range_error=True to allow other values."
+            )
+            raise ValueError(
+                msg
             )
         if not keep_zeros and np.any(grid == 0):
             if not is_boolean_mask and not suppress_zero_conversion_warning:
@@ -330,14 +336,18 @@ def pixel_breath_events(
     for interval, grid in zip(pixel_breaths.intervals, values, strict=True):
         timings = np.asarray(grid, dtype=float)
         if timings.ndim != 3 or timings.shape[-1] != 3:
-            raise ValueError(
+            msg = (
                 f"'{pixel_breaths.name}' must hold (row, column, 3) grids of "
                 f"start, middle and end times, got shape {timings.shape}."
             )
+            raise ValueError(
+                msg
+            )
         n_rows, n_columns, _ = timings.shape
         if not (0 <= row < n_rows and 0 <= column < n_columns):
+            msg = f"Pixel ({row}, {column}) is outside the {n_rows} x {n_columns} grid."
             raise ValueError(
-                f"Pixel ({row}, {column}) is outside the {n_rows} x {n_columns} grid."
+                msg
             )
         start, middle, end = timings[row, column]
         if np.isnan([start, middle, end]).any():
@@ -373,13 +383,19 @@ def _as_float_grid(values: Any, *, owner: str) -> np.ndarray:
     except (TypeError, ValueError):
         unchanged = False
     if not unchanged:
-        raise TypeError(
+        msg = (
             f"{owner}.values must be numbers that can be stored as floats "
             f"without change, got an array of {raw.dtype}."
         )
+        raise TypeError(
+            msg
+        )
     if grid.ndim != 2:
-        raise ValueError(
+        msg = (
             f"{owner}.values must be a 2D grid (row, column), got "
             f"{grid.ndim} dimension(s)."
+        )
+        raise ValueError(
+            msg
         )
     return grid

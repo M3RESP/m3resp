@@ -8,7 +8,6 @@ from typing import Any
 import pytest
 
 from m3resp.adapters import EITProcessingAdapter
-from m3resp.emg import ReSurfEMG
 from m3resp.core.session import M3Session
 from m3resp.data import (
     BreathEvent,
@@ -28,6 +27,7 @@ from m3resp.datamodel import (
     export_store,
     validate_store,
 )
+from m3resp.emg import ReSurfEMG
 from m3resp.workflows import register_step, run_workflow
 
 

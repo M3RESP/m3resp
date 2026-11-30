@@ -6,11 +6,10 @@ import numpy as np
 import pytest
 
 from m3resp import M3Session
-from m3resp.emg import ReSurfEMG
 from m3resp.adapters.ventilator_adapter import VentilatorAdapter
 from m3resp.core.exceptions import MissingModalityDataError
+from m3resp.emg import ReSurfEMG
 from m3resp.workflows.steps.emg.slicing import slice_recording
-
 
 FS = 100.0
 DURATION_SECONDS = 60.0

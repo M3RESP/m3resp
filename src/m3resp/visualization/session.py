@@ -63,9 +63,12 @@ def plot_session_overview(
     rows.extend(emg_rows)
 
     if not rows:
-        raise ValueError(
+        msg = (
             "No plottable EIT or EMG data found. Load data and run EMG "
             "preprocessing before calling plot_session_overview."
+        )
+        raise ValueError(
+            msg
         )
 
     if backend == "plotly":
@@ -81,9 +84,12 @@ def plot_session_overview(
     try:
         from matplotlib import pyplot as plt
     except ImportError as exc:  # pragma: no cover - depends on local extras
-        raise ImportError(
+        msg = (
             "Session visualization requires matplotlib. Install the EIT or EMG "
             "optional dependencies, or install matplotlib directly."
+        )
+        raise ImportError(
+            msg
         ) from exc
 
     fig, axes = plt.subplots(
@@ -153,13 +159,15 @@ def plot_eit_processing_summary(
     _check_backend(backend)
     processed = session.processed.get("eit")
     if not isinstance(processed, dict):
-        raise TypeError("No processed EIT dictionary found on the session.")
+        msg = "No processed EIT dictionary found on the session."
+        raise TypeError(msg)
 
     signal = processed.get("filtered_global_impedance") or processed.get(
         "raw_global_impedance"
     )
     if signal is None:
-        raise ValueError("No EIT global impedance signal found in processed EIT data.")
+        msg = "No EIT global impedance signal found in processed EIT data."
+        raise ValueError(msg)
 
     pixel_tiv = processed.get("pixel_tiv")
     mean_pixel_tiv = None
@@ -186,9 +194,12 @@ def plot_eit_processing_summary(
     try:
         from matplotlib import pyplot as plt
     except ImportError as exc:  # pragma: no cover - depends on local extras
-        raise ImportError(
+        msg = (
             "EIT visualization requires matplotlib. Install the EIT optional "
             "dependencies, or install matplotlib directly."
+        )
+        raise ImportError(
+            msg
         ) from exc
 
     fig, axes = plt.subplots(2, 2, figsize=(12, 7), constrained_layout=True)
@@ -262,9 +273,12 @@ def plot_synchronization_comparison(
         synchronized = {}
     raw_sync = session.processed.get("raw_synchronization")
     if not synchronized and not isinstance(raw_sync, dict):
-        raise ValueError(
+        msg = (
             "No synchronization data found. Run synchronize_raw_modalities before "
             "calling plot_synchronization_comparison."
+        )
+        raise ValueError(
+            msg
         )
 
     offsets = session.parameters.get("raw_alignment", {}).get(
@@ -277,8 +291,9 @@ def plot_synchronization_comparison(
 
     rows = _get_synchronization_plot_rows(session, emg_channel, eit_waveform, offsets)
     if not rows:
+        msg = "No plottable EIT or EMG signals found for synchronization comparison."
         raise ValueError(
-            "No plottable EIT or EMG signals found for synchronization comparison."
+            msg
         )
 
     if backend == "plotly":
@@ -330,9 +345,12 @@ def plot_synchronization_comparison(
     try:
         from matplotlib import pyplot as plt
     except ImportError as exc:  # pragma: no cover - depends on local extras
-        raise ImportError(
+        msg = (
             "Synchronization visualization requires matplotlib. Install the EIT "
             "or EMG optional dependencies, or install matplotlib directly."
+        )
+        raise ImportError(
+            msg
         ) from exc
 
     fig, axes = plt.subplots(
@@ -393,7 +411,8 @@ def plot_synchronization_comparison(
 
 def _check_backend(backend: str) -> None:
     if backend not in BACKENDS:
-        raise ValueError(f"backend must be one of {BACKENDS}, got {backend!r}.")
+        msg = f"backend must be one of {BACKENDS}, got {backend!r}."
+        raise ValueError(msg)
 
 
 def _after_synchronization_events(
@@ -554,10 +573,13 @@ def _get_emg_rows(
 
     processed_channel = int(processed.get("channel", 0))
     if channel is not None and channel != processed_channel:
-        raise ValueError(
+        msg = (
             f"EMG channel {channel} was requested for plotting, but the available "
             f"processed data is for channel {processed_channel}. Preprocess the "
             "requested channel before plotting it."
+        )
+        raise ValueError(
+            msg
         )
     metadata = processed.get("metadata", {})
     labels = metadata.get("labels") or []

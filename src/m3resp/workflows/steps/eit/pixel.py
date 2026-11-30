@@ -230,7 +230,8 @@ def _pixel_breaths_to_landmark_array(values: Any) -> np.ndarray:
     `Breath | None` into a numeric `(breath, row, column, landmark)` array,
     where landmark is `[start_time, middle_time, end_time]`. Missing pixel
     breaths (including the always-unavailable first/last global breath)
-    become NaN."""
+    become NaN.
+    """
 
     array = np.asarray(values, dtype=object)
     landmarks = np.full((*array.shape, 3), np.nan, dtype=float)
@@ -266,9 +267,12 @@ def _pixel_breath_intervals(
     expected = [(float(start), float(end)) for start, end in intervals]
     found = [(breath.start_time, breath.end_time) for breath in breaths]
     if found != expected:
-        raise ValueError(
+        msg = (
             "eit.pixel_breaths: the breaths found on 'timing_data' do not match "
             f"the {len(expected)} breaths PixelBreath used (found {len(found)})."
+        )
+        raise ValueError(
+            msg
         )
     return breaths
 
@@ -401,10 +405,13 @@ def pixel_breaths(
         named = ", ".join(
             repr(mode) for mode in _ALLOWED_PIXEL_BREATH_PHASE_MODES if mode is not None
         )
-        raise ValueError(
+        msg = (
             "eit.pixel_breaths 'phase_correction_mode' must be one of "
             f"{named}, or empty (`null` in a YAML spec, `None` from Python); "
             f"got {phase_correction_mode!r}."
+        )
+        raise ValueError(
+            msg
         )
 
     result = session.eit_adapter.find_pixel_breaths(

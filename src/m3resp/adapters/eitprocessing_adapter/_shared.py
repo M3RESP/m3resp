@@ -51,9 +51,11 @@ def _lazy_import(
 
 def _require_eit_sequence(sequence: Any) -> None:
     if not hasattr(sequence, "eit_data") or not hasattr(sequence, "continuous_data"):
-        raise TypeError("EIT preprocessing expects an eitprocessing Sequence.")
+        msg = "EIT preprocessing expects an eitprocessing Sequence."
+        raise TypeError(msg)
     if "raw" not in sequence.eit_data:
-        raise KeyError("EIT preprocessing requires sequence.eit_data['raw'].")
+        msg = "EIT preprocessing requires sequence.eit_data['raw']."
+        raise KeyError(msg)
 
 
 def add_to_collection(collection: Any, value: Any) -> None:
@@ -117,13 +119,16 @@ def filter_pixels_preserving_gaps(
             "(" + ", ".join(str(int(axis)) for axis in position) + ")"
             for position in np.argwhere(partly_missing)[:5]
         )
-        raise ValueError(
+        msg = (
             f"{operation}: {int(partly_missing.sum())} pixel(s) are missing "
             f"samples for part of the recording only (e.g. at {examples}). "
             "A Butterworth filter cannot span a gap, so these cannot be "
             "filtered without inventing the missing samples. Repair or drop "
             "those pixels first. Pixels missing for the whole recording need "
             "no action - they stay missing through the filter."
+        )
+        raise ValueError(
+            msg
         )
 
     unmeasured = missing_per_pixel == n_samples
@@ -200,11 +205,14 @@ def continuous_data_to_signal(
     elif name is not None:
         resolved_name = name
     else:
-        raise ValueError(
+        msg = (
             "continuous_data_to_signal: `name` must be passed explicitly "
             f"for processing_state={processing_state!r} - obj.name/obj.label "
             "cannot be trusted for a transformed signal, since upstream "
             "filter operations may silently leave a stale value there."
+        )
+        raise ValueError(
+            msg
         )
 
     return Signal(
@@ -277,9 +285,12 @@ def sparse_data_to_interval_data(
 
     values = np.asarray(obj.values, dtype=float)
     if len(values) != len(breaths):
-        raise ValueError(
+        msg = (
             f"Got {len(values)} per-breath values but {len(breaths)} breaths; "
             "the breaths must be the ones the values were computed over."
+        )
+        raise ValueError(
+            msg
         )
     name = getattr(obj, "label", None) or getattr(obj, "name", None) or "parameter"
     unit = getattr(obj, "unit", None)

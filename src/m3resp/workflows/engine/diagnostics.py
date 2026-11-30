@@ -33,7 +33,8 @@ def _is_number_or_mapping_of_numbers(value: Any) -> bool:
     """A ``number`` parameter also accepts a ``{key: number}`` mapping - the
     recurring "single value, or a per-key override" pattern (e.g.
     ``sync.raw_modalities``'s ``offset_seconds``: one offset, or one per
-    modality)."""
+    modality).
+    """
 
     if isinstance(value, dict):
         return all(_is_number(v) for v in value.values())
@@ -127,7 +128,7 @@ def collect_diagnostics(
         *(available or set()),
     }
     # Maps context key -> label of the step that produced it, for messages.
-    produced: dict[str, str] = {key: "workflow seed" for key in seeded}
+    produced: dict[str, str] = dict.fromkeys(seeded, "workflow seed")
     # Maps context key -> declared StepArtifact.artifact_type of whatever
     # produced it, for the artifact-type compatibility check below. Only
     # populated where a producer actually declares one (additive metadata),
@@ -402,13 +403,14 @@ def _check_artifact_type_compatibility(
     position: int,
     step_label: str,
 ) -> list[Diagnostic]:
-    """a step's declared input artifact type must match whatever
+    """A step's declared input artifact type must match whatever
     produced the context key it's bound to ("compilation validates
     ... artifact compatibility"), unless either side
     declares :data:`ANY_ARTIFACT_TYPE` (a genuine passthrough, e.g.
     ``eit.slice_signal``). Only checked when *both* sides declare a type - this is
     additive metadata, backfilled module by module, so an undeclared type on
-    either side is simply skipped rather than flagged."""
+    either side is simply skipped rather than flagged.
+    """
 
     consumer_artifact = input_artifacts_by_name.get(param)
     if consumer_artifact is None:
@@ -443,13 +445,14 @@ def _check_mutually_exclusive_parameters(
     position: int,
     step_label: str,
 ) -> list[Diagnostic]:
-    """reject a spec that sets more than one parameter from a
+    """Reject a spec that sets more than one parameter from a
     declared mutually-exclusive group (e.g. ``emg.ecg_gating``'s
     ``gate_width_seconds``/``gate_width_samples``) in the same step
     invocation - a structural, compile-time version of what would otherwise
     only surface as a runtime ``ValueError`` once the step actually executes.
     "Set" means present as a key in ``with:``, regardless of its resolved
-    value - an unset parameter is never passed at all."""
+    value - an unset parameter is never passed at all.
+    """
 
     diagnostics: list[Diagnostic] = []
     for group in definition.mutually_exclusive_parameters:

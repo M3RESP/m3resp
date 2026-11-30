@@ -17,11 +17,10 @@ import os
 import numpy as np
 import pytest
 
-from m3resp.emg.processing.signals import ventilator_signals
-from m3resp.emg import ReSurfEMG
 from m3resp.core.exceptions import MissingModalityDataError
 from m3resp.core.session import M3Session
-
+from m3resp.emg import ReSurfEMG
+from m3resp.emg.processing.signals import ventilator_signals
 
 FS = 100.0
 N = 500

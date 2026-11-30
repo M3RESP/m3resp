@@ -24,7 +24,8 @@ from ._shared import (
 
 def _validate_unit_threshold(value: float, *, step: str, param: str) -> None:
     if not 0 < value < 1:
-        raise ValueError(f"{step} '{param}' must be between 0 and 1, got {value!r}.")
+        msg = f"{step} '{param}' must be between 0 and 1, got {value!r}."
+        raise ValueError(msg)
 
 
 def _to_pixel_mask(
@@ -527,9 +528,12 @@ def roi_filter_by_size(
     """
 
     if min_region_size <= 0:
-        raise ValueError(
+        msg = (
             "eit.roi_filter_by_size 'min_region_size' must be positive, "
             f"got {min_region_size!r}."
+        )
+        raise ValueError(
+            msg
         )
 
     result = session.eit_adapter.filter_roi_by_size(

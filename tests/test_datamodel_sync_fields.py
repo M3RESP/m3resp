@@ -6,10 +6,10 @@ from __future__ import annotations
 import numpy as np
 
 from m3resp.adapters import EITProcessingAdapter
-from m3resp.emg import ReSurfEMG
 from m3resp.core.session import M3Session
 from m3resp.data.signals import Signal
 from m3resp.datamodel import DataModelRecorder, DataModelStore
+from m3resp.emg import ReSurfEMG
 
 FS = 100.0
 

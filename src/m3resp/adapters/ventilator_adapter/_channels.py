@@ -308,10 +308,11 @@ def load_channel_aliases(path: str | Path, *, replace: bool = False) -> dict[str
         json.loads(text) if resolved.suffix.lower() == ".json" else _yaml_load(text)
     )
     if not isinstance(raw, dict):
-        raise TypeError(
+        msg = (
             f"Channel alias file {resolved} must contain a mapping of "
             "label -> channel name."
         )
+        raise TypeError(msg)
 
     if replace:
         reset_channel_aliases()
@@ -387,10 +388,11 @@ def resolve_channels(
     requested = list(requested)
     unknown = [name for name in requested if name not in CHANNEL_CATEGORIES]
     if unknown:
-        raise ValueError(
+        msg = (
             f"Unknown ventilator channel(s) {unknown}. Known channels: "
             f"{sorted(CHANNEL_CATEGORIES)}."
         )
+        raise ValueError(msg)
 
     positions = dict(positions or {})
     units = list(units)
@@ -555,14 +557,16 @@ def split_channels(
         array = recording
         metadata = {}
     if array is None:
-        raise TypeError("Ventilator preprocessing input needs an array.")
+        msg = "Ventilator preprocessing input needs an array."
+        raise TypeError(msg)
 
     sample_frequency = fs if fs is not None else metadata.get("fs")
     if sample_frequency is None:
-        raise TypeError(
+        msg = (
             "Ventilator preprocessing input needs a sampling rate. Pass `fs=` "
             "or include metadata['fs'] in the recording."
         )
+        raise TypeError(msg)
 
     array = np.asarray(array, dtype=float)
 
@@ -579,11 +583,12 @@ def split_channels(
     # Explicit indices must belong to the requested channel selection.
     unused = sorted(set(overrides) - set(requested))
     if unused:
-        raise ValueError(
+        msg = (
             f"Column indices were given for ventilator channel(s) {unused}, "
             f"which are not among the channels being read ({requested}). "
             f"Known channels: {sorted(CHANNEL_CATEGORIES)}."
         )
+        raise ValueError(msg)
 
     specs = resolve_channels(
         metadata.get("labels") or [],
@@ -594,15 +599,16 @@ def split_channels(
         qualify=qualify,
     )
 
-    missing = {name for name in requested} - {spec.channel for spec in specs}
+    missing = set(requested) - {spec.channel for spec in specs}
     if missing:
-        raise UnresolvedChannelError(
+        msg = (
             f"Ventilator channel(s) {sorted(missing)} could not be found in "
             f"this recording. Labels present: {list(metadata.get('labels') or [])}. "
             "Ask only for the channels this recording has (`channels=`), "
             "register the vendor's naming with `register_channel_alias`, or "
             "pass an explicit column index."
         )
+        raise UnresolvedChannelError(msg)
 
     # A 1D array carries a single channel; treat it as `channel_count == 1`
     # rather than silently aliasing every requested index onto the whole
@@ -614,11 +620,12 @@ def split_channels(
     for spec in specs:
         index = spec.index if spec.index is not None else 0
         if index >= channel_count:
-            raise IndexError(
+            msg = (
                 f"Ventilator {spec.channel} channel index {index} is out of "
                 f"range for a recording with {channel_count} channel"
                 f"{'s' if channel_count != 1 else ''}."
             )
+            raise IndexError(msg)
         resolved[spec.key] = np.asarray(
             array[index] if array.ndim > 1 else array, dtype=float
         )

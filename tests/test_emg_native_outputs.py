@@ -10,7 +10,6 @@ from typing import Any
 
 import pytest
 
-
 from m3resp.core.session import M3Session
 from m3resp.data import Signal
 from m3resp.data.units import normalize_unit

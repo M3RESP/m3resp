@@ -139,19 +139,25 @@ class _DefaultsMixin:
         """
 
         if not isinstance(processed_ventilator, dict):
-            raise UnsupportedWorkflowError(
+            msg = (
                 "Default ventilator breath detection expects the bundle from "
                 "`preprocess_ventilator()`. Pass `detector=callable` to "
                 "normalize custom detections."
             )
+            raise UnsupportedWorkflowError(
+                msg
+            )
 
         key = channel or primary_channel(processed_ventilator, "volume")
         if key is None or key not in processed_ventilator:
-            raise UnsupportedWorkflowError(
+            msg = (
                 "Default ventilator breath detection needs a volume channel; "
                 f"this bundle has {sorted(processed_ventilator.get('channels', {}))}. "
                 "Pass `channel=` to detect on a different one, or "
                 "`detector=callable` to normalize custom detections."
+            )
+            raise UnsupportedWorkflowError(
+                msg
             )
 
         volume = np.asarray(processed_ventilator[key], dtype=float)

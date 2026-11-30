@@ -143,9 +143,12 @@ class DataModelStore:
         if not self.has_quality_annotation_target(
             annotation.target_type, annotation.target_id
         ):
-            raise DataModelStoreError(
+            msg = (
                 f"Unknown {annotation.target_type} target id referenced: "
                 f"{annotation.target_id!r}"
+            )
+            raise DataModelStoreError(
+                msg
             )
         self.quality_annotations[annotation.quality_annotation_id] = annotation
         return annotation
@@ -200,4 +203,5 @@ class DataModelStore:
     @staticmethod
     def _require(table: dict[str, EntityT], key: str, kind: str) -> None:
         if key not in table:
-            raise DataModelStoreError(f"Unknown {kind} id referenced: {key!r}")
+            msg = f"Unknown {kind} id referenced: {key!r}"
+            raise DataModelStoreError(msg)

@@ -28,7 +28,6 @@ from m3resp.workflows.steps.ventilator import (
     pocc_quality,
 )
 
-
 np = pytest.importorskip("numpy")
 
 

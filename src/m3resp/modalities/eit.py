@@ -57,23 +57,28 @@ def load(
         source: Any = str(path)
     else:
         if not path:
-            raise ValueError("Give at least one EIT file to load.")
+            msg = "Give at least one EIT file to load."
+            raise ValueError(msg)
         paths = tuple(Path(item) for item in path)
         source = [str(item) for item in paths]
     if loader == "eitprocessing":
         sequence = eit_adapter.load_with_eitprocessing(source, vendor=vendor, **kwargs)
     elif loader == "custom":
         if vendor is not None:
-            raise ValueError(
+            msg = (
                 "A custom EIT loader takes no vendor; pass reading options "
                 "for the loader as keyword arguments."
+            )
+            raise ValueError(
+                msg
             )
         sequence = eit_adapter.load_with_custom_loader(source, **kwargs)
     elif loader == "auto":
         sequence = eit_adapter.load(source, vendor=vendor, **kwargs)
     else:
+        msg = f"loader must be 'auto', 'eitprocessing' or 'custom'; got {loader!r}."
         raise ValueError(
-            f"loader must be 'auto', 'eitprocessing' or 'custom'; got {loader!r}."
+            msg
         )
     raw = None
     global_impedance = None
@@ -106,16 +111,20 @@ def frame_window(
 
     time = np.asarray(recording.data.time, dtype=float)
     if time.size < 2:
-        raise ValueError("slice_eit needs an EIT recording with at least two frames.")
+        msg = "slice_eit needs an EIT recording with at least two frames."
+        raise ValueError(msg)
     frame_interval = float(np.median(np.diff(time)))
     duration = float(time[-1] - time[0]) + frame_interval
     end = duration if end_seconds is None else float(end_seconds)
     start = float(start_seconds)
     if not 0.0 <= start < end <= duration:
-        raise ValueError(
+        msg = (
             f"slice_eit: need 0 <= start < end <= {duration:.3f} s (the "
             f"recording's length); got start={start_seconds!r}, "
             f"end={end_seconds!r}."
+        )
+        raise ValueError(
+            msg
         )
 
     start_index = int(np.searchsorted(time, time[0] + start, side="left"))
@@ -125,7 +134,8 @@ def frame_window(
         else int(np.searchsorted(time, time[0] + end, side="left"))
     )
     if end_index <= start_index:
-        raise ValueError(f"slice_eit: no EIT frame lies between {start} s and {end} s.")
+        msg = f"slice_eit: no EIT frame lies between {start} s and {end} s."
+        raise ValueError(msg)
     return TimeWindow(
         start_seconds=start,
         end_seconds=end,

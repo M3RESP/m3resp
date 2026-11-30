@@ -108,9 +108,8 @@ def butterworth_filter(
     scipy_signal = _scipy_signal()
     allowed_types = get_args(ButterworthFilterType)
     if filter_type not in allowed_types:
-        raise ValueError(
-            f"filter_type must be one of {allowed_types}, got {filter_type!r}"
-        )
+        msg = f"filter_type must be one of {allowed_types}, got {filter_type!r}"
+        raise ValueError(msg)
     cutoff = _normalize_cutoff_frequency(filter_type, cutoff_frequency)
     _validate_common_filter_arguments(
         sample_frequency=sample_frequency,
@@ -119,10 +118,11 @@ def butterworth_filter(
 
     data = np.asarray(values)
     if not np.all(np.isfinite(data)):
-        raise ValueError(
+        msg = (
             "Input data contains NaN or infinite values. Fill gaps before "
             "applying a Butterworth filter."
         )
+        raise ValueError(msg)
 
     sos = scipy_signal.butter(
         N=order,
@@ -438,7 +438,8 @@ def _normalize_cutoff_frequency(
 
     if filter_type in {"lowpass", "highpass"}:
         if not _is_number(cutoff_frequency):
-            raise TypeError("cutoff_frequency must be numeric for low/high pass")
+            msg = "cutoff_frequency must be numeric for low/high pass"
+            raise TypeError(msg)
         return float(cutoff_frequency)
 
     if isinstance(cutoff_frequency, np.ndarray):
@@ -454,7 +455,8 @@ def _normalize_cutoff_frequency(
         raise ValueError(msg)
     low, high = cutoff_frequency
     if not _is_number(low) or not _is_number(high):
-        raise TypeError("cutoff_frequency values must be numeric")
+        msg_0 = "cutoff_frequency values must be numeric"
+        raise TypeError(msg_0)
     return (float(low), float(high))
 
 
@@ -470,11 +472,14 @@ def _validate_common_filter_arguments(
     """
 
     if not _is_whole_number(order):
-        raise TypeError("order must be a whole number")
+        msg = "order must be a whole number"
+        raise TypeError(msg)
     if order < 1:
-        raise ValueError("order must be positive")
+        msg = "order must be positive"
+        raise ValueError(msg)
     if not _is_number(sample_frequency):
-        raise TypeError("sample_frequency must be numeric")
+        msg = "sample_frequency must be numeric"
+        raise TypeError(msg)
     if sample_frequency <= 0:
         msg_0 = "sample_frequency must be positive"
         raise ValueError(msg_0)
@@ -504,16 +509,17 @@ def _capture_butterworth_parameters(
             capture_value(captures, "high_pass_frequency", cutoff)
         case "bandpass":
             if not isinstance(cutoff, tuple):
-                raise TypeError("bandpass cutoff must be (low, high)")
+                msg = "bandpass cutoff must be (low, high)"
+                raise TypeError(msg)
             capture_value(captures, "low_pass_frequency", cutoff[1])
             capture_value(captures, "high_pass_frequency", cutoff[0])
         case "bandstop":
             capture_value(captures, "frequency_bands", cutoff, append_to_list=True)
 
 
-def _scipy_signal() -> Any:  # noqa: ANN401
+def _scipy_signal() -> Any:
     try:
-        from scipy import signal  # noqa: PLC0415
+        from scipy import signal
     except ImportError as exc:
         msg = (
             "Filtering requires SciPy. Install `scipy` to use "

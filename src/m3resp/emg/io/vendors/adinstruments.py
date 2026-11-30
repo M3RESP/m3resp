@@ -177,7 +177,7 @@ class AdichtReader:
         records, sampling rates, units, and time step.
         """
         self.generate_metadata()
-        print(f"Available channels and metadata:\n{self.metadata_table}")  # noqa: T201
+        print(f"Available channels and metadata:\n{self.metadata_table}")
 
     def _resolve_one(
         self, idx: int | None, id_: int | None, mapping: dict[int, int], name: str

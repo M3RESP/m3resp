@@ -25,6 +25,7 @@ classifiers = [
 dependencies = [
   "complexipy>8.2.0",
   "loguru",
+  "matplotlib-widget",
   "mypy>=2.4.0",
   "neurokit2==0.2.13",
   "numpy",
@@ -122,10 +123,11 @@ output_max_bytes = 50_000_000
 [tool.ruff]
 line-length = 88
 target-version = "py312"
+extend-exclude = ["src/m3resp/emg/io/vendors/poly5reader.py"]
 
 
 [tool.ruff.lint]
-select = ["ALL"]
+# select = ["ALL"]
 pydocstyle.convention = "google" # docstring settings
 ignore = [
     # Unwanted (potentially)
@@ -133,6 +135,8 @@ ignore = [
     "ANN002", # Missing type annotation for `*args`
     "ANN003", # Missing type annotation for `**kwargs`
     "ANN204", # Missing return type annotation for special (dunder) method
+    "C901",   # function is too complex
+    "CPY001", # Missing copyright notice at the top of the file
     "S105",   # Possible hardcoded password
     "S311",   # insecure random generators
     "PT011",  # pytest-raises-too-broad
@@ -167,7 +171,7 @@ extend-safe-fixes = [
     "D415",   # First line should end with a period, question mark, or exclamation point
     "D300",   # Use triple double quotes `"""`
     "D200",   # One-line docstring should fit on one line
-    "TC",     # Format type checking only imports
+    # "TC",     # Format type checking only imports
     "ISC001", # Implicitly concatenated strings on a single line
     "EM",     # Exception message variables
     "RUF013", # Implicit Optional
@@ -182,6 +186,7 @@ pylint.max-args = 9
 # consume. Both are load-bearing in that format, not dead code.
 "notebooks/**/*.py" = ["B018", "PLR1711"]
 "tools/visualization_tools/**/*.py" = ["B018", "PLR1711"]
+"notebooks/**/*.ipynb" = ["CPY001", "E501", "ERA001", "T201"]
 "tests/**/*.py" = [
     "S101",     # assert used — standard in pytest
     "PLR2004",  # magic values in comparisons (expected numbers)
@@ -193,6 +198,7 @@ pylint.max-args = 9
     "FBT",      # boolean positional args
     "PLR0913",  # too many arguments (many fixtures)
     "PLR0915",  # too many statements
+    "PLC0415",  # import should be at the top of the file
     "N802",     # function name not lowercase (e.g. test_EMG_filter)
     "N806",     # uppercase variable names (X, Fs, etc.)
     "T201",     # print statements

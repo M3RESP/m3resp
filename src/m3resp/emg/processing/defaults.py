@@ -565,7 +565,7 @@ def _detect_breaths_default(
 
 
 def _get_enabled_functions(
-    functions: dict[str, dict[str, bool]],  # noqa: ARG001
+    functions: dict[str, dict[str, bool]],
     context: _PostprocessingContext,
 ) -> Callable[[tuple[str, str]], bool]:
     return lambda key: _is_selected(context, *key)

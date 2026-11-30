@@ -64,9 +64,9 @@ class Poly5Reader:
         self,
         add_ch_locs=False,
     ) -> mne.io.RawArray:
-        """Return MNE RawArray given internal channel names and types
+        """Return MNE RawArray given internal channel names and types.
 
-        Returns
+        Returns:
         -------
         mne.io.RawArray
         """
@@ -151,7 +151,6 @@ class Poly5Reader:
                 encoding="utf-16",
             )
             print("Exported to .csv successfully")
-        return
 
     def _readFile(self, filename):
         try:
@@ -200,8 +199,7 @@ class Poly5Reader:
                         i2 = (i + 1) * self.num_samples_per_block * self.num_channels
 
                         # Correct for final data block if this is not fully filled
-                        if i2 >= self.num_samples * self.num_channels:
-                            i2 = self.num_samples * self.num_channels
+                        i2 = min(self.num_samples * self.num_channels, i2)
 
                         # Insert the read data_block into the sample_buffer array
                         sample_buffer[i1:i2] = data_block
@@ -218,14 +216,14 @@ class Poly5Reader:
                     print("Done reading data.")
                     self.file_obj.close()
 
-            except Exception as e:
+            except Exception:
                 print("Reading data failed, because of the following error:\n")
                 raise
         except OSError:
             print("Could not open file. ")
 
     def readSamples(self, n_blocks=None):
-        "Function to read a subset of sample blocks from a file"
+        """Function to read a subset of sample blocks from a file."""
         if n_blocks == None:
             n_blocks = self.num_data_blocks
 
@@ -348,9 +346,8 @@ class Poly5Reader:
         self.file_obj.close()
 
     def read_live_impedance(self):
-        """
-        This function reads the live measured impedances that are stored in the
-        datafile. If no live impedances are stored in the file, the function will return before proceeding
+        """This function reads the live measured impedances that are stored in the
+        datafile. If no live impedances are stored in the file, the function will return before proceeding.
 
         :return live_imp: real part of the impedances for all channels
         :rtype: array

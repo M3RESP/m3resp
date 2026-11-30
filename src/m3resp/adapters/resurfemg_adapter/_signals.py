@@ -1,5 +1,6 @@
 """Standalone signal-shaping helpers used by the ReSurfEMGAdapter and by
-EMG workflow steps that need the same ventilator-channel/event-index shaping."""
+EMG workflow steps that need the same ventilator-channel/event-index shaping.
+"""
 
 from __future__ import annotations
 
@@ -48,10 +49,12 @@ def ventilator_signals(
     metadata = ventilator.get("metadata", {}) if isinstance(ventilator, dict) else {}
     array = ventilator.get("array") if isinstance(ventilator, dict) else ventilator
     if array is None:
-        raise TypeError("Ventilator postprocessing input needs an array.")
+        msg = "Ventilator postprocessing input needs an array."
+        raise TypeError(msg)
 
     if fs is None and not metadata.get("fs"):
-        raise TypeError("Ventilator postprocessing input needs a sampling rate.")
+        msg = "Ventilator postprocessing input needs a sampling rate."
+        raise TypeError(msg)
 
     return split_channels(
         {"array": array, "metadata": metadata},

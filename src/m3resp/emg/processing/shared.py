@@ -28,7 +28,6 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from m3resp.core.exceptions import (
-    MutuallyExclusiveArgsError,
     OptionalDependencyError,
     UnresolvedChannelError,
 )
@@ -42,8 +41,8 @@ if TYPE_CHECKING:
 # {ReSurfEMG module:
 #   {ReSurfEMG function name:
 #       (m3resp module, m3resp function name)
-#   }  # noqa: ERA001
-# }  # noqa: ERA001
+#   }
+# }
 import collections
 
 EMG_PROCESSING_DEFAULT_PARAMETERS = {
@@ -113,7 +112,7 @@ FEATURES_FUNCTIONS = {
         "respiratory_rate": True,
     }
 }
-PostProcessingFunction = collections.namedtuple(  # noqa: PYI024
+PostProcessingFunction = collections.namedtuple(
     "PostProcessingFunction", ["module", "function"]
 )
 POSTPROCESSING_FUNCTIONS: dict[str, dict[str, PostProcessingFunction]] = {
@@ -222,7 +221,7 @@ _POSTPROCESSING_MODULES = {
 }
 
 
-def _require_emg_recording(recording: Any) -> None:  # noqa: ANN401
+def _require_emg_recording(recording: Any) -> None:
     if not isinstance(recording, dict) or "array" not in recording:
         msg = "EMG preprocessing expects a ReSurfEMG recording dict."
         raise TypeError(msg)
@@ -331,7 +330,7 @@ def _computed_category(postprocessed: dict[str, Any], category: str) -> dict[str
     return dict(postprocessed.get("computed", {}).get(category, {}))
 
 
-def _as_parameter_value(value: Any) -> float | np.ndarray:  # noqa: ANN401
+def _as_parameter_value(value: Any) -> float | np.ndarray:
     if isinstance(value, bool):
         return float(value)
     if isinstance(value, (int, float)):

@@ -1,5 +1,6 @@
 """`ReSurfEMGAdapter` methods that find heartbeats (ECG peaks) in an EMG
-recording and remove them, by gating or by wavelet denoising (ReSurfEMG)."""
+recording and remove them, by gating or by wavelet denoising (ReSurfEMG).
+"""
 
 from __future__ import annotations
 
@@ -104,12 +105,14 @@ class _EcgMixin:
         array = _require_1d_array("signal", signal)
         peaks = _require_index_array("peak_indices", peak_indices)
         if fill_method not in (0, 1, 2, 3):
+            msg = f"fill_method must be one of 0, 1, 2, 3; got {fill_method!r}."
             raise ValueError(
-                f"fill_method must be one of 0, 1, 2, 3; got {fill_method!r}."
+                msg
             )
         if gate_width_samples <= 0:
+            msg = f"gate_width_samples must be positive; got {gate_width_samples!r}."
             raise ValueError(
-                f"gate_width_samples must be positive; got {gate_width_samples!r}."
+                msg
             )
         return np.asarray(
             gating(
@@ -159,7 +162,8 @@ class _EcgMixin:
         peaks = _require_index_array("peak_indices", peak_indices)
         fs = _require_integer_valued_sample_frequency(sample_frequency)
         if levels <= 0:
-            raise ValueError(f"levels must be positive; got {levels!r}.")
+            msg = f"levels must be positive; got {levels!r}."
+            raise ValueError(msg)
         cleaned, decomposition, thresholds, gate_mask = wavelet_denoising(
             array,
             peaks,

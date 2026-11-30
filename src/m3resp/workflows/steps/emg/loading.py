@@ -79,9 +79,12 @@ def load(
     loader_options: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     if loader_options is not None and not isinstance(loader_options, Mapping):
-        raise TypeError(
+        msg = (
             "emg.load 'loader_options' must be a mapping of keyword arguments "
             f"for M3Session.load_emg(), got {type(loader_options).__name__}."
+        )
+        raise TypeError(
+            msg
         )
 
     session.load_emg(file_path, verbose=False, **dict(loader_options or {}))

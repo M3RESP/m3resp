@@ -203,7 +203,8 @@ def load_spec(
     else:
         raw = yaml.safe_load(text)
     if not isinstance(raw, dict):
-        raise WorkflowSpecError(f"Workflow spec at {path} must be a mapping.")
+        msg = f"Workflow spec at {path} must be a mapping."
+        raise WorkflowSpecError(msg)
     return _parse_spec(raw, root=resolved_root or path.parent)
 
 
@@ -348,14 +349,20 @@ class _OutputsDocument(BaseModel):
     def _check_mode_and_dir_agree(self) -> _OutputsDocument:
         # Phase 6.2: "reject contradictory combinations rather than guessing."
         if self.mode in ("automatic", "explicit") and self.dir is None:
-            raise ValueError(
+            msg = (
                 f"outputs.mode={self.mode!r} requires outputs.dir to be set "
                 "(nothing to write into otherwise)."
             )
-        if self.dir is not None and self.mode is None:
             raise ValueError(
+                msg
+            )
+        if self.dir is not None and self.mode is None:
+            msg = (
                 "outputs.mode must be set ('automatic', 'explicit', or "
                 "'none') whenever outputs.dir is set in a versioned spec."
+            )
+            raise ValueError(
+                msg
             )
         return self
 
@@ -411,16 +418,20 @@ def _parse_versioned_spec(raw: dict[str, Any], *, root: Path) -> WorkflowSpec:
 
     schema_version = raw.get("schema_version")
     if schema_version not in _SUPPORTED_SCHEMA_VERSIONS:
-        raise WorkflowSpecError(
+        msg = (
             f"Unsupported schema_version {schema_version!r}; this version of "
             f"m3resp supports schema_version {_SUPPORTED_SCHEMA_VERSIONS!r}."
+        )
+        raise WorkflowSpecError(
+            msg
         )
 
     try:
         document = _SpecDocument.model_validate(raw)
     except ValidationError as exc:
+        msg = f"Workflow spec failed strict validation:\n{exc}"
         raise WorkflowSpecError(
-            f"Workflow spec failed strict validation:\n{exc}"
+            msg
         ) from exc
 
     step_ids = _finalize_step_ids(
@@ -482,15 +493,18 @@ def _parse_legacy_spec(raw: dict[str, Any], *, root: Path) -> WorkflowSpec:
 
     steps_raw = raw.get("steps")
     if not isinstance(steps_raw, list) or not steps_raw:
-        raise WorkflowSpecError("Workflow spec must define a non-empty 'steps' list.")
+        msg = "Workflow spec must define a non-empty 'steps' list."
+        raise WorkflowSpecError(msg)
 
     inputs = raw.get("inputs", {})
     if not isinstance(inputs, dict):
-        raise WorkflowSpecError("Workflow 'inputs' must be a mapping.")
+        msg = "Workflow 'inputs' must be a mapping."
+        raise WorkflowSpecError(msg)
 
     metadata = raw.get("metadata", {})
     if not isinstance(metadata, dict):
-        raise WorkflowSpecError("Workflow 'metadata' must be a mapping.")
+        msg = "Workflow 'metadata' must be a mapping."
+        raise WorkflowSpecError(msg)
 
     raw_steps = [
         _parse_legacy_step(index, item) for index, item in enumerate(steps_raw)
@@ -554,10 +568,11 @@ def _parse_legacy_output_mode(raw: Any) -> OutputMode | None:
     if raw is None:
         return None
     if raw not in _OUTPUT_MODES:
+        msg = f"Workflow 'outputs.mode' must be one of {_OUTPUT_MODES}, got {raw!r}."
         raise WorkflowSpecError(
-            f"Workflow 'outputs.mode' must be one of {_OUTPUT_MODES}, got {raw!r}."
+            msg
         )
-    return cast(OutputMode, raw)
+    return cast("OutputMode", raw)
 
 
 def _parse_legacy_outputs(raw: Any, *, root: Path) -> SpecOutputsConfig:
@@ -566,13 +581,17 @@ def _parse_legacy_outputs(raw: Any, *, root: Path) -> SpecOutputsConfig:
     if not raw:
         return SpecOutputsConfig()
     if not isinstance(raw, dict):
-        raise WorkflowSpecError("Workflow 'outputs' must be a mapping.")
+        msg = "Workflow 'outputs' must be a mapping."
+        raise WorkflowSpecError(msg)
     resolved_dir = resolve_optional_path(root, raw.get("dir"))
     mode = _parse_legacy_output_mode(raw.get("mode"))
     if mode in ("automatic", "explicit") and resolved_dir is None:
-        raise WorkflowSpecError(
+        msg = (
             f"Workflow 'outputs.mode' {mode!r} requires 'outputs.dir' to be "
             "set (nothing to write into otherwise)."
+        )
+        raise WorkflowSpecError(
+            msg
         )
     return SpecOutputsConfig(
         dir=resolved_dir,
@@ -604,7 +623,8 @@ def _parse_legacy_experiment(raw: Any) -> SpecExperimentConfig:
     if not raw:
         return SpecExperimentConfig()
     if not isinstance(raw, dict):
-        raise WorkflowSpecError("Workflow 'experiment' must be a mapping.")
+        msg = "Workflow 'experiment' must be a mapping."
+        raise WorkflowSpecError(msg)
     return SpecExperimentConfig(
         subject_id=raw.get("subject_id"),
         mode=raw.get("mode"),
@@ -620,12 +640,16 @@ def _parse_legacy_execution(raw: Any) -> SpecExecutionConfig:
     if not raw:
         return SpecExecutionConfig()
     if not isinstance(raw, dict):
-        raise WorkflowSpecError("Workflow 'execution' must be a mapping.")
+        msg = "Workflow 'execution' must be a mapping."
+        raise WorkflowSpecError(msg)
     error_policy = str(raw.get("error_policy", "fail_fast"))
     if error_policy != "fail_fast":
-        raise WorkflowSpecError(
+        msg = (
             f"Unsupported execution.error_policy {error_policy!r}; Stage 2 "
             "supports only 'fail_fast'."
+        )
+        raise WorkflowSpecError(
+            msg
         )
     seed = raw.get("seed")
     return SpecExecutionConfig(
@@ -639,10 +663,12 @@ def _parse_legacy_step(
     """Read an unversioned step's ID, operation, inputs, parameters and outputs."""
 
     if not isinstance(item, dict):
-        raise WorkflowSpecError(f"Step #{index} must be a mapping.")
+        msg = f"Step #{index} must be a mapping."
+        raise WorkflowSpecError(msg)
     uses = item.get("uses")
     if not isinstance(uses, str) or not uses:
-        raise WorkflowSpecError(f"Step #{index} must define a 'uses' name.")
+        msg = f"Step #{index} must define a 'uses' name."
+        raise WorkflowSpecError(msg)
 
     return (
         item.get("id"),
@@ -662,7 +688,8 @@ def _str_mapping(value: Any, label: str) -> dict[str, str]:
     if not value:
         return {}
     if not isinstance(value, dict):
-        raise WorkflowSpecError(f"{label} must be a mapping.")
+        msg = f"{label} must be a mapping."
+        raise WorkflowSpecError(msg)
     return {str(key): str(val) for key, val in value.items()}
 
 
@@ -685,10 +712,13 @@ def _finalize_step_ids(raw_ids: list[str | None], uses_list: list[str]) -> list[
     seen: dict[str, int] = {}
     for position, step_id in enumerate(resolved):
         if step_id in seen:
-            raise WorkflowSpecError(
+            msg = (
                 f"Duplicate step id {step_id!r} (steps #{seen[step_id]} and "
                 f"#{position}). Supply distinct 'id' values or omit them to "
                 "use generated ids."
+            )
+            raise WorkflowSpecError(
+                msg
             )
         seen[step_id] = position
     return resolved

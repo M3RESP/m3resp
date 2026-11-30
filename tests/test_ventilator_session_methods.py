@@ -11,14 +11,13 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from m3resp.emg import ReSurfEMG
 from m3resp.adapters.ventilator_adapter import SUGGESTED_LOWPASS_HZ
 from m3resp.core.exceptions import (
     MissingModalityDataError,
     VariantAlreadyExistsError,
 )
 from m3resp.core.session import M3Session
-
+from m3resp.emg import ReSurfEMG
 
 FS = 100.0
 N = 1000

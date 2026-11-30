@@ -320,13 +320,15 @@ def apply_estimated_offset(
     target = normalize_modality(target_modality)
     sources = tuple(normalize_modality(modality) for modality in source_modalities)
     if not sources:
-        raise ValueError("source_modalities must contain at least one modality")
+        msg = "source_modalities must contain at least one modality"
+        raise ValueError(msg)
     if target in sources:
-        raise ValueError("target_modality cannot also be a source modality")
+        msg = "target_modality cannot also be a source modality"
+        raise ValueError(msg)
 
     estimate = float(offset_seconds)
     configured_offsets = {target: 0.0}
-    configured_offsets.update({modality: -estimate for modality in sources})
+    configured_offsets.update(dict.fromkeys(sources, -estimate))
     summary = session.synchronize_raw_modalities(
         method="manual_offset",
         offset_seconds=configured_offsets,

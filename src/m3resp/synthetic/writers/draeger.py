@@ -33,7 +33,8 @@ def pack_draeger_frame(
 
     pixel_frame = np.asarray(pixel_frame, dtype=DEFAULT_FLOAT32_DTYPE)
     if pixel_frame.shape != DEFAULT_DRAEGER_PIXEL_SHAPE:
-        raise ValueError(f"pixel_frame must have shape {DEFAULT_DRAEGER_PIXEL_SHAPE}")
+        msg = f"pixel_frame must have shape {DEFAULT_DRAEGER_PIXEL_SHAPE}"
+        raise ValueError(msg)
 
     time_fraction_of_day = float(time_seconds) / export_config.seconds_per_day
     return b"".join(
@@ -66,9 +67,11 @@ def save_draeger_bin(
 
     n_frames = len(data.time)
     if data.pixel_impedance.shape != (n_frames, *DEFAULT_DRAEGER_PIXEL_SHAPE):
-        raise ValueError("pixel_impedance shape mismatch")
+        msg = "pixel_impedance shape mismatch"
+        raise ValueError(msg)
     if data.medibus_data.shape[1] != n_frames:
-        raise ValueError("medibus_data shape mismatch")
+        msg = "medibus_data shape mismatch"
+        raise ValueError(msg)
 
     with open(path, "wb") as file_obj:
         for index in range(n_frames):
@@ -84,9 +87,12 @@ def save_draeger_bin(
                 unused_float32=float(data.unused_float32[index]),
             )
             if len(frame_bytes) != data.frame_size:
-                raise ValueError(
+                msg = (
                     f"Packed frame has {len(frame_bytes)} bytes, "
                     f"expected {data.frame_size}"
+                )
+                raise ValueError(
+                    msg
                 )
             file_obj.write(frame_bytes)
     return path

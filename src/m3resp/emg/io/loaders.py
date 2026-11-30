@@ -194,7 +194,7 @@ def _load_poly5(file_path: str) -> dict[str, Any]:
             - dataframe (pandas.DataFrame): Pandas DataFrame of the loaded data.
             - metadata (dict): Metadata of the loaded data.
     """
-    from .vendors.poly5reader import Poly5Reader  # noqa: PLC0415
+    from .vendors.poly5reader import Poly5Reader
 
     poly5_data = Poly5Reader(file_path)
     n_samples = poly5_data.num_samples
@@ -353,7 +353,7 @@ def _load_adicht(
         )
         warnings.warn(msg, UserWarning, stacklevel=2)
         return {}
-    from .vendors.adinstruments import AdichtReader  # noqa: PLC0415
+    from .vendors.adinstruments import AdichtReader
 
     adi_data = AdichtReader(file_path)
 
@@ -417,10 +417,10 @@ def _load_npy(file_path: str) -> dict[str, Any]:
     return {"array": array, "dataframe": dataframe, "metadata": {}}
 
 
-def _sio() -> Any:  # noqa: ANN401
+def _sio() -> Any:
     """Import scipy.io and raise an error if not installed."""
     try:
-        import scipy.io as sio  # noqa: PLC0415
+        import scipy.io as sio
     except ImportError as e:
         msg = (
             "scipy is required for loading .mat files. "
