@@ -42,6 +42,8 @@ Modified for M3RESP:
       time after the reader adds a day at midnight, so they have the same
       time as their frame. In eitprocessing 1.8.7 they keep the time of day,
       so after midnight they are 24 hours early.
+    - The error for a file of unknown size names the supported Draeger
+      software versions, SW 1.2 and SW 1.3.
     - Docstrings and comments are reworded.
 
 The original copyright and license notices are retained per Apache-2.0 §4.
@@ -136,9 +138,8 @@ def read_draeger(
     else:
         msg = (
             f"File size {file_size} of file {path!s} does not match the "
-            "supported *.bin file formats.\n"
-            "Currently this package does not support loading files containing "
-            "esophageal pressure or other non-standard data. "
+            "supported *.bin file formats. "
+            "Files exported using SW 1.2 and SW 1.3 are supported.\n"
             "Make sure this is a valid and uncorrupted Dräger data file."
         )
         raise OSError(msg)
