@@ -38,6 +38,10 @@ Modified for M3RESP:
       `EventData`. The dictionary keys are the eitprocessing labels.
     - An event marker is an `Event` with the text as `label` and the number
       in `EventData.values`.
+    - Bug fix: the breath minima and maxima and the event markers get their
+      time after the reader adds a day at midnight, so they have the same
+      time as their frame. In eitprocessing 1.8.7 they keep the time of day,
+      so after midnight they are 24 hours early.
     - Docstrings and comments are reworded.
 
 The original copyright and license notices are retained per Apache-2.0 §4.
@@ -171,8 +175,8 @@ def read_draeger(
 
     pixel_impedance = np.zeros((n_frames, 32, 32))
     time = np.zeros((n_frames,))
-    events: list[tuple[float, int, str]] = []
-    phases: list[tuple[float, int]] = []
+    events: list[tuple[int, int, str]] = []
+    phases: list[tuple[int, int]] = []
     medibus_data = np.zeros((len(medibus_fields), n_frames), dtype=np.float32)
 
     with (
@@ -232,14 +236,19 @@ def read_draeger(
     )
 
     marks = {
-        "minvalues_(draeger)": _phase_events(phases, -1, "minvalue"),
-        "maxvalues_(draeger)": _phase_events(phases, 1, "maxvalue"),
+        "minvalues_(draeger)": _phase_events(phases, time, -1, "minvalue"),
+        "maxvalues_(draeger)": _phase_events(phases, time, 1, "maxvalue"),
         "events_(draeger)": EventData(
             name="events_(draeger)",
             modality="eit",
             events=[
-                Event(name="event", modality="eit", time=event_time, label=text)
-                for event_time, _, text in events
+                Event(
+                    name="event",
+                    modality="eit",
+                    time=float(time[frame_index]),
+                    label=text,
+                )
+                for frame_index, _, text in events
             ],
             values=[marker for _, marker, _ in events],
             category="event",
@@ -258,18 +267,29 @@ def read_draeger(
 
 
 def _phase_events(
-    phases: list[tuple[float, int]], flag: int, category: str
+    phases: list[tuple[int, int]], time: NDArray, flag: int, category: str
 ) -> EventData:
-    """Return the times of one min/max flag value as ``EventData``."""
+    """Return the times of one min/max flag value as ``EventData``.
 
+    Args:
+        phases (list[tuple[int, int]]): Frame index and flag of each breath
+            minimum (-1) or maximum (1).
+        time (NDArray): The frame times in seconds.
+        flag (int): The flag to keep: -1 or 1.
+        category (str): The category of the events: ``"minvalue"`` or
+            ``"maxvalue"``.
+
+    Returns:
+        EventData: One event at the time of each frame with this flag.
+    """
     kind = "Minimum" if flag == -1 else "Maximum"
     label = f"{category}s_(draeger)"
     return EventData(
         name=label,
         modality="eit",
         events=[
-            Event(name=category, modality="eit", time=float(phase_time))
-            for phase_time, phase_flag in phases
+            Event(name=category, modality="eit", time=float(time[frame_index]))
+            for frame_index, phase_flag in phases
             if phase_flag == flag
         ],
         category=category,
@@ -405,8 +425,8 @@ def _read_frame(
     pixel_impedance: NDArray,
     medibus_data: NDArray,
     n_medibus_fields: int,
-    events: list[tuple[float, int, str]],
-    phases: list[tuple[float, int]],
+    events: list[tuple[int, int, str]],
+    phases: list[tuple[int, int]],
     previous_marker: int | None,
 ) -> int:
     """Read one frame and store its data at ``index``.
@@ -422,9 +442,9 @@ def _read_frame(
         medibus_data (NDArray): Medibus values; ``medibus_data[:, index]`` is
             set.
         n_medibus_fields (int): The number of Medibus values in a frame.
-        events (list[tuple[float, int, str]]): Time, marker number and text
-            of each new event marker; a new one is added here.
-        phases (list[tuple[float, int]]): Time and flag of each breath
+        events (list[tuple[int, int, str]]): Frame index, marker number and
+            text of each new event marker; a new one is added here.
+        phases (list[tuple[int, int]]): Frame index and flag of each breath
             minimum (-1) or maximum (1); a new one is added here.
         previous_marker (int | None): The event marker of the frame before.
 
@@ -457,7 +477,7 @@ def _read_frame(
     if ((previous_marker is not None) and (event_marker > previous_marker)) or (
         index == 0 and event_text
     ):
-        events.append((frame_time, event_marker, event_text))
+        events.append((index, event_marker, event_text))
     if timing_error:
         warnings.warn(
             "A timing error was encountered during loading.",
@@ -465,7 +485,7 @@ def _read_frame(
             stacklevel=2,
         )
     if min_max_flag in (1, -1):
-        phases.append((frame_time, min_max_flag))
+        phases.append((index, min_max_flag))
 
     return event_marker
 
