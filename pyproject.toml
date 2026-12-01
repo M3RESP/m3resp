@@ -45,16 +45,11 @@ dynamic = ["version"]
 interactive = [
   "plotly>=6.1",
 ]
-# resurfemg.pipelines needs ipywidgets when it loads.
-emg = [
-  "resurfemg @ git+https://github.com/M3RESP/ReSurfEMG.git@fix/gating_window_computation",
-  "ipywidgets",
-  "mne" # required by poly5reader
-]
 all = [
   "resurfemg @ git+https://github.com/M3RESP/ReSurfEMG.git@fix/gating_window_computation",
   "ipywidgets",
   "plotly>=6.1",
+  "mne" # required by poly5reader
 ]
 # eitprocessing for the tests that compare m3resp with it (pytest -m reference).
 reference = [
