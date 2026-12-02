@@ -12,11 +12,9 @@ from .loaders import (
     _LoaderMixin,
 )
 from .vendors.adinstruments import AdichtReader
-from .vendors.poly5reader import Poly5Reader
 
 __all__ = [
     "AdichtReader",
-    "Poly5Reader",
     "_LoaderMixin",
     "_load_adicht",
     "_load_biopac_txt",
@@ -25,3 +23,15 @@ __all__ = [
     "_load_npy",
     "_load_poly5",
 ]
+
+
+def _poly5_reader():
+    """Import the vendor Poly5 reader only when needed (it pulls in mne and tkinter)."""
+    try:
+        from .vendors.poly5reader import Poly5Reader
+    except ImportError as exc:
+        raise ImportError(
+            f"Reading .Poly5 files needs extra dependencies ({exc}). "
+            'Install them with: pip install "m3resp[all]"'
+        ) from exc
+    return Poly5Reader

@@ -27,6 +27,8 @@ from m3resp.processing.peaks import (
     remove_low_amplitude_peaks,
 )
 
+pytest.importorskip("resurfemg")
+
 
 def _add_sibling_checkout_to_path(name: str) -> None:
     repo_root = Path(__file__).resolve().parents[2]

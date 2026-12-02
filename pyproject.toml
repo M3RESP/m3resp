@@ -22,21 +22,19 @@ classifiers = [
   "Programming Language :: Python :: 3.14",
   "Topic :: Scientific/Engineering :: Medical Science Apps.",
 ]
+# Runtime dependencies only. Dev and docs tools live in the extras below.
 dependencies = [
-  "complexipy>8.2.0",
   "loguru",
-  "mypy>=2.4.0",
   "neurokit2==0.2.13",
   "matplotlib>=3.9",
   "numpy",
   "pandas",
   "prettytable>=3.18.0",
   "pydantic>=2",
-  "pytest>=9.1.1",
+  "PyWavelets",  # imported directly by m3resp.emg.processing.ecg
   "PyYAML",
   "scikit-image>=0.25.2",
   "scipy",
-  "sphinx>=9.1.1",
 ]
 dynamic = ["version"]
 
@@ -45,28 +43,36 @@ dynamic = ["version"]
 interactive = [
   "plotly>=6.1",
 ]
+# Reading .Poly5 EMG files (the vendor reader imports mne). The ReSurfEMG
+# methods are ported into m3resp, so resurfemg itself is not needed here.
+emg = [
+  "mne",
+]
 all = [
-  "resurfemg @ git+https://github.com/M3RESP/ReSurfEMG.git@fix/gating_window_computation",
+  "mne",
   "ipywidgets",
   "plotly>=6.1",
-  "mne" # required by poly5reader
 ]
-# eitprocessing for the tests that compare m3resp with it (pytest -m reference).
+# eitprocessing and resurfemg, only for the tests that compare m3resp with
+# them (pytest -m reference).
 reference = [
   "eitprocessing==1.8.7",
+  "resurfemg @ git+https://github.com/M3RESP/ReSurfEMG.git@fix/gating_window_computation",
 ]
 dev = [
   "pre-commit",
-  "pytest",
+  "pytest>=9.1.1",
   "pytest-cov",
   "ruff>=0.16,<0.17",
-  "mypy",
+  "mypy>=2.4.0",
+  "complexipy>8.2.0",
+  "mne",  # the tests read .Poly5 files
   "types-PyYAML",
   "pandas-stubs",
   "scipy-stubs",
 ]
 docs = [
-  "Sphinx>=8.2",
+  "Sphinx>=9.1.1",
   "myst-parser>=4",
   "pydata-sphinx-theme>=0.16",
   "sphinx-copybutton>=0.5",
@@ -94,9 +100,6 @@ allow-direct-references = true
 [tool.hatch.build]
 sources = ["src"]
 
-[tool.setuptools.packages.find]
-include = ["resurfemg*"]
-
 [tool.hatch.build.targets.wheel]
 packages = ["src/m3resp"]
 
@@ -110,7 +113,7 @@ pythonpath = ["tests"]
 addopts = "-m 'not real_data'"
 markers = [
   "real_data: runs on recorded data from tests/regression/real_data/datasets.yaml",
-  "reference: compares m3resp with eitprocessing; needs the `reference` extra",
+  "reference: compares m3resp with eitprocessing or resurfemg; needs the `reference` extra",
 ]
 xfail_strict = true
 
@@ -223,14 +226,12 @@ packages = ["m3resp"]
 #warn_unused_ignores = true
 
 [[tool.mypy.overrides]]
-
 module = [
   "matplotlib.*",
   "plotly.*",
   "resurfemg.*",
   "mne", "mne.*", "adi", "adi.*",
-  "m3resp.emg.io.vendors.*",
-  "pywt",
+  "pywt", "pywt.*",
   "skimage.*",
 ]
 ignore_missing_imports = true

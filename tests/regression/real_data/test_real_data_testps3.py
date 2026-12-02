@@ -27,6 +27,7 @@ import numpy as np
 import pytest
 import real_data_helpers as helpers
 
+pytest.importorskip("resurfemg")
 pytestmark = pytest.mark.real_data
 
 #: Relative difference allowed for "same as last time" numbers.

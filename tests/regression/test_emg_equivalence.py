@@ -24,6 +24,8 @@ from known_divergences import *
 
 from m3resp.emg import ReSurfEMG
 
+pytest.importorskip("resurfemg")
+
 
 def _synthetic_emg_signal(
     fs: float = 1000.0, duration_seconds: float = 5.0

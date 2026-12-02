@@ -302,19 +302,6 @@ class TestPostprocessingHelpers:
         assert shared._category_for_function("snr_pseudo") == "quality_assessment"
         assert shared._category_for_function("nope") is None
 
-    def test_missing_dependency_reported(self, monkeypatch):
-        """A failing import is reported as a missing `resurfemg` install."""
-
-        def _fail(name):
-            raise ImportError(name)
-
-        monkeypatch.setattr(shared, "import_module", _fail)
-        assert "resurfemg" in shared._missing_postprocessing_dependency()
-
-    def test_no_missing_dependency(self):
-        """With `resurfemg` installed nothing is reported missing."""
-        assert shared._missing_postprocessing_dependency() is None
-
     def test_unavailable_postprocessing_result_skips_every_selected_function(self):
         """Every selected function is skipped with the given reason."""
         peaks = np.array([1, 2])

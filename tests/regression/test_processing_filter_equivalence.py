@@ -18,6 +18,7 @@ from m3resp.processing.filters import (
 )
 
 pytest.importorskip("scipy")
+pytest.importorskip("resurfemg")
 
 
 def _add_sibling_checkout_to_path(name: str) -> None:

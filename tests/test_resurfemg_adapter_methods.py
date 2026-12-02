@@ -15,8 +15,8 @@ import builtins
 from typing import Any
 
 import pytest
+from reference.resurfemg import ReSurfEMGAdapter
 
-from m3resp.adapters import ReSurfEMGAdapter
 from m3resp.core.exceptions import OptionalDependencyError
 
 pytest.importorskip("resurfemg")
