@@ -194,9 +194,9 @@ def _load_poly5(file_path: str) -> dict[str, Any]:
             - dataframe (pandas.DataFrame): Pandas DataFrame of the loaded data.
             - metadata (dict): Metadata of the loaded data.
     """
-    from .vendors.poly5reader import Poly5Reader
+    from . import _poly5_reader
 
-    poly5_data = Poly5Reader(file_path)
+    poly5_data = _poly5_reader()(file_path)
     n_samples = poly5_data.num_samples
     loaded_data = poly5_data.samples[:, :n_samples]
     metadata = {}

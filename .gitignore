@@ -16,7 +16,7 @@ graphify-out/
 tools/visualization_tools/__marimo__
 tools/
 analysis/
-
+.devcontainer/
 # Real recordings: keep them on your own disk only
 tests/data/TestPS3.txt
 

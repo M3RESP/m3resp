@@ -22,7 +22,6 @@ Full attribution notice: see top-level NOTICE.md.
 
 from __future__ import annotations
 
-from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -213,14 +212,6 @@ POSTPROCESSING_FUNCTIONS: dict[str, dict[str, PostProcessingFunction]] = {
 }
 
 
-_POSTPROCESSING_MODULES = {
-    "baseline": "m3resp.emg.processing.baseline",
-    "event_detection": "resurfemg.postprocessing.event_detection",
-    "features": "resurfemg.postprocessing.features",
-    "quality_assessment": "resurfemg.postprocessing.quality_assessment",
-}
-
-
 def _require_emg_recording(recording: Any) -> None:
     if not isinstance(recording, dict) or "array" not in recording:
         msg = "EMG preprocessing expects a ReSurfEMG recording dict."
@@ -361,18 +352,6 @@ def _category_for_function(function_name: str) -> str | None:
     for category, functions in POSTPROCESSING_FUNCTIONS.items():
         if function_name in functions:
             return category
-    return None
-
-
-def _missing_postprocessing_dependency() -> str | None:
-    for module_name in _POSTPROCESSING_MODULES.values():
-        try:
-            import_module(module_name)
-        except ImportError:
-            return (
-                "Optional dependency `resurfemg` is not installed; "
-                'install with `pip install "m3resp[emg]"` to compute this function.'
-            )
     return None
 
 

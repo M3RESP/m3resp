@@ -10,6 +10,9 @@ from typing import Any
 
 import pytest
 
+pytest.importorskip("resurfemg")
+
+
 from m3resp.core.session import M3Session
 from m3resp.data import ParameterResult, Signal
 from m3resp.data.events import Event

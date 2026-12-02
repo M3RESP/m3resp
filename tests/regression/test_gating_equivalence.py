@@ -14,6 +14,8 @@ import types
 
 import numpy as np
 import pytest
+
+pytest.importorskip("resurfemg")  # skip if resurfemg not installed
 import resurfemg.preprocessing.ecg_removal as orig
 import resurfemg.preprocessing.envelope as evl
 
