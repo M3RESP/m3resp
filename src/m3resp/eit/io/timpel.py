@@ -55,7 +55,6 @@ Full attribution notice: see top-level NOTICE.md.
 
 from __future__ import annotations
 
-import os
 import warnings
 from pathlib import Path
 
@@ -80,7 +79,7 @@ TIMPEL_SAMPLE_FREQUENCY = 50
 
 
 def read_timpel(
-    path: str | os.PathLike[str],
+    path: str | Path,
     *,
     sample_frequency: float | None = TIMPEL_SAMPLE_FREQUENCY,
     first_frame: int = 0,
@@ -89,7 +88,7 @@ def read_timpel(
     """Read one Timpel ``.txt`` file.
 
     Args:
-        path (str | os.PathLike[str]): The ``.txt`` file.
+        path (str | Path): The ``.txt`` file.
         sample_frequency (float | None): The sample frequency in Hz. ``None``
             or 0 uses 50 Hz.
         first_frame (int): The index of the first frame (line) to read,

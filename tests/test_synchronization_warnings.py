@@ -8,7 +8,6 @@ shared clock. Steps that compare recordings on different clocks warn
 from __future__ import annotations
 
 import json
-import os
 import warnings
 
 import numpy as np
@@ -240,7 +239,7 @@ def test_the_exported_summary_records_the_synchronization(tmp_path):
 
     session.export_summary(str(tmp_path))
 
-    with open(os.path.join(tmp_path, "summary.json"), encoding="utf-8") as file:
+    with open(tmp_path / "summary.json", encoding="utf-8") as file:
         summary = json.load(file)
     assert summary["synchronization"] == {
         "start_times": {"eit": 0.0, "emg": 1.5, "ventilator": 0.0},

@@ -9,7 +9,7 @@ cases).
 from __future__ import annotations
 
 import json
-import os
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -33,9 +33,9 @@ from m3resp.processing.peaks import (
 )
 from m3resp.processing.windows import moving_average
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GOLDEN_DIR = os.path.join(REPO_ROOT, "tests", "regression", "golden", "eit")
-with open(os.path.join(GOLDEN_DIR, "manifest.json"), encoding="utf-8") as _handle:
+REPO_ROOT = Path(__file__).resolve().parents[1]
+GOLDEN_DIR = REPO_ROOT / "tests" / "regression" / "golden" / "eit"
+with open(GOLDEN_DIR / "manifest.json", encoding="utf-8") as _handle:
     MANIFEST = json.load(_handle)
 DATASETS = sorted(MANIFEST["inputs"])
 RELATIVE_TOLERANCE = 1e-9
@@ -126,11 +126,11 @@ def _times(breaths: list[BreathEvent]) -> np.ndarray:
 
 @pytest.mark.parametrize("dataset", DATASETS)
 def test_breaths_match_golden(dataset: str) -> None:
-    with np.load(os.path.join(GOLDEN_DIR, dataset, "global_impedance.npz")) as data:
+    with np.load(GOLDEN_DIR / dataset / "global_impedance.npz") as data:
         values, time = data["filtered/values"], data["filtered/time"]
-    with np.load(os.path.join(GOLDEN_DIR, dataset, "reader.npz")) as data:
+    with np.load(GOLDEN_DIR / dataset / "reader.npz") as data:
         sample_frequency = float(data["sample_frequency"])
-    with np.load(os.path.join(GOLDEN_DIR, dataset, "breaths.npz")) as data:
+    with np.load(GOLDEN_DIR / dataset / "breaths.npz") as data:
         golden = data["breaths"]
     waveform = Signal(
         values=values,

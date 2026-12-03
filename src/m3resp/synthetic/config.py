@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
@@ -249,7 +248,7 @@ class SyntheticDraegerData:
 
 
 def load_synthetic_generator_config(
-    path: str | os.PathLike[str],
+    path: str | Path,
 ) -> SyntheticGeneratorConfig:
     """Load a synthetic generator configuration from a YAML file."""
 

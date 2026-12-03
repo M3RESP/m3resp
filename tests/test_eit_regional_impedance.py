@@ -7,7 +7,7 @@ it partly, weight 0 adds nothing) and the pixels are summed per frame.
 from __future__ import annotations
 
 import json
-import os
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -27,9 +27,9 @@ from m3resp.eit.processing import (
 from m3resp.workflows.registry import describe_step, get_step
 
 FS = 20.0
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GOLDEN_DIR = os.path.join(REPO_ROOT, "tests", "regression", "golden", "eit")
-with open(os.path.join(GOLDEN_DIR, "manifest.json"), encoding="utf-8") as _handle:
+REPO_ROOT = Path(__file__).resolve().parents[1]
+GOLDEN_DIR = REPO_ROOT / "tests" / "regression" / "golden" / "eit"
+with open(GOLDEN_DIR / "manifest.json", encoding="utf-8") as _handle:
     MANIFEST = json.load(_handle)
 DATASETS = sorted(MANIFEST["inputs"])
 
@@ -194,8 +194,8 @@ GOLDEN_MASKS = (
 
 def _golden_inputs(dataset: str) -> tuple[Any, dict[str, np.ndarray]]:
     entry = MANIFEST["inputs"][dataset]
-    pixels = read_eit_file(os.path.join(REPO_ROOT, entry["file"]), entry["vendor"])
-    with np.load(os.path.join(GOLDEN_DIR, dataset, "roi.npz")) as data:
+    pixels = read_eit_file(REPO_ROOT / entry["file"], entry["vendor"])
+    with np.load(GOLDEN_DIR / dataset / "roi.npz") as data:
         masks = {key: data[key] for key in GOLDEN_MASKS}
     return pixels.pixel_impedance, masks
 

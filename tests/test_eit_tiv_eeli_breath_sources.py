@@ -10,8 +10,8 @@ here are hand calculations.
 from __future__ import annotations
 
 import dataclasses
-import os
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -35,12 +35,12 @@ from m3resp.workflows.compiler import validate_workflow
 from m3resp.workflows.spec import StepSpec, load_spec
 from m3resp.workflows.steps.eit import continuous_tiv, eeli
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATA_DIR = os.path.join(REPO_ROOT, "tests", "data")
-DRAEGER_FILE = os.path.join(DATA_DIR, "m3resp_multimodal_1_eit_draeger.bin")
-TIMPEL_FILE = os.path.join(DATA_DIR, "timpel_healthy_volunteer_1_60-120s.txt")
-MULTIMODAL_SPEC = os.path.join(
-    REPO_ROOT, "examples", "multimodal_example", "multimodal.workflow.yaml"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DATA_DIR = REPO_ROOT / "tests" / "data"
+DRAEGER_FILE = DATA_DIR / "m3resp_multimodal_1_eit_draeger.bin"
+TIMPEL_FILE = DATA_DIR / "timpel_healthy_volunteer_1_60-120s.txt"
+MULTIMODAL_SPEC = (
+    REPO_ROOT / "examples" / "multimodal_example" / "multimodal.workflow.yaml"
 )
 
 

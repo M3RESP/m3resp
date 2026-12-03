@@ -13,9 +13,9 @@ from __future__ import annotations
 
 import dataclasses
 import operator
-import os
 import warnings
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -521,13 +521,13 @@ def test_the_warning_of_a_copy_points_to_the_line_of_the_user():
 def test_the_warning_of_a_map_made_inside_m3resp_points_to_the_line_of_the_user():
     # A function with a file name in the m3resp package, as an m3resp method
     # that makes an amplitude map.
-    package = os.path.dirname(os.path.abspath(m3resp.__file__))
+    package = Path(m3resp.__file__).resolve().parent
     source = (
         "def make_map():\n"
         "    return PixelMap(name='a', values=[[-1.0, 2.0]], kind='amplitude')\n"
     )
     namespace = {"PixelMap": PixelMap}
-    code = compile(source, os.path.join(package, "eit", "method.py"), "exec")
+    code = compile(source, str(package / "eit" / "method.py"), "exec")
     exec(code, namespace)  # noqa: S102 - fixed test source
 
     with pytest.warns(UserWarning, match="negative") as record:

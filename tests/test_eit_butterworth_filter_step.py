@@ -9,7 +9,7 @@ pixels as 0 and sets them back to NaN, as the step does.
 from __future__ import annotations
 
 import json
-import os
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -23,9 +23,9 @@ from m3resp.workflows.registry import get_step
 
 pytest.importorskip("eitprocessing")
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GOLDEN_DIR = os.path.join(REPO_ROOT, "tests", "regression", "golden", "eit")
-with open(os.path.join(GOLDEN_DIR, "manifest.json"), encoding="utf-8") as _handle:
+REPO_ROOT = Path(__file__).resolve().parents[1]
+GOLDEN_DIR = REPO_ROOT / "tests" / "regression" / "golden" / "eit"
+with open(GOLDEN_DIR / "manifest.json", encoding="utf-8") as _handle:
     MANIFEST = json.load(_handle)
 DATASETS = sorted(MANIFEST["inputs"])
 
@@ -39,7 +39,7 @@ def images() -> dict[str, Signal]:
 
     return {
         dataset: read_eit_file(
-            os.path.join(REPO_ROOT, MANIFEST["inputs"][dataset]["file"]),
+            REPO_ROOT / MANIFEST["inputs"][dataset]["file"],
             MANIFEST["inputs"][dataset]["vendor"],
         ).pixel_impedance
         for dataset in DATASETS
@@ -147,7 +147,7 @@ def test_an_order_below_1_is_refused_by_the_step_and_preprocess(images: dict) ->
 
     session = M3Session()
     entry = MANIFEST["inputs"]["draeger_synthetic_20Hz"]
-    session.load_eit(os.path.join(REPO_ROOT, entry["file"]), entry["vendor"])
+    session.load_eit(REPO_ROOT / entry["file"], entry["vendor"])
     with pytest.raises(ValueError, match="must be 1 or more"):
         session.preprocess_eit(filter_mode="lowpass", filter_order=0)
 
@@ -161,7 +161,7 @@ def test_an_order_above_10_gives_a_warning_in_the_step_and_preprocess(
 
     session = M3Session()
     entry = MANIFEST["inputs"]["draeger_synthetic_20Hz"]
-    session.load_eit(os.path.join(REPO_ROOT, entry["file"]), entry["vendor"])
+    session.load_eit(REPO_ROOT / entry["file"], entry["vendor"])
     with pytest.warns(UserWarning, match="order of 11 is above 10"):
         session.preprocess_eit(filter_mode="lowpass", filter_order=11)
 
@@ -182,7 +182,7 @@ def test_preprocess_gives_the_eitprocessing_pixels_and_signal_captures(
 
     session = M3Session()
     entry = MANIFEST["inputs"]["draeger_synthetic_20Hz"]
-    session.load_eit(os.path.join(REPO_ROOT, entry["file"]), entry["vendor"])
+    session.load_eit(REPO_ROOT / entry["file"], entry["vendor"])
     raw = session.eit.pixel_impedance
     expected = ButterworthFilter(
         filter_type=mode,

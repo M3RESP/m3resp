@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import io
-import os
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -18,11 +18,9 @@ import yaml
 from m3resp import M3Session
 from m3resp.workflows import load_spec, run_workflow
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SPEC = os.path.join(
-    REPO_ROOT, "examples", "multidomain_recording1", "recording1_a2.workflow.yaml"
-)
-DATA = os.path.join(REPO_ROOT, "tests", "data", "TestPS3.txt")
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SPEC = REPO_ROOT / "examples" / "multidomain_recording1" / "recording1_a2.workflow.yaml"
+DATA = REPO_ROOT / "tests" / "data" / "TestPS3.txt"
 
 EXPECTED_BREATH_TIMES_S = [
     146.1735, 152.2125, 158.251, 164.8705, 171.0465,
@@ -30,7 +28,7 @@ EXPECTED_BREATH_TIMES_S = [
 ]  # fmt: skip
 
 
-@pytest.mark.skipif(not os.path.isfile(DATA), reason="session recordings not on disk")
+@pytest.mark.skipif(not DATA.is_file(), reason="session recordings not on disk")
 def test_recording1_a2_gives_the_multidomain_numbers():
 
     with open(SPEC, encoding="utf-8") as handle:
@@ -38,9 +36,7 @@ def test_recording1_a2_gives_the_multidomain_numbers():
     spec.pop("outputs", None)  # do not write result files from a test
 
     with contextlib.redirect_stdout(io.StringIO()):
-        result = run_workflow(
-            load_spec(spec, root=os.path.dirname(SPEC)), session=M3Session()
-        )
+        result = run_workflow(load_spec(spec, root=SPEC.parent), session=M3Session())
 
     context = result.context
     fs = float(context.get("processed_emg")["fs"])

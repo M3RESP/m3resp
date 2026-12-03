@@ -20,19 +20,20 @@ import io
 import json
 import os
 import warnings
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 import yaml
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
-DATASETS_FILE = os.path.join(HERE, "datasets.yaml")
-REFERENCE_FILE = os.path.join(HERE, "reference_values.json")
+HERE = Path(__file__).resolve().parent
+REPO_ROOT = HERE.parents[2]
+DATASETS_FILE = HERE / "datasets.yaml"
+REFERENCE_FILE = HERE / "reference_values.json"
 
 #: Environment variable naming the folder that holds the recordings.
 DATA_FOLDER_VARIABLE = "M3RESP_REAL_DATA"
-DEFAULT_DATA_FOLDER = os.path.join(REPO_ROOT, "data", "source", "Test_PS_27072026")
+DEFAULT_DATA_FOLDER = REPO_ROOT / "data" / "source" / "Test_PS_27072026"
 
 #: Settings shared by every EMG chain (those of the paper and of the
 #: recording1_a2 example workflow).
@@ -92,15 +93,15 @@ def load_datasets() -> dict[str, Any]:
         return yaml.safe_load(handle)
 
 
-def data_folder() -> str:
+def data_folder() -> Path:
     """Folder holding the recordings: `M3RESP_REAL_DATA`, or the default."""
 
     folder = os.environ.get(DATA_FOLDER_VARIABLE) or DEFAULT_DATA_FOLDER
-    return os.path.abspath(os.path.expanduser(folder))
+    return Path(folder).expanduser().absolute()
 
 
 @functools.cache
-def _sha256(path: str) -> str:
+def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
         for block in iter(lambda: handle.read(1 << 20), b""):
@@ -124,15 +125,16 @@ def dataset_paths(name: str) -> tuple[dict[str, str] | None, str]:
     folder = data_folder()
     paths: dict[str, str] = {}
     for role, entry in load_datasets()[name]["files"].items():
-        path = os.path.join(folder, *entry["path"].split("/"))
-        if not os.path.isfile(path):
+        path = folder.joinpath(*entry["path"].split("/"))
+        if not path.is_file():
             return None, f"{name}: {path} not found (set {DATA_FOLDER_VARIABLE})"
         if _sha256(path) != entry["sha256"]:
             raise ValueError(
                 f"{path} differs from the file the reference values were made "
                 f"from (SHA-256 {entry['sha256']})."
             )
-        paths[role] = path
+        # Kept as text: the paths go into workflow specs.
+        paths[role] = str(path)
     return paths, ""
 
 
@@ -724,7 +726,7 @@ def write_reference_values(results: dict[str, dict[str, Any]]) -> None:
 def read_reference_values() -> dict[str, Any]:
     """Read `reference_values.json`, or an empty dict when it does not exist."""
 
-    if not os.path.isfile(REFERENCE_FILE):
+    if not REFERENCE_FILE.is_file():
         return {}
     with open(REFERENCE_FILE, encoding="utf-8") as handle:
         return json.load(handle)

@@ -15,8 +15,8 @@ from __future__ import annotations
 import ast
 import functools
 import json
-import os
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -52,9 +52,9 @@ from m3resp.visualization.pixel_map_style import (
     scale_limits,
 )
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GOLDEN_DIR = os.path.join(REPO_ROOT, "tests", "regression", "golden", "eit")
-with open(os.path.join(GOLDEN_DIR, "manifest.json"), encoding="utf-8") as _handle:
+REPO_ROOT = Path(__file__).resolve().parents[1]
+GOLDEN_DIR = REPO_ROOT / "tests" / "regression" / "golden" / "eit"
+with open(GOLDEN_DIR / "manifest.json", encoding="utf-8") as _handle:
     MANIFEST = json.load(_handle)
 DATASETS = sorted(MANIFEST["inputs"])
 
@@ -74,7 +74,7 @@ def _from_plot(grid):
 
 
 def _golden(dataset, name):
-    with np.load(os.path.join(GOLDEN_DIR, dataset, f"{name}.npz")) as data:
+    with np.load(GOLDEN_DIR / dataset / f"{name}.npz") as data:
         return {key: data[key] for key in data.files}
 
 
@@ -597,7 +597,7 @@ def test_grid_plot_data_turns_nan_into_none():
 
 @pytest.mark.parametrize("module", ["eit_plot_data", "pixel_map_style"])
 def test_the_gui_modules_import_no_adapters_matplotlib_or_eitprocessing(module):
-    path = os.path.join(REPO_ROOT, "src", "m3resp", "visualization", f"{module}.py")
+    path = REPO_ROOT / "src" / "m3resp" / "visualization" / f"{module}.py"
     with open(path, encoding="utf-8") as handle:
         tree = ast.parse(handle.read())
     names = []
