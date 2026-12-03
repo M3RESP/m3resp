@@ -263,6 +263,38 @@ def test_gate_ecg_does_not_mutate_input():
     assert_same(sig, before)
 
 
+@pytest.mark.parametrize("gate_width_samples", [4, 7, 8, 204, 205])
+@pytest.mark.parametrize("fill_method", [0, 1, 2, 3])
+def test_gate_mask_names_exactly_the_samples_resurfemg_replaced(
+    gate_width_samples, fill_method
+):
+    """The captured gate mask marks exactly the samples ReSurfEMG's gating replaced."""
+    # The RMS fill (method 3) blanks a slightly different span than the other
+    # fills on an odd gate width, including the 205-sample default. The mask
+    # has to follow whichever fill actually ran.
+    n_samples = 1000
+    peaks = np.array([300, 600])
+    # A varying signal, so a replaced sample differs from its original value
+    # under every fill method.
+    signal = np.sin(np.arange(n_samples) / 3.0) + 2.0
+
+    gated = orig.gating(
+        signal.copy(), peaks, gate_width=gate_width_samples, method=fill_method
+    )
+    store = {}
+    new.gate_ecg(
+        signal.copy(),
+        peaks,
+        gate_width_samples=gate_width_samples,
+        fill_method=fill_method,
+        capture_mask=store,
+    )
+
+    np.testing.assert_array_equal(
+        np.flatnonzero(store["gate_mask"]), np.flatnonzero(gated != signal)
+    )
+
+
 def test_gate_ecg_capture_mask():
     store = {}
     new.gate_ecg(_signal(), PEAK_SETS["interior"], fill_method=3, capture_mask=store)

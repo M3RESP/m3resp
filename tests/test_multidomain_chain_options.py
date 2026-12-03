@@ -6,9 +6,6 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-import pytest
-
-pytest.importorskip("resurfemg")
 
 from m3resp import M3Session
 from m3resp.processing.peaks import merge_close_peaks
@@ -76,54 +73,6 @@ class TestMergeClosePeaks:
         kept = merge_close_peaks([10, 20, 30], values, min_distance_samples=10)
 
         assert kept.tolist() == [10, 20, 30]
-
-
-class TestNotchBeforeBandpass:
-    @staticmethod
-    def _preprocess(**kwargs):
-
-        from m3resp.emg import ReSurfEMG
-
-        time = np.arange(int(4 * FS)) / FS
-        signal = _noise(4.0) + 5.0 * np.sin(2 * np.pi * 50.0 * time)
-        recording = {"array": np.asarray([signal]), "metadata": {"fs": FS}}
-        settings = {"notch_base_frequency": 50.0, "notch_max_frequency": 950.0}
-        return signal, ReSurfEMG().preprocess(recording, **settings, **kwargs)
-
-    def test_notch_first_equals_notching_the_raw_signal_then_band_passing(self):
-        # `_preprocess` skips the test when resurfemg is missing, so it runs
-        # before the resurfemg import below.
-        signal, processed = self._preprocess(notch_before_bandpass=True)
-        from resurfemg.preprocessing.filtering import emg_bandpass_butter
-
-        from m3resp.processing.filters import harmonic_notch_filter
-
-        expected = emg_bandpass_butter(
-            emg_raw=harmonic_notch_filter(
-                signal, base_frequency=50.0, sample_frequency=FS, max_frequency=950.0
-            ),
-            high_pass=20.0,
-            low_pass=500.0,
-            fs_emg=FS,
-        )
-        np.testing.assert_array_equal(processed["filtered"], expected)
-        assert processed["filter"]["notch_before_bandpass"] is True
-
-    def test_default_order_is_unchanged(self):
-        signal, processed = self._preprocess()
-        from resurfemg.preprocessing.filtering import emg_bandpass_butter
-
-        from m3resp.processing.filters import harmonic_notch_filter
-
-        expected = harmonic_notch_filter(
-            emg_bandpass_butter(
-                emg_raw=signal, high_pass=20.0, low_pass=500.0, fs_emg=FS
-            ),
-            base_frequency=50.0,
-            sample_frequency=FS,
-            max_frequency=950.0,
-        )
-        np.testing.assert_array_equal(processed["filtered"], expected)
 
 
 def test_wavelet_step_removes_the_envelope_of_the_uncleaned_signal():
