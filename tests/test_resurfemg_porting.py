@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import sys
 import warnings
 from pathlib import Path
@@ -480,20 +479,10 @@ def test_synchronization_comparison_uses_raw_sync_snapshots_when_available(
 def test_emg_real_data_pipeline_uses_committed_poly5_sample():
 
     repo_root = Path(__file__).resolve().parents[1]
-    emg_path = os.path.join(
-        repo_root,
-        "tests",
-        "data",
-        "emg_data_synth_quiet_breathing.Poly5",
-    )
-    vent_path = os.path.join(
-        repo_root,
-        "tests",
-        "data",
-        "vent_data_synth_quiet_breathing.Poly5",
-    )
-    assert os.path.isfile(emg_path), f"missing fixture: {emg_path}"
-    assert os.path.isfile(vent_path), f"missing fixture: {vent_path}"
+    emg_path = repo_root / "tests" / "data" / "emg_data_synth_quiet_breathing.Poly5"
+    vent_path = repo_root / "tests" / "data" / "vent_data_synth_quiet_breathing.Poly5"
+    assert emg_path.is_file(), f"missing fixture: {emg_path}"
+    assert vent_path.is_file(), f"missing fixture: {vent_path}"
     session = M3Session()
 
     session.load_emg(emg_path, verbose=False)

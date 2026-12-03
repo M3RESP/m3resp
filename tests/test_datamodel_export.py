@@ -7,7 +7,7 @@ also runs the completeness checks.
 
 from __future__ import annotations
 
-import os
+from pathlib import Path
 
 import pytest
 from eit_file_data_cases import stand_in_eit_loader
@@ -51,12 +51,12 @@ def _recorded_store() -> DataModelStore:
 class TestAStoreThatFailsIsNotWritten:
     def test_raises_and_writes_nothing(self, tmp_path):
         store = _broken_store()
-        out_dir = os.path.join(tmp_path, "datamodel")
+        out_dir = tmp_path / "datamodel"
 
         with pytest.raises(DataModelValidationError) as caught:
             export_store(store, out_dir)
 
-        assert not os.path.exists(out_dir)
+        assert not out_dir.exists()
         assert caught.value.problems == validate_store(store)
 
     def test_the_message_lists_every_problem_and_the_way_out(self):
@@ -74,29 +74,29 @@ class TestAStoreThatFailsIsNotWritten:
     def test_validate_false_writes_it_anyway(self, tmp_path):
         written = export_store(_broken_store(), tmp_path, validate=False)
 
-        assert os.path.isfile(written["quality_annotations"])
+        assert Path(written["quality_annotations"]).is_file()
 
 
 class TestARecordedStore:
     def test_passes_the_default_checks(self, tmp_path):
         written = export_store(_recorded_store(), tmp_path)
 
-        assert os.path.isfile(written["signal_streams"])
+        assert Path(written["signal_streams"]).is_file()
 
     def test_require_complete_also_runs_the_completeness_checks(self, tmp_path):
-        out_dir = os.path.join(tmp_path, "datamodel")
+        out_dir = tmp_path / "datamodel"
 
         with pytest.raises(DataModelValidationError) as caught:
             export_store(_recorded_store(), out_dir, require_complete=True)
 
         assert any("is missing 'start_time'" in p for p in caught.value.problems)
-        assert not os.path.exists(out_dir)
+        assert not out_dir.exists()
 
 
 def test_require_complete_without_validation_is_refused(tmp_path):
-    out_dir = os.path.join(tmp_path, "datamodel")
+    out_dir = tmp_path / "datamodel"
 
     with pytest.raises(ValueError, match="require_complete=True has no effect"):
         export_store(DataModelStore(), out_dir, validate=False, require_complete=True)
 
-    assert not os.path.exists(out_dir)
+    assert not out_dir.exists()

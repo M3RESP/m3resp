@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 
 import numpy as np
@@ -14,23 +13,23 @@ from m3resp.eit.io import EITFileData, read_eit_file
 from m3resp.eit.processing.slicing import slice_file_data
 from m3resp.processing.slicing import slice_by_time, time_slice_indices
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GOLDEN = os.path.join(ROOT, "tests", "regression", "golden", "eit")
-with open(os.path.join(GOLDEN, "manifest.json"), encoding="utf-8") as handle:
+ROOT = Path(__file__).resolve().parents[1]
+GOLDEN = ROOT / "tests" / "regression" / "golden" / "eit"
+with open(GOLDEN / "manifest.json", encoding="utf-8") as handle:
     MANIFEST = json.load(handle)
 
 
 @pytest.fixture(scope="module", params=sorted(MANIFEST["inputs"]))
 def recording(request):
     entry = MANIFEST["inputs"][request.param]
-    data = read_eit_file(os.path.join(ROOT, entry["file"]), entry["vendor"])
+    data = read_eit_file(ROOT / entry["file"], entry["vendor"])
     return request.param, data
 
 
 def test_native_time_slices_match_all_golden_windows_and_flags(recording):
     dataset, data = recording
     pixels = data.pixel_impedance
-    with np.load(os.path.join(GOLDEN, dataset, "slicing.npz")) as golden:
+    with np.load(GOLDEN / dataset / "slicing.npz") as golden:
         for key in golden.files:
             _, window, flags = key.split("/")
             start, end = map(float, window.split("-"))
@@ -229,7 +228,7 @@ def test_session_device_marks_and_breaths_match_reader_golden(recording):
     dataset, data = recording
     session = M3Session()
     session.load_eit(data.paths[0], vendor=data.vendor)
-    with np.load(os.path.join(GOLDEN, dataset, "reader.npz")) as golden:
+    with np.load(GOLDEN / dataset / "reader.npz") as golden:
         for key, marks in session.eit.events.items():
             np.testing.assert_array_equal(
                 [e.time for e in marks.events], golden[f"sparse/{key}/time"]
@@ -279,7 +278,7 @@ def test_sentec_loading_sums_native_pixels(monkeypatch):
 
     monkeypatch.setattr(EITData, "get_summed_impedance", upstream_sum_was_called)
     session = M3Session()
-    session.load_eit(os.path.join(ROOT, entry["file"]), vendor="sentec")
+    session.load_eit(ROOT / entry["file"], vendor="sentec")
     np.testing.assert_array_equal(
         session.eit.raw_global_impedance.values,
         np.nansum(session.eit.pixel_impedance.values, axis=(1, 2)),

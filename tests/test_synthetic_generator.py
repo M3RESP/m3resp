@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import os
 import re
 import struct
 import sys
 import types
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -81,13 +81,13 @@ def test_eit_only_generation_writes_draeger_and_portable_exports(tmp_path):
     assert dataset.eit.sample_frequency == 20.0
     assert dataset.eit.units == ["a.u."]
     assert dataset.eit.metadata["frame_size_bytes"] == 4358
-    assert os.path.exists(dataset.eit.paths["npy"])
-    assert os.path.exists(dataset.eit.paths["csv"])
-    assert os.path.exists(dataset.eit.paths["components_npz"])
-    assert os.path.exists(dataset.eit.paths["native"])
+    assert Path(dataset.eit.paths["npy"]).exists()
+    assert Path(dataset.eit.paths["csv"]).exists()
+    assert Path(dataset.eit.paths["components_npz"]).exists()
+    assert Path(dataset.eit.paths["native"]).exists()
     assert "drift" in dataset.eit.metadata["component_labels"]
-    assert os.path.getsize(dataset.eit.paths["native"]) == 40 * 4358
-    assert os.path.exists(os.path.join(str(tmp_path), "eit_case_metadata.json"))
+    assert Path(dataset.eit.paths["native"]).stat().st_size == 40 * 4358
+    assert (tmp_path / "eit_case_metadata.json").exists()
 
 
 def test_drift_disabled_and_enabled_are_deterministic():
@@ -276,8 +276,8 @@ def test_emg_and_ventilator_generation_calls_resurfemg_with_config(
     assert calls["ventilator"]["rr"] == 22.0
     assert calls["ventilator"]["dp"] == 12.0
     assert calls["ventilator"]["p_mus_amp"] == 3.0
-    assert os.path.exists(dataset.emg.paths["npy"])
-    assert os.path.exists(dataset.emg.paths["csv"])
+    assert Path(dataset.emg.paths["npy"]).exists()
+    assert Path(dataset.emg.paths["csv"]).exists()
     assert "native" not in dataset.emg.paths
     assert "native" not in dataset.ventilator.paths
 
@@ -399,8 +399,8 @@ def test_resurfemg_length_mismatch_retries_and_normalizes_signal(
 
 
 def test_yaml_config_loader_builds_typed_config(tmp_path):
-    config_path = os.path.join(str(tmp_path), "synthetic.yaml")
-    output_dir = os.path.join("relative", "output")
+    config_path = tmp_path / "synthetic.yaml"
+    output_dir = Path("relative") / "output"
     with open(config_path, "w", encoding="utf-8") as file_obj:
         file_obj.write(
             "\n".join(
@@ -441,9 +441,7 @@ def test_yaml_config_loader_builds_typed_config(tmp_path):
     assert config.seed == 7
     assert config.basename == "yaml_case"
     assert config.timestamp_output_dir is False
-    assert config.output_dir == os.path.normpath(
-        os.path.join(str(tmp_path), output_dir)
-    )
+    assert config.output_dir == str(tmp_path / output_dir)
     assert config.respiratory.occlusion_times_seconds == (1.0, 2.0)
     assert config.eit.drift.enabled is True
     assert config.eit.drift.kind == "linear"
@@ -460,7 +458,7 @@ def test_yaml_config_loader_rejects_top_level_drift():
 
 
 def test_main_loads_yaml_path(monkeypatch, tmp_path, capsys):
-    config_path = os.path.join(str(tmp_path), "custom.yaml")
+    config_path = tmp_path / "custom.yaml"
     loaded_paths = []
 
     def fake_load(path):
@@ -507,10 +505,10 @@ def test_timestamp_output_directory_creates_run_folder(tmp_path):
 
     dataset = generator.generate_synthetic_dataset(config)
 
-    output_dir = dataset.provenance["output_dir"]
-    assert os.path.dirname(output_dir) == str(tmp_path)
-    assert re.match(r"\d{8}_\d{6}(?:_\d{2})?$", os.path.basename(output_dir))
-    assert os.path.exists(os.path.join(output_dir, "timestamp_case_metadata.json"))
+    output_dir = Path(dataset.provenance["output_dir"])
+    assert output_dir.parent == tmp_path
+    assert re.match(r"\d{8}_\d{6}(?:_\d{2})?$", output_dir.name)
+    assert (output_dir / "timestamp_case_metadata.json").exists()
 
 
 def test_missing_resurfemg_raises_clear_error(monkeypatch, tmp_path):
@@ -588,10 +586,10 @@ def test_native_emg_and_ventilator_request_writes_poly5_without_upstream_writer(
     assert dataset.emg is not None
     assert dataset.ventilator is not None
 
-    assert os.path.exists(os.path.join(str(tmp_path), "native_missing_emg.npy"))
-    assert os.path.exists(os.path.join(str(tmp_path), "native_missing_emg.csv"))
-    assert os.path.exists(dataset.emg.paths["native"])
-    assert os.path.exists(dataset.ventilator.paths["native"])
+    assert (tmp_path / "native_missing_emg.npy").exists()
+    assert (tmp_path / "native_missing_emg.csv").exists()
+    assert Path(dataset.emg.paths["native"]).exists()
+    assert Path(dataset.ventilator.paths["native"]).exists()
 
     emg_poly5 = read_poly5_like_resurfemg(dataset.emg.paths["native"])
     assert emg_poly5["sample_rate"] == 10

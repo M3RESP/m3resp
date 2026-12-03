@@ -6,7 +6,6 @@ added or extended across Phases 1-6.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import numpy as np
@@ -96,25 +95,17 @@ class TestFullExampleEndToEnd:
         """The full example EMG workflow runs end to end on the sample data."""
 
         repo_root = Path(__file__).resolve().parents[1]
-        emg_fixture = os.path.join(
-            repo_root,
-            "tests",
-            "data",
-            "emg_data_synth_quiet_breathing.Poly5",
+        emg_fixture = (
+            repo_root / "tests" / "data" / "emg_data_synth_quiet_breathing.Poly5"
         )
-        vent_fixture = os.path.join(
-            repo_root,
-            "tests",
-            "data",
-            "vent_data_synth_quiet_breathing.Poly5",
+        vent_fixture = (
+            repo_root / "tests" / "data" / "vent_data_synth_quiet_breathing.Poly5"
         )
-        assert os.path.exists(emg_fixture), f"missing committed fixture: {emg_fixture}"
-        assert os.path.exists(vent_fixture), (
-            f"missing committed fixture: {vent_fixture}"
-        )
+        assert emg_fixture.exists(), f"missing committed fixture: {emg_fixture}"
+        assert vent_fixture.exists(), f"missing committed fixture: {vent_fixture}"
 
-        spec_path = os.path.join(
-            repo_root, "examples", "emg_full_preprocessing", "emg-full.workflow.yaml"
+        spec_path = (
+            repo_root / "examples" / "emg_full_preprocessing" / "emg-full.workflow.yaml"
         )
         # run_workflow (unlike run_spec) does not touch the spec's `outputs:`
         # section, so this exercises the example without writing into the

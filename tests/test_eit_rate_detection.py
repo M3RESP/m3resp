@@ -7,8 +7,8 @@ files ``rates.npz`` and ``RateDetection.apply`` on the same images.
 from __future__ import annotations
 
 import json
-import os
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -21,9 +21,9 @@ from m3resp.eit.processing.rate_detection import (
     detect_rates,
 )
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GOLDEN_DIR = os.path.join(REPO_ROOT, "tests", "regression", "golden", "eit")
-with open(os.path.join(GOLDEN_DIR, "manifest.json"), encoding="utf-8") as _handle:
+REPO_ROOT = Path(__file__).resolve().parents[1]
+GOLDEN_DIR = REPO_ROOT / "tests" / "regression" / "golden" / "eit"
+with open(GOLDEN_DIR / "manifest.json", encoding="utf-8") as _handle:
     MANIFEST = json.load(_handle)
 DATASETS = sorted(MANIFEST["inputs"])
 RELATIVE_TOLERANCE = 1e-9
@@ -43,7 +43,7 @@ def images() -> dict[str, Signal]:
 
     return {
         dataset: read_eit_file(
-            os.path.join(REPO_ROOT, MANIFEST["inputs"][dataset]["file"]),
+            REPO_ROOT / MANIFEST["inputs"][dataset]["file"],
             MANIFEST["inputs"][dataset]["vendor"],
         ).pixel_impedance
         for dataset in DATASETS
@@ -112,7 +112,7 @@ def _assert_same(actual: dict, expected: dict) -> None:
 
 @pytest.mark.parametrize("dataset", DATASETS)
 def test_rates_and_captures_match_golden(dataset: str, images: dict) -> None:
-    golden_path = os.path.join(GOLDEN_DIR, dataset, "rates.npz")
+    golden_path = GOLDEN_DIR / dataset / "rates.npz"
     with np.load(golden_path) as golden_file:
         golden = {key: golden_file[key] for key in golden_file.files}
     captures: dict = {}

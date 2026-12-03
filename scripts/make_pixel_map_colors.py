@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
+from pathlib import Path
 
 import matplotlib as mpl
 import numpy as np
@@ -30,9 +30,9 @@ from matplotlib.colors import (
     to_rgba,
 )
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_OUTPUT = os.path.join(
-    REPO_ROOT, "src", "m3resp", "visualization", "pixel_map_colors.json"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_OUTPUT = (
+    REPO_ROOT / "src" / "m3resp" / "visualization" / "pixel_map_colors.json"
 )
 
 #: Colour of the axes background, which shows through NaN pixels.
@@ -104,7 +104,7 @@ def main() -> None:
 
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--output", default=DEFAULT_OUTPUT)
-    output = os.path.abspath(parser.parse_args().output)
+    output = Path(parser.parse_args().output).absolute()
     data = {
         "matplotlib_version": mpl.__version__,
         "background": [float(v) for v in to_rgba(BACKGROUND)],

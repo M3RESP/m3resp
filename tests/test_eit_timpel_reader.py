@@ -3,21 +3,22 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 from m3resp.eit.io.timpel import _make_breaths, read_timpel
 
-TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
-TIMPEL_FILE = os.path.join(TESTS_DIR, "data", "timpel_healthy_volunteer_1_60-120s.txt")
-GOLDEN_READER = os.path.join(
-    TESTS_DIR,
-    "regression",
-    "golden",
-    "eit",
-    "timpel_healthy_volunteer_1_60-120s",
-    "reader.npz",
+TESTS_DIR = Path(__file__).resolve().parent
+TIMPEL_FILE = TESTS_DIR / "data" / "timpel_healthy_volunteer_1_60-120s.txt"
+GOLDEN_READER = (
+    TESTS_DIR
+    / "regression"
+    / "golden"
+    / "eit"
+    / "timpel_healthy_volunteer_1_60-120s"
+    / "reader.npz"
 )
 
 #: Breath minima and maxima of the written test files, as frame numbers.

@@ -4,21 +4,22 @@ from __future__ import annotations
 
 import os
 import struct
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 from m3resp.eit.io.sentec import read_sentec
 
-TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
-SENTEC_FILE = os.path.join(TESTS_DIR, "data", "sentec_healthy_volunteer_1b.zri")
-GOLDEN_READER = os.path.join(
-    TESTS_DIR,
-    "regression",
-    "golden",
-    "eit",
-    "sentec_healthy_volunteer_1b",
-    "reader.npz",
+TESTS_DIR = Path(__file__).resolve().parent
+SENTEC_FILE = TESTS_DIR / "data" / "sentec_healthy_volunteer_1b.zri"
+GOLDEN_READER = (
+    TESTS_DIR
+    / "regression"
+    / "golden"
+    / "eit"
+    / "sentec_healthy_volunteer_1b"
+    / "reader.npz"
 )
 
 MEASUREMENT, CONFIGURATION = 16, 64

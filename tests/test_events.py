@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import ast
 import importlib
-import os
+from pathlib import Path
 from typing import ClassVar
 
 import pytest
@@ -231,14 +231,11 @@ def test_old_core_events_path_is_gone():
 def test_data_package_does_not_import_from_core():
     # `m3resp.data` holds the plain data types; `m3resp.core` holds the
     # session, which uses them. The data types must not depend on the session.
-    data_folder = os.path.dirname(m3resp.data.__file__)
+    data_folder = Path(m3resp.data.__file__).parent
     offending = []
-    for file_name in sorted(os.listdir(data_folder)):
-        if not file_name.endswith(".py"):
-            continue
-        file_path = os.path.join(data_folder, file_name)
+    for file_path in sorted(data_folder.glob("*.py")):
         with open(file_path, encoding="utf-8") as handle:
-            tree = ast.parse(handle.read(), filename=file_path)
+            tree = ast.parse(handle.read(), filename=str(file_path))
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom):
                 names = [node.module or ""]
@@ -247,7 +244,7 @@ def test_data_package_does_not_import_from_core():
             else:
                 continue
             offending += [
-                f"{file_name}: {name}"
+                f"{file_path.name}: {name}"
                 for name in names
                 if name == "m3resp.core" or name.startswith("m3resp.core.")
             ]

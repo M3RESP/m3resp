@@ -56,7 +56,7 @@ VENDOR_READERS: dict[str, Callable[..., EITFileData]] = {
 
 
 def read_eit_file(
-    path: str | os.PathLike[str],
+    path: str | Path,
     vendor: Any,
     *,
     sample_frequency: float | None = None,
@@ -66,7 +66,7 @@ def read_eit_file(
     """Read one EIT file of a Draeger, Sentec or Timpel device.
 
     Args:
-        path (str | os.PathLike[str]): The file.
+        path (str | Path): The file.
         vendor (Any): The device maker: ``"draeger"``, ``"sentec"`` or
             ``"timpel"``, in lower case.
         sample_frequency (float | None): The sample frequency in Hz.

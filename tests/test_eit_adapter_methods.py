@@ -11,7 +11,6 @@ imported.
 from __future__ import annotations
 
 import builtins
-import os
 from pathlib import Path
 from typing import Any
 
@@ -89,15 +88,10 @@ def test_add_to_collection_propagates_an_internal_type_error():
         add_to_collection(_InvalidValueCollection(), "wrong-value")
 
 
-def _fixture_path() -> str:
+def _fixture_path() -> Path:
     repo_root = Path(__file__).resolve().parents[1]
-    path = os.path.join(
-        repo_root,
-        "tests",
-        "data",
-        "draeger_synthetic_draeger_20Hz.bin",
-    )
-    assert os.path.exists(path), f"missing committed EIT fixture: {path}"
+    path = repo_root / "tests" / "data" / "draeger_synthetic_draeger_20Hz.bin"
+    assert path.exists(), f"missing committed EIT fixture: {path}"
     return path
 
 

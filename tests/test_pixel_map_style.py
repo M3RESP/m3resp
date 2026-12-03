@@ -13,9 +13,9 @@ the image (`AxesImage.to_rgba`), with and without `normalize`.
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -32,7 +32,7 @@ from m3resp.visualization.pixel_map_style import (
     style_of,
 )
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _upstream_config(kind):
@@ -227,14 +227,12 @@ def test_the_colour_file_matches_the_script():
     """The stored colour tables equal what the script makes now."""
 
     pytest.importorskip("matplotlib")
-    sys.path.insert(0, os.path.join(REPO_ROOT, "scripts"))
+    sys.path.insert(0, str(REPO_ROOT / "scripts"))
     try:
         import make_pixel_map_colors as script
     finally:
         sys.path.pop(0)
-    path = os.path.join(
-        REPO_ROOT, "src", "m3resp", "visualization", "pixel_map_colors.json"
-    )
+    path = REPO_ROOT / "src" / "m3resp" / "visualization" / "pixel_map_colors.json"
     with open(path, encoding="utf-8") as handle:
         stored = json.load(handle)
     assert set(stored["color_maps"]) == set(script.color_maps())
