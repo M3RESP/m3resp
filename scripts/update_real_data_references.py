@@ -16,13 +16,11 @@ data/source/Test_PS_27072026).
 
 from __future__ import annotations
 
-import os
 import sys
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(
-    0, os.path.join(os.path.dirname(HERE), "tests", "regression", "real_data")
-)
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "tests" / "regression" / "real_data"))
 
 import real_data_helpers as helpers
 

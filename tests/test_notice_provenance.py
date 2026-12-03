@@ -8,14 +8,14 @@ such file under that project's heading.
 
 from __future__ import annotations
 
-import os
 import re
+from pathlib import Path
 
 import pytest
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SOURCE_DIR = os.path.join(REPO_ROOT, "src", "m3resp")
-NOTICE_PATH = os.path.join(REPO_ROOT, "NOTICE.md")
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SOURCE_DIR = REPO_ROOT / "src" / "m3resp"
+NOTICE_PATH = REPO_ROOT / "NOTICE.md"
 
 PROJECTS = ("eitprocessing", "ReSurfEMG")
 
@@ -25,15 +25,9 @@ def _files_with_provenance_block(project: str) -> set[str]:
 
     marker = f"Portions of this module are derived from {project}."
     found: set[str] = set()
-    for folder, _, file_names in os.walk(SOURCE_DIR):
-        for file_name in file_names:
-            if not file_name.endswith(".py"):
-                continue
-            path = os.path.join(folder, file_name)
-            with open(path, encoding="utf-8") as handle:
-                if marker in handle.read():
-                    relative = os.path.relpath(path, REPO_ROOT)
-                    found.add(relative.replace(os.sep, "/"))
+    for path in SOURCE_DIR.rglob("*.py"):
+        if marker in path.read_text(encoding="utf-8"):
+            found.add(path.relative_to(REPO_ROOT).as_posix())
     return found
 
 

@@ -5,7 +5,6 @@ the step inputs. The steps run m3resp code only, on small m3resp Signals.
 from __future__ import annotations
 
 import dataclasses
-import os
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -1185,16 +1184,11 @@ def test_output_renaming_lets_the_same_roi_step_run_twice():
 
 def test_full_eit_example_workflow_runs_end_to_end(tmp_path):
     repo_root = Path(__file__).resolve().parents[1]
-    fixture = os.path.join(
-        repo_root,
-        "tests",
-        "data",
-        "draeger_synthetic_draeger_20Hz.bin",
-    )
-    assert os.path.exists(fixture), f"missing committed EIT fixture: {fixture}"
+    fixture = repo_root / "tests" / "data" / "draeger_synthetic_draeger_20Hz.bin"
+    assert fixture.exists(), f"missing committed EIT fixture: {fixture}"
 
-    spec_path = os.path.join(
-        repo_root, "examples", "eit_full_preprocessing", "eit-full.workflow.yaml"
+    spec_path = (
+        repo_root / "examples" / "eit_full_preprocessing" / "eit-full.workflow.yaml"
     )
     # run_workflow (unlike run_spec) does not touch the spec's `outputs:`
     # section, so this exercises the example without writing into the
