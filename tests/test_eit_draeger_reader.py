@@ -90,7 +90,25 @@ def _marked_file(tmp_path) -> str:
 
 def _upstream_load(path, **kwargs):
     loading = pytest.importorskip("eitprocessing.datahandling.loading")
+    if "max_n_frames" in kwargs:
+        kwargs["max_frames"] = kwargs.pop("max_n_frames")
     return loading.load_eit_data(path, vendor="draeger", **kwargs)
+
+
+def _frame_times(event_times, raw_time) -> np.ndarray:
+    """Return the frame time of each reference event time.
+
+    The reference reader gives the breath flags and the event markers the
+    time of day. ``read_draeger`` gives them the time of their frame, which
+    has one day added after midnight.
+    """
+
+    time_of_day = np.mod(raw_time, SECONDS_PER_DAY)
+    indices = [
+        int(np.flatnonzero(np.isclose(time_of_day, t, rtol=0, atol=1e-6))[0])
+        for t in np.mod(event_times, SECONDS_PER_DAY)
+    ]
+    return np.asarray(raw_time)[indices]
 
 
 def _assert_same_as_upstream(ours, sequence) -> None:
@@ -108,7 +126,9 @@ def _assert_same_as_upstream(ours, sequence) -> None:
     assert list(ours.events) == list(sequence.sparse_data)
     for label, data in sequence.sparse_data.items():
         marks = ours.events[label]
-        np.testing.assert_array_equal([e.time for e in marks.events], data.time)
+        np.testing.assert_array_equal(
+            [e.time for e in marks.events], _frame_times(data.time, raw.time)
+        )
         if data.values is None:
             assert marks.values is None
         else:
@@ -203,35 +223,51 @@ class TestSameAsEitprocessing:
             "event 3",
         ]
 
-    @pytest.mark.parametrize(
-        ("first_frame", "max_frames"), [(0, 5), (10, None), (11, 9), (25, None)]
-    )
-    def test_first_frame_and_max_frames(self, tmp_path, first_frame, max_frames):
+    def test_flags_and_markers_after_midnight_have_the_frame_time(self, tmp_path):
         path = _marked_file(tmp_path)
-        options = {"first_frame": first_frame, "max_frames": max_frames}
+
+        ours = read_draeger(path)
+
+        time = ours.pixel_impedance.time
+        assert time[-1] > SECONDS_PER_DAY
+        events = ours.events["events_(draeger)"].events
+        minima = ours.events["minvalues_(draeger)"].events
+        maxima = ours.events["maxvalues_(draeger)"].events
+        np.testing.assert_array_equal([e.time for e in events], time[[0, 10, 20]])
+        np.testing.assert_array_equal([e.time for e in minima], time[0::3])
+        np.testing.assert_array_equal([e.time for e in maxima], time[2::3])
+
+    @pytest.mark.parametrize(
+        ("first_frame", "max_n_frames"), [(0, 5), (10, None), (11, 9), (25, None)]
+    )
+    def test_first_frame_and_max_n_frames(self, tmp_path, first_frame, max_n_frames):
+        path = _marked_file(tmp_path)
+        options = {"first_frame": first_frame, "max_n_frames": max_n_frames}
 
         ours = read_draeger(path, **options)
 
         _assert_same_as_upstream(ours, _upstream_load(path, **options))
 
-    def test_given_sample_frequency(self, tmp_path):
-        path = _regular_file(tmp_path)
+    @pytest.mark.parametrize(("fs", "expected"), [(20.0, 20.0), (50.8626272, 50.8626)])
+    def test_sample_frequency_comes_from_the_frame_times(self, tmp_path, fs, expected):
+        path = _regular_file(tmp_path, fs=fs)
 
-        with pytest.warns(RuntimeWarning, match="does not match the estimated"):
-            ours = read_draeger(path, sample_frequency=25.0)
-        with pytest.warns(RuntimeWarning, match="does not match the estimated"):
-            sequence = _upstream_load(path, sample_frequency=25.0)
+        ours = read_draeger(path)
 
-        assert ours.sample_frequency == 25.0
-        _assert_same_as_upstream(ours, sequence)
+        assert ours.sample_frequency == expected
+        assert ours.pixel_impedance.sample_frequency == expected
 
 
 class TestChecks:
     def test_unknown_file_size_raises(self, tmp_path):
         path = _write(tmp_path / "short.bin", [b"\x00" * 100])
 
-        with pytest.raises(OSError, match="does not match the supported"):
+        with pytest.raises(OSError, match="does not match the supported") as error:
             read_draeger(path)
+
+        assert "Files exported using SW 1.2 and SW 1.3 are supported." in str(
+            error.value
+        )
 
     def test_first_frame_after_the_end_raises(self, tmp_path):
         path = _regular_file(tmp_path, n_frames=4)
@@ -245,7 +281,7 @@ class TestChecks:
         path = _regular_file(tmp_path, n_frames=4)
 
         with pytest.warns(RuntimeWarning, match="4 frames will be loaded"):
-            ours = read_draeger(path, max_frames=10)
+            ours = read_draeger(path, max_n_frames=10)
 
         assert ours.pixel_impedance.n_samples == 4
 
@@ -255,6 +291,39 @@ class TestChecks:
         with pytest.warns(RuntimeWarning, match="timing error"):
             read_draeger(path)
 
+    def test_unknown_breath_flag_warns_once(self, tmp_path):
+        flags = [-1, 0, 2, 1, 0, 2, -3, 0, 1]
+        frames = [
+            _frame(1000.0 + index / 20, n_medibus=52, min_max_flag=flag)
+            for index, flag in enumerate(flags)
+        ]
+        path = _write(tmp_path / "flags.bin", frames)
+
+        with pytest.warns(RuntimeWarning) as record:
+            ours = read_draeger(path)
+
+        messages = [str(w.message) for w in record]
+        assert len(messages) == 1
+        assert messages[0].startswith(
+            "Unknown breath minimum/maximum flag values in flags.bin: "
+            "-3 (1 frame), 2 (2 frames)."
+        )
+        time = ours.pixel_impedance.time
+        minima = ours.events["minvalues_(draeger)"].events
+        maxima = ours.events["maxvalues_(draeger)"].events
+        np.testing.assert_array_equal([e.time for e in minima], time[[0]])
+        np.testing.assert_array_equal([e.time for e in maxima], time[[3, 8]])
+
+    def test_known_breath_flags_give_no_warning(self, tmp_path):
+        path = _marked_file(tmp_path)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            ours = read_draeger(path)
+
+        assert len(ours.events["minvalues_(draeger)"].events) == 10
+        assert len(ours.events["maxvalues_(draeger)"].events) == 10
+
     def test_time_that_goes_back_raises(self, tmp_path):
         frames = [_frame(t, n_medibus=52) for t in (10.0, 10.05, 10.02)]
         path = _write(tmp_path / "back.bin", frames)
@@ -262,30 +331,11 @@ class TestChecks:
         with pytest.raises(ValueError, match="not strictly monotonically"):
             read_draeger(path)
 
-    def test_one_frame_needs_a_sample_frequency(self, tmp_path):
+    def test_one_frame_gives_no_sample_frequency(self, tmp_path):
         path = _regular_file(tmp_path, n_frames=1)
 
-        with pytest.raises(ValueError, match="Could not estimate sample frequency"):
+        with pytest.raises(ValueError, match="needs at least 2 samples"):
             read_draeger(path)
-        with pytest.warns(RuntimeWarning, match="Could not estimate"):
-            ours = read_draeger(path, sample_frequency=20)
-
-        assert ours.sample_frequency == 20.0
-
-    def test_sample_frequency_must_be_a_number(self, tmp_path):
-        path = _regular_file(tmp_path)
-
-        with pytest.raises(TypeError, match="invalid type"):
-            read_draeger(path, sample_frequency="20")  # type: ignore[arg-type]
-
-    def test_close_sample_frequency_gives_no_warning(self, tmp_path):
-        path = _regular_file(tmp_path)
-
-        with warnings.catch_warnings():
-            warnings.simplefilter("error")
-            ours = read_draeger(path, sample_frequency=20.0)
-
-        assert ours.sample_frequency == 20.0
 
 
 def test_signals_are_tagged():

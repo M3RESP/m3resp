@@ -18,6 +18,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from reference.eitprocessing._breath_detection import use_edge_valley_loop
 
 from m3resp.data import BreathEvent, PixelBreaths, Signal
 from m3resp.eit.processing import (
@@ -39,6 +40,11 @@ DATASETS = sorted(MANIFEST["inputs"])
 MINIMUM_DURATION = MANIFEST["settings"]["breath_detection"]["minimum_duration_s"]
 TIMINGS = ("continuous", "pixel")
 TIMPEL = "timpel_healthy_volunteer_1_60-120s"
+
+
+@pytest.fixture(autouse=True)
+def _edge_valley_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    use_edge_valley_loop(monkeypatch)
 
 
 def _golden(dataset: str, name: str) -> dict[str, np.ndarray]:

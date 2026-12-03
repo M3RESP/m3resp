@@ -64,6 +64,7 @@ import numpy as np
 from scipy import signal as scipy_signal
 
 from m3resp.data.signals import Signal
+from m3resp.data.time_axis import warn_for_uneven_time_axis
 from m3resp.processing.captures import capture_value
 
 #: Public name of the function, stored as the method of each result.
@@ -140,11 +141,13 @@ def mdn_filter(
     Warns:
         UserWarning: When the breathing rate is above 85 per minute or the
             heart rate is above 210 per minute (a sign that the rate is per
-            minute, while the filter needs Hz), and when a pixel has NaN at
-            some samples only.
+            minute, while the filter needs Hz), when a pixel has NaN at some
+            samples only, and when the time axis has gaps or uneven steps
+            (``warn_for_uneven_time_axis``).
     """
 
     _check_rates(respiratory_rate, heart_rate)
+    warn_for_uneven_time_axis(signal.time, function="mdn_filter")
     capture_value(captures, "low_pass_frequency", noise_frequency_limit)
     capture_value(captures, "unfiltered_data", signal)
 

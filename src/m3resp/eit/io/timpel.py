@@ -65,6 +65,7 @@ from numpy.typing import NDArray
 from m3resp.data.event_data import EventData, IntervalData
 from m3resp.data.events import BreathEvent, Event
 from m3resp.data.signals import Signal
+from m3resp.data.time_axis import check_loaded_time_axis
 from m3resp.eit.io.file_data import EITFileData
 
 VENDOR = "timpel"
@@ -84,7 +85,7 @@ def read_timpel(
     *,
     sample_frequency: float | None = TIMPEL_SAMPLE_FREQUENCY,
     first_frame: int = 0,
-    max_frames: int | None = None,
+    max_n_frames: int | None = None,
 ) -> EITFileData:
     """Read one Timpel ``.txt`` file.
 
@@ -95,7 +96,7 @@ def read_timpel(
         first_frame (int): The index of the first frame (line) to read,
             counted from 0. The time of that frame is
             ``first_frame / sample_frequency``.
-        max_frames (int | None): The largest number of frames to read.
+        max_n_frames (int | None): The largest number of frames to read.
             ``None`` reads up to the end of the file.
 
     Returns:
@@ -112,7 +113,7 @@ def read_timpel(
             (see ``_make_breaths``).
 
     Warns:
-        RuntimeWarning: If fewer than ``max_frames`` frames are left after
+        RuntimeWarning: If fewer than ``max_n_frames`` frames are left after
             ``first_frame``.
     """
     path = Path(path)
@@ -125,7 +126,7 @@ def read_timpel(
             dtype=float,
             delimiter=",",
             skiprows=first_frame,
-            max_rows=max_frames,
+            max_rows=max_n_frames,
             ndmin=2,
         )
     except UnicodeDecodeError as e:
@@ -149,12 +150,12 @@ def read_timpel(
         )
         raise OSError(msg)
 
-    if max_frames and data.shape[0] == max_frames:
-        nframes = max_frames
+    if max_n_frames and data.shape[0] == max_n_frames:
+        nframes = max_n_frames
     else:
-        if max_frames:
+        if max_n_frames:
             warnings.warn(
-                f"The number of frames requested ({max_frames}) is larger "
+                f"The number of frames requested ({max_n_frames}) is larger "
                 f"than the available number ({data.shape[0]}) of frames after "
                 f"the first frame selected ({first_frame}).\n"
                 f"{data.shape[0]} frames have been loaded.",
@@ -163,11 +164,8 @@ def read_timpel(
             )
         nframes = data.shape[0]
 
-    # The time is made for all frames from the first line on, then cut.
-    # Adding first_frame / sample_frequency to a shorter range gives other
-    # rounding errors in the last digits.
-    time = np.arange(nframes + first_frame) / sample_frequency
-    time = time[first_frame:]
+    # Frame k of the file is at k / sample_frequency seconds.
+    time = (np.arange(nframes) + first_frame) / sample_frequency
 
     pixel_impedance = data[:, :1024]
     pixel_impedance = np.reshape(pixel_impedance, (-1, 32, 32), order="C")
@@ -265,6 +263,8 @@ def read_timpel(
             },
         )
     }
+
+    check_loaded_time_axis(time, sample_frequency, name=path.name)
 
     return EITFileData(
         vendor=VENDOR,

@@ -88,6 +88,8 @@ def load(
     recording = ventilator_adapter.load(str(path), **kwargs)
     is_dict = isinstance(recording, dict)
     metadata = recording.get("metadata") if is_dict else None
+    if isinstance(metadata, dict):
+        _fill_sample_frequency_from_time(metadata)
     sample_frequency = metadata.get("fs") if isinstance(metadata, dict) else None
     return VentilatorRecording(
         data=recording,
@@ -98,6 +100,21 @@ def load(
         fs=float(sample_frequency) if sample_frequency is not None else None,
         source_modality=source_modality,
     )
+
+
+def _fill_sample_frequency_from_time(metadata: dict[str, Any]) -> None:
+    """Set ``metadata["fs"]`` to 1 / the median step of ``metadata["time"]``.
+
+    Only when the reader gave times and no sample frequency. The times are
+    checked when the recording is preprocessed.
+    """
+
+    time = metadata.get("time")
+    if metadata.get("fs") is not None or time is None:
+        return
+    steps = np.diff(np.asarray(time, dtype=float))
+    if steps.size and float(np.median(steps)) > 0:
+        metadata["fs"] = 1.0 / float(np.median(steps))
 
 
 def ventilator_raw(session: M3Session) -> Any:
@@ -204,7 +221,15 @@ def sample_window(
         raise ValueError(msg)
     fs = float(payload["metadata"]["fs"])
     n_samples = np.asarray(payload["array"]).shape[-1]
-    duration = n_samples / fs
+    reader_time = payload["metadata"].get("time")
+    # Seconds from the first sample: from the reader's times when it gave
+    # them, else from the sample frequency.
+    since_first = (
+        np.asarray(reader_time, dtype=float) - float(reader_time[0])
+        if reader_time is not None and len(reader_time) == n_samples
+        else np.arange(n_samples, dtype=float) / fs
+    )
+    duration = float(since_first[-1]) + 1.0 / fs if n_samples else 0.0
     end = duration if end_seconds is None else float(end_seconds)
     start = float(start_seconds)
     if not 0.0 <= start < end <= duration:
@@ -214,14 +239,17 @@ def sample_window(
             f"start={start_seconds!r}, end={end_seconds!r}."
         )
         raise ValueError(msg)
-    start_index = round(start * fs)
+    start_index = int(np.abs(since_first - start).argmin())
+    end_index = (
+        n_samples if end >= duration else int(np.abs(since_first - end).argmin())
+    )
     return TimeWindow(
         start_seconds=start,
         end_seconds=end,
         start_index=start_index,
-        end_index=round(end * fs),
+        end_index=end_index,
         n_samples=n_samples,
-        shift_seconds=start_index / fs,
+        shift_seconds=float(since_first[start_index]),
         sample_frequency=fs,
     )
 
