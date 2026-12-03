@@ -339,17 +339,15 @@ def rotarc_result(
     out = _spec_outputs
 
     if _resolved_output_dir is None:
-        raise ValueError(
-            "export.rotarc_result requires 'outputs.dir' to be set in the workflow spec."
-        )
+        msg = "export.rotarc_result requires 'outputs.dir' to be set in the workflow spec."
+        raise ValueError(msg)
     for field_name, field_val in [
         ("experiment.subject_id", exp.subject_id),
         ("experiment.run_identifier", exp.run_identifier),
     ]:
         if not field_val:
-            raise ValueError(
-                f"export.rotarc_result requires '{field_name}' in the workflow spec."
-            )
+            msg = f"export.rotarc_result requires '{field_name}' in the workflow spec."
+            raise ValueError(msg)
 
     output_dir = (
         Path(_resolved_output_dir) / "subject_results" / str(exp.run_identifier)

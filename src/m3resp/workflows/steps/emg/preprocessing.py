@@ -16,18 +16,18 @@ which breath detection reads.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 
-from m3resp.adapters.resurfemg_adapter._defaults import (
-    default_low_pass_hz,
-    notch_max_frequency_hz,
-)
 from m3resp.core.session import M3Session
 from m3resp.data import Signal
 from m3resp.data.signals import ProcessingState
-from m3resp.processing.windows import ENVELOPE_METHODS
+from m3resp.emg.processing.defaults import (
+    default_low_pass_hz,
+    notch_max_frequency_hz,
+)
+from m3resp.processing.windows import ENVELOPE_METHODS, EnvelopeMethod
 from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
 
 from ._shared import (
@@ -55,19 +55,22 @@ def _filter_input(processed_emg: Any, step_name: str) -> tuple[str, np.ndarray]:
     """
 
     if not isinstance(processed_emg, Mapping):
-        raise TypeError(f"{step_name} needs a processed EMG bundle.")
+        msg = f"{step_name} needs a processed EMG bundle."
+        raise TypeError(msg)
     if processed_emg.get("ecg_cleaned") is not None:
-        raise ValueError(
+        msg = (
             f"{step_name} filters the EMG before ECG removal, and this "
             "processed EMG has already been cleaned of ECG. Move the filter "
             "step before the ECG-removal step."
         )
+        raise ValueError(msg)
     key = "filtered" if processed_emg.get("filtered") is not None else "raw_channel"
     if processed_emg.get(key) is None:
-        raise ValueError(
+        msg = (
             f"{step_name}: the processed EMG holds no samples; start it with "
             "'emg.select_channel' or 'emg.preprocess'."
         )
+        raise ValueError(msg)
     return key, np.asarray(processed_emg[key], dtype=float)
 
 
@@ -160,7 +163,7 @@ def select_channel(session: M3Session, *, channel: int | None = None) -> dict[st
     return {
         "processed_emg": processed_emg,
         "_provenance": _upstream_metadata(
-            source_function="m3resp.adapters.resurfemg_adapter.select_emg_channel",
+            source_function="m3resp.emg.select_emg_channel",
             operation="emg.select_channel",
             parameters={
                 "requested_channel": channel,
@@ -383,10 +386,11 @@ def bandpass_filter(
     _require_positive_seconds("high_pass_hz", high_pass_hz)
     _require_positive_seconds("low_pass_hz", effective_low_pass_hz)
     if high_pass_hz >= effective_low_pass_hz:
-        raise ValueError(
+        msg = (
             f"emg.bandpass_filter: high_pass_hz ({high_pass_hz}) must be below "
             f"low_pass_hz ({effective_low_pass_hz})."
         )
+        raise ValueError(msg)
     filtered = session.emg_adapter.bandpass_filter_emg(
         values,
         sample_frequency=fs,
@@ -508,15 +512,18 @@ def envelope(
     """
 
     _require_positive_seconds("window_seconds", window_seconds)
+
     if method not in ENVELOPE_METHODS:
-        raise ValueError(
-            f"emg.envelope: method must be one of {ENVELOPE_METHODS}; got {method!r}."
-        )
+        msg = f"emg.envelope: method must be one of {ENVELOPE_METHODS}; got {method!r}."
+        raise ValueError(msg)
     source = resolve_emg_source(processed_emg, source, "emg.envelope")
     fs = float(processed_emg["fs"])
     values = np.asarray(processed_emg[source], dtype=float)
     envelope_values = session.emg_adapter.emg_envelope(
-        values, sample_frequency=fs, window_seconds=window_seconds, method=method
+        values,
+        sample_frequency=fs,
+        window_seconds=window_seconds,
+        method=cast(EnvelopeMethod, method),
     )
     settings = {
         "envelope_window_seconds": window_seconds,
@@ -696,14 +703,14 @@ def preprocess(
         ValueError: If envelope settings are given; they belong to
             ``emg.envelope``.
     """
-
     envelope_settings = sorted(set(_ENVELOPE_SETTINGS) & kwargs.keys())
     if envelope_settings:
-        raise ValueError(
+        msg = (
             f"emg.preprocess: {', '.join(envelope_settings)} belong to the "
             "'emg.envelope' step, which computes the envelope after ECG "
             "removal. Set them there."
         )
+        raise ValueError(msg)
     processed_emg = session.preprocess_emg(
         variant=variant,
         channel=channel,
@@ -714,6 +721,7 @@ def preprocess(
         notch_quality_factor=notch_quality_factor,
         notch_before_bandpass=notch_before_bandpass,
         compute_envelope=False,
+        remove_ecg=False,
         **kwargs,
     )
     return {"processed_emg": processed_emg}

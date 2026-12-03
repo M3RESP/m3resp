@@ -45,15 +45,17 @@ class TimeSeries:
         self.time = np.asarray(self.time)
         self.unit = normalize_unit(self.unit)
         if self.time.ndim != 1:
-            raise ValueError(
+            msg = (
                 f"time must be 1-dimensional (one timestamp per sample), got "
                 f"shape {self.time.shape}"
             )
+            raise ValueError(msg)
         if self.values.shape[0] != self.time.shape[0]:
-            raise ValueError(
+            msg = (
                 "values and time must have the same length along the time "
                 f"axis (got {self.values.shape[0]} and {self.time.shape[0]})"
             )
+            raise ValueError(msg)
         other_axes_matching_time = [
             axis
             for axis, length in enumerate(self.values.shape[1:], start=1)

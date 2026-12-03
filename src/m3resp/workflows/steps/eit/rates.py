@@ -244,13 +244,14 @@ def detect_rates(
         # above zero. A frequency step in which no pixel was measured leaves
         # NaN in the averaged pixel spectrum, and the refinement keeps it.
         if math.isnan(value):
-            raise ValueError(
+            msg = (
                 f"eit.detect_rates could not estimate a {name}: the detector "
                 "returned NaN, which happens when the power spectrum has no "
                 "measured pixels in the frequency band being searched. Check "
                 "that the signal covers enough breaths and that the subject "
                 "type or the rate limits match the expected rates."
             )
+            raise ValueError(msg)
 
     metadata = _step_provenance(
         source_function=RATE_FUNCTION,

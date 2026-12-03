@@ -146,7 +146,7 @@ def test_eit_full_example_without_eitprocessing(tmp_path):
 
 
 def test_multimodal_full_example_without_eitprocessing(tmp_path):
-    pytest.importorskip("resurfemg")
+
     spec = _spec_copy(
         EXAMPLES_DIR / "multimodal_full" / "multimodal-full.workflow.yaml", tmp_path
     )

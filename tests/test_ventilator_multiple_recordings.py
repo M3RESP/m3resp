@@ -18,10 +18,11 @@ import numpy as np
 import pytest
 from eit_file_data_cases import small_eit_file_data
 
-from m3resp.adapters.resurfemg_adapter import ReSurfEMGAdapter, ventilator_signals
 from m3resp.core.exceptions import MissingModalityDataError
 from m3resp.core.session import M3Session
 from m3resp.data import Signal
+from m3resp.emg import ReSurfEMG
+from m3resp.emg.processing.signals import ventilator_signals
 
 FS = 100.0
 N = 500
@@ -49,7 +50,7 @@ def _session(
     """
 
     return M3Session(
-        emg_adapter=ReSurfEMGAdapter(loader=lambda path, **kwargs: payloads[str(path)]),
+        emg_adapter=ReSurfEMG(loader=lambda path, **kwargs: payloads[str(path)]),
         eit_loader=(
             (lambda path, vendor=None, **kwargs: eit_recording)
             if eit_recording is not None
@@ -102,7 +103,6 @@ class TestPositionalProducersNowResolveByName:
         # Postprocessing used to pass columns 0/1/2 itself, which overrode the
         # labels. The same recording with its columns shuffled (and labelled)
         # must now give the same ventilator breaths and Poccs.
-        pytest.importorskip("resurfemg")
         data = os.path.join(os.path.dirname(__file__), "data")
         session = M3Session()
         session.load_emg(

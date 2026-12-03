@@ -410,7 +410,8 @@ def reduce_points(
     if max_points is None or len(values) <= max_points:
         return time, values
     if max_points < 2:
-        raise ValueError(f"max_points must be 2 or more, got {max_points}.")
+        msg = f"max_points must be 2 or more, got {max_points}."
+        raise ValueError(msg)
 
     edges = np.linspace(0, len(values), max_points // 2 + 1).astype(int)
     keep: list[int] = []
@@ -434,10 +435,11 @@ def _import_plotly() -> tuple[Any, Any]:
         from plotly import graph_objects as go
         from plotly.subplots import make_subplots
     except ImportError as exc:  # pragma: no cover - depends on local extras
-        raise ImportError(
+        msg = (
             "Interactive figures need plotly. Install M3Resp with the "
             "'interactive' option: python -m pip install \"m3resp[interactive]\"."
-        ) from exc
+        )
+        raise ImportError(msg) from exc
     return go, make_subplots
 
 
