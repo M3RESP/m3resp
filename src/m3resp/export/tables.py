@@ -181,11 +181,12 @@ def interval_data_to_rows_and_archive(
             if arrays:
                 shapes = {array.shape for _, array in arrays}
                 if len(shapes) != 1:
-                    raise ValueError(
+                    msg = (
                         f"IntervalData {item.name!r} holds arrays of different "
                         f"shapes {sorted(shapes)}; they cannot be stored as one "
                         "array."
                     )
+                    raise ValueError(msg)
                 array_key = _next_array_key(item.name, occurrence)
                 archive[array_key] = np.stack([array for _, array in arrays])
                 array_positions = {

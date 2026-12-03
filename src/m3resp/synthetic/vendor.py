@@ -18,11 +18,12 @@ def _load_resurfemg_synthetic() -> Any:
     try:
         return importlib.import_module("resurfemg.pipelines.synthetic_data")
     except ImportError as exc:
-        raise RuntimeError(
+        msg = (
             "EMG and ventilator synthetic generation requires the optional "
             "dependency `resurfemg`. Install m3resp with the EMG/all extra or "
             "disable generate_emg and generate_ventilator."
-        ) from exc
+        )
+        raise RuntimeError(msg) from exc
 
 
 @contextlib.contextmanager

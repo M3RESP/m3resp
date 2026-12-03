@@ -43,10 +43,11 @@ def resolve_ventilator_source(path: Any, source: str | None = None) -> str:
 
     if source is not None:
         if source not in {"eit", "emg", "ventilator"}:
-            raise ValueError(
+            msg = (
                 f"Ventilator load `source` must be 'eit', 'emg' or "
                 f"'ventilator', got {source!r}."
             )
+            raise ValueError(msg)
         return source
 
     registered = registered_ventilator_loader(path)
@@ -102,7 +103,6 @@ class _CoreMixin:
         EIT or sEMG file share that modality's clock, which is what `source`
         records.
         """
-
         explicit_source = kwargs.pop("source", None)
         if explicit_source is None:
             registered = registered_ventilator_loader(path)
@@ -124,7 +124,7 @@ class _CoreMixin:
         if self._loader is not None:
             return self._loader(path, **kwargs)
 
-        from m3resp.adapters.resurfemg_adapter import ReSurfEMGAdapter
+        from m3resp.emg import ReSurfEMG as ReSurfEMGAdapter
 
         return ReSurfEMGAdapter().load(path, **kwargs)
 
@@ -158,7 +158,7 @@ class _CoreMixin:
         if preprocess is not None:
             return preprocess(recording, **kwargs)
 
-        return cast(_DefaultsProtocol, self)._preprocess_default(recording, **kwargs)
+        return cast("_DefaultsProtocol", self)._preprocess_default(recording, **kwargs)
 
     def detect_breaths(self, processed: Any, **kwargs: Any) -> list[BreathEvent]:
         """Detect ventilator breaths and normalize them into `BreathEvent`s."""
@@ -169,7 +169,7 @@ class _CoreMixin:
             detections = detector(processed, **kwargs)
             sample_frequency = _sample_frequency(processed)
         else:
-            detections = cast(_DefaultsProtocol, self)._detect_breaths_default(
+            detections = cast("_DefaultsProtocol", self)._detect_breaths_default(
                 processed, breath_width_seconds=breath_width_seconds, **kwargs
             )
             sample_frequency = _sample_frequency(processed)
@@ -212,9 +212,8 @@ class _CoreMixin:
             not isinstance(processed_ventilator, dict)
             or "fs" not in processed_ventilator
         ):
-            raise UnsupportedWorkflowError(
-                "to_signals expects the bundle from preprocess_ventilator()."
-            )
+            msg = "to_signals expects the bundle from preprocess_ventilator()."
+            raise UnsupportedWorkflowError(msg)
 
         sample_frequency = float(processed_ventilator["fs"])
         reader_time = processed_ventilator.get("time")
@@ -283,7 +282,8 @@ class _CoreMixin:
 
     def to_quality_flags(self, processed_ventilator: Any) -> list[QualityFlag]:
         """No quality checks run during ventilator preprocessing (see
-        `to_parameters`)."""
+        `to_parameters`).
+        """
 
         return []
 

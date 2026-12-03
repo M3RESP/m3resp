@@ -162,10 +162,11 @@ def load_metric_aliases(path: str | Path, *, replace: bool = False) -> dict[str,
     if raw is None:
         raw = {}
     if not isinstance(raw, dict):
-        raise TypeError(
+        msg = (
             f"Metric alias file {resolved} must be a mapping of "
             f"alias -> canonical metric type, got {type(raw).__name__}."
         )
+        raise TypeError(msg)
 
     if replace:
         reset_metric_aliases()

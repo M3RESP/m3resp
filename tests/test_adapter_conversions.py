@@ -13,8 +13,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from reference.eitprocessing import EITProcessingAdapter, sparse_data_to_interval_data
+from reference.resurfemg import ReSurfEMGAdapter
 
-from m3resp.adapters import ReSurfEMGAdapter
 from m3resp.core.exceptions import UnsupportedWorkflowError
 from m3resp.data import (
     BreathEvent,

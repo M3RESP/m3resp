@@ -47,7 +47,8 @@ def generate_drift(time_seconds: np.ndarray, config: DriftConfig) -> np.ndarray:
     if config.kind == "constant":
         return np.full_like(time_seconds, config.amplitude, dtype=float)
 
-    raise ValueError("drift.kind must be one of: sinusoidal, linear, constant")
+    msg = "drift.kind must be one of: sinusoidal, linear, constant"
+    raise ValueError(msg)
 
 
 def is_timing_drift_enabled(config: TimingDriftConfig | None) -> bool:
@@ -71,7 +72,7 @@ def shift_array_in_time(
 
     if not is_timing_drift_enabled(config):
         return np.asarray(time_seconds, dtype=float).copy(), np.asarray(array).copy()
-    active_config = cast(TimingDriftConfig, config)
+    active_config = cast("TimingDriftConfig", config)
 
     values = np.asarray(array)
     moved = np.moveaxis(values, sample_axis, DEFAULT_FIRST_AXIS)
@@ -107,7 +108,8 @@ def shift_signal_in_time_cropped(
     """Crop samples exposed by a temporal shift without inserting fill values."""
 
     if signal.shape != time_seconds.shape:
-        raise ValueError("signal and time_seconds must have the same shape")
+        msg = "signal and time_seconds must have the same shape"
+        raise ValueError(msg)
     if len(time_seconds) == int(DEFAULT_ZERO):
         return np.asarray(time_seconds, dtype=float), np.asarray(signal, dtype=float)
 
@@ -136,7 +138,8 @@ def _time_shift_sample_count(
         return int(DEFAULT_ZERO)
     sample_period = float(np.median(np.diff(time_seconds)))
     if sample_period <= DEFAULT_ZERO:
-        raise ValueError("time_seconds must be strictly increasing")
+        msg = "time_seconds must be strictly increasing"
+        raise ValueError(msg)
     return round(float(config.time_shift_seconds) / sample_period)
 
 

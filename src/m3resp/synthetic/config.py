@@ -256,17 +256,19 @@ def load_synthetic_generator_config(
     try:
         import yaml
     except ImportError as exc:
-        raise RuntimeError(
+        msg = (
             "YAML configuration requires `PyYAML`. Install the project "
             "dependencies or construct SyntheticGeneratorConfig directly."
-        ) from exc
+        )
+        raise RuntimeError(msg) from exc
 
     config_path = Path(path).resolve()
     with open(config_path, encoding="utf-8") as file_obj:
         data = yaml.safe_load(file_obj) or {}
 
     if not isinstance(data, dict):
-        raise TypeError("Synthetic generator YAML must contain a mapping.")
+        msg = "Synthetic generator YAML must contain a mapping."
+        raise TypeError(msg)
 
     config = synthetic_generator_config_from_dict(data)
     if not Path(config.output_dir).is_absolute():
@@ -281,7 +283,8 @@ def synthetic_generator_config_from_dict(
 
     unknown = set(data) - _field_names(SyntheticGeneratorConfig)
     if unknown:
-        raise ValueError(f"Unknown synthetic generator config keys: {sorted(unknown)}")
+        msg = f"Unknown synthetic generator config keys: {sorted(unknown)}"
+        raise ValueError(msg)
 
     values = dict(data)
     values["respiratory"] = _nested_dataclass(
@@ -312,11 +315,13 @@ def _nested_dataclass(cls: type, data: Any) -> Any:
     if data is None:
         data = {}
     if not isinstance(data, dict):
-        raise TypeError(f"{cls.__name__} configuration must be a mapping.")
+        msg = f"{cls.__name__} configuration must be a mapping."
+        raise TypeError(msg)
 
     unknown = set(data) - _field_names(cls)
     if unknown:
-        raise ValueError(f"Unknown {cls.__name__} keys: {sorted(unknown)}")
+        msg = f"Unknown {cls.__name__} keys: {sorted(unknown)}"
+        raise ValueError(msg)
 
     values = dict(data)
     if cls is RespiratoryPatternConfig and "occlusion_times_seconds" in values:

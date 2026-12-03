@@ -40,7 +40,8 @@ def redact_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
 
 def sha256_file(path: str | Path) -> str | None:
     """Return the sha256 checksum of an existing file, or ``None`` if it
-    cannot be read (missing, not a regular file, permission error)."""
+    cannot be read (missing, not a regular file, permission error).
+    """
 
     try:
         digest = hashlib.sha256()
@@ -143,7 +144,8 @@ def write_manifest_atomic(path: Path, manifest: dict[str, Any]) -> Path:
     """Write ``manifest`` to ``path`` atomically: a temp file in the same
     directory, then ``os.replace()`` (Phase 6.3/6.4). A reader only ever
     sees the previous complete manifest or the new complete one, never a
-    truncated write."""
+    truncated write.
+    """
 
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = path.with_name(f".{path.name}.tmp-{os.getpid()}")

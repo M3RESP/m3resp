@@ -15,6 +15,8 @@ from m3resp.processing.metrics import (
     window_integral,
 )
 
+pytest.importorskip("resurfemg")
+
 
 def test_resurfemg_feature_primitives_match_upstream():
     pytest.importorskip("resurfemg.postprocessing.features")

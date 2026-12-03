@@ -1,15 +1,20 @@
-"""Standalone signal-shaping helpers used by the ReSurfEMGAdapter and by
-EMG workflow steps that need the same ventilator-channel/event-index shaping."""
+"""Standalone signal-shaping helpers used by the ReSurfEMG and by
+EMG pipeline steps that need the same ventilator-channel/event-index shaping.
+"""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from m3resp.adapters.ventilator_adapter import DEFAULT_CHANNELS, split_channels
-from m3resp.data.events import BreathEvent
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from m3resp.data.events import BreathEvent
 
 
+# TODO
 def ventilator_signals(
     ventilator: Any | None,
     *,
@@ -41,17 +46,18 @@ def ventilator_signals(
         UnresolvedChannelError: If a requested channel cannot be identified.
         IndexError: If a resolved index exceeds the available channels.
     """
-
     if ventilator is None:
         return None
 
     metadata = ventilator.get("metadata", {}) if isinstance(ventilator, dict) else {}
     array = ventilator.get("array") if isinstance(ventilator, dict) else ventilator
     if array is None:
-        raise TypeError("Ventilator postprocessing input needs an array.")
+        msg = "Ventilator postprocessing input needs an array."
+        raise TypeError(msg)
 
     if fs is None and not metadata.get("fs"):
-        raise TypeError("Ventilator postprocessing input needs a sampling rate.")
+        msg = "Ventilator postprocessing input needs a sampling rate."
+        raise TypeError(msg)
 
     return split_channels(
         {"array": array, "metadata": metadata},
@@ -66,13 +72,7 @@ def ventilator_signals(
 def peak_indices_from_events(
     events: Sequence[BreathEvent] | None, fs: float
 ) -> list[int]:
-    """Convert breath turning-point times in seconds to sample indices.
-
-    Multiply each available ``extremum_time`` by ``fs`` (Hz) and truncate
-    toward zero with ``int``. Events with a missing turning-point time are
-    skipped. Returns an empty list for None; preserves the input event order.
-    """
-
+    """Get the sample indices of the peak times of `events` at sampling rate `fs`."""
     if events is None:
         return []
     return [

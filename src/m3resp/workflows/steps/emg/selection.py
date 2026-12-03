@@ -138,7 +138,8 @@ def remove_invalid_breaths(
     peaks = np.asarray(peak_indices, dtype=int)
     names = [str(name) for name in flag_names]
     if not names:
-        raise ValueError("'flag_names' must name at least one quality flag.")
+        msg = "'flag_names' must name at least one quality flag."
+        raise ValueError(msg)
 
     failed_flags = _failed_flags_per_breath(session, peaks, names)
     keep = np.array([not failed for failed in failed_flags], dtype=bool)
@@ -208,16 +209,18 @@ def _failed_flags_per_breath(
                 continue
             peak = extremum_sample_index(flag.metadata)
             if peak is None:
-                raise ValueError(
+                msg = (
                     f"Quality flag '{name}' is not a per-breath flag, so it "
                     "cannot be used to remove breaths."
                 )
+                raise ValueError(msg)
             latest[int(peak)] = flag.passed
         if not latest:
-            raise ValueError(
+            msg = (
                 f"No EMG quality flag named '{name}' was found. Run the step "
                 "that produces it before 'emg.remove_invalid_breaths'."
             )
+            raise ValueError(msg)
         for peak, passed in latest.items():
             position = position_of_peak.get(peak)
             if position is not None and not passed:
@@ -227,7 +230,8 @@ def _failed_flags_per_breath(
 
 def _keep_rows(name: str, value: Any, keep: np.ndarray) -> Any:
     """Keep the rows of a per-breath array (or pair of arrays) where `keep`
-    is True. Raises if the array does not have one row per breath."""
+    is True. Raises if the array does not have one row per breath.
+    """
 
     if value is None:
         return None
@@ -235,8 +239,9 @@ def _keep_rows(name: str, value: Any, keep: np.ndarray) -> Any:
         return tuple(_keep_rows(name, part, keep) for part in value)
     array = np.asarray(value)
     if len(array) != len(keep):
-        raise ValueError(
+        msg = (
             f"'{name}' has {len(array)} values but there are {len(keep)} "
             "breaths; they must match one to one."
         )
+        raise ValueError(msg)
     return array[keep]

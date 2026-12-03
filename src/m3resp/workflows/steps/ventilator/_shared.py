@@ -10,7 +10,7 @@ from m3resp.adapters.ventilator_adapter import primary_channel
 from m3resp.core.exceptions import MissingModalityDataError
 from m3resp.workflows.registry import StepArtifact
 
-#: Ventilator loading/quality steps currently go through ReSurfEMGAdapter
+#: Ventilator loading/quality steps currently go through ReSurfEMG
 #: (loading shares the sEMG's file; Pocc quality assessment wraps
 #: resurfemg's quality_assessment module), so they declare this the same way
 #: EMG steps do.
@@ -73,10 +73,11 @@ def _airway_pressure(ventilator_signals: Any, step_name: str) -> tuple[np.ndarra
     key = primary_channel(ventilator_signals, "airway_pressure")
     values = ventilator_signals.get(key) if key is not None else None
     if values is None:
-        raise MissingModalityDataError(
+        msg = (
             f"{step_name} needs an 'airway_pressure' channel; ask "
             "ventilator.channels for it (e.g. airway_pressure_channel=0)."
         )
+        raise MissingModalityDataError(msg)
     units = ventilator_signals.get("units") or {}
     unit = units.get(key) or ventilator_signals.get("unit") or "cmH2O"
     return np.asarray(values, dtype=float), str(unit)

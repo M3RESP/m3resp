@@ -37,7 +37,8 @@ from ._shared import (
 def _resolve_peep(ventilator_signals: Any, pressure: Any, peep: float | None) -> float:
     """PEEP to measure against: the caller's value, else the end-expiratory
     estimate (Warnaar et al. 2024). Never falls back to a whole-trace
-    statistic, which would sit above PEEP and bias every derived threshold."""
+    statistic, which would sit above PEEP and bias every derived threshold.
+    """
 
     if peep is not None:
         return float(peep)
@@ -47,11 +48,12 @@ def _resolve_peep(ventilator_signals: Any, pressure: Any, peep: float | None) ->
         else None
     )
     if volume is None:
-        raise MissingModalityDataError(
+        msg = (
             "PEEP is estimated from the end-expiratory minima of the "
             "ventilator volume signal, which is not present here. Provide "
             "the volume channel or pass an explicit `peep` value."
         )
+        raise MissingModalityDataError(msg)
     return estimate_peep(pressure, volume)
 
 
@@ -67,7 +69,8 @@ def _pressure_baseline(
     """Moving baseline of the airway pressure, as ReSurfEMG takes it for Pocc
     on/offset and time products: the same moving percentile as the EMG
     baseline, run on the raw pressure. It follows the measured
-    end-expiratory level where the set PEEP would stay flat."""
+    end-expiratory level where the set PEEP would stay flat.
+    """
 
     return session.emg_adapter.moving_baseline(
         pressure,
@@ -625,10 +628,11 @@ def pocc_time_product(
     aub = None
     if include_aub:
         if pocc_indices is None:
-            raise ValueError(
+            msg = (
                 "The area under the baseline is sought around each Pocc peak; "
                 "pass `pocc_indices` or set include_aub=False."
             )
+            raise ValueError(msg)
         # ReSurfEMG PTPocc (calculate_time_products with the pressure
         # baseline as reference): adds the area between the baseline and its
         # highest value near the occlusion, so a baseline that dips during

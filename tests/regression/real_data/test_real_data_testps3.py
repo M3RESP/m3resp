@@ -28,6 +28,7 @@ import pytest
 import real_data_helpers as helpers
 from reference.eitprocessing._breath_detection import use_edge_valley_loop
 
+pytest.importorskip("resurfemg")
 pytestmark = pytest.mark.real_data
 
 #: Relative difference allowed for "same as last time" numbers.

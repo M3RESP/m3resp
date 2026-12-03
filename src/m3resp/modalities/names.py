@@ -21,7 +21,8 @@ _VENTILATOR_ALIASES = frozenset({"vent", "ventilator", "ventilation"})
 
 def normalize_modality(modality: str) -> str:
     """Canonicalize a modality name, mapping every ventilator spelling to
-    :data:`VENTILATOR`."""
+    :data:`VENTILATOR`.
+    """
 
     normalized = str(modality).lower()
     if normalized in _VENTILATOR_ALIASES:

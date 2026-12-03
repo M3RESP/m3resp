@@ -65,10 +65,11 @@ def plot_session_overview(
     rows.extend(emg_rows)
 
     if not rows:
-        raise ValueError(
+        msg = (
             "No plottable EIT or EMG data found. Load data and run EMG "
             "preprocessing before calling plot_session_overview."
         )
+        raise ValueError(msg)
 
     if backend == "plotly":
         panels = []
@@ -151,13 +152,15 @@ def plot_eit_processing_summary(
     _check_backend(backend)
     processed = session.processed.get("eit")
     if not isinstance(processed, dict):
-        raise TypeError("No processed EIT dictionary found on the session.")
+        msg = "No processed EIT dictionary found on the session."
+        raise TypeError(msg)
 
     signal = processed.get("filtered_global_impedance") or processed.get(
         "raw_global_impedance"
     )
     if signal is None:
-        raise ValueError("No EIT global impedance signal found in processed EIT data.")
+        msg = "No EIT global impedance signal found in processed EIT data."
+        raise ValueError(msg)
     signal_label = signal.name
 
     tiv = _breath_values(processed.get("continuous_tiv"), "extremum_time", session)
@@ -266,10 +269,11 @@ def plot_synchronization_comparison(
         synchronized = {}
     raw_sync = session.processed.get("raw_synchronization")
     if not synchronized and not isinstance(raw_sync, dict):
-        raise ValueError(
+        msg = (
             "No synchronization data found. Run synchronize_raw_modalities before "
             "calling plot_synchronization_comparison."
         )
+        raise ValueError(msg)
 
     offsets = session.parameters.get("raw_alignment", {}).get(
         "offset_seconds",
@@ -281,9 +285,8 @@ def plot_synchronization_comparison(
 
     rows = _get_synchronization_plot_rows(session, emg_channel, eit_waveform, offsets)
     if not rows:
-        raise ValueError(
-            "No plottable EIT or EMG signals found for synchronization comparison."
-        )
+        msg = "No plottable EIT or EMG signals found for synchronization comparison."
+        raise ValueError(msg)
 
     if backend == "plotly":
         panels = []
@@ -391,7 +394,8 @@ def plot_synchronization_comparison(
 
 def _check_backend(backend: str) -> None:
     if backend not in BACKENDS:
-        raise ValueError(f"backend must be one of {BACKENDS}, got {backend!r}.")
+        msg = f"backend must be one of {BACKENDS}, got {backend!r}."
+        raise ValueError(msg)
 
 
 def _after_synchronization_events(
@@ -561,11 +565,12 @@ def _get_emg_rows(
 
     processed_channel = int(processed.get("channel", 0))
     if channel is not None and channel != processed_channel:
-        raise ValueError(
+        msg = (
             f"EMG channel {channel} was requested for plotting, but the available "
             f"processed data is for channel {processed_channel}. Preprocess the "
             "requested channel before plotting it."
         )
+        raise ValueError(msg)
     metadata = processed.get("metadata", {})
     labels = metadata.get("labels") or []
     units = metadata.get("units") or []
@@ -665,12 +670,25 @@ def _plot_events(
 ) -> None:
     """Shade each breath interval and mark available extrema on each axis.
 
-    Times are in seconds. Adds artists to the supplied axes using color,
-    with label attached to each extremum line.
+    Times are in seconds. Only breaths inside the time range of the signals
+    already drawn on an axis are shown, as in the plotly figures, so a signal
+    cut off by ``max_seconds`` gets no breaths after its end. Adds artists to
+    the supplied axes using color, with label attached to each extremum line.
     """
 
-    for event in events:
-        for ax in axes:
+    events = list(events)
+    for ax in axes:
+        drawn_times = [
+            np.asarray(line.get_xdata(), dtype=float) for line in ax.get_lines()
+        ]
+        drawn_times = [times for times in drawn_times if times.size]
+        if not drawn_times:
+            continue
+        t_min = min(float(np.nanmin(times)) for times in drawn_times)
+        t_max = max(float(np.nanmax(times)) for times in drawn_times)
+        for event in events:
+            if event.end_time < t_min or event.start_time > t_max:
+                continue
             ax.axvspan(event.start_time, event.end_time, color=color, alpha=0.08)
             if event.extremum_time is not None:
                 ax.axvline(

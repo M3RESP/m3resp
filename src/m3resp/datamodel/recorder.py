@@ -565,7 +565,8 @@ class DataModelRecorder:
         """``(sync_method, time_offset_ms)`` for one recording's stream, or
         ``(None, None)`` when it was never synchronized or its modality is
         not one a start time is kept for. `recording_name` names the
-        ventilator recording; None means the primary one."""
+        ventilator recording; None means the primary one.
+        """
 
         normalized = normalize_modality(modality or "")
         if normalized not in ("eit", "emg", VENTILATOR):

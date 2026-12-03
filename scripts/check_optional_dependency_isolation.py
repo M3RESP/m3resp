@@ -35,7 +35,7 @@ def main() -> int:
     resurfemg_installed = importlib.util.find_spec("resurfemg") is not None
 
     expected_eitprocessing = args.extra == "reference"
-    expected_resurfemg = args.extra in ("emg", "all")
+    expected_resurfemg = args.extra == "reference"
     if eitprocessing_installed != expected_eitprocessing:
         print(
             f"eitprocessing installed={eitprocessing_installed}, "
@@ -82,18 +82,6 @@ def main() -> int:
         for description in descriptions
         if description.name.startswith("eit.") and description.capability != "available"
     )
-
-    # Sanity check that the matrix leg actually varies what it claims to:
-    # for the "emg"/"all" legs, at least one EMG step must require the
-    # just-installed package, or this script would pass vacuously.
-    if args.extra in ("emg", "all") and not any(
-        "resurfemg" in d.optional_packages for d in descriptions
-    ):
-        print(
-            "No step declares resurfemg as an optional package - test would be vacuous",
-            file=sys.stderr,
-        )
-        return 1
 
     if failures:
         print("Unexpected step capability states:", file=sys.stderr)

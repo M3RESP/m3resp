@@ -5,9 +5,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 from importlib import import_module
 from pathlib import Path
+
+# from turtle import pd
 from typing import Any
 
 import numpy as np
+import pandas as pd
 
 from m3resp.core.exceptions import OptionalDependencyError, UnresolvedChannelError
 
@@ -82,8 +85,6 @@ def _load_biopac_txt(path: str) -> dict[str, Any]:
     ``(n_channels, n_samples)`` and ``metadata["fs"]`` populated.
     """
 
-    import pandas as pd
-
     with open(path, encoding="utf-8", errors="replace") as handle:
         header: list[str] = [handle.readline().rstrip("\n") for _ in range(3)]
 
@@ -138,9 +139,11 @@ def _load_biopac_txt(path: str) -> dict[str, Any]:
 
 def _require_emg_recording(recording: Any) -> None:
     if not isinstance(recording, dict) or "array" not in recording:
-        raise TypeError("EMG preprocessing expects a ReSurfEMG recording dict.")
+        msg = "EMG preprocessing expects a ReSurfEMG recording dict."
+        raise TypeError(msg)
     if "metadata" not in recording:
-        raise TypeError("EMG preprocessing expects recording metadata.")
+        msg = "EMG preprocessing expects recording metadata."
+        raise TypeError(msg)
 
 
 #: Channel names that mark a heart (ECG) reference channel rather than EMG.
@@ -173,12 +176,13 @@ def _choose_emg_channel(n_channels: int, labels: Sequence[str] | None) -> int:
         f"{index} ({names[index]!r})" if index < len(names) else str(index)
         for index in range(n_channels)
     )
-    raise UnresolvedChannelError(
+    msg = (
         f"This EMG recording has {n_channels} channels ({channel_list}) and it is "
         "not clear which one is the breathing muscle. Pass the channel number, "
         "for example preprocess_emg(channel=1), or "
         'session.run_preset("emg", config={"preprocess": {"channel": 1}}).'
     )
+    raise UnresolvedChannelError(msg)
 
 
 def _emg_optional_dependency_error() -> OptionalDependencyError:
@@ -191,38 +195,42 @@ def _emg_optional_dependency_error() -> OptionalDependencyError:
 def _require_1d_array(name: str, value: Any) -> np.ndarray:
     array = np.asarray(value, dtype=float)
     if array.ndim != 1:
-        raise ValueError(f"{name} must be a 1D array; got shape {array.shape}.")
+        msg = f"{name} must be a 1D array; got shape {array.shape}."
+        raise ValueError(msg)
     return array
 
 
 def _require_index_array(name: str, value: Any) -> np.ndarray:
     array = np.asarray(value)
     if array.ndim != 1:
-        raise ValueError(
-            f"{name} must be a 1D array of indices; got shape {array.shape}."
-        )
+        msg = f"{name} must be a 1D array of indices; got shape {array.shape}."
+        raise ValueError(msg)
     return array.astype(int)
 
 
 def _require_positive_int(name: str, value: int) -> None:
     if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
-        raise ValueError(f"{name} must be a positive integer; got {value!r}.")
+        msg = f"{name} must be a positive integer; got {value!r}."
+        raise ValueError(msg)
 
 
 def _require_percentile(name: str, value: float) -> None:
     if not (0.0 <= float(value) <= 100.0):
-        raise ValueError(f"{name} must be between 0 and 100; got {value!r}.")
+        msg = f"{name} must be between 0 and 100; got {value!r}."
+        raise ValueError(msg)
 
 
 def _require_finite_positive(name: str, value: float) -> None:
     if not np.isfinite(value) or value <= 0:
-        raise ValueError(f"{name} must be a finite, positive number; got {value!r}.")
+        msg = f"{name} must be a finite, positive number; got {value!r}."
+        raise ValueError(msg)
 
 
 def _require_equal_length(*named_arrays: tuple[str, np.ndarray]) -> None:
     lengths = {name: len(array) for name, array in named_arrays}
     if len(set(lengths.values())) > 1:
-        raise ValueError(f"Arrays must have equal length; got {lengths}.")
+        msg = f"Arrays must have equal length; got {lengths}."
+        raise ValueError(msg)
 
 
 def _require_integer_valued_sample_frequency(sample_frequency: float) -> int:
@@ -235,15 +243,15 @@ def _require_integer_valued_sample_frequency(sample_frequency: float) -> int:
     """
 
     if not np.isfinite(sample_frequency) or sample_frequency <= 0:
-        raise ValueError(
-            f"sample_frequency must be finite and positive; got {sample_frequency!r}."
-        )
+        msg = f"sample_frequency must be finite and positive; got {sample_frequency!r}."
+        raise ValueError(msg)
     if float(sample_frequency).is_integer():
         return int(sample_frequency)
-    raise ValueError(
+    msg = (
         "sample_frequency must be an exact integer value for this operation "
         f"(ReSurfEMG requires an int internally); got {sample_frequency!r}."
     )
+    raise ValueError(msg)
 
 
 def _computed_category(postprocessed: dict[str, Any], category: str) -> dict[str, Any]:

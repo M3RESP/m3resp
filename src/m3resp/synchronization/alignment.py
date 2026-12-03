@@ -85,10 +85,11 @@ def align_events_manual_offset(
         elif isinstance(event, Event):
             aligned.append(replace(event, time=event.time + offset))
         else:
-            raise TypeError(
+            msg = (
                 "Manual offset alignment supports only Event, Interval and "
                 "BreathEvent objects."
             )
+            raise TypeError(msg)
     return aligned
 
 
@@ -164,9 +165,10 @@ def _event_modality(event: Any) -> str:
 
     if isinstance(event, (Interval, Event)):
         return event.modality
-    raise TypeError(
+    msg = (
         "Manual offset alignment supports only Event, Interval and BreathEvent objects."
     )
+    raise TypeError(msg)
 
 
 def compute_offsets_from_timestamps(
@@ -183,16 +185,16 @@ def compute_offsets_from_timestamps(
     """
 
     if reference_modality not in timestamps:
-        raise KeyError(
-            f"reference_modality {reference_modality!r} is not in timestamps"
-        )
+        msg = f"reference_modality {reference_modality!r} is not in timestamps"
+        raise KeyError(msg)
     reference_time = timestamps[reference_modality]
     return {modality: value - reference_time for modality, value in timestamps.items()}
 
 
 def ventilator_start_key(name: str) -> str:
     """The `session.start_times` / `offset_seconds` key for one standalone
-    ventilator recording, e.g. ``"ventilator:monitor"``."""
+    ventilator recording, e.g. ``"ventilator:monitor"``.
+    """
 
     return f"{VENTILATOR}:{name}"
 
