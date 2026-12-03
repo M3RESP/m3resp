@@ -61,8 +61,7 @@ def assert_identical(actual: Any, expected: Any, path: str = "result") -> None:
         assert actual_array.shape == expected_array.shape, (
             f"{path}: shape {actual_array.shape} != {expected_array.shape}"
         )
-        np.testing.assert_array_equal(
-            actual_array, expected_array, err_msg=path)
+        np.testing.assert_array_equal(actual_array, expected_array, err_msg=path)
         return
     if isinstance(expected, tuple | list):
         assert isinstance(actual, tuple | list), f"{path}: expected a sequence"
@@ -71,14 +70,11 @@ def assert_identical(actual: Any, expected: Any, path: str = "result") -> None:
             assert_identical(a, e, f"{path}[{index}]")
         return
     if isinstance(expected, pd.Series):
-        assert isinstance(
-            actual, pd.Series), f"{path}: expected a pandas.Series"
-        pd.testing.assert_series_equal(
-            actual, expected, check_exact=True, obj=path)
+        assert isinstance(actual, pd.Series), f"{path}: expected a pandas.Series"
+        pd.testing.assert_series_equal(actual, expected, check_exact=True, obj=path)
         return
     if isinstance(expected, float) and np.isnan(expected):
-        assert isinstance(actual, float) and np.isnan(
-            actual), f"{path}: not NaN"
+        assert isinstance(actual, float) and np.isnan(actual), f"{path}: not NaN"
         return
     assert actual == expected, f"{path}: {actual!r} != {expected!r}"
     assert type(actual) is type(expected), (
@@ -241,16 +237,15 @@ def occlusions() -> Occlusions:
         start = int(onset * fs)
         fall = int(0.4 * fs)
         rise = max(3, int(release * fs))
-        pressure[start: start + fall] -= np.linspace(0.0, depth, fall)
-        pressure[start + fall: start + fall +
-                 rise] -= np.linspace(depth, 0.0, rise)
+        pressure[start : start + fall] -= np.linspace(0.0, depth, fall)
+        pressure[start + fall : start + fall + rise] -= np.linspace(depth, 0.0, rise)
         peaks.append(start + fall)
         ends.append(start + fall + rise)
     peaks_array = np.asarray(peaks, dtype=int)
     ends_array = np.asarray(ends, dtype=int)
     time_products = np.asarray(
         [
-            np.sum(peep - pressure[p - int(0.4 * fs): e]) / fs
+            np.sum(peep - pressure[p - int(0.4 * fs) : e]) / fs
             for p, e in zip(peaks_array, ends_array, strict=True)
         ]
     )
@@ -284,8 +279,7 @@ def test_detect_ecg_peaks_explicit(
         "peak_width_samples": peak_width_samples,
         "peak_distance_samples": peak_distance_samples,
     }
-    expected = adapter.detect_ecg_peaks(
-        ecg_signal, bandpass_filter=bandpass, **common)
+    expected = adapter.detect_ecg_peaks(ecg_signal, bandpass_filter=bandpass, **common)
     actual = native.detect_ecg_peaks(
         ecg_signal, apply_bandpass_filter=bandpass, **common
     )
@@ -333,8 +327,7 @@ def test_gate_ecg_explicit(
     adapter, native, ecg_signal, layout, gate_width_samples, fill_method
 ):
     peaks = _GATE_PEAK_LAYOUTS[layout](len(ecg_signal))
-    kwargs = {"gate_width_samples": gate_width_samples,
-              "fill_method": fill_method}
+    kwargs = {"gate_width_samples": gate_width_samples, "fill_method": fill_method}
 
     expected = adapter.gate_ecg(ecg_signal, peaks, **kwargs)
     actual = native.gate_ecg(ecg_signal, peaks, **kwargs)
@@ -569,10 +562,8 @@ def test_pocc_quality_defaults(adapter, native, occlusions):
 
 @pytest.mark.parametrize("threshold", [0.5, 1.1, 5.0, 50.0])
 def test_interpeak_distance_explicit(adapter, native, ecg_peaks, breaths, threshold):
-    expected = adapter.interpeak_distance(
-        ecg_peaks, breaths.peaks, threshold=threshold)
-    actual = native.interpeak_distance(
-        ecg_peaks, breaths.peaks, threshold=threshold)
+    expected = adapter.interpeak_distance(ecg_peaks, breaths.peaks, threshold=threshold)
+    actual = native.interpeak_distance(ecg_peaks, breaths.peaks, threshold=threshold)
 
     assert_identical(actual, expected)
 
@@ -642,10 +633,8 @@ def test_percentage_under_baseline_defaults(adapter, native, breaths):
         breaths.baseline,
     )
 
-    expected = adapter.percentage_under_baseline(
-        *args, sample_frequency=breaths.fs)
-    actual = native.percentage_under_baseline(
-        *args, sample_frequency=breaths.fs)
+    expected = adapter.percentage_under_baseline(*args, sample_frequency=breaths.fs)
+    actual = native.percentage_under_baseline(*args, sample_frequency=breaths.fs)
 
     assert_identical(actual, expected)
 
@@ -703,10 +692,8 @@ def test_detect_extreme_time_products_explicit(
         "lower_factor": lower_factor,
     }
 
-    expected = adapter.detect_extreme_time_products(
-        breaths.time_products, **kwargs)
-    actual = native.detect_extreme_time_products(
-        breaths.time_products, **kwargs)
+    expected = adapter.detect_extreme_time_products(breaths.time_products, **kwargs)
+    actual = native.detect_extreme_time_products(breaths.time_products, **kwargs)
 
     assert_identical(actual, expected)
 
@@ -803,10 +790,8 @@ def test_evaluate_bell_curve_error_short_breath_padding(adapter, native, breaths
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        expected = adapter.evaluate_bell_curve_error(
-            *args, sample_frequency=breaths.fs)
-        actual = native.evaluate_bell_curve_error(
-            *args, sample_frequency=breaths.fs)
+        expected = adapter.evaluate_bell_curve_error(*args, sample_frequency=breaths.fs)
+        actual = native.evaluate_bell_curve_error(*args, sample_frequency=breaths.fs)
 
     assert_identical(actual, expected)
 
@@ -845,8 +830,7 @@ def test_evaluate_event_timing_defaults(adapter, native):
 
 @pytest.mark.parametrize(
     ("recording_duration_seconds", "ventilator_respiratory_rate", "minimum_fraction"),
-    [(60.0, 15.0, 0.1), (60.0, 15.0, 0.99),
-     (37.5, 22.0, 0.5), (600.0, 30.0, 0.1)],
+    [(60.0, 15.0, 0.1), (60.0, 15.0, 0.99), (37.5, 22.0, 0.5), (600.0, 30.0, 0.1)],
 )
 def test_evaluate_respiratory_rates_explicit(
     adapter,
@@ -856,14 +840,12 @@ def test_evaluate_respiratory_rates_explicit(
     ventilator_respiratory_rate,
     minimum_fraction,
 ):
-    args = (breaths.peaks, recording_duration_seconds,
-            ventilator_respiratory_rate)
+    args = (breaths.peaks, recording_duration_seconds, ventilator_respiratory_rate)
 
     expected = adapter.evaluate_respiratory_rates(
         *args, minimum_fraction=minimum_fraction
     )
-    actual = native.evaluate_respiratory_rates(
-        *args, minimum_fraction=minimum_fraction)
+    actual = native.evaluate_respiratory_rates(*args, minimum_fraction=minimum_fraction)
 
     assert_identical(actual, expected)
 
@@ -883,12 +865,10 @@ def test_evaluate_respiratory_rates_defaults(adapter, native, breaths):
 def test_ventilator_signals_helper_is_identical():
     rng = np.random.default_rng(seed=1)
     recording = {"array": rng.normal(size=(3, 500)), "metadata": {"fs": 100.0}}
-    kwargs = {"airway_pressure_channel": 0,
-              "flow_channel": 1, "volume_channel": 2}
+    kwargs = {"airway_pressure_channel": 0, "flow_channel": 1, "volume_channel": 2}
 
     for fs in (None, 250.0):
-        expected = adapter_signals.ventilator_signals(
-            recording, fs=fs, **kwargs)
+        expected = adapter_signals.ventilator_signals(recording, fs=fs, **kwargs)
         actual = native_signals.ventilator_signals(recording, fs=fs, **kwargs)
 
         assert actual.keys() == expected.keys()
