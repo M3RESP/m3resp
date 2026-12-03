@@ -1,5 +1,6 @@
 """`ReSurfEMGAdapter` methods that find heartbeats (ECG peaks) in an EMG
-recording and remove them, by gating or by wavelet denoising (ReSurfEMG)."""
+recording and remove them, by gating or by wavelet denoising (ReSurfEMG).
+"""
 
 from __future__ import annotations
 
@@ -25,9 +26,9 @@ class _EcgMixin:
         peak_width_samples: int | None = None,
         peak_distance_samples: int | None = None,
         bandpass_filter: bool = True,
+        apply_bandpass_filter: bool | None = None,
     ) -> np.ndarray:
-        """Detect ECG peak sample indices in `signal` (ECG or an
-        ECG-contaminated EMG channel).
+        """Detect ECG peak sample indices in `signal` (ECG or an ECG-contaminated EMG channel).
 
         Args:
             signal: ECG signals to detect the ECG peaks in.
@@ -38,10 +39,12 @@ class _EcgMixin:
             peak_distance_samples (int, optional): Minimum time between ECG peaks in samples.
             bandpass_filter (bool): Bandpass filter the ecg_raw between 1-500 Hz before
                 peak detection.
+            apply_bandpass_filter (bool, optional): Whether to apply the bandpass filter.
+                If None, the value of `bandpass_filter` is used.
 
         Returns:
-            numpy.ndarray: ECG peak indices."""
-
+            numpy.ndarray: ECG peak indices.
+        """
         try:
             from resurfemg.preprocessing.ecg_removal import detect_ecg_peaks
         except ImportError as exc:
@@ -49,6 +52,11 @@ class _EcgMixin:
 
         array = _require_1d_array("signal", signal)
         fs = _require_integer_valued_sample_frequency(sample_frequency)
+        bp_filter = (
+            bool(bandpass_filter)
+            if apply_bandpass_filter is None
+            else bool(apply_bandpass_filter)
+        )
         return np.asarray(
             detect_ecg_peaks(
                 array,
@@ -56,7 +64,7 @@ class _EcgMixin:
                 peak_fraction=peak_fraction,
                 peak_width_s=peak_width_samples,
                 peak_distance=peak_distance_samples,
-                bp_filter=bandpass_filter,
+                bp_filter=bp_filter,
             ),
             dtype=int,
         )
@@ -67,7 +75,7 @@ class _EcgMixin:
         peak_indices: Any,
         *,
         gate_width_samples: int = 205,
-        fill_method: int = 1,
+        fill_method: int = 3,
     ) -> np.ndarray:
         """Gate (remove) ECG peaks from `signal` around `peak_indices`.
 
@@ -89,7 +97,6 @@ class _EcgMixin:
         Returns:
             numpy.ndarray: The gated result.
         """
-
         try:
             from resurfemg.preprocessing.ecg_removal import gating
         except ImportError as exc:
@@ -98,13 +105,11 @@ class _EcgMixin:
         array = _require_1d_array("signal", signal)
         peaks = _require_index_array("peak_indices", peak_indices)
         if fill_method not in (0, 1, 2, 3):
-            raise ValueError(
-                f"fill_method must be one of 0, 1, 2, 3; got {fill_method!r}."
-            )
+            msg = f"fill_method must be one of 0, 1, 2, 3; got {fill_method!r}."
+            raise ValueError(msg)
         if gate_width_samples <= 0:
-            raise ValueError(
-                f"gate_width_samples must be positive; got {gate_width_samples!r}."
-            )
+            msg = f"gate_width_samples must be positive; got {gate_width_samples!r}."
+            raise ValueError(msg)
         return np.asarray(
             gating(
                 array,
@@ -153,7 +158,8 @@ class _EcgMixin:
         peaks = _require_index_array("peak_indices", peak_indices)
         fs = _require_integer_valued_sample_frequency(sample_frequency)
         if levels <= 0:
-            raise ValueError(f"levels must be positive; got {levels!r}.")
+            msg = f"levels must be positive; got {levels!r}."
+            raise ValueError(msg)
         cleaned, decomposition, thresholds, gate_mask = wavelet_denoising(
             array,
             peaks,

@@ -5,13 +5,13 @@ import pytest
 from eit_file_data_cases import stand_in_eit_loader
 
 from m3resp import BreathEvent, M3Session
-from m3resp.adapters import ReSurfEMGAdapter
+from m3resp.emg import ReSurfEMG
 
 
 def test_session_loads_modalities_with_injected_adapters():
     session = M3Session(
         eit_loader=stand_in_eit_loader,
-        emg_adapter=ReSurfEMGAdapter(
+        emg_adapter=ReSurfEMG(
             loader=lambda path, **kwargs: {"path": path, "kind": "emg"}
         ),
     )
@@ -27,7 +27,7 @@ def test_session_loads_modalities_with_injected_adapters():
 def test_detection_alignment_and_export(tmp_path):
     session = M3Session(
         eit_loader=stand_in_eit_loader,
-        emg_adapter=ReSurfEMGAdapter(loader=lambda *args, **kwargs: {"emg": True}),
+        emg_adapter=ReSurfEMG(loader=lambda *args, **kwargs: {"emg": True}),
     )
     session.load_eit("subject.eit", vendor="sentec")
     session.load_emg("subject.edf")
@@ -61,7 +61,7 @@ def test_session_event_helpers_keep_events_dict_as_backing_store():
 
 def test_session_normalizes_ventilator_breaths_after_emg_postprocessing():
     session = M3Session(
-        emg_adapter=ReSurfEMGAdapter(loader=lambda *args, **kwargs: {"emg": True})
+        emg_adapter=ReSurfEMG(loader=lambda *args, **kwargs: {"emg": True})
     )
     session.processed["emg"] = {"filtered": True}
 

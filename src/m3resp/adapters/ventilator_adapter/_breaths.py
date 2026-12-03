@@ -74,10 +74,11 @@ def normalize_ventilator_breath(
         return replace(breath, modality=VENTILATOR)
 
     if fs is None:
-        raise ValueError(
+        msg = (
             "Ventilator breath indices require a ventilator sampling rate. "
             "Pass ventilator_fs or include metadata['fs'] in the ventilator input."
         )
+        raise ValueError(msg)
 
     sample_index = int(detection)
     peak_time = sample_index / float(fs)

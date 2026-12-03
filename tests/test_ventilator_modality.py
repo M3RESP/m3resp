@@ -16,8 +16,8 @@ import numpy as np
 import pytest
 from eit_file_data_cases import stand_in_eit_loader
 
-from m3resp.adapters import ReSurfEMGAdapter
 from m3resp.core.session import M3Session
+from m3resp.emg import ReSurfEMG
 from m3resp.modalities.ventilator import (
     VentilatorRecording,
     keep_samples,
@@ -36,7 +36,7 @@ def _payload(n_samples: int = 100, fs: float = 10.0) -> dict:
 def _session(payload: dict | None = None) -> M3Session:
     data = payload if payload is not None else _payload()
     return M3Session(
-        emg_adapter=ReSurfEMGAdapter(loader=lambda path, **kwargs: data),
+        emg_adapter=ReSurfEMG(loader=lambda path, **kwargs: data),
     )
 
 
@@ -80,7 +80,7 @@ class TestLoadVentilator:
 
         session = M3Session(
             eit_loader=stand_in_eit_loader,
-            emg_adapter=ReSurfEMGAdapter(loader=lambda path, **kwargs: _payload()),
+            emg_adapter=ReSurfEMG(loader=lambda path, **kwargs: _payload()),
         )
         session.load_eit("subject.eit")
         session.load_emg("subject.edf")
@@ -110,8 +110,8 @@ class TestAdapterInjection:
     def test_a_dedicated_adapter_can_be_injected(self):
         ventilator_payload_dict = _payload()
         session = M3Session(
-            emg_adapter=ReSurfEMGAdapter(loader=lambda path, **kwargs: {"emg": True}),
-            ventilator_adapter=ReSurfEMGAdapter(
+            emg_adapter=ReSurfEMG(loader=lambda path, **kwargs: {"emg": True}),
+            ventilator_adapter=ReSurfEMG(
                 loader=lambda path, **kwargs: ventilator_payload_dict
             ),
         )

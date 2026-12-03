@@ -1,5 +1,6 @@
 """Registered ventilator cutting step: keep a time window of the standalone
-ventilator recordings."""
+ventilator recordings.
+"""
 
 from __future__ import annotations
 

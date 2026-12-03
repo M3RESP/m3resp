@@ -342,7 +342,7 @@ def test_the_workflow_check_refuses_a_step_with_no_breaths_and_no_detector() -> 
 
 def test_the_workflow_computes_eeli_and_tiv_on_ventilator_and_emg_breaths() -> None:
     pytest.importorskip("eitprocessing")
-    pytest.importorskip("resurfemg")
+
     spec = _multimodal_spec_with(
         StepSpec(
             uses="eit.eeli",

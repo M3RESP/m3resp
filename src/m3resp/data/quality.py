@@ -57,10 +57,11 @@ class QualityFlag:
         check_breath_scope(self.breath_id, self.breath_ids, "QualityFlag")
         self.category = normalize_category(self.category) or self.category
         if self.severity not in _VALID_SEVERITIES:
-            raise ValueError(
+            msg = (
                 f"Unknown QualityFlag.severity {self.severity!r}; expected one "
                 f"of {sorted(_VALID_SEVERITIES)}"
             )
+            raise ValueError(msg)
 
     def to_dict(self) -> dict[str, Any]:
         """JSON-serializable representation, one key per field in field order.

@@ -242,10 +242,11 @@ def load_custom(
     """
 
     if loader_options is not None and not isinstance(loader_options, Mapping):
-        raise TypeError(
+        msg = (
             "eit.load_custom 'loader_options' must be a mapping of keyword "
             f"arguments for the loader, got {type(loader_options).__name__}."
         )
+        raise TypeError(msg)
     extra = dict(loader_options or {})
     session.load_eit(file_path, loader="custom", **extra)
     loader = session.eit_loader

@@ -13,10 +13,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from m3resp.adapters import ReSurfEMGAdapter
 from m3resp.core.session import M3Session
 from m3resp.data.events import BreathEvent
 from m3resp.data.signals import Signal
+from m3resp.emg import ReSurfEMG
 from m3resp.modalities.eit import EITRecording
 from m3resp.modalities.emg import EMGRecording
 from m3resp.synchronization.start_times import own_first_time, shared_clock_shift
@@ -64,9 +64,7 @@ def _session_with_ventilator(
         "array": np.zeros((3, n_samples)),
         "metadata": {"fs": fs, "labels": ["pressure", "flow", "volume"]},
     }
-    session = M3Session(
-        emg_adapter=ReSurfEMGAdapter(loader=lambda path, **kwargs: payload)
-    )
+    session = M3Session(emg_adapter=ReSurfEMG(loader=lambda path, **kwargs: payload))
     session.load_ventilator("vent.txt", **load_kwargs)
     return session
 

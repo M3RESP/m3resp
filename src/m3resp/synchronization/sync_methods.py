@@ -52,7 +52,8 @@ NONE = "none"
 def recording_keys(session: M3Session) -> list[str]:
     """The `session.sync_methods` keys of every loaded recording that has a
     clock of its own: ``"eit"``, ``"emg"``, and ``"ventilator:<name>"`` for
-    each standalone ventilator recording."""
+    each standalone ventilator recording.
+    """
 
     keys = []
     if session.eit is not None:
@@ -73,7 +74,8 @@ def recording_keys(session: M3Session) -> list[str]:
 def clock_key(session: M3Session, modality: str, name: str | None = None) -> str:
     """The `session.sync_methods` key whose record applies to a modality's
     recording. `name` picks the ventilator recording; None means the primary
-    one. Ventilator data from the EIT or EMG file gives that modality's key."""
+    one. Ventilator data from the EIT or EMG file gives that modality's key.
+    """
 
     modality = normalize_modality(modality)
     if modality != VENTILATOR:

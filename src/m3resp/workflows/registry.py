@@ -202,7 +202,8 @@ class StepInfo:
 @dataclass(frozen=True, kw_only=True)
 class StepDefinition(StepInfo):
     """A registered step: the :class:`StepInfo` fields, the function, and
-    the context keys it reads and writes."""
+    the context keys it reads and writes.
+    """
 
     func: StepCallable
     #: parameter name -> default context key, or None if the binding is required
@@ -359,27 +360,32 @@ def register_step(
 
     def decorator(func: StepCallable) -> StepCallable:
         """Validate and register the step definition and aliases, returning
-        func (wrapped when ``record=True``)."""
+        func (wrapped when ``record=True``).
+        """
 
         if name in STEP_REGISTRY:
-            raise ValueError(f"Workflow step '{name}' is already registered.")
+            msg = f"Workflow step '{name}' is already registered."
+            raise ValueError(msg)
         for alias in aliases:
             if alias in STEP_REGISTRY:
-                raise ValueError(
+                msg = (
                     f"Cannot alias '{alias}' to '{name}': '{alias}' is itself a "
                     "registered step."
                 )
+                raise ValueError(msg)
             if STEP_ALIASES.get(alias) not in (None, name):
-                raise ValueError(
+                msg = (
                     f"Workflow step alias '{alias}' is already mapped to "
                     f"'{STEP_ALIASES[alias]}'."
                 )
+                raise ValueError(msg)
         unknown_optional = set(optional_reads) - set(reads or {})
         if unknown_optional:
-            raise ValueError(
+            msg = (
                 f"Workflow step '{name}' declares optional_reads "
                 f"{sorted(unknown_optional)} that are not in 'reads'."
             )
+            raise ValueError(msg)
         for group in one_of_reads:
             if len(group) < 2 or not set(group) <= set(optional_reads):
                 raise ValueError(
@@ -389,14 +395,14 @@ def register_step(
                 )
         unknown_replaces = set(replaces) - set(writes)
         if unknown_replaces:
-            raise ValueError(
+            msg = (
                 f"Workflow step '{name}' declares replaces "
                 f"{sorted(unknown_replaces)} that are not in 'writes'."
             )
+            raise ValueError(msg)
         if record and "session" not in (reads or {}):
-            raise StepMetadataError(
-                f"Workflow step '{name}' sets record=True, so it must read 'session'."
-            )
+            msg = f"Workflow step '{name}' sets record=True, so it must read 'session'."
+            raise StepMetadataError(msg)
         step_func = _record_each_call(name, func) if record else func
         definition = StepDefinition(
             name=name,
@@ -455,10 +461,11 @@ def _record_each_call(name: str, func: StepCallable) -> StepCallable:
         details = outputs.pop(PROVENANCE_KEY, {})
         session = func_signature.bind_partial(*args, **kwargs).arguments.get("session")
         if session is None:
-            raise TypeError(
+            msg = (
                 f"Workflow step '{name}' records each call in the session's "
                 "provenance, so it needs a session."
             )
+            raise TypeError(msg)
         definition = STEP_REGISTRY[name]
         session._record(
             name,
@@ -488,20 +495,22 @@ def _validate_step_definition(definition: StepDefinition) -> None:
     """
 
     if not _NAME_PATTERN.match(definition.name):
-        raise StepMetadataError(
+        msg = (
             f"Step name '{definition.name}' must look like "
             "'<prefix>.<operation>' using lowercase snake_case."
         )
+        raise StepMetadataError(msg)
 
     for output_name in (
         *definition.writes,
         *(a.name for a in definition.output_artifacts),
     ):
         if output_name in _RESERVED_OUTPUT_NAMES or output_name.startswith("_"):
-            raise StepMetadataError(
+            msg = (
                 f"Step '{definition.name}' writes to reserved output name "
                 f"'{output_name}'."
             )
+            raise StepMetadataError(msg)
 
     _validate_parameters(definition)
     _validate_mutually_exclusive_parameters(definition)
@@ -519,46 +528,52 @@ def _validate_parameters(definition: StepDefinition) -> None:
     seen: set[str] = set()
     for param in definition.parameters:
         if param.name in seen:
-            raise StepMetadataError(
+            msg = (
                 f"Step '{definition.name}' declares duplicate parameter '{param.name}'."
             )
+            raise StepMetadataError(msg)
         seen.add(param.name)
 
         if param.name in definition.reads:
-            raise StepMetadataError(
+            msg = (
                 f"Step '{definition.name}' parameter '{param.name}' collides "
                 "with a declared context read of the same name."
             )
+            raise StepMetadataError(msg)
         if param.value_type not in _PARAMETER_TYPES:
-            raise StepMetadataError(
+            msg = (
                 f"Step '{definition.name}' parameter '{param.name}' has "
                 f"unknown value_type '{param.value_type}'."
             )
+            raise StepMetadataError(msg)
         if (
             param.minimum is not None
             and param.maximum is not None
             and param.minimum > param.maximum
         ):
-            raise StepMetadataError(
+            msg = (
                 f"Step '{definition.name}' parameter '{param.name}' has "
                 f"minimum {param.minimum} greater than maximum {param.maximum}."
             )
+            raise StepMetadataError(msg)
         if (
             param.choices is not None
             and param.default is not None
             and param.default not in param.choices
         ):
-            raise StepMetadataError(
+            msg = (
                 f"Step '{definition.name}' parameter '{param.name}' default "
                 f"{param.default!r} is not one of its declared choices."
             )
+            raise StepMetadataError(msg)
 
     _validate_parameters_against_signature(definition)
 
 
 def _validate_parameters_against_signature(definition: StepDefinition) -> None:
     """When declared, a parameter must name a real keyword of the callable —
-    unless the callable accepts ``**kwargs``, in which case we can't tell."""
+    unless the callable accepts ``**kwargs``, in which case we can't tell.
+    """
 
     try:
         sig = signature(definition.func)
@@ -569,10 +584,11 @@ def _validate_parameters_against_signature(definition: StepDefinition) -> None:
     accepted = set(sig.parameters)
     for param in definition.parameters:
         if param.name not in accepted:
-            raise StepMetadataError(
+            msg = (
                 f"Step '{definition.name}' declares parameter '{param.name}', "
                 "which is not a keyword argument of its function."
             )
+            raise StepMetadataError(msg)
 
 
 def _validate_mutually_exclusive_parameters(definition: StepDefinition) -> None:
@@ -582,16 +598,18 @@ def _validate_mutually_exclusive_parameters(definition: StepDefinition) -> None:
     declared = {p.name for p in definition.parameters}
     for group in definition.mutually_exclusive_parameters:
         if len(group) < 2:
-            raise StepMetadataError(
+            msg = (
                 f"Step '{definition.name}' declares a mutually-exclusive "
                 f"parameter group with fewer than two names: {group!r}."
             )
+            raise StepMetadataError(msg)
         for name in group:
             if name not in declared:
-                raise StepMetadataError(
+                msg = (
                     f"Step '{definition.name}' declares mutually-exclusive "
                     f"group {group!r}, but '{name}' is not a declared parameter."
                 )
+                raise StepMetadataError(msg)
 
 
 def _validate_artifacts(
@@ -600,10 +618,11 @@ def _validate_artifacts(
     seen: set[str] = set()
     for artifact in artifacts:
         if artifact.name in seen:
-            raise StepMetadataError(
+            msg = (
                 f"Step '{step_name}' declares duplicate {field_name} entry "
                 f"'{artifact.name}'."
             )
+            raise StepMetadataError(msg)
         seen.add(artifact.name)
 
 
@@ -616,10 +635,11 @@ def _validate_json_safe(definition: StepDefinition) -> None:
     try:
         json.dumps(payload)
     except TypeError as exc:
-        raise StepMetadataError(
+        msg = (
             f"Step '{definition.name}' has non-JSON-safe parameter/artifact "
             f"metadata: {exc}."
-        ) from exc
+        )
+        raise StepMetadataError(msg) from exc
 
 
 def get_step(name: str) -> StepDefinition:
@@ -637,9 +657,8 @@ def get_step(name: str) -> StepDefinition:
         return STEP_REGISTRY[canonical]
 
     available = ", ".join(sorted(STEP_REGISTRY)) or "(none registered)"
-    raise UnknownStepError(
-        f"Unknown workflow step '{name}'. Available steps: {available}."
-    )
+    msg = f"Unknown workflow step '{name}'. Available steps: {available}."
+    raise UnknownStepError(msg)
 
 
 def available_steps() -> dict[str, str]:
@@ -655,7 +674,8 @@ def available_steps() -> dict[str, str]:
 class StepDescription(StepInfo):
     """What the command line and a GUI get for one registered step: the
     :class:`StepInfo` fields plus ``capability``. All values are JSON-safe,
-    and :meth:`as_dict` gives them as a dictionary."""
+    and :meth:`as_dict` gives them as a dictionary.
+    """
 
     #: ``"available"``, ``"missing_optional_dependency"`` or ``"deprecated"``,
     #: from :func:`step_capability_state`.
@@ -663,7 +683,8 @@ class StepDescription(StepInfo):
 
     def as_dict(self) -> dict[str, Any]:
         """Every field by name; tuples become lists, and parameter and
-        artifact descriptions become dictionaries."""
+        artifact descriptions become dictionaries.
+        """
 
         return {
             item.name: _json_value(getattr(self, item.name)) for item in fields(self)
@@ -672,7 +693,8 @@ class StepDescription(StepInfo):
 
 def _json_value(value: Any) -> Any:
     """A field value as JSON-safe data: tuples become lists, and objects
-    with an ``as_dict`` method become dictionaries."""
+    with an ``as_dict`` method become dictionaries.
+    """
 
     if isinstance(value, tuple):
         return [_json_value(item) for item in value]

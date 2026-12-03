@@ -65,9 +65,11 @@ def _write_timeseries_csv(
     if values.ndim == DEFAULT_ONE_DIMENSION:
         values = values.reshape(DEFAULT_ROW_VECTOR_SHAPE)
     if values.shape[DEFAULT_FIRST_AXIS] != len(labels):
-        raise ValueError("labels length must match the first data dimension")
+        msg = "labels length must match the first data dimension"
+        raise ValueError(msg)
     if values.shape[DEFAULT_SECOND_AXIS] != len(time):
-        raise ValueError("time length must match the second data dimension")
+        msg = "time length must match the second data dimension"
+        raise ValueError(msg)
 
     with open(path, "w", newline="") as file_obj:
         writer = csv.writer(file_obj)

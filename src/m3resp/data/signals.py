@@ -96,18 +96,20 @@ class Signal(TimeSeries):
         # separate field preserving the caller's original label.
         self.category = normalize_category(self.category) or self.category
         if self.processing_state not in _VALID_PROCESSING_STATES:
-            raise ValueError(
+            msg = (
                 f"Unknown Signal.processing_state {self.processing_state!r}; "
                 f"expected one of {sorted(_VALID_PROCESSING_STATES)}"
             )
+            raise ValueError(msg)
         if (
             self.derived_from is not None
             and self.derived_from not in _VALID_PROCESSING_STATES
         ):
-            raise ValueError(
+            msg = (
                 f"Unknown Signal.derived_from {self.derived_from!r}; expected "
                 f"one of {sorted(_VALID_PROCESSING_STATES)}"
             )
+            raise ValueError(msg)
 
     def __eq__(self, other: object) -> bool:
         # TimeSeries.__eq__ already handles `values`/`time` array comparison

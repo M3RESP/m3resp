@@ -9,6 +9,10 @@ class OptionalDependencyError(M3RespError, ImportError):
     """Raised when an optional modality package is not installed."""
 
 
+class InvalidM3respModuleError(M3RespError, ImportError):
+    """Raised when a module or class cannot be imported from m3resp."""
+
+
 class MissingModalityDataError(M3RespError):
     """Raised when a workflow step needs missing modality data."""
 
@@ -55,7 +59,8 @@ class UnknownPresetError(WorkflowError):
 class DataModelValidationError(M3RespError):
     """Raised by ``export_store`` when the data model store fails its checks,
     so nothing is written. ``problems`` lists every problem found, in the
-    words of ``validate_store``."""
+    words of ``validate_store``.
+    """
 
     def __init__(self, problems: list[str]) -> None:
         self.problems = list(problems)
@@ -77,3 +82,7 @@ class UnsynchronizedDataWarning(UserWarning):
     - or better, call ``M3Session.synchronize_raw_modalities`` or
     ``M3Session.skip_synchronization``.
     """
+
+
+class MutuallyExclusiveArgsError(M3RespError):
+    """Raised when mutually exclusive arguments are both set."""

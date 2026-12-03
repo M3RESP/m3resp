@@ -78,7 +78,13 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-
+          
+      # A fresh venv per job, so packages from other matrix entries can't leak in
+      # (under act, all jobs share one Python install).
+      - name: Create a clean virtual environment
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
       - name: Install package
         env:
           EXTRA: ${{ matrix.extra }}

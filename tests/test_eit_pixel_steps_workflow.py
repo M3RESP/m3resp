@@ -227,7 +227,7 @@ def test_pixel_timing_in_a_workflow_gives_the_values_of_eitprocessing() -> None:
 
 def test_continuous_timing_takes_breaths_of_another_modality() -> None:
     pytest.importorskip("eitprocessing")
-    pytest.importorskip("resurfemg")
+
     spec = _spec_with(
         MULTIMODAL_SPEC,
         StepSpec(
@@ -264,7 +264,7 @@ def test_continuous_timing_takes_breaths_of_another_modality() -> None:
 
 def test_pixel_timing_refuses_breaths_of_another_modality() -> None:
     pytest.importorskip("eitprocessing")
-    pytest.importorskip("resurfemg")
+
     spec = _spec_with(
         MULTIMODAL_SPEC,
         StepSpec(

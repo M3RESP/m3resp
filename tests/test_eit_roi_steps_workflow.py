@@ -114,7 +114,7 @@ def test_the_eit_breaths_of_a_workflow_give_the_same_masks() -> None:
 
 def test_the_tiv_mask_takes_breaths_of_another_modality() -> None:
     pytest.importorskip("eitprocessing")
-    pytest.importorskip("resurfemg")
+
     spec = _spec_with(
         MULTIMODAL_SPEC,
         StepSpec(
@@ -151,7 +151,7 @@ def test_amplitude_and_watershed_refuse_breaths_of_another_modality(
     operation: str,
 ) -> None:
     pytest.importorskip("eitprocessing")
-    pytest.importorskip("resurfemg")
+
     spec = _spec_with(
         MULTIMODAL_SPEC,
         StepSpec(
