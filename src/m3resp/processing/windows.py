@@ -292,6 +292,25 @@ def rolling_envelope(
     )
 
 
+def _t_interval(
+    loc: np.ndarray, sem: np.ndarray, alpha: float, window_length: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """Student-t interval around `loc`; zero-width where the standard error is 0.
+
+    `scipy.stats.t.interval` returns NaN for a zero scale, which happens on
+    every window of constant input (e.g. zero-filled ECG gates).
+    """
+    stats = _scipy_stats()
+    flat = sem == 0
+    lower, upper = stats.t.interval(
+        1 - alpha,
+        window_length - 1,
+        loc=loc,
+        scale=np.where(flat, 1.0, sem),
+    )
+    return np.where(flat, loc, lower), np.where(flat, loc, upper)
+
+
 def rolling_rms_ci(
     values: np.ndarray,
     *,
@@ -315,33 +334,19 @@ def rolling_rms_ci(
         tuple[np.ndarray, np.ndarray]: The lower and upper bounds of the confidence
             interval.
     """
-    stats = _scipy_stats()
     squared = pd.Series(np.power(values, 2))
-    mean_square = np.asarray(
-        squared.rolling(
-            window=window_length,
-            min_periods=min_periods,
-            center=center,
-        )
-        .mean()
-        .to_numpy(dtype=float)
+    rolling_squared = squared.rolling(
+        window=window_length, min_periods=min_periods, center=center
     )
-    sem = np.asarray(
-        squared.rolling(
-            window=window_length,
-            min_periods=min_periods,
-            center=center,
-        )
-        .sem()
-        .to_numpy(dtype=float)
-    )
-    ci = stats.t.interval(
-        1 - alpha,
-        window_length - 1,
+    mean_square = np.asarray(rolling_squared.mean().to_numpy(dtype=float))
+    sem = np.asarray(rolling_squared.sem().to_numpy(dtype=float))
+    lower, upper = _t_interval(
         loc=mean_square,
-        scale=sem,
+        sem=sem,
+        alpha=alpha,
+        window_length=window_length,
     )
-    return np.sqrt(ci[0]), np.sqrt(ci[1])
+    return np.sqrt(np.clip(lower, 0, None)), np.sqrt(upper)
 
 
 def rolling_arv_ci(
@@ -367,29 +372,14 @@ def rolling_arv_ci(
         tuple[np.ndarray, np.ndarray]: The lower and upper bounds of the confidence
             interval.
     """
-    stats = _scipy_stats()
     absolute = pd.Series(np.abs(values))
-    arv = np.asarray(
-        absolute.rolling(
-            window=window_length,
-            min_periods=min_periods,
-            center=center,
-        )
-        .mean()
-        .to_numpy(dtype=float)
+    absolute_rolling = absolute.rolling(
+        window=window_length, min_periods=min_periods, center=center
     )
-    sem = np.asarray(
-        pd.Series(values)
-        .rolling(
-            window=window_length,
-            min_periods=min_periods,
-            center=center,
-        )
-        .sem()
-        .to_numpy(dtype=float)
-    )
-    lower, upper = stats.t.interval(1 - alpha, window_length - 1, loc=arv, scale=sem)
-    return np.asarray(lower, dtype=float), np.asarray(upper, dtype=float)
+    arv = np.asarray(absolute_rolling.mean().to_numpy(dtype=float))
+    sem = np.asarray(absolute_rolling.sem().to_numpy(dtype=float))
+    lower, upper = _t_interval(arv, sem, alpha, window_length)
+    return np.clip(lower, 0, None), upper
 
 
 def _normalize_odd_window_size(window_size: int) -> int:
