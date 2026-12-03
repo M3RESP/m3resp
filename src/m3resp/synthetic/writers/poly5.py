@@ -33,13 +33,17 @@ def _write_poly5_file(
     if values.ndim == DEFAULT_ONE_DIMENSION:
         values = values.reshape(DEFAULT_ROW_VECTOR_SHAPE)
     if values.ndim != DEFAULT_TWO_DIMENSIONS:
-        raise ValueError("Poly5 export requires a 2D channel-by-sample array")
+        msg = "Poly5 export requires a 2D channel-by-sample array"
+        raise ValueError(msg)
     if values.shape[DEFAULT_FIRST_AXIS] != len(labels):
-        raise ValueError("labels length must match the first data dimension")
+        msg = "labels length must match the first data dimension"
+        raise ValueError(msg)
     if values.shape[DEFAULT_FIRST_AXIS] != len(units):
-        raise ValueError("units length must match the first data dimension")
+        msg = "units length must match the first data dimension"
+        raise ValueError(msg)
     if values.shape[DEFAULT_SECOND_AXIS] <= 0:
-        raise ValueError("Poly5 export requires at least one sample")
+        msg = "Poly5 export requires at least one sample"
+        raise ValueError(msg)
 
     sample_rate = _coerce_poly5_sample_rate(sample_frequency)
     num_channels = int(values.shape[DEFAULT_FIRST_AXIS])
@@ -88,9 +92,11 @@ def _write_poly5_file(
 def _coerce_poly5_sample_rate(sample_frequency: float) -> int:
     sample_rate = round(float(sample_frequency))
     if sample_rate <= 0:
-        raise ValueError("Poly5 sample_frequency must be positive")
+        msg = "Poly5 sample_frequency must be positive"
+        raise ValueError(msg)
     if not np.isclose(float(sample_frequency), float(sample_rate)):
-        raise ValueError("Poly5 sample_frequency must be an integer number of Hz")
+        msg = "Poly5 sample_frequency must be an integer number of Hz"
+        raise ValueError(msg)
     return sample_rate
 
 
@@ -98,9 +104,11 @@ def _pack_poly5_channel_description(label: str, unit: str) -> bytes:
     label_bytes = str(label).encode("ascii")
     unit_bytes = str(unit).encode("utf-8")
     if len(label_bytes) > 36:
-        raise ValueError("Poly5 channel labels must be at most 36 ASCII bytes")
+        msg = "Poly5 channel labels must be at most 36 ASCII bytes"
+        raise ValueError(msg)
     if len(unit_bytes) > 10:
-        raise ValueError("Poly5 channel units must be at most 10 UTF-8 bytes")
+        msg = "Poly5 channel units must be at most 10 UTF-8 bytes"
+        raise ValueError(msg)
     return struct.pack(
         DEFAULT_POLY5_CHANNEL_FORMAT,
         b"     " + label_bytes,

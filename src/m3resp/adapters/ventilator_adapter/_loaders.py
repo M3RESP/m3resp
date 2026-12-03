@@ -79,10 +79,11 @@ def register_ventilator_loader(
     """
 
     if source not in _VALID_SOURCES:
-        raise ValueError(
+        msg = (
             f"Ventilator loader `source` must be one of {sorted(_VALID_SOURCES)}, "
             f"got {source!r}."
         )
+        raise ValueError(msg)
     _VENTILATOR_LOADERS[_normalize_extension(extension)] = (loader, source)
 
 

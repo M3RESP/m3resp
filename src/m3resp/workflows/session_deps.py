@@ -82,7 +82,8 @@ def most_recent_matching_session_writer(
 ) -> tuple[int, StepSpec, str] | None:
     """The latest step before ``position`` whose declared ``session_writes``
     matches ``read_resource`` (see :func:`resources_match`), as
-    ``(position, step_spec, matched_write_resource)``, or ``None``."""
+    ``(position, step_spec, matched_write_resource)``, or ``None``.
+    """
 
     best: tuple[int, StepSpec, str] | None = None
     for writer_position, writer_step_spec, writer_definition in steps:
@@ -99,7 +100,8 @@ class SessionDependencyConflict:
     """One step whose declared ``session_reads`` resource is not satisfied
     by anything earlier in the spec, but *is* satisfied by a later step -
     meaning the spec's step order silently reordered a session mutation the
-    reader actually depends on."""
+    reader actually depends on.
+    """
 
     resource: str
     reader_position: int
@@ -212,8 +214,9 @@ def downstream_step_positions(spec: WorkflowSpec, start_position: int) -> set[in
 def _build_dependency_edges(
     steps: list[tuple[int, StepSpec, StepDefinition]],
 ) -> dict[int, set[int]]:
-    """producer position -> set of consumer positions, from both explicit
-    context-key bindings and declared session resources."""
+    """Producer position -> set of consumer positions, from both explicit
+    context-key bindings and declared session resources.
+    """
 
     edges: dict[int, set[int]] = {}
 

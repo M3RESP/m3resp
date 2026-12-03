@@ -1,6 +1,7 @@
 """`ReSurfEMGAdapter` methods that load EMG files, run preprocessing and
 postprocessing, and turn their results into m3resp signals, parameters and
-quality flags."""
+quality flags.
+"""
 
 from __future__ import annotations
 
@@ -62,10 +63,11 @@ class _CoreMixin:
         try:
             from resurfemg.data_connector.converter_functions import load_file
         except ImportError as exc:
-            raise OptionalDependencyError(
+            msg = (
                 "EMG support requires the optional dependency `resurfemg`. "
                 'Install with `pip install "m3resp[emg]"` or inject a loader.'
-            ) from exc
+            )
+            raise OptionalDependencyError(msg) from exc
 
         array, dataframe, metadata = load_file(path, **kwargs)
         return {
@@ -86,7 +88,7 @@ class _CoreMixin:
         if preprocess is not None:
             return preprocess(signal, **kwargs)
 
-        return cast(_DefaultsProtocol, self)._preprocess_default(signal, **kwargs)
+        return cast("_DefaultsProtocol", self)._preprocess_default(signal, **kwargs)
 
     def detect_breaths(self, signal: Any, **kwargs: Any) -> list[BreathEvent]:
         """Find the breaths in the EMG envelope, as `BreathEvent`s.
@@ -105,7 +107,7 @@ class _CoreMixin:
                 source="resurfemg",
             )
 
-        detections = cast(_DefaultsProtocol, self)._detect_breaths_default(
+        detections = cast("_DefaultsProtocol", self)._detect_breaths_default(
             signal, **kwargs
         )
         return coerce_breath_events(
@@ -126,11 +128,12 @@ class _CoreMixin:
 
         compute = kwargs.pop("compute", None)
         if compute is None:
-            raise UnsupportedWorkflowError(
+            msg = (
                 "compute_features needs a function to compute the features: "
                 "pass `compute=callable`. The built-in per-breath measures "
                 "are the emg.* feature steps and session.postprocess_emg()."
             )
+            raise UnsupportedWorkflowError(msg)
         return compute(signal, events, **kwargs)
 
     def to_signals(self, processed_emg: dict[str, Any]) -> list[Signal]:
@@ -142,9 +145,8 @@ class _CoreMixin:
         """
 
         if not isinstance(processed_emg, dict) or "fs" not in processed_emg:
-            raise UnsupportedWorkflowError(
-                "to_signals expects processed EMG data from preprocess_emg()."
-            )
+            msg = "to_signals expects processed EMG data from preprocess_emg()."
+            raise UnsupportedWorkflowError(msg)
 
         fs = float(processed_emg["fs"])
         channel = processed_emg.get("channel")
@@ -255,7 +257,8 @@ class _CoreMixin:
 
     def available_postprocessing(self) -> dict[str, list[str]]:
         """The ReSurfEMG postprocessing functions m3resp can run, by group
-        (baseline, event_detection, features, quality_assessment)."""
+        (baseline, event_detection, features, quality_assessment).
+        """
 
         return {
             category: list(functions)
@@ -279,7 +282,7 @@ class _CoreMixin:
         if custom is not None:
             return custom(processed_emg, events=events, **kwargs)
 
-        return cast(_DefaultsProtocol, self)._postprocess_default(
+        return cast("_DefaultsProtocol", self)._postprocess_default(
             processed_emg, events=events, **kwargs
         )
 
@@ -295,17 +298,19 @@ class _CoreMixin:
         """
 
         if function_name not in POSTPROCESSING_FUNCTIONS.get(category, ()):
-            raise ValueError(
+            msg = (
                 f"Unknown ReSurfEMG postprocessing function {category}.{function_name}."
             )
+            raise ValueError(msg)
 
         try:
             module = import_module(_POSTPROCESSING_MODULES[category])
         except ImportError as exc:
-            raise OptionalDependencyError(
+            msg = (
                 "EMG postprocessing requires the optional dependency `resurfemg`. "
                 'Install with `pip install "m3resp[emg]"`.'
-            ) from exc
+            )
+            raise OptionalDependencyError(msg) from exc
 
         return getattr(module, function_name)(*args, **kwargs)
 

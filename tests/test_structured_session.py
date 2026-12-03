@@ -15,7 +15,6 @@ from typing import Any
 import pytest
 
 from m3resp import M3Session
-from m3resp.adapters import ReSurfEMGAdapter
 from m3resp.core.exceptions import VariantAlreadyExistsError
 from m3resp.data import (
     BreathEvent,
@@ -37,6 +36,9 @@ def _waveform(values: list[float], name: str) -> Signal:
         category="impedance",
         channel="global_impedance",
     )
+
+
+from m3resp.emg import ReSurfEMG
 
 
 def _fake_eit_preprocessed() -> dict[str, Any]:
@@ -103,7 +105,7 @@ def test_preprocess_eit_with_custom_callable_does_not_populate_collections():
 
 
 def test_preprocess_emg_populates_signals_on_default_adapter_path():
-    emg_adapter = ReSurfEMGAdapter()
+    emg_adapter = ReSurfEMG()
     emg_adapter.preprocess = lambda *args, **kwargs: _fake_emg_preprocessed()  # type: ignore[method-assign]
     session = M3Session(emg_adapter=emg_adapter)
     session.raw["emg"] = SimpleNamespace(data=object())
@@ -117,7 +119,7 @@ def test_preprocess_emg_populates_signals_on_default_adapter_path():
 
 
 def test_postprocess_emg_populates_parameter_results_and_quality():
-    emg_adapter = ReSurfEMGAdapter()
+    emg_adapter = ReSurfEMG()
     emg_adapter.preprocess = lambda *args, **kwargs: _fake_emg_preprocessed()  # type: ignore[method-assign]
     emg_adapter.postprocess = lambda *args, **kwargs: {  # type: ignore[method-assign]
         "computed": {
@@ -157,7 +159,7 @@ def test_session_stores_eit_and_emg_signals_in_the_same_collection(monkeypatch):
     """The Milestone 2.2 acceptance criterion, verbatim."""
 
     _use_fake_eit_preprocessing(monkeypatch, _fake_eit_preprocessed)
-    emg_adapter = ReSurfEMGAdapter()
+    emg_adapter = ReSurfEMG()
     emg_adapter.preprocess = lambda *args, **kwargs: _fake_emg_preprocessed()  # type: ignore[method-assign]
 
     session = M3Session(emg_adapter=emg_adapter)
@@ -250,7 +252,7 @@ def test_preprocess_eit_distinct_variants_coexist_without_touching_default(monke
 
 
 def test_preprocess_emg_raises_on_duplicate_variant():
-    emg_adapter = ReSurfEMGAdapter()
+    emg_adapter = ReSurfEMG()
     emg_adapter.preprocess = lambda *args, **kwargs: _fake_emg_preprocessed()  # type: ignore[method-assign]
     session = M3Session(emg_adapter=emg_adapter)
     session.raw["emg"] = SimpleNamespace(data=object())

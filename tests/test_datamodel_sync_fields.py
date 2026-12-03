@@ -6,10 +6,10 @@ from __future__ import annotations
 import numpy as np
 from eit_file_data_cases import stand_in_eit_loader
 
-from m3resp.adapters import ReSurfEMGAdapter
 from m3resp.core.session import M3Session
 from m3resp.data.signals import Signal
 from m3resp.datamodel import DataModelRecorder, DataModelStore
+from m3resp.emg import ReSurfEMG
 
 FS = 100.0
 
@@ -25,7 +25,7 @@ def _payload() -> dict:
 def _session() -> tuple[M3Session, DataModelStore]:
     session = M3Session(
         eit_loader=stand_in_eit_loader,
-        emg_adapter=ReSurfEMGAdapter(loader=lambda path, **kwargs: _payload()),
+        emg_adapter=ReSurfEMG(loader=lambda path, **kwargs: _payload()),
     )
     store = DataModelStore()
     session.datamodel = DataModelRecorder(session, store)

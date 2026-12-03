@@ -8,7 +8,6 @@ from typing import Any
 import pytest
 from eit_file_data_cases import stand_in_eit_loader
 
-from m3resp.adapters import ReSurfEMGAdapter
 from m3resp.core.session import M3Session
 from m3resp.data import (
     BreathEvent,
@@ -28,6 +27,7 @@ from m3resp.datamodel import (
     export_store,
     validate_store,
 )
+from m3resp.emg import ReSurfEMG
 from m3resp.workflows import register_step, run_workflow
 
 
@@ -46,7 +46,7 @@ def _temp_steps():
 def test_recorder_mirrors_loads_and_provenance_into_store():
     session = M3Session(
         eit_loader=stand_in_eit_loader,
-        emg_adapter=ReSurfEMGAdapter(loader=lambda path, **kwargs: {"path": path}),
+        emg_adapter=ReSurfEMG(loader=lambda path, **kwargs: {"path": path}),
     )
     store = DataModelStore()
     session.datamodel = DataModelRecorder(session, store)
