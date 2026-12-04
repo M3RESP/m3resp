@@ -15,13 +15,20 @@ import pytest
 
 from m3resp import M3Session
 from m3resp.adapters.ventilator_adapter import (
+    infer_ventilator_time,
+    normalize_ventilator_breaths,
     register_ventilator_loader,
     unregister_ventilator_loader,
 )
 from m3resp.data import Signal
 from m3resp.eit.io import EITFileData
 from m3resp.synchronization.raw_traces import raw_synchronization_traces
-from m3resp.synchronization.start_times import own_first_time, shared_clock_shift
+from m3resp.synchronization.start_times import (
+    on_clock_of,
+    on_shared_clock,
+    own_first_time,
+    shared_clock_shift,
+)
 
 FS = 50.0
 N_SAMPLES = 1500
@@ -152,13 +159,13 @@ def test_a_wrong_number_of_times_raises(load_with, times) -> None:
         session.preprocess_ventilator()
 
 
-def test_uneven_times_raise(load_with, times) -> None:
+def test_uneven_times_give_a_warning(load_with, times) -> None:
     uneven = times.copy()
     uneven[700:] += 0.01 / FS
 
     session = load_with(_reader(uneven))
 
-    with pytest.raises(ValueError, match="is not even"):
+    with pytest.warns(UserWarning, match="is not even"):
         session.preprocess_ventilator()
 
 
@@ -234,3 +241,86 @@ def test_ventilator_data_from_an_eit_file_has_the_eit_clock_shift() -> None:
         session, "eit"
     )
     assert shared_clock_shift(session, "eit") == 12.0 - FIRST_TIME
+
+
+# Breaths of a named recording
+
+
+def test_the_breaths_name_the_recording_they_come_from() -> None:
+    session = _eit_session()
+    session.preprocess_ventilator()
+
+    breaths = session.detect_ventilator_breaths()
+
+    assert breaths
+    assert {breath.metadata["recording"] for breath in breaths} == {"default"}
+
+
+def test_breaths_of_a_named_recording_use_the_clock_of_that_recording(
+    load_with,
+) -> None:
+    """The primary recording has the EIT times (from 1000 s), "servo" counts
+    from 0 s. Breaths found in "servo" keep their place on the EIT clock."""
+
+    session = _eit_session()
+    register_ventilator_loader(EXTENSION, _reader_without_times())
+    session.load_ventilator(f"servo{EXTENSION}", name="servo")
+    session.start_times["ventilator"] = 3.0
+    session.preprocess_ventilator(name="servo")
+
+    breaths = session.detect_ventilator_breaths(variant="servo")
+
+    assert {breath.metadata["recording"] for breath in breaths} == {"servo"}
+    assert shared_clock_shift(session, "ventilator") == -FIRST_TIME
+    assert shared_clock_shift(session, "ventilator", "servo") == 3.0
+    on_eit_clock = on_clock_of(session, breaths, "eit")
+    shared = on_shared_clock(session, breaths)
+    for breath, moved, on_shared in zip(breaths, on_eit_clock, shared, strict=True):
+        assert moved.start_time == pytest.approx(breath.start_time + 3.0 + FIRST_TIME)
+        assert on_shared.start_time == pytest.approx(breath.start_time + 3.0)
+
+
+def _reader_without_times():
+    def read(path, **kwargs):
+        time = np.arange(N_SAMPLES) / FS
+        return {
+            "array": _waveforms(time),
+            "metadata": {
+                "fs": FS,
+                "labels": ["Paw", "Flow", "Volume"],
+                "units": ["cmH2O", "L/min", "mL"],
+            },
+        }
+
+    return read
+
+
+def test_many_breaths_read_the_time_axis_once(times) -> None:
+    breaths = normalize_ventilator_breaths(
+        [0, 10, N_SAMPLES - 1],
+        fs=FS,
+        width_seconds=0.4,
+        time=times,
+        recording="servo",
+    )
+
+    assert [breath.extremum_time for breath in breaths] == [
+        times[0],
+        times[10],
+        times[-1],
+    ]
+    assert breaths[0].start_time == times[0]
+    assert breaths[-1].end_time == pytest.approx(times[-1] + 1 / FS)
+    assert all(breath.metadata["recording"] == "servo" for breath in breaths)
+
+
+def test_a_breath_index_outside_the_time_axis_raises(times) -> None:
+    with pytest.raises(ValueError, match="outside the time axis of 1500 samples"):
+        normalize_ventilator_breaths([N_SAMPLES], fs=FS, width_seconds=0.4, time=times)
+
+
+def test_reader_times_of_the_wrong_length_raise(times) -> None:
+    recording = {"array": _waveforms(times), "metadata": {"time": times[:-1]}}
+
+    with pytest.raises(ValueError, match="1499 times in metadata"):
+        infer_ventilator_time(recording)

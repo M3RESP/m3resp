@@ -295,3 +295,20 @@ class TestStandaloneVentilatorRecordingsCanStartAtDifferentTimes:
             session.synchronize_raw_modalities(
                 offset_seconds={"ventilator:biopac": 1.0}
             )
+
+
+def test_the_emg_first_time_is_0_when_the_reader_gives_times():
+    """EMG signals and breaths use index / fs, from 0 s."""
+
+    session = M3Session()
+    session.emg = EMGRecording(
+        data={
+            "array": np.zeros((1, 100)),
+            "metadata": {"fs": 10.0, "time": 1000.0 + np.arange(100) / 10.0},
+        },
+        path=Path("synthetic_emg.npy"),
+    )
+    session.start_times["emg"] = 5.0
+
+    assert own_first_time(session, "emg") == 0.0
+    assert shared_clock_shift(session, "emg") == 5.0

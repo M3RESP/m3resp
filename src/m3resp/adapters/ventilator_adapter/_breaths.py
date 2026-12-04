@@ -10,12 +10,40 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import replace
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 
 from m3resp.data.events import BreathEvent, Event, coerce_breath_event
 from m3resp.modalities.names import VENTILATOR
+
+from ._channels import reader_time
+
+#: Metadata key that names the loaded ventilator recording, as given to
+#: ``M3Session.load_ventilator(name=...)``. The reader metadata of a loaded
+#: recording, the ventilator signals and the ventilator breaths carry it.
+RECORDING_KEY = "recording"
+
+
+class _TimeAxis(NamedTuple):
+    """The sample times of a recording and the range a breath can cover (s)."""
+
+    times: np.ndarray
+    first: float
+    end: float
+
+    @classmethod
+    def of(cls, time: Any | None) -> _TimeAxis | None:
+        """The time axis of `time`, or None when `time` is None."""
+
+        if time is None:
+            return None
+        times = np.asarray(time, dtype=float).ravel()
+        if times.size == 0:
+            msg = "The ventilator time axis has no samples."
+            raise ValueError(msg)
+        step = float(np.median(np.diff(times))) if times.size > 1 else 0.0
+        return cls(times, float(times[0]), float(times[-1]) + step)
 
 
 def iter_ventilator_detections(detections: Any) -> list[Any]:
@@ -26,6 +54,56 @@ def iter_ventilator_detections(detections: Any) -> list[Any]:
     return list(detections)
 
 
+def normalize_ventilator_breaths(
+    detections: Any,
+    *,
+    fs: float | None,
+    width_seconds: float,
+    duration_seconds: float | None = None,
+    time: Any | None = None,
+    recording: str | None = None,
+) -> list[BreathEvent]:
+    """Convert ventilator detections into `BreathEvent`s.
+
+    The time axis is read once for all detections. Each detection is
+    converted as by `normalize_ventilator_breath`.
+
+    Args:
+        detections (Any): One detection or a sequence of detections (see
+            `iter_ventilator_detections`).
+        fs (float | None): Sampling rate in Hz, required for sample-index
+            detections without ``time``.
+        width_seconds (float): Total window width in seconds for a sample
+            index.
+        duration_seconds (float | None): Recording duration in seconds, or
+            None. Used without ``time``.
+        time (Any | None): The time of each sample in seconds, or None.
+        recording (str | None): Name of the loaded ventilator recording the
+            detections come from, stored in each breath's metadata under
+            ``"recording"``. None stores no name.
+
+    Returns:
+        list[BreathEvent]: One breath per detection, in input order.
+
+    Raises:
+        ValueError: If a detection cannot be converted (see
+            `normalize_ventilator_breath`).
+    """
+
+    axis = _TimeAxis.of(time)
+    return [
+        _normalize(
+            detection,
+            fs=fs,
+            width_seconds=width_seconds,
+            duration_seconds=duration_seconds,
+            axis=axis,
+            recording=recording,
+        )
+        for detection in iter_ventilator_detections(detections)
+    ]
+
+
 def normalize_ventilator_breath(
     detection: Any,
     *,
@@ -33,6 +111,7 @@ def normalize_ventilator_breath(
     width_seconds: float,
     duration_seconds: float | None = None,
     time: Any | None = None,
+    recording: str | None = None,
 ) -> BreathEvent:
     """Convert one ventilator detection into a `BreathEvent`.
 
@@ -41,7 +120,8 @@ def normalize_ventilator_breath(
     that sample, the start is clipped at the first sample, and the end at one
     median step after the last sample. Without it, the turning-point time is
     index / fs, the start is clipped at zero, and the end at the recording
-    duration when supplied.
+    duration when supplied. To convert many detections of one recording, use
+    `normalize_ventilator_breaths`, which reads the time axis once.
 
     Args:
         detection: A sample index, BreathEvent, or mapping or object with
@@ -54,6 +134,9 @@ def normalize_ventilator_breath(
         duration_seconds: Recording duration in seconds, or None. Used
             without ``time``.
         time: The time of each sample in seconds, or None.
+        recording: Name of the loaded ventilator recording, stored in the
+            breath's metadata under ``"recording"`` when the breath has no
+            name there yet. None stores no name.
 
     Returns:
         BreathEvent: A new breath with modality ``"ventilator"``. For an index,
@@ -64,31 +147,60 @@ def normalize_ventilator_breath(
 
     Raises:
         ValueError: If an index detection has no sampling rate and no time
-            axis, or a mapping or object cannot be converted to a breath.
+            axis, if the index is outside the time axis, or if a mapping or
+            object cannot be converted to a breath.
     """
 
-    if isinstance(detection, BreathEvent):
-        return replace(detection, modality=VENTILATOR)
-    if isinstance(detection, Mapping):
-        breath = coerce_breath_event(
-            detection, modality=VENTILATOR, source="ventilator"
-        )
-        return replace(breath, modality=VENTILATOR)
+    return _normalize(
+        detection,
+        fs=fs,
+        width_seconds=width_seconds,
+        duration_seconds=duration_seconds,
+        axis=_TimeAxis.of(time),
+        recording=recording,
+    )
 
-    if hasattr(detection, "start_time") and hasattr(detection, "end_time"):
+
+def _normalize(
+    detection: Any,
+    *,
+    fs: float | None,
+    width_seconds: float,
+    duration_seconds: float | None,
+    axis: _TimeAxis | None,
+    recording: str | None,
+) -> BreathEvent:
+    """`normalize_ventilator_breath` with the time axis already read."""
+
+    if isinstance(detection, BreathEvent):
+        return replace(
+            detection,
+            modality=VENTILATOR,
+            metadata=_with_recording(detection.metadata, recording),
+        )
+    if isinstance(detection, Mapping) or (
+        hasattr(detection, "start_time") and hasattr(detection, "end_time")
+    ):
         breath = coerce_breath_event(
             detection, modality=VENTILATOR, source="ventilator"
         )
-        return replace(breath, modality=VENTILATOR)
+        return replace(
+            breath,
+            modality=VENTILATOR,
+            metadata=_with_recording(breath.metadata, recording),
+        )
 
     sample_index = int(detection)
-    if time is not None:
-        times = np.asarray(time, dtype=float)
-        peak_time = float(times[sample_index])
-        first_time = float(times[0])
-        last_time: float | None = float(times[-1]) + (
-            float(np.median(np.diff(times))) if times.size > 1 else 0.0
-        )
+    if axis is not None:
+        if not 0 <= sample_index < axis.times.size:
+            msg = (
+                f"Ventilator breath index {sample_index} is outside the time "
+                f"axis of {axis.times.size} samples."
+            )
+            raise ValueError(msg)
+        peak_time = float(axis.times[sample_index])
+        first_time = axis.first
+        last_time: float | None = axis.end
     elif fs is None:
         msg = (
             "Ventilator breath indices require a ventilator sampling rate. "
@@ -104,18 +216,27 @@ def normalize_ventilator_breath(
     end_time = peak_time + half_width
     if last_time is not None:
         end_time = max(start_time, min(end_time, last_time))
+    metadata: dict[str, Any] = {
+        "sample_index": sample_index,
+        "fs": None if fs is None else float(fs),
+        "width_seconds": width_seconds,
+    }
     return BreathEvent(
         modality=VENTILATOR,
         start_time=start_time,
         end_time=end_time,
         extremum_time=peak_time,
         source="resurfemg.detect_ventilator_breath",
-        metadata={
-            "sample_index": sample_index,
-            "fs": None if fs is None else float(fs),
-            "width_seconds": width_seconds,
-        },
+        metadata=_with_recording(metadata, recording),
     )
+
+
+def _with_recording(metadata: dict[str, Any], recording: str | None) -> dict[str, Any]:
+    """`metadata` with the recording name added when it has none yet."""
+
+    if recording is None or RECORDING_KEY in metadata:
+        return metadata
+    return {**metadata, RECORDING_KEY: recording}
 
 
 def infer_ventilator_fs(
@@ -132,12 +253,43 @@ def infer_ventilator_fs(
 
 
 def infer_ventilator_time(ventilator: Any | None) -> np.ndarray | None:
-    """The time axis that the reader gave in ``metadata["time"]``, or None."""
+    """The time axis that the reader gave in ``metadata["time"]``, or None.
+
+    Args:
+        ventilator (Any | None): A ``{"array", "metadata"}`` recording or a
+            channel bundle, or None.
+
+    Returns:
+        numpy.ndarray | None: The times in seconds, or None when there are
+            none.
+
+    Raises:
+        ValueError: If the number of times differs from the number of
+            samples in ``ventilator["array"]`` (channels by samples).
+    """
+
+    if not isinstance(ventilator, Mapping):
+        return None
+    metadata = ventilator.get("metadata", {})
+    if not isinstance(metadata, Mapping) or metadata.get("time") is None:
+        return None
+    array = ventilator.get("array")
+    if array is None:
+        return np.asarray(metadata["time"], dtype=float).ravel()
+    shape = np.asarray(array).shape
+    return reader_time(dict(metadata), n_samples=shape[-1] if shape else 0)
+
+
+def ventilator_recording_name(ventilator: Any | None) -> str | None:
+    """The recording name in ``metadata["recording"]``, or None.
+
+    ``M3Session.load_ventilator`` stores the name there (``RECORDING_KEY``).
+    """
 
     if isinstance(ventilator, Mapping):
         metadata = ventilator.get("metadata", {})
-        if isinstance(metadata, Mapping) and metadata.get("time") is not None:
-            return np.asarray(metadata["time"], dtype=float)
+        if isinstance(metadata, Mapping) and metadata.get(RECORDING_KEY) is not None:
+            return str(metadata[RECORDING_KEY])
     return None
 
 

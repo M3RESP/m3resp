@@ -81,7 +81,7 @@ Loading:
 - The loader name `"eitprocessing"` of `session.load_eit`, `m3resp.io.load_eit` and `eit.load` is now `"vendor"`.
 - A custom EIT loader is given as `M3Session(eit_loader=...)`, or as `eit_loader=` of `run_workflow` and `run_spec`. It returns an `EITFileData`. Any other value gives a `TypeError`. The argument `eit_adapter` of `M3Session`, `run_workflow` and `run_spec` is removed.
 - All arguments of `M3Session` are keyword arguments, for example `M3Session(metadata=..., allow_overwrite=True)`.
-- `eit.load` has no `loader_options` setting. Its options are `sample_frequency`, `first_frame` and `max_n_frames`. `eit.load_custom` keeps `loader_options`.
+- `eit.load` has no `loader_options` setting. Its options are `first_frame` and `max_n_frames`. `eit.load_custom` keeps `loader_options`.
 - The output `eit_sequence` of `eit.load`, `eit.load_custom` and `eit.slice_recording`, the artifact type `eit_sequence`, the `eit_sequence` inputs of the filter and impedance steps and the key `session.processed["eit"]["sequence"]` are removed.
 - `ventilator_payload_from_sequence` is now `ventilator_payload_from_eit`. It takes an `EITRecording` or an `EITFileData`.
 
@@ -104,7 +104,7 @@ A recording loaded with `M3Session().load_eit` holds the m3resp data next to the
 
 ### Interval duration statistics
 
-The step `metric.interval_cv` is now `metric.interval_durations` (#195). Next to `cv`, `mean`, `std` and `n`, it gives the `median` and the percentiles `p05`, `q1` (25th), `q3` (75th) and `p95` of the durations, which also describe a skewed distribution of breath durations. Without intervals, all statistics are NaN and `n` is 0. A workflow file with `metric.interval_cv` gets the error for an unknown step. The ROTARC example uses the new name.
+The step `metric.interval_cv` is now `metric.interval_durations` (#195). Next to `cv`, `mean`, `std` and `n`, it gives the `median` and the percentiles `p05`, `q1` (25th), `q3` (75th) and `p95` of the durations, which also describe a skewed distribution of breath durations. Without intervals, all statistics are NaN and `n` is 0. `cv` is NaN when the mean duration is 0, for example for breaths that start and end at the same time. A workflow file with `metric.interval_cv` gets the error for an unknown step. The ROTARC example uses the new name.
 
 ### Set operators for pixel masks
 
@@ -127,7 +127,7 @@ The step `metric.interval_cv` is now `metric.interval_durations` (#195). Next to
 
 ### Short text forms of the session and its results
 
-The session, the recordings, the signals, the breaths and events, the values per breath, the pixel maps and masks, the parameters, the quality flags and the collections print as one line of at most 79 characters, with the name and the main values, for example `IntervalData('continuous_tivs', eit, 13 intervals, 13 values)`. Each collection has `names` (the names of its items, each once) and `summary()` (one line per item), and `M3Session.summary()` lists the recordings and the collections (#175).
+The session, the recordings, the signals, the breaths and events, the values per breath, the pixel maps and masks, the parameters, the quality flags and the collections print as one line of at most 79 characters, with the name and the main values, for example `IntervalData('continuous_tivs', eit, 13 intervals, 13 values)`. Each collection has `names` (the names of its items, each once) and `summary()` (one line per item), and `M3Session.summary()` lists the recordings, the collections, the event lists and the number of linked breaths (#175).
 
 ### Changes in the EIT readers and the breath detection
 
@@ -137,10 +137,10 @@ The session, the recordings, the signals, the breaths and events, the values per
 - `read_draeger`: the error for a file of unknown size says that files exported with the Draeger software SW 1.2 and SW 1.3 are supported (#154).
 - The error for `first_frame` or `max_n_frames` with several EIT files says that they cannot be used, and how to cut the joined recording (#164).
 - The largest number of frames to read is `max_n_frames` (it was `max_frames`) in `read_eit_file`, `read_draeger`, `read_sentec`, `read_timpel`, `session.load_eit` and the step `eit.load`. A workflow file with `max_frames` gets the error for an unknown setting (#160).
-- The Draeger, Sentec and Timpel readers check the time axis with `m3resp.data.time_axis.check_loaded_time_axis`. Times that do not increase, steps that differ from the median step by more than 0.1 %, and a sample frequency that differs from 1 / median step by more than 0.1 % raise a `ValueError`. A gap (a step longer than 1.5 median steps) gives a `UserWarning` with its place and length (#150).
+- The Draeger, Sentec and Timpel readers check the time axis with `m3resp.data.time_axis.check_loaded_time_axis`. Times that do not increase, and a sample frequency that differs from 1 / median step by more than 0.1 %, raise a `ValueError`. A gap (a step longer than 1.5 median steps) gives a `UserWarning` with its place and length. Steps that differ from the median step by more than 0.1 %, for example frames with a Draeger timing error, give a `UserWarning` with their number and the largest difference (#150).
 - `read_eit_file`, `read_draeger`, `read_sentec`, `session.load_eit` and the step `eit.load` have no `sample_frequency` argument. The Draeger and Sentec readers take the sample frequency from the frame times: 1 / the mean step without the gaps, rounded to 6 significant digits (`m3resp.data.time_axis.estimate_sample_frequency`). The Sentec test files give 50.8626 Hz, and the value in the file (50.86 Hz) must match it within 0.1 %. One frame gives a `ValueError`, except in a Sentec file that states its sample frequency. A Timpel file holds no times, so `read_timpel` keeps `sample_frequency` (50 Hz by default). Files whose sample frequencies differ by at most 0.1 % can be joined (#158).
 - The EIT Butterworth filter, `mdn_filter` and `detect_rates` give one `UserWarning` when the time axis has gaps or uneven steps, for example after a join of files with a pause. They treat the samples as evenly spaced (#188).
-- Ventilator signals and breaths use the time axis that the reader gives in `metadata["time"]`, after the check of the time axis. Ventilator data from an EIT file has the EIT frame times, so it starts at the time of day as the EIT data does. Without `metadata["fs"]`, the sample frequency is 1 / the median step. The synchronization reads the first time of each recording from its time axis, also for EMG and ventilator data. The ventilator slicing and the synchronization traces use the same times (#187).
+- Ventilator signals and breaths use the time axis that the reader gives in `metadata["time"]`, after the check of the time axis. Ventilator data from an EIT file has the EIT frame times, so it starts at the time of day as the EIT data does. Without `metadata["fs"]`, the sample frequency is 1 / the median step. The synchronization reads the first time of each recording from its time axis, also for ventilator data; EMG times count from 0 s. The ventilator slicing and the synchronization traces use the same times. Each ventilator breath names its loaded recording in `metadata["recording"]`, and `on_shared_clock` and `on_clock_of` in `m3resp.synchronization.start_times` move it by the start time and first time of that recording. `normalize_ventilator_breaths` converts all detections of one recording and reads its time axis once. A breath index outside the time axis, or reader times whose number differs from the number of samples, give a `ValueError` (#187).
 
 ### The EIT steps pass Signals
 

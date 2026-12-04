@@ -6,11 +6,12 @@ from typing import Any
 
 import numpy as np
 
+from m3resp.adapters.ventilator_adapter import ventilator_recording_name
 from m3resp.core.session import M3Session
 from m3resp.data import ParameterResult, QualityFlag
 from m3resp.modalities.names import VENTILATOR
 from m3resp.modalities.ventilator import ventilator_recordings
-from m3resp.synchronization.start_times import shared_clock_shift
+from m3resp.synchronization.start_times import recording_start_time
 from m3resp.synchronization.sync_methods import warn_if_not_synchronized
 from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
 from m3resp.workflows.steps._per_breath import _per_breath_flags, _per_breath_results
@@ -260,8 +261,10 @@ def evaluate_event_timing(
         warn_if_not_synchronized(
             session, ["emg", VENTILATOR], action="emg.evaluate_event_timing"
         )
-    emg_shift = shared_clock_shift(session, "emg")
-    ventilator_shift = shared_clock_shift(session, VENTILATOR)
+    emg_shift = recording_start_time(session, "emg")
+    ventilator_shift = recording_start_time(
+        session, VENTILATOR, ventilator_recording_name(ventilator_signals)
+    )
     result = session.emg_adapter.evaluate_event_timing(
         paired_emg_peaks / fs + emg_shift,
         paired_vent_peaks / vent_fs + ventilator_shift,
