@@ -24,6 +24,7 @@ from m3resp.core.exceptions import (
 )
 from m3resp.core.metadata import SessionMetadata
 from m3resp.core.provenance import ProvenanceRecord, record
+from m3resp.data import _display
 from m3resp.data.breaths import as_breath_events
 from m3resp.data.collections import (
     IntervalDataCollection,
@@ -280,6 +281,62 @@ class M3Session:
         self.processing_history = ProcessingHistory()
         # Attach a recorder to save processing history and results in the data model.
         self.datamodel: DataModelRecorder | None = None
+
+    def _loaded_modalities(self) -> list[str]:
+        """Return the names of the loaded recordings, for example ``["eit", "ventilator"]``."""
+
+        names = [name for name in ("eit", "emg") if getattr(self, name) is not None]
+        if self.ventilators or self.ventilator is not None:
+            names.append("ventilator")
+        return names
+
+    def __repr__(self) -> str:
+        """One line: the loaded recordings and the number of results."""
+
+        counts = [
+            (len(self.signals), "signal"),
+            (len(self.events), "event list"),
+            (len(self.pixel_masks), "mask"),
+            (len(self.parameter_results), "parameter"),
+            (len(self.quality), "flag"),
+        ]
+        return _display.short_repr(
+            "M3Session",
+            " + ".join(self._loaded_modalities()) or "nothing loaded",
+            *(_display.count_text(count, noun) for count, noun in counts if count),
+            f"{len(self.interval_data)} interval data"
+            if len(self.interval_data)
+            else None,
+        )
+
+    def summary(self) -> str:
+        """Return an overview of the loaded recordings and the stored results.
+
+        Returns:
+            str: The ``repr`` of the session, then one line per recording and
+                per collection that holds items, and the names of the event
+                lists.
+        """
+
+        lines = [repr(self)]
+        for name in ("eit", "emg"):
+            recording = getattr(self, name)
+            if recording is not None:
+                lines.append(f"  {recording!r}")
+        for name, recording in self.ventilators.items():
+            lines.append(f"  {name}: {recording!r}")
+        for collection in (
+            self.signals,
+            self.interval_data,
+            self.pixel_masks,
+            self.parameter_results,
+            self.quality,
+        ):
+            if len(collection):
+                lines.append(f"  {collection!r}")
+        if self.events:
+            lines.append("  events: " + ", ".join(self.events))
+        return "\n".join(lines)
 
     def load_eit(
         self,

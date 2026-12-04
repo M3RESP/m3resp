@@ -103,6 +103,7 @@ from typing import Any, Literal, overload
 
 import numpy as np
 
+from m3resp.data import _display
 from m3resp.data.categories import normalize_category
 from m3resp.data.event_data import IntervalData
 from m3resp.data.events import BreathEvent
@@ -213,6 +214,17 @@ class PixelMap:
     #: A NumPy number or array on the left of ``+ - * /`` gives the
     #: calculation to the map, so the result is a ``PixelMap``.
     __array_priority__ = 1000
+
+    def __repr__(self) -> str:
+        """One line: the name, the grid size, the kind and the unit."""
+
+        return _display.short_repr(
+            type(self).__name__,
+            _display.quoted(self.name),
+            _display.grid_text(self.values),
+            None if self.kind is None else f"kind {self.kind!r}",
+            self.unit,
+        )
 
     def __post_init__(self) -> None:
         """Check the 2D numeric grid and the kind, then normalize unit and category names."""
@@ -736,6 +748,17 @@ class PixelMask:
     suppress_value_range_error: InitVar[bool] = field(default=False, kw_only=True)
     suppress_zero_conversion_warning: InitVar[bool] = field(default=False, kw_only=True)
     suppress_all_nan_warning: InitVar[bool] = field(default=False, kw_only=True)
+
+    def __repr__(self) -> str:
+        """One line: the name, the grid size, the number of pixels and the weights."""
+
+        return _display.short_repr(
+            "PixelMask",
+            _display.quoted(self.name),
+            _display.grid_text(self.values),
+            f"{self.included_pixel_count} pixels",
+            "weighted" if self.is_weighted else None,
+        )
 
     def __post_init__(
         self,
