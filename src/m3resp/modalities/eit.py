@@ -9,6 +9,7 @@ from typing import Any, Literal
 
 import numpy as np
 
+from m3resp.data import _display
 from m3resp.data.event_data import EventData, IntervalData
 from m3resp.data.signals import Signal
 from m3resp.eit.io.file_data import EITFileData
@@ -43,6 +44,22 @@ class EITRecording:
     _image_sum: tuple[Signal, Signal] | None = field(
         default=None, init=False, repr=False, compare=False
     )
+
+    def __repr__(self) -> str:
+        """One line: the vendor, the frames, the sample frequency, the time span, the file."""
+
+        time = np.asarray(self.pixel_impedance.time)
+        files = self.paths[0].name if self.paths else None
+        if len(self.paths) > 1:
+            files = f"{files} + {len(self.paths) - 1} more"
+        return _display.short_repr(
+            "EITRecording",
+            repr(self.vendor),
+            f"{len(time)} frames",
+            f"{_display.number(self.sample_frequency)} Hz",
+            _display.time_span(time[0], time[-1]) if time.size else None,
+            files,
+        )
 
     @classmethod
     def from_file_data(cls, file_data: EITFileData) -> EITRecording:

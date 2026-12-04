@@ -51,6 +51,24 @@ for signal in session.signals.for_modality("eit"):
     print(signal.name, signal.unit)
 ```
 
+## Look into a session
+
+Each object prints as one short line: its name and the few values that tell it apart, such as the modality, the number of samples and the time span. A long line ends in `...`.
+
+```python
+session                   # M3Session(eit + ventilator, 3 signals, 1 event list, ...)
+session.interval_data     # IntervalDataCollection(4 items: continuous_tivs, ...)
+session.interval_data.names
+# ['continuous_tivs', 'continuous_eelis', 'pixel_tivs', 'pixel_eelis']
+print(session.interval_data.summary())
+# IntervalDataCollection(4 items: continuous_tivs, ...)
+#   IntervalData('continuous_tivs', eit, 12 intervals, 12 values)
+#   ...
+print(session.summary())  # the recordings, the collections and the event lists
+```
+
+`names` gives the names of the items of a collection, each once, in the order they were added. `summary()` gives the line of the collection, then one line per item. `session.summary()` gives one line per recording and per collection that holds items, and the names of the event lists.
+
 ## The result dictionaries
 
 The session also keeps the results in the format returned by the outside packages and stores them in four dictionaries: `session.raw`, `session.processed`, `session.events` and `session.parameters`. In each dictionary, you can access the specific modality's results by the modality's own key: for example `session.processed["eit"]` or `session.parameters["emg"]`.

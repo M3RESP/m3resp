@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from m3resp.data import _display
 from m3resp.modalities.names import VENTILATOR, normalize_modality
 from m3resp.modalities.time_window import TimeWindow
 
@@ -60,6 +61,17 @@ class VentilatorRecording:
     #: host modality aligns these channels with it, so synchronization must not
     #: also shift them by a ventilator offset - see `ventilator_clock` below.
     source_modality: str = "ventilator"
+
+    def __repr__(self) -> str:
+        """One line: the clock, the size of the samples, the sample frequency, the file."""
+
+        return _display.short_repr(
+            "VentilatorRecording",
+            f"clock {self.source_modality}",
+            None if self.raw is None else _display.grid_text(self.raw),
+            None if self.fs is None else f"{_display.number(self.fs)} Hz",
+            Path(self.path).name,
+        )
 
 
 def load(

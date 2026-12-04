@@ -125,6 +125,10 @@ The step `metric.interval_cv` is now `metric.interval_durations` (#195). Next to
 
 `preprocess_eit_recording` and `session.preprocess_eit` take `lung_space` (`"tiv"`, `"amplitude"`, `"watershed"` or `"none"`, the default) and `lung_space_threshold` (default 0.15). With a method, the result holds `lung_space_mask` (a `PixelMask` of the filtered pixel impedance and the breaths) and `functional_impedance` (the sum of the filtered pixels inside the mask). The session adds the mask to `session.pixel_masks` and the functional impedance to `session.signals`. A lung space without the breaths gives a `ValueError` (#183).
 
+### Short text forms of the session and its results
+
+The session, the recordings, the signals, the breaths and events, the values per breath, the pixel maps and masks, the parameters, the quality flags and the collections print as one line of at most 79 characters, with the name and the main values, for example `IntervalData('continuous_tivs', eit, 13 intervals, 13 values)`. Each collection has `names` (the names of its items, each once) and `summary()` (one line per item), and `M3Session.summary()` lists the recordings and the collections (#175).
+
 ### Changes in the EIT readers and the breath detection
 
 - `find_breaths` removes every valley at the start or the end of the waveform that the edge can cut off, also when there are several, as in unfiltered data. The tutorial recording `m3resp_multimodal_1_eit_draeger.bin` gives 12 breaths, and the last one ends at 55.7 s (#177).
