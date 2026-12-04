@@ -29,7 +29,7 @@ The recording in `session.eit` holds native data:
 | `pixel_impedance` | Pixel impedance as a `Signal`, with shape (frames, rows, columns) |
 | `signals` | Device waveforms, keyed by vendor label |
 | `events` | Device marks as `EventData`, including marker values and text |
-| `intervals` | Device breaths as `IntervalData`; Timpel breaths are `BreathEvent`s with a turning point |
+| `intervals` | Stretches of time as `IntervalData`, from a custom loader. `breaths_from_device_marks` in `m3resp.eit.processing` makes breaths from the device minima and maxima. |
 | `raw_global_impedance` | The sum of the native pixel impedance, computed on request |
 
 The raw EIT Signals identify the vendor in `source`. `eit.load` and `eit.slice_recording` give the native pixel impedance as `raw_eit`. The `eit.global_impedance` step sums the pixels of a pixel impedance. The steps give and take M3Resp objects only. Their older `*_signal` output names refer to the same objects. Device marks and breaths are available through the recording fields above.

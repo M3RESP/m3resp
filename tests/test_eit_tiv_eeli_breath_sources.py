@@ -24,6 +24,7 @@ from m3resp.data.breaths import breaths_to_interval_data
 from m3resp.eit.io import read_eit_file
 from m3resp.eit.processing import (
     BreathDetectionSettings,
+    breaths_from_device_marks,
     end_expiratory_lung_impedance,
     find_breaths,
     global_impedance,
@@ -103,7 +104,15 @@ def test_eit_breaths_through_the_input_give_the_values_of_the_detector() -> None
 def test_timpel_device_breaths_give_the_impedance_at_their_samples() -> None:
     data = read_eit_file(TIMPEL_FILE, "timpel")
     waveform = global_impedance(data.pixel_impedance)
-    device_breaths = data.intervals["breaths_(timpel)"]
+    device_breaths = IntervalData(
+        name="device_breaths",
+        modality="eit",
+        intervals=breaths_from_device_marks(
+            data.events["minvalues_(timpel)"],
+            data.events["maxvalues_(timpel)"],
+            waveform,
+        ),
+    )
     assert len(device_breaths) > 1
 
     function_result = end_expiratory_lung_impedance(

@@ -24,13 +24,14 @@ EITLoader = Callable[..., EITFileData]
 
 @dataclass
 class EITRecording:
-    """A loaded EIT recording: pixel impedance, waveforms, marks and device breaths.
+    """A loaded EIT recording: pixel impedance, waveforms and device marks.
 
     ``paths`` lists the files read, in recording order: one file, or several
     files joined into this recording. ``pixel_impedance`` holds the pixel
     impedance (frames, rows, columns), ``signals`` the waveforms of the device (one
     value per frame), ``events`` the marks of the device and ``intervals``
-    the breaths found by the device (Timpel). The keys are the labels of the
+    the stretches of time that a custom loader gives (the vendor readers
+    give none). The keys are the labels of the
     file readers, for example ``"events_(draeger)"``.
     """
 

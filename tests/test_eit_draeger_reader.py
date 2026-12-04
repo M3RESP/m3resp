@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from m3resp.eit.io.draeger import TIMING_ERRORS_KEY, read_draeger
-from m3resp.eit.processing import global_impedance
+from m3resp.eit.processing import breaths_from_device_marks, global_impedance
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 DRAEGER_FILE = os.path.join(TESTS_DIR, "data", "draeger_synthetic_draeger_20Hz.bin")
@@ -417,3 +417,22 @@ def test_signals_are_tagged():
     assert RAW_SUM_KEY not in ours.signals
     assert ours.signals["airway pressure"].modality == "ventilator"
     assert {s.source for s in ours.signals.values()} == {"draeger"}
+
+
+def test_breaths_from_the_draeger_marks():
+    ours = read_draeger(DRAEGER_FILE)
+    minima = ours.events["minvalues_(draeger)"]
+    maxima = ours.events["maxvalues_(draeger)"]
+
+    breaths = breaths_from_device_marks(
+        minima, maxima, global_impedance(ours.pixel_impedance)
+    )
+
+    # The test file marks every local minimum and maximum, one after the other.
+    assert len(minima.events) == len(maxima.events) == 233
+    assert len(breaths) == 232
+    minimum_times = [e.time for e in minima.events]
+    maximum_times = [e.time for e in maxima.events]
+    assert [b.start_time for b in breaths] == minimum_times[:-1]
+    assert [b.end_time for b in breaths] == minimum_times[1:]
+    assert [b.extremum_time for b in breaths] == maximum_times[1:]

@@ -4,7 +4,8 @@
 ``regional_impedance`` and ``functional_impedance`` sum only the pixels inside
 a ``PixelMask``. ``detect_rates`` finds the breathing rate and the heart rate
 of the pixel impedance, and ``find_breaths`` finds the breaths of an impedance
-waveform. ``mdn_filter`` removes the heart signal from EIT data.
+waveform. ``breaths_from_device_marks`` makes breaths from the breath minima
+and maxima that a Draeger or Timpel device marks. ``mdn_filter`` removes the heart signal from EIT data.
 ``tidal_impedance_variation`` and ``end_expiratory_lung_impedance`` give the
 TIV and the EELI of each breath of an impedance waveform, and
 ``pixel_tidal_impedance_variation`` and ``pixel_end_expiratory_lung_impedance``
@@ -25,6 +26,7 @@ from m3resp.eit.processing.butterworth import (
     MAX_EIT_BUTTERWORTH_ORDER,
     butterworth_filter_pixels,
 )
+from m3resp.eit.processing.device_breaths import breaths_from_device_marks
 from m3resp.eit.processing.eeli import (
     end_expiratory_lung_impedance,
     pixel_end_expiratory_lung_impedance,
@@ -54,6 +56,7 @@ __all__ = [
     "TIV_METHODS",
     "BreathDetectionSettings",
     "RateDetectionSettings",
+    "breaths_from_device_marks",
     "butterworth_filter_pixels",
     "detect_rates",
     "end_expiratory_lung_impedance",
