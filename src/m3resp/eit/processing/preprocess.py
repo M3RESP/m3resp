@@ -89,15 +89,15 @@ def preprocess_eit_recording(
 
     The MDN filter needs the breathing rate and the heart rate, so the rates
     are found for ``filter_mode="mdn"`` even when ``compute_rates`` is False.
-    The breaths are found on the global impedance of the filtered pixel impedance.
-    Without a filter, this is the raw global impedance of the recording (the
-    waveform of the file for Draeger and Timpel, the sum of the pixels for
-    Sentec).
+    The breaths are found on the global impedance of the filtered pixel
+    impedance (the sum of all filtered pixels of each image). Without a
+    filter, this is the sum of the raw pixels.
 
     Args:
         recording (_Recording): The loaded recording, an ``EITRecording``
-            (``session.eit``), with the raw pixel impedance in ``pixel_impedance`` and
-            the raw global impedance in ``raw_global_impedance``.
+            (``session.eit``), with the raw pixel impedance in
+            ``pixel_impedance`` and the sum of its pixels in
+            ``raw_global_impedance``.
         subject_type (SubjectType | None): ``"adult"`` or ``"neonate"`` sets
             the default rate ranges of the rate detection. With None, give
             all four rate limits.
@@ -128,8 +128,8 @@ def preprocess_eit_recording(
         compute_pixel_eeli (bool): Compute one map of EELI per breath.
         include_filtered_data (bool): Return the filtered pixel impedance under
             ``filtered_eit``.
-        include_global_impedance (bool): Return the raw global impedance and
-            the global impedance of the filtered pixel impedance. The breath
+        include_global_impedance (bool): Return the sum of the raw pixels
+            and the global impedance of the filtered pixel impedance. The breath
             calculations use the global impedance also when this is False.
         lung_space (str): The method of the functional lung space:
             ``"tiv"`` (``tiv_lungspace``), ``"amplitude"``
@@ -145,8 +145,9 @@ def preprocess_eit_recording(
 
     Returns:
         dict[str, Any]: ``raw_eit`` (the raw pixel impedance, a ``Signal``),
-            ``raw_global_impedance`` and ``filtered_global_impedance``
-            (``Signal`` objects, times in seconds), ``filtered_eit`` (the filtered
+            ``raw_global_impedance`` (the sum of the raw pixels, for plots)
+            and ``filtered_global_impedance`` (``Signal`` objects, times in
+            seconds), ``filtered_eit`` (the filtered
             pixel impedance, with the label of the filter in ``metadata["label"]``),
             ``lung_space_mask`` (``PixelMask``) and ``functional_impedance``
             (``Signal``, the sum of the filtered pixels in the mask),

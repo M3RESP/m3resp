@@ -56,7 +56,7 @@ for signal in session.signals.for_modality("eit"):
 Each object prints as one short line: its name and the few values that tell it apart, such as the modality, the number of samples and the time span. A long line ends in `...`.
 
 ```python
-session                   # M3Session(eit + ventilator, 3 signals, 1 event list, ...)
+session                   # M3Session(eit + ventilator, 2 signals, 1 event list, ...)
 session.interval_data
 # IntervalDataCollection(4 items: continuous_tivs, continuous_eelis, pixel_ti...)
 session.interval_data.names

@@ -81,13 +81,10 @@ def test_both_steps_give_the_same_outputs_for_the_same_file():
     from_vendor = load(vendor_session, file_path=DRAEGER_PATH, vendor="draeger")
     from_custom = load_custom(custom_session, file_path=DRAEGER_PATH)
 
+    assert set(from_vendor) == set(from_custom) == {"raw_eit"}
     np.testing.assert_array_equal(
         from_vendor["raw_eit"].values,
         from_custom["raw_eit"].values,
-    )
-    np.testing.assert_array_equal(
-        from_vendor["raw_global_impedance"].values,
-        from_custom["raw_global_impedance"].values,
     )
 
 

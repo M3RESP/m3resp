@@ -226,7 +226,7 @@ class TestSession:
 
         text = repr(session)
         _assert_one_short_line(text)
-        assert text.startswith("M3Session(eit, 2 signals, ")
+        assert text.startswith("M3Session(eit, 1 signal, ")
         _assert_one_short_line(repr(session.eit))
         assert repr(session.eit).startswith(
             "EITRecording('draeger', 1200 frames, 20 Hz, 0 to 59.95 s"

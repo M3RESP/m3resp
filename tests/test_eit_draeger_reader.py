@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from m3resp.eit.io.draeger import TIMING_ERRORS_KEY, read_draeger
+from m3resp.eit.processing import global_impedance
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 DRAEGER_FILE = os.path.join(TESTS_DIR, "data", "draeger_synthetic_draeger_20Hz.bin")
@@ -19,6 +20,17 @@ GOLDEN_READER = os.path.join(
 
 SECONDS_PER_DAY = 24 * 60 * 60
 N_MEDIBUS = {"original": 52, "pressure_pod": 58}
+
+
+#: The reference package gives the sum of all pixels as a waveform under this
+#: key. m3resp gives it on request, with `global_impedance`.
+RAW_SUM_KEY = "global_impedance_(raw)"
+
+
+def _assert_is_the_sum_of_the_pixels(ours, values, time) -> None:
+    summed = global_impedance(ours.pixel_impedance)
+    np.testing.assert_array_equal(summed.time, time)
+    np.testing.assert_array_equal(summed.values, values)
 
 
 def _frame(
@@ -116,8 +128,14 @@ def _assert_same_as_upstream(ours, sequence) -> None:
     assert ours.sample_frequency == raw.sample_frequency
     np.testing.assert_array_equal(ours.pixel_impedance.time, raw.time)
     np.testing.assert_array_equal(ours.pixel_impedance.values, raw.pixel_impedance)
-    assert list(ours.signals) == list(sequence.continuous_data)
+    assert list(ours.signals) == [
+        label for label in sequence.continuous_data if label != RAW_SUM_KEY
+    ]
+    raw_sum = sequence.continuous_data[RAW_SUM_KEY]
+    _assert_is_the_sum_of_the_pixels(ours, raw_sum.values, raw_sum.time)
     for label, data in sequence.continuous_data.items():
+        if label == RAW_SUM_KEY:
+            continue
         signal = ours.signals[label]
         assert signal.unit == data.unit
         assert signal.values.dtype == np.asarray(data.values).dtype
@@ -166,8 +184,17 @@ class TestGoldenFile:
         labels = sorted(
             {key.split("/")[1] for key in golden if key.startswith("continuous/")}
         )
-        assert sorted(ours.signals) == labels
+        assert sorted(ours.signals) == [
+            label for label in labels if label != RAW_SUM_KEY
+        ]
+        _assert_is_the_sum_of_the_pixels(
+            ours,
+            golden[f"continuous/{RAW_SUM_KEY}/values"],
+            golden[f"continuous/{RAW_SUM_KEY}/time"],
+        )
         for label in labels:
+            if label == RAW_SUM_KEY:
+                continue
             signal = ours.signals[label]
             assert signal.unit == str(golden[f"continuous/{label}/unit"])
             np.testing.assert_array_equal(
@@ -212,7 +239,7 @@ class TestSameAsEitprocessing:
 
         _assert_same_as_upstream(ours, _upstream_load(path))
         n_waveforms = 6 if fmt == "original" else 10
-        assert len(ours.signals) == n_waveforms + 1  # and the global impedance
+        assert len(ours.signals) == n_waveforms
 
     def test_flags_markers_nan_and_midnight(self, tmp_path):
         path = _marked_file(tmp_path)
@@ -387,6 +414,6 @@ def test_signals_are_tagged():
 
     assert ours.pixel_impedance.channel == "pixel_impedance"
     assert ours.pixel_impedance.modality == "eit"
-    assert ours.signals["global_impedance_(raw)"].channel == "global_impedance"
+    assert RAW_SUM_KEY not in ours.signals
     assert ours.signals["airway pressure"].modality == "ventilator"
     assert {s.source for s in ours.signals.values()} == {"draeger"}

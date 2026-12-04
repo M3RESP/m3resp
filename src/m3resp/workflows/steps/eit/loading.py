@@ -21,10 +21,7 @@ from ._shared import (
 
 # The outputs of eit.load, eit.load_custom and eit.slice_recording. The three
 # steps give the same names, so the next steps work after each of them.
-_LOAD_WRITES = (
-    "raw_eit",
-    "raw_global_impedance",
-)
+_LOAD_WRITES = ("raw_eit",)
 
 _LOAD_SESSION_WRITES = (
     "session.raw.eit",
@@ -40,15 +37,6 @@ _LOAD_OUTPUTS = (
         artifact_type="eit_pixel_signal",
         description="Raw pixel impedance as a Signal with values of shape (frames, rows, columns).",
     ),
-    StepArtifact(
-        name="raw_global_impedance",
-        artifact_type="eit_impedance_waveform",
-        description=(
-            "Raw global impedance as a Signal: the waveform of the file "
-            "(Draeger, Timpel), or the sum of all pixels of each raw image "
-            "(Sentec)."
-        ),
-    ),
 )
 
 
@@ -57,7 +45,7 @@ _LOAD_OUTPUTS = (
     reads={"session": "session"},
     writes=_LOAD_WRITES,
     summary="Load an EIT recording into the session.",
-    description="Load a Draeger, Sentec or Timpel EIT recording file and give the raw pixel impedance and the raw global impedance as Signals.",
+    description="Load a Draeger, Sentec or Timpel EIT recording file and give the raw pixel impedance as a Signal.",
     category="loading",
     modality="eit",
     session_writes=_LOAD_SESSION_WRITES,
@@ -130,8 +118,7 @@ def load(
 
     Returns:
         dict[str, Any]: ``raw_eit``, the raw pixel impedance as a Signal
-            with time, row and column axes, and ``raw_global_impedance``,
-            the raw global impedance as a Signal. The Signals keep the times,
+            with time, row and column axes. The Signal keeps the times,
             sampling rate and impedance unit of the recording.
 
     Raises:
@@ -247,7 +234,7 @@ def load_custom(
 
 #: Channels of the raw EIT signals that the loading steps add to
 #: `session.signals`.
-_RAW_EIT_CHANNELS = ("global_impedance", "pixel_impedance")
+_RAW_EIT_CHANNELS = ("pixel_impedance",)
 
 
 def _loaded_recording_outputs(
@@ -255,8 +242,7 @@ def _loaded_recording_outputs(
 ) -> dict[str, Any]:
     """The outputs shared by both loading steps, from the session's new recording.
 
-    Adds the raw global impedance and the raw pixel impedance to
-    `session.signals`. With `replace_raw_signals`, the
+    Adds the raw pixel impedance to `session.signals`. With `replace_raw_signals`, the
     raw EIT signals already in `session.signals` are removed first; the slicing
     step uses this so only the cut signals remain.
     """
@@ -275,17 +261,10 @@ def _loaded_recording_outputs(
             )
         ]
 
-    raw_global_impedance = _with_own_metadata(recording.raw_global_impedance)
     raw_pixel_impedance = _with_own_metadata(recording.pixel_impedance)
-    session.signals.add(raw_global_impedance)
-    # The pixel impedance has the same category as the global impedance (both
-    # are impedances) and is told apart by its channel.
     session.signals.add(raw_pixel_impedance)
 
-    return {
-        "raw_eit": raw_pixel_impedance,
-        "raw_global_impedance": raw_global_impedance,
-    }
+    return {"raw_eit": raw_pixel_impedance}
 
 
 def _with_own_metadata(signal: Signal) -> Signal:

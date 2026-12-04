@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from m3resp.eit.io.timpel import _make_breaths, read_timpel
+from m3resp.eit.processing import global_impedance
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 TIMPEL_FILE = os.path.join(TESTS_DIR, "data", "timpel_healthy_volunteer_1_60-120s.txt")
@@ -23,6 +24,17 @@ GOLDEN_READER = os.path.join(
 #: Breath minima and maxima of the written test files, as frame numbers.
 MINIMA = (5, 25, 45, 65)
 MAXIMA = (2, 15, 35, 55, 60)
+
+
+#: The reference package gives the sum of all pixels as a waveform under this
+#: key. m3resp gives it on request, with `global_impedance`.
+RAW_SUM_KEY = "global_impedance_(raw)"
+
+
+def _assert_is_the_sum_of_the_pixels(ours, values, time) -> None:
+    summed = global_impedance(ours.pixel_impedance)
+    np.testing.assert_array_equal(summed.time, time)
+    np.testing.assert_array_equal(summed.values, values)
 
 
 def _write_txt(tmp_path, *, n_frames: int = 80, name: str = "test.txt") -> str:
@@ -77,8 +89,14 @@ def _assert_same_as_upstream(ours, sequence) -> None:
     assert ours.sample_frequency == raw.sample_frequency
     np.testing.assert_array_equal(ours.pixel_impedance.time, raw.time)
     np.testing.assert_array_equal(ours.pixel_impedance.values, raw.pixel_impedance)
-    assert list(ours.signals) == list(sequence.continuous_data)
+    assert list(ours.signals) == [
+        label for label in sequence.continuous_data if label != RAW_SUM_KEY
+    ]
+    raw_sum = sequence.continuous_data[RAW_SUM_KEY]
+    _assert_is_the_sum_of_the_pixels(ours, raw_sum.values, raw_sum.time)
     for label, data in sequence.continuous_data.items():
+        if label == RAW_SUM_KEY:
+            continue
         signal = ours.signals[label]
         assert signal.unit == data.unit
         np.testing.assert_array_equal(signal.time, data.time)
@@ -120,8 +138,17 @@ class TestGoldenFile:
         labels = sorted(
             {key.split("/")[1] for key in golden if key.startswith("continuous/")}
         )
-        assert sorted(ours.signals) == labels
+        assert sorted(ours.signals) == [
+            label for label in labels if label != RAW_SUM_KEY
+        ]
+        _assert_is_the_sum_of_the_pixels(
+            ours,
+            golden[f"continuous/{RAW_SUM_KEY}/values"],
+            golden[f"continuous/{RAW_SUM_KEY}/time"],
+        )
         for label in labels:
+            if label == RAW_SUM_KEY:
+                continue
             signal = ours.signals[label]
             assert signal.unit == str(golden[f"continuous/{label}/unit"])
             np.testing.assert_array_equal(
@@ -308,8 +335,7 @@ def test_signals_are_tagged():
     ours = read_timpel(TIMPEL_FILE)
 
     assert ours.pixel_impedance.channel == "pixel_impedance"
-    assert ours.signals["global_impedance_(raw)"].channel == "global_impedance"
-    assert ours.signals["global_impedance_(raw)"].category == "impedance"
+    assert RAW_SUM_KEY not in ours.signals
     assert ours.signals["airway_pressure_(timpel)"].category == "airway_pressure"
     assert ours.signals["flow_(timpel)"].category == "airflow"
     assert ours.signals["volume_(timpel)"].modality == "ventilator"

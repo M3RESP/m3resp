@@ -31,7 +31,7 @@ class EITRecording:
     impedance (frames, rows, columns), ``signals`` the waveforms of the device (one
     value per frame), ``events`` the marks of the device and ``intervals``
     the breaths found by the device (Timpel). The keys are the labels of the
-    file readers, for example ``"global_impedance_(raw)"``.
+    file readers, for example ``"events_(draeger)"``.
     """
 
     paths: tuple[Path, ...]
@@ -115,20 +115,18 @@ class EITRecording:
 
     @property
     def raw_global_impedance(self) -> Signal:
-        """The raw global impedance: one value per frame.
+        """The sum of all pixels of each raw image: one value per frame.
 
-        This is the waveform the file gives (``signals["global_impedance_(raw)"]``,
-        Draeger and Timpel). For a file without one (Sentec), it is the sum
-        of all pixels of each raw image. The sum is computed once and kept
-        until ``pixel_impedance`` is replaced by another Signal.
+        Use it to look at the data before preprocessing. The breaths, TIV
+        and EELI come from the filtered pixel impedance (see
+        ``M3Session.preprocess_eit``). The sum is computed when it is first
+        asked for, and kept until ``pixel_impedance`` is replaced by another
+        Signal.
 
         Returns:
-            Signal: The waveform.
+            Signal: The waveform, named ``"Global impedance (raw)"``.
         """
 
-        signal = self.signals.get("global_impedance_(raw)")
-        if signal is not None:
-            return signal
         if self._image_sum is None or self._image_sum[0] is not self.pixel_impedance:
             from m3resp.eit.processing import global_impedance
 
