@@ -12,7 +12,7 @@ from m3resp.data import ParameterResult, QualityFlag, Signal
 from m3resp.data.events import BreathEvent
 from m3resp.data.signals import ProcessingState
 
-from ._breaths import iter_ventilator_detections, normalize_ventilator_breath
+from ._breaths import normalize_ventilator_breaths, ventilator_recording_name
 from ._channels import CHANNEL_CATEGORIES
 from ._eit_source import DEFAULT_EIT_CHANNELS, ventilator_payload_from_eit
 from ._loaders import registered_ventilator_loader
@@ -174,15 +174,13 @@ class _CoreMixin:
             )
             sample_frequency = _sample_frequency(processed)
 
-        return [
-            normalize_ventilator_breath(
-                detection,
-                fs=sample_frequency,
-                width_seconds=breath_width_seconds,
-                time=processed.get("time") if isinstance(processed, dict) else None,
-            )
-            for detection in iter_ventilator_detections(detections)
-        ]
+        return normalize_ventilator_breaths(
+            detections,
+            fs=sample_frequency,
+            width_seconds=breath_width_seconds,
+            time=processed.get("time") if isinstance(processed, dict) else None,
+            recording=ventilator_recording_name(processed),
+        )
 
     def to_signals(self, processed_ventilator: Any) -> list[Signal]:
         """Convert a preprocessed ventilator bundle into `Signal` objects.

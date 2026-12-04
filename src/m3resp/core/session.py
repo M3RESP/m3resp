@@ -9,13 +9,14 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from m3resp.adapters.ventilator_adapter import (
+    RECORDING_KEY,
     VentilatorAdapter,
     infer_ventilator_duration,
     infer_ventilator_fs,
     infer_ventilator_time,
-    iter_ventilator_detections,
-    normalize_ventilator_breath,
+    normalize_ventilator_breaths,
     primary_channel,
+    ventilator_recording_name,
 )
 from m3resp.core.exceptions import (
     MissingModalityDataError,
@@ -75,7 +76,6 @@ from m3resp.modalities.ventilator import keep_samples as keep_ventilator_samples
 from m3resp.modalities.ventilator import load as load_ventilator_recording
 from m3resp.modalities.ventilator import sample_window as ventilator_sample_window
 from m3resp.synchronization.alignment import (
-    align_events_by_modality_offset,
     breath_reference_modality,
     offsets_relative_to_reference,
     raw_reference_modality,
@@ -90,6 +90,7 @@ from m3resp.synchronization.linking import link_breaths_by_time
 from m3resp.synchronization.raw_traces import raw_synchronization_traces
 from m3resp.synchronization.start_times import (
     loaded_modalities,
+    on_shared_clock,
     recording_start_time,
     shared_clock_shift,
     shared_clock_shifts,
@@ -325,6 +326,8 @@ class M3Session:
                 lines.append(f"  {recording!r}")
         for name, recording in self.ventilators.items():
             lines.append(f"  {name}: {recording!r}")
+        if not self.ventilators and self.ventilator is not None:
+            lines.append(f"  {self.ventilator!r}")
         for collection in (
             self.signals,
             self.interval_data,
@@ -336,6 +339,10 @@ class M3Session:
                 lines.append(f"  {collection!r}")
         if self.events:
             lines.append("  events: " + ", ".join(self.events))
+        if self.linked_breaths:
+            lines.append(
+                "  " + _display.count_text(len(self.linked_breaths), "linked breath")
+            )
         return "\n".join(lines)
 
     def load_eit(
@@ -459,6 +466,11 @@ class M3Session:
             path, adapter=self.ventilator_adapter, **kwargs
         )
         key = name or DEFAULT_VENTILATOR_NAME
+        # The name travels with the reader metadata into the channel bundle,
+        # so the breaths found in this recording can name it.
+        payload = ventilator_payload(recording)
+        if payload is not None and isinstance(payload.get("metadata"), dict):
+            payload["metadata"][RECORDING_KEY] = key
         self.ventilators[key] = recording
         if key == DEFAULT_VENTILATOR_NAME or self.ventilator is None:
             self.ventilator = recording
@@ -1018,9 +1030,11 @@ class M3Session:
 
         Times are in seconds from the start of the recording as it is now
         (after any earlier slicing). ``end_seconds=None`` keeps everything up
-        to the end. After slicing, the recording's times count from the new
-        start, and its start time moves later by `start_seconds`: it is
-        stored under its own ``"ventilator:<name>"`` entry in
+        to the end. After slicing, a recording without reader times
+        (``metadata["time"]``) counts its times from the new start; a
+        recording with reader times keeps them, so they start at the time of
+        the first kept sample. Its start time moves later by `start_seconds`:
+        it is stored under its own ``"ventilator:<name>"`` entry in
         `session.start_times`, so the recording stays lined up with the
         other modalities and no other recording moves.
 
@@ -1579,10 +1593,6 @@ class M3Session:
         # to* the reference.
         offsets = offsets_relative_to_reference(configured_offsets, resolved_reference)
         start_time_shifts = shared_clock_shifts(self)
-        total_offsets = {
-            modality: offset + start_time_shifts.get(modality, 0.0)
-            for modality, offset in offsets.items()
-        }
         synchronized: dict[str, Any] = {}
         aligned_event_lists: list[str] = []
         missing_event_lists: list[str] = []
@@ -1593,7 +1603,7 @@ class M3Session:
                 continue
             if not isinstance(events, list):
                 continue
-            synchronized[name] = align_events_by_modality_offset(events, total_offsets)
+            synchronized[name] = on_shared_clock(self, events, offsets)
             aligned_event_lists.append(name)
         for modality, name in ALIGNMENT_EVENT_LISTS.items():
             if name in aligned_event_lists:
@@ -1697,7 +1707,6 @@ class M3Session:
         synchronized = self.processed.get("synchronized")
         if not isinstance(synchronized, dict):
             synchronized = {}
-        start_time_shifts = shared_clock_shifts(self)
         warn_if_not_synchronized(
             self,
             [
@@ -1716,7 +1725,7 @@ class M3Session:
             if not isinstance(stored, list):
                 return stored
             breaths: list[BreathEvent] = stored
-            return align_events_by_modality_offset(breaths, start_time_shifts)
+            return on_shared_clock(self, breaths)
 
         self.linked_breaths = link_breaths_by_time(
             {
@@ -2008,16 +2017,14 @@ class M3Session:
             else float(ventilator_breath_width_seconds)
         )
         duration_seconds = infer_ventilator_duration(ventilator, fs)
-        return [
-            normalize_ventilator_breath(
-                detection,
-                fs=fs,
-                width_seconds=width_seconds,
-                duration_seconds=duration_seconds,
-                time=infer_ventilator_time(ventilator),
-            )
-            for detection in iter_ventilator_detections(detections)
-        ]
+        return normalize_ventilator_breaths(
+            detections,
+            fs=fs,
+            width_seconds=width_seconds,
+            duration_seconds=duration_seconds,
+            time=infer_ventilator_time(ventilator),
+            recording=ventilator_recording_name(ventilator),
+        )
 
 
 def _coerce_metadata(

@@ -11,8 +11,7 @@ import numpy as np
 from m3resp.core.session import M3Session
 from m3resp.data.event_data import IntervalData
 from m3resp.data.events import BreathEvent
-from m3resp.synchronization.alignment import align_events_by_modality_offset
-from m3resp.synchronization.start_times import on_clock_of, shared_clock_shifts
+from m3resp.synchronization.start_times import on_clock_of, on_shared_clock
 from m3resp.visualization import _plotly_figures
 from m3resp.visualization._plotly_figures import EventOverlay, LinePanel
 
@@ -412,9 +411,8 @@ def _after_synchronization_events(
 
     if synchronized:
         return synchronized
-    shifts = shared_clock_shifts(session)
     return {
-        name: align_events_by_modality_offset(events, shifts)
+        name: on_shared_clock(session, events)
         for name, events in session.events.items()
         if isinstance(events, list)
     }

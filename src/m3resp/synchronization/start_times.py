@@ -17,9 +17,10 @@ synchronization plot:
 "Own first time" is the time of the recording's first sample on its own
 clock. EIT files carry the time of day (a Draeger file can start at
 36528.6 s), and so does ventilator data from an EIT file, which has the EIT
-frame times. A reader can give the times of any recording in
-``metadata["time"]``. Without such times the samples are counted from 0 s.
-The own first time is taken off before the start time is added.
+frame times. A ventilator reader can give the times of its recording in
+``metadata["time"]``. Without such times the samples are counted from 0 s,
+and EMG samples are always counted from 0 s. The own first time is taken off
+before the start time is added.
 
 A ventilator recording that arrived inside the EIT or EMG file was taken on
 that file's clock, so it uses that modality's start time rather than a start
@@ -29,16 +30,21 @@ Standalone ventilator recordings (each with a clock of its own) use the
 ``"ventilator"`` start time, unless one has its own entry under
 ``"ventilator:<name>"`` - for example when a ventilator export and a
 separate monitor export were started at different moments.
+
+Each ventilator breath names the loaded recording it was found in, in its
+metadata under ``"recording"``. `on_shared_clock` and `on_clock_of` move it
+by the start time and own first time of that recording.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from m3resp.data.events import Interval
+from m3resp.adapters.ventilator_adapter import RECORDING_KEY
+from m3resp.data.events import Event, Interval
 from m3resp.modalities.names import VENTILATOR, normalize_modality
 from m3resp.modalities.ventilator import (
     ventilator_clock,
@@ -47,7 +53,8 @@ from m3resp.modalities.ventilator import (
     ventilator_recordings,
 )
 from m3resp.synchronization.alignment import (
-    align_events_by_modality_offset,
+    _event_modality,
+    align_events_manual_offset,
     ventilator_start_key,
 )
 
@@ -101,10 +108,11 @@ def own_first_time(session: M3Session, modality: str, name: str | None = None) -
     """Time of the recording's first sample, on the recording's own clock (s).
 
     For EIT, the first value of the loaded time axis, which is often the time
-    of day. For EMG and ventilator data, the first value of the time axis that
-    the reader gave in ``metadata["time"]``, for example the EIT frame times
-    of ventilator data from an EIT file. Without such times the samples are
-    counted from 0, so the first time is 0.0.
+    of day. For ventilator data, the first value of the time axis that the
+    reader gave in ``metadata["time"]``, for example the EIT frame times of
+    ventilator data from an EIT file; without such times the samples are
+    counted from 0, so the first time is 0.0. For EMG, 0.0: the EMG signals
+    and breaths use index / fs.
 
     Args:
         session (M3Session): The session with the recordings.
@@ -125,12 +133,11 @@ def own_first_time(session: M3Session, modality: str, name: str | None = None) -
             if first is not None:
                 return first
         return 0.0
-    if modality == VENTILATOR:
-        recording, _ = ventilator_recording(session, name)
-        payload = ventilator_payload(recording) if recording is not None else None
-        metadata = (payload or {}).get("metadata") or {}
-    else:
-        metadata = getattr(getattr(session, "emg", None), "metadata", None) or {}
+    if modality != VENTILATOR:
+        return 0.0
+    recording, _ = ventilator_recording(session, name)
+    payload = ventilator_payload(recording) if recording is not None else None
+    metadata = (payload or {}).get("metadata") or {}
     first = _first_time(metadata.get("time"))
     return 0.0 if first is None else first
 
@@ -165,20 +172,87 @@ def shared_clock_shifts(session: M3Session) -> dict[str, float]:
     return {modality: shared_clock_shift(session, modality) for modality in MODALITIES}
 
 
+def event_clock_shift(session: M3Session, event: Event | Interval) -> float:
+    """`shared_clock_shift` of the recording that `event` came from.
+
+    For a ventilator event, the recording is the one named in its metadata
+    under ``"recording"``. Without a name, or when no recording with that
+    name is loaded, it is the primary ventilator recording.
+
+    Args:
+        session (M3Session): Session with the start time of each recording.
+        event (Event | Interval): An event, interval or breath on the clock of
+            its own recording.
+
+    Returns:
+        float: Seconds to add to the times of `event` to put them on the
+            shared clock.
+
+    Raises:
+        TypeError: If `event` is other than an ``Event`` or ``Interval``.
+    """
+
+    modality = normalize_modality(_event_modality(event))
+    name = None
+    if modality == VENTILATOR:
+        name = (event.metadata or {}).get(RECORDING_KEY)
+        if name not in (getattr(session, "ventilators", {}) or {}):
+            name = None
+    return shared_clock_shift(session, modality, name)
+
+
+def on_shared_clock(
+    session: M3Session,
+    events: Sequence[Event | Interval],
+    offsets_seconds: Mapping[str, float] | None = None,
+) -> list[Any]:
+    """Return copies of events or intervals with their times on the shared clock.
+
+    Each copy is moved by `event_clock_shift`, plus the offset of its
+    modality in `offsets_seconds`.
+
+    Args:
+        session (M3Session): Session with the start time of each recording.
+        events (Sequence[Event | Interval]): Events, intervals or breaths,
+            each on the clock of its own recording.
+        offsets_seconds (Mapping[str, float] | None): Extra seconds to add,
+            by modality. A modality that is missing adds 0 s.
+
+    Returns:
+        list[Any]: One copy per event, in input order, with its times in
+            seconds on the shared clock.
+
+    Raises:
+        TypeError: If an item is other than an ``Event`` or ``Interval``.
+    """
+
+    offsets = {
+        normalize_modality(modality): float(offset)
+        for modality, offset in (offsets_seconds or {}).items()
+    }
+    moved: list[Any] = []
+    for event in events:
+        modality = normalize_modality(_event_modality(event))
+        shift = event_clock_shift(session, event) + offsets.get(modality, 0.0)
+        moved.extend(align_events_manual_offset([event], shift))
+    return moved
+
+
 def on_clock_of(
     session: M3Session, events: Sequence[Interval], modality: str
 ) -> list[Any]:
     """Return copies of intervals or breaths with their times on the clock of `modality`.
 
-    Each interval has its times on the clock of its own modality. The shift
-    of an interval is ``shared_clock_shift(its modality) - shared_clock_shift(modality)``,
+    Each interval has its times on the clock of its own recording. The shift
+    of an interval is ``event_clock_shift(interval) - shared_clock_shift(modality)``,
     so intervals of `modality` keep their times. A ventilator interval uses
-    the shift of the primary ventilator recording.
+    the shift of the recording named in its metadata (see
+    `event_clock_shift`).
 
     Args:
         session (M3Session): Session with the start time of each recording.
         events (Sequence[Interval]): Intervals or breaths, each on the clock
-            of its modality.
+            of its own recording.
         modality (str): The modality whose clock the times are moved to, for
             example ``"eit"``.
 
@@ -188,11 +262,11 @@ def on_clock_of(
     """
 
     target = shared_clock_shift(session, modality)
-    shifts = {
-        own: shared_clock_shift(session, own) - target
-        for own in {normalize_modality(event.modality) for event in events}
-    }
-    return align_events_by_modality_offset(events, shifts)
+    return on_shared_clock(
+        session,
+        events,
+        {own: -target for own in {_event_modality(event) for event in events}},
+    )
 
 
 def shift_trace(trace: dict[str, Any], shift: float) -> dict[str, Any]:

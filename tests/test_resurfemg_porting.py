@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-import sys
 import warnings
 from pathlib import Path
 from typing import Any
@@ -356,25 +355,16 @@ def _snapshot(title, ylabel, before_time, before_values, after_time, after_value
     }
 
 
-def test_synchronization_comparison_uses_raw_sync_snapshots_when_available(
-    monkeypatch,
-):
+def test_synchronization_comparison_uses_raw_sync_snapshots_when_available():
     """Raw-sync path: traces come from the stored snapshots, and event markers
-    are moved onto the shared clock with ``shared_clock_shifts``, the same
-    shift the "after" snapshots were built with.
+    are moved onto the shared clock by the start time of their recording, the
+    same shift the "after" snapshots were built with.
     """
     plt = pytest.importorskip("matplotlib.pyplot")
 
-    # EMG starts 2 ms later on the shared clock. Patch the name where the
-    # plotting module looks it up, without hard-coding the module path.
-    plotting_module = sys.modules[plot_synchronization_comparison.__module__]
-    monkeypatch.setattr(
-        plotting_module,
-        "shared_clock_shifts",
-        lambda session: {"emg": -0.002, "eit": 0.0, "vent": 0.0},
-    )
-
     session = M3Session()
+    # EMG starts 2 ms earlier on the shared clock.
+    session.start_times["emg"] = -0.002
     session.processed["raw_synchronization"] = {
         # "after" = "before" shifted by -0.002 s and cropped to the overlap.
         "emg": _snapshot(
