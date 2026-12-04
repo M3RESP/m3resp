@@ -129,6 +129,10 @@ The step `metric.interval_cv` is now `metric.interval_durations` (#195). Next to
 
 The session, the recordings, the signals, the breaths and events, the values per breath, the pixel maps and masks, the parameters, the quality flags and the collections print as one line of at most 79 characters, with the name and the main values, for example `IntervalData('continuous_tivs', eit, 13 intervals, 13 values)`. Each collection has `names` (the names of its items, each once) and `summary()` (one line per item), and `M3Session.summary()` lists the recordings, the collections, the event lists and the number of linked breaths (#175).
 
+### Timing errors in Draeger files
+
+The Draeger reader keeps the frames with a timing error as the `EventData` `"timing_errors_(draeger)"` (category `"timing_error"`, one event at the time of each frame), and gives one `RuntimeWarning` per file with their number. `session.preprocess_eit` adds the quality flag `"no_timing_errors"` (severity `"warning"`) for a Draeger recording: it fails when one or more frames have a timing error, with the number in `value` and the times in `metadata["times"]`. `m3resp.eit.processing.timing_error_flag` gives the same flag for the marks of any recording (#159).
+
 ### Changes in the EIT readers and the breath detection
 
 - `find_breaths` removes every valley at the start or the end of the waveform that the edge can cut off, also when there are several, as in unfiltered data. The tutorial recording `m3resp_multimodal_1_eit_draeger.bin` gives 12 breaths, and the last one ends at 55.7 s (#177).

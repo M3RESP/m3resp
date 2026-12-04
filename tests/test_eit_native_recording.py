@@ -50,8 +50,16 @@ def _assert_native_matches_sequence(native: EITFileData, sequence) -> None:
         np.testing.assert_array_equal(signal.values, data.values)
         np.testing.assert_array_equal(signal.time, data.time)
         assert signal.unit == data.unit
-    assert list(native.events) == list(sequence.sparse_data)
-    for key, marks in native.events.items():
+    # Only m3resp keeps the Draeger timing errors.
+    events = {
+        key: marks
+        for key, marks in native.events.items()
+        if key != "timing_errors_(draeger)"
+    }
+    assert list(events) == [
+        key for key in sequence.sparse_data if key != "timing_errors_(draeger)"
+    ]
+    for key, marks in events.items():
         data = sequence.sparse_data[key]
         np.testing.assert_array_equal([e.time for e in marks.events], data.time)
         if data.values is not None:
