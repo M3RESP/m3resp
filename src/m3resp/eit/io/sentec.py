@@ -107,16 +107,16 @@ def read_sentec(
 
     Raises:
         ValueError: If ``first_frame`` is at or after the number of frames in
-            the file, the time stamps do not increase, their steps differ by
-            more than 0.1 % (``check_loaded_time_axis``), the sample
-            frequency in the file differs from the time stamps by more than
-            0.1 %, or one frame is read from a file that states no sample
-            frequency.
+            the file, the time stamps do not increase, the sample frequency
+            in the file differs from the time stamps by more than 0.1 %
+            (``check_loaded_time_axis``), or one frame is read from a file
+            that states no sample frequency.
         OSError: If the size of an image does not match its width and height.
 
     Warns:
         RuntimeWarning: If fewer than ``max_n_frames`` frames are read.
-        UserWarning: If the time stamps have gaps.
+        UserWarning: If the time stamps have gaps, or steps that differ from
+            the median step by more than 0.1 %.
     """
     path = Path(path)
     time: list[float] = []

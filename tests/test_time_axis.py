@@ -46,14 +46,15 @@ def test_times_that_do_not_increase_raise() -> None:
         check_loaded_time_axis(time, FS, name="file.bin")
 
 
-@pytest.mark.parametrize(("error", "raises"), [(0.0005, False), (0.002, True)])
-def test_a_step_is_uneven_above_one_in_a_thousand(error: float, raises: bool) -> None:
+@pytest.mark.parametrize(("error", "warns"), [(0.0005, False), (0.002, True)])
+def test_a_step_is_uneven_above_one_in_a_thousand(error: float, warns: bool) -> None:
     time = _time()
     time[50:] += error / FS
 
-    if raises:
-        with pytest.raises(ValueError, match="1 steps differ from the median step"):
-            check_loaded_time_axis(time, FS, name="file.bin")
+    if warns:
+        with pytest.warns(UserWarning, match="is not even: 1 uneven steps"):
+            report = check_loaded_time_axis(time, FS, name="file.bin")
+        assert report.uneven_steps == 1
     else:
         assert check_loaded_time_axis(time, FS, name="file.bin").is_even
 
