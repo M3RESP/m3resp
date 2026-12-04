@@ -87,7 +87,7 @@ steps:
   - uses: eit.detect_breaths
     in: { signal: global_impedance }
 
-  - uses: metric.interval_cv
+  - uses: metric.interval_durations
     in: { intervals: breath_intervals }
     out: { cv: breath_duration_cv }
 ```
