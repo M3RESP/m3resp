@@ -458,8 +458,9 @@ class M3Session:
         variant name, or ``'default'`` when omitted. The default result is
         also stored in ``session.processed['eit']``. The preprocessing
         (``m3resp.eit.processing.preprocess.preprocess_eit_recording``) adds
-        the global impedance waveforms, the rates, the values per breath and
-        quality flags to the session's collections. Per-breath results reuse
+        the global impedance waveforms, the rates, the values per breath, the
+        functional impedance and the lung space mask (with ``lung_space``)
+        and quality flags to the session's collections. Per-breath results reuse
         breaths stored under the matching variant's event key.
 
         Args:
@@ -1821,7 +1822,10 @@ class M3Session:
     def _extend_typed_collections_from_eit(
         self, preprocessed: dict[str, Any], *, event_key: str = "eit_breaths"
     ) -> None:
-        """Add EIT signals, rates, values per breath and quality flags to the session.
+        """Add EIT signals, rates, values per breath, the lung space and quality flags.
+
+        The functional impedance goes to ``self.signals`` and the lung space
+        mask to ``self.pixel_masks``.
 
         Per-breath values reuse matching breaths already stored under
         ``event_key``.
@@ -1829,9 +1833,13 @@ class M3Session:
 
         raw_waveform = preprocessed.get("raw_global_impedance")
         filtered_waveform = preprocessed.get("filtered_global_impedance")
-        for signal in (raw_waveform, filtered_waveform):
+        functional = preprocessed.get("functional_impedance")
+        for signal in (raw_waveform, filtered_waveform, functional):
             if signal is not None:
                 self.signals.add(signal)
+        lung_space_mask = preprocessed.get("lung_space_mask")
+        if lung_space_mask is not None:
+            self.pixel_masks.add(lung_space_mask)
         for name in ("respiratory_rate", "heart_rate"):
             rate = preprocessed.get(f"{name}_hz")
             if rate is not None:
