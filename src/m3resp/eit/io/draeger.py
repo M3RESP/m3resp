@@ -45,6 +45,8 @@ Modified for M3RESP:
       software versions, SW 1.2 and SW 1.3.
     - A breath flag other than -1, 0 or 1 gives one warning for each file,
       with the values and their number of frames.
+    - The reader gives no global impedance waveform. The file holds none;
+      ``global_impedance`` in ``m3resp.eit.processing`` sums the pixels.
     - The frames with a timing error are kept as the ``EventData``
       ``"timing_errors_(draeger)"``, and the file gives one warning with
       their number.
@@ -109,8 +111,8 @@ def read_draeger(
             ``None`` reads up to the end of the file.
 
     Returns:
-        EITFileData: The pixel impedance, the global impedance, the Medibus
-            waveforms, the breath minima and maxima found by the device, the
+        EITFileData: The pixel impedance, the Medibus waveforms, the
+            breath minima and maxima found by the device, the
             event markers and the frames with a timing error. Time is in
             seconds of the day.
 
@@ -233,17 +235,6 @@ def read_draeger(
     )
     signals = _convert_medibus_data(
         medibus_data, medibus_fields, time, sample_frequency
-    )
-    signals["global_impedance_(raw)"] = Signal(
-        values=np.nansum(pixel_impedance, axis=(1, 2)),
-        time=time,
-        sample_frequency=sample_frequency,
-        unit="a.u.",
-        name="Global impedance (raw)",
-        modality="eit",
-        category="impedance",
-        channel="global_impedance",
-        source=VENDOR,
     )
 
     marks = {

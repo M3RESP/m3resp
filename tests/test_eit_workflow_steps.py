@@ -156,19 +156,15 @@ def test_load_step_works_without_eitprocessing_and_matches_declared_writes(
 
     result = load(session, file_path="fake.bin", vendor="draeger")
 
-    assert set(get_step("eit.load").writes) <= set(result)
-    assert result["raw_global_impedance"].modality == "eit"
+    assert set(get_step("eit.load").writes) <= set(result) == {"raw_eit"}
     assert session.signals.for_modality("eit")
 
-    # Both impedances are signals from the moment the file is read, and the
-    # channel is what tells them apart.
     pixel_signal = result["raw_eit"]
     assert pixel_signal.modality == "eit"
     assert pixel_signal.category == "impedance"
     assert pixel_signal.channel == "pixel_impedance"
     assert pixel_signal.processing_state == "raw"
     assert {signal.channel for signal in session.signals.for_modality("eit")} == {
-        "global_impedance",
         "pixel_impedance",
     }
 

@@ -266,8 +266,7 @@ def test_workflow_raw_signals_record_the_vendor_source(recording):
     session.load_eit(data.paths[0], vendor=data.vendor)
     outputs = _loaded_recording_outputs(session)
     assert outputs["raw_eit"].source == data.vendor
-    assert outputs["raw_global_impedance"].source == data.vendor
-    assert set(outputs) == {"raw_eit", "raw_global_impedance"}
+    assert set(outputs) == {"raw_eit"}
 
 
 def test_sentec_loading_sums_native_pixels(monkeypatch):

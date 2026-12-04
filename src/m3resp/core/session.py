@@ -528,7 +528,7 @@ class M3Session:
         variant name, or ``'default'`` when omitted. The default result is
         also stored in ``session.processed['eit']``. The preprocessing
         (``m3resp.eit.processing.preprocess.preprocess_eit_recording``) adds
-        the global impedance waveforms, the rates, the values per breath, the
+        the global impedance of the filtered pixel impedance, the rates, the values per breath, the
         functional impedance and the lung space mask (with ``lung_space``)
         and quality flags to the session's collections. For a file that
         stores timing errors (Draeger), the flag ``"no_timing_errors"`` fails
@@ -1903,10 +1903,9 @@ class M3Session:
         ``event_key``.
         """
 
-        raw_waveform = preprocessed.get("raw_global_impedance")
         filtered_waveform = preprocessed.get("filtered_global_impedance")
         functional = preprocessed.get("functional_impedance")
-        for signal in (raw_waveform, filtered_waveform, functional):
+        for signal in (filtered_waveform, functional):
             if signal is not None:
                 self.signals.add(signal)
         lung_space_mask = preprocessed.get("lung_space_mask")

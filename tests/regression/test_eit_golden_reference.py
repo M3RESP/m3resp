@@ -37,7 +37,10 @@ from reference.eitprocessing._sentec import sentec_with_stated_frequency
 
 from m3resp.core.session import M3Session
 from m3resp.data import PixelBreaths
-from m3resp.eit.processing import pixel_end_expiratory_lung_impedance
+from m3resp.eit.processing import (
+    global_impedance,
+    pixel_end_expiratory_lung_impedance,
+)
 from m3resp.workflows.engine import run_workflow
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -318,7 +321,7 @@ def test_m3resp_global_impedance_matches_golden(
 ) -> None:
     result = m3resp_results[dataset]
     golden = _golden(dataset, "global_impedance")
-    raw = result.value("raw_global_impedance")
+    raw = global_impedance(result.value("raw_eit"))
     assert_matches(raw.time, golden["raw/time"], "raw/time")
     assert_matches(raw.values, golden["raw/values"], "raw/values")
     filtered = result.value("global_impedance")

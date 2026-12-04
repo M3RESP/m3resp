@@ -46,6 +46,10 @@ Modified for M3RESP:
       with a ValueError (an empty list is unpacked); it returns no breaths
       when the file has fewer than 2 minima from the start.
     - The results for all other inputs are unchanged by the two fixes.
+    - The reader gives no global impedance waveform. The file holds none;
+      ``global_impedance`` in ``m3resp.eit.processing`` sums the pixels.
+      ``_make_breaths`` uses the sum of the pixels to compare the minima
+      and maxima.
     - Docstrings and comments are reworded.
 
 The original copyright and license notices are retained per Apache-2.0 §4.
@@ -100,8 +104,8 @@ def read_timpel(
             ``None`` reads up to the end of the file.
 
     Returns:
-        EITFileData: The pixel impedance, the global impedance, the airway pressure,
-            flow and volume, the minima, maxima and QRS complexes found by
+        EITFileData: The pixel impedance, the airway pressure, flow and
+            volume, the minima, maxima and QRS complexes found by
             the device, and the breaths made from the minima and maxima.
             Time is in seconds from the first line of the file.
 
@@ -185,18 +189,6 @@ def read_timpel(
 
     global_impedance = np.nansum(pixel_impedance, axis=(1, 2))
     signals = {
-        "global_impedance_(raw)": Signal(
-            values=global_impedance,
-            time=time,
-            sample_frequency=sample_frequency,
-            unit="a.u.",
-            name="Global impedance",
-            metadata={"description": "Global impedance calculated from raw EIT data"},
-            modality="eit",
-            category="global_impedance",
-            channel="global_impedance",
-            source=VENDOR,
-        ),
         "airway_pressure_(timpel)": _waveform(
             data[:, 1024],
             time,

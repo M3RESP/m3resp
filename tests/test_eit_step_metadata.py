@@ -164,7 +164,6 @@ _IMAGE_ARTIFACTS = {
     ("eit.roi_tiv_lungspace", "eit_data"),
 }
 _WAVEFORM_ARTIFACTS = {
-    ("eit.load", "raw_global_impedance"),
     ("eit.global_impedance", "global_impedance"),
     ("eit.regional_impedance", "regional_impedance"),
     ("eit.functional_impedance", "functional_impedance"),

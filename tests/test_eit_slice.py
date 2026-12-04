@@ -229,8 +229,5 @@ def test_steps_after_the_slice_step_read_the_cut_recording(tmp_path):
         for signal in session.signals.items
         if signal.modality == "eit" and signal.processing_state == "raw"
     ]
-    assert sorted(signal.channel for signal in raw_signals) == [
-        "global_impedance",
-        "pixel_impedance",
-    ]
+    assert [signal.channel for signal in raw_signals] == ["pixel_impedance"]
     assert all(len(signal.values) == 60 for signal in raw_signals)
