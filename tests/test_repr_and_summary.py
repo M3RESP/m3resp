@@ -28,6 +28,7 @@ from m3resp.data import (
     TimeSeries,
 )
 from m3resp.data._display import MAX_REPR_LENGTH
+from m3resp.modalities.ventilator import VentilatorRecording
 
 DRAEGER_FILE = Path(__file__).parent / "data" / "draeger_synthetic_draeger_20Hz.bin"
 
@@ -235,3 +236,19 @@ class TestSession:
         assert lines[1] == f"  {session.eit!r}"
         assert f"  {session.signals!r}" in lines
         assert "  events: eit_breaths" in lines
+
+    def test_a_directly_set_ventilator_and_the_linked_breaths_are_listed(self):
+        session = M3Session()
+        session.ventilator = VentilatorRecording(
+            data={"array": np.zeros((3, 10)), "metadata": {"fs": 10.0}},
+            path=Path("vent.txt"),
+        )
+        session.linked_breaths = [
+            LinkedBreath(breaths={"ventilator": BreathEvent("ventilator", 0.0, 1.0)})
+        ]
+
+        lines = session.summary().splitlines()
+
+        assert lines[0].startswith("M3Session(ventilator")
+        assert f"  {session.ventilator!r}" in lines
+        assert "  1 linked breath" in lines

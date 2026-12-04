@@ -57,13 +57,16 @@ Each object prints as one short line: its name and the few values that tell it a
 
 ```python
 session                   # M3Session(eit + ventilator, 3 signals, 1 event list, ...)
-session.interval_data     # IntervalDataCollection(4 items: continuous_tivs, ...)
+session.interval_data
+# IntervalDataCollection(4 items: continuous_tivs, continuous_eelis, pixel_ti...)
 session.interval_data.names
 # ['continuous_tivs', 'continuous_eelis', 'pixel_tivs', 'pixel_eelis']
 print(session.interval_data.summary())
-# IntervalDataCollection(4 items: continuous_tivs, ...)
+# IntervalDataCollection(4 items: continuous_tivs, continuous_eelis, pixel_ti...)
 #   IntervalData('continuous_tivs', eit, 12 intervals, 12 values)
-#   ...
+#   IntervalData('continuous_eelis', eit, 12 intervals, 12 values)
+#   IntervalData('pixel_tivs', eit, 12 intervals, 12 values)
+#   IntervalData('pixel_eelis', eit, 12 intervals, 12 values)
 print(session.summary())  # the recordings, the collections and the event lists
 ```
 
