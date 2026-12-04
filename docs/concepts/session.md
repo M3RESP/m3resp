@@ -35,7 +35,7 @@ M3Resp reads EIT files, sums global and regional impedance, slices EIT data, fin
 | `session.events` | `detect_eit_breaths`, `detect_emg_breaths`, `detect_ventilator_breaths`, `add_events` | Lists of {doc}`breaths and events <events-and-breaths>`, by name |
 | `session.parameter_results` | `preprocess_eit`, `postprocess_emg`, `compute_breath_timing_parameters` | {doc}`Parameters <parameters>` |
 | `session.interval_data` | `preprocess_eit` and the EIT workflow steps | Values per breath, for example TIV and EELI |
-| `session.pixel_masks` | The EIT lung region workflow steps | {doc}`Pixel masks <pixel-maps>` |
+| `session.pixel_masks` | `preprocess_eit` with `lung_space`, and the EIT lung region workflow steps | {doc}`Pixel masks <pixel-maps>` |
 | `session.quality` | `preprocess_eit`, `postprocess_emg` | {doc}`Quality flags <quality>` |
 | `session.linked_breaths` | `link_breaths` | {doc}`Linked breaths <synchronization>` |
 | `session.start_times` | `synchronize_raw_modalities`, the `slice_*` methods | The {term}`start time` of each recording on the shared clock, in seconds |
