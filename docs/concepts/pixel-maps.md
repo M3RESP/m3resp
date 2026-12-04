@@ -98,6 +98,17 @@ Two masks of the same shape combine pixel by pixel. The name of the result comes
 | `a + b` | In one mask or in both | Added, up to 1 | `"a or b"` |
 | `a - b` | In `a` and not in `b` | The weight of `b` subtracted, down to 0; a pixel at 0 becomes NaN | `"a without b"` |
 
+The set operators treat every pixel that is not NaN as part of the mask, also a pixel of weight 0, and keep the weights. Each operator has a method with the same result, which is easier to use in a loop:
+
+| Operator | Method | Pixels of the result | Weights | Name |
+|---|---|---|---|---|
+| `a \| b` | `a.union(b)` | In one mask or in both | The larger weight | `"a or b"` |
+| `a & b` | `a.intersection(b)` | In both masks | The smaller weight | `"a and b"` |
+| `a ^ b` | `a.symmetric_difference(b)` | In exactly one mask | The weight of that mask | `"a xor b"` |
+| `a - b` | `a.difference(b)` | In `a` and not in `b` | As `a - b` above | `"a without b"` |
+
+For masks of 1 and NaN, `a | b` equals `a + b` and `a & b` equals `a * b`.
+
 `is_weighted` is `True` when a pixel holds a number other than NaN or 1. `PixelMaskCollection.combine("sum", name=...)` adds all masks of a collection and `combine("product", name=...)` multiplies them. `PixelMaskCollection.apply(data)` applies each mask to the same data and gives a dictionary with the mask names as keys.
 
 `lung.apply(data)` multiplies the last two axes of a NumPy array, a `Signal` or a `PixelMap` by the mask and returns the same kind of object. A masked `Signal` or `PixelMap` keeps its other fields. The image size must match the mask size.
