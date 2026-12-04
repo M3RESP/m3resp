@@ -24,6 +24,7 @@ from m3resp.core.exceptions import (
 )
 from m3resp.core.metadata import SessionMetadata
 from m3resp.core.provenance import ProvenanceRecord, record
+from m3resp.data.breaths import as_breath_events
 from m3resp.data.collections import (
     IntervalDataCollection,
     ParameterResultCollection,
@@ -41,7 +42,6 @@ from m3resp.data.linked_breath import LinkedBreath
 from m3resp.data.parameters import ParameterResult
 from m3resp.data.processing import ProcessingHistory
 from m3resp.data.quality import QualityFlag
-from m3resp.eit.processing.breath_inputs import breath_intervals_to_breath_events
 from m3resp.eit.processing.preprocess import (
     PER_BREATH_KEYS,
     preprocess_eit_recording,
@@ -169,7 +169,9 @@ def _eit_breaths_of(data: Any, **kwargs: Any) -> list[BreathEvent]:
             "`preprocess_eit()`. Pass `detector=callable` to normalize "
             "custom detections."
         )
-    return breath_intervals_to_breath_events(data["breath_intervals"])
+    return as_breath_events(
+        data["breath_intervals"], modality="eit", function="detect_eit_breaths"
+    )
 
 
 def _eit_event_key(variant: str | None) -> str:
@@ -1849,7 +1851,11 @@ class M3Session:
         ]
         if results:
             breaths = reuse_matching_breaths(
-                breath_intervals_to_breath_events(preprocessed["breath_intervals"]),
+                as_breath_events(
+                    preprocessed["breath_intervals"],
+                    modality="eit",
+                    function="preprocess_eit",
+                ),
                 self.get_events(event_key, None),
             )
             for result in results:

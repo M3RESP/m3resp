@@ -12,19 +12,13 @@ give one map of TIV or EELI values per breath, one value for each pixel.
 ``find_pixel_breaths`` finds the breaths of each pixel from the global
 breaths. ``mean_breath_image`` gives the mean pixel TIV or pixel amplitude over
 the breaths in a time window, for example the minute image. ``butterworth_filter_pixels`` filters each pixel of the pixel impedance along time with a
-Butterworth filter. ``breath_intervals_to_breath_events`` and
-``breaths_to_interval_data`` change EIT breaths between a list of
-``BreathEvent`` objects and an ``IntervalData``. ``preprocess_eit_recording`` runs
+Butterworth filter. ``preprocess_eit_recording`` runs
 these calculations in one call on a loaded recording.
 """
 
 from m3resp.eit.processing.breath_detection import (
     BreathDetectionSettings,
     find_breaths,
-)
-from m3resp.eit.processing.breath_inputs import (
-    breath_intervals_to_breath_events,
-    breaths_to_interval_data,
 )
 from m3resp.eit.processing.butterworth import (
     MAX_EIT_BUTTERWORTH_ORDER,
@@ -58,8 +52,6 @@ __all__ = [
     "TIV_METHODS",
     "BreathDetectionSettings",
     "RateDetectionSettings",
-    "breath_intervals_to_breath_events",
-    "breaths_to_interval_data",
     "butterworth_filter_pixels",
     "detect_rates",
     "end_expiratory_lung_impedance",

@@ -13,11 +13,14 @@ from __future__ import annotations
 from typing import Any, Literal, Protocol, cast
 
 from m3resp.data import Signal
+from m3resp.data.breaths import breaths_to_interval_data
+from m3resp.eit.processing.breath_detection import (
+    METHOD as BREATH_DETECTION_METHOD,
+)
 from m3resp.eit.processing.breath_detection import (
     BreathDetectionSettings,
     find_breaths,
 )
-from m3resp.eit.processing.breath_inputs import breaths_to_interval_data
 from m3resp.eit.processing.butterworth import butterworth_filter_pixels
 from m3resp.eit.processing.eeli import (
     end_expiratory_lung_impedance,
@@ -223,7 +226,9 @@ def preprocess_eit_recording(
                 minimum_duration=breath_min_duration_seconds
             ),
         )
-        breath_intervals = breaths_to_interval_data(breaths)
+        breath_intervals = breaths_to_interval_data(
+            breaths, modality="eit", method=BREATH_DETECTION_METHOD
+        )
         if compute_continuous_tiv:
             continuous_tiv = tidal_impedance_variation(
                 filtered_global_impedance, breaths=breaths, name="continuous_tivs"

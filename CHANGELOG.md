@@ -110,6 +110,17 @@ The step `metric.interval_cv` is now `metric.interval_durations` (#195). Next to
 
 `PixelMask` has the set operators `a | b` (union), `a & b` (intersection) and `a ^ b` (symmetric difference), and the methods `union`, `intersection`, `symmetric_difference` and `difference` (the same as `a - b`). Every pixel that is not NaN is part of a mask, also a pixel of weight 0. The union keeps the larger weight, the intersection the smaller weight, and the symmetric difference the weight of the one mask that holds the pixel. For masks of 1 and NaN, `a | b` equals `a + b` and `a & b` equals `a * b` (#181).
 
+### One module for the breaths of all modalities
+
+`m3resp.data.breaths` holds the breath functions of all modalities, with the modality and the method as arguments (#182):
+
+- `as_breath_events` returns breaths from a list, a tuple or an `IntervalData` as `BreathEvent`s. It takes the place of `breath_intervals_to_breath_events` and `given_breath_events` of `m3resp.eit.processing.breath_inputs`.
+- `breaths_to_interval_data` holds the breaths of any modality in an `IntervalData`; `modality` and `method` are required.
+- `check_breaths` and `check_breath_modality` check the type and the modality of breaths.
+- `sample_intervals_to_breath_events` moves here from `m3resp.processing.intervals`.
+
+`m3resp.eit.processing.breath_inputs` is removed, and `m3resp.eit.processing` no longer exports `breath_intervals_to_breath_events` and `breaths_to_interval_data`. `pixel_sign_breaths` is in `m3resp.eit.processing.pixel_breath`.
+
 ### Changes in the EIT readers and the breath detection
 
 - `find_breaths` removes every valley at the start or the end of the waveform that the edge can cut off, also when there are several, as in unfiltered data. The tutorial recording `m3resp_multimodal_1_eit_draeger.bin` gives 12 breaths, and the last one ends at 55.7 s (#177).
