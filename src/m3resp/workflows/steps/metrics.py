@@ -88,9 +88,11 @@ def interval_durations(intervals: Any) -> dict[str, Any]:
             times. Times in seconds.
 
     Returns:
-        dict[str, Any]: ``cv`` (std / mean), and in seconds ``mean``,
-            ``std``, ``median``, ``p05``, ``q1`` (25th percentile), ``q3``
-            (75th percentile) and ``p95``; ``n``, the number of intervals.
+        dict[str, Any]: ``cv`` (std / mean; NaN when the mean is 0, for
+            example for breaths that start and end at the same time), and in
+            seconds ``mean``, ``std``, ``median``, ``p05``, ``q1`` (25th
+            percentile), ``q3`` (75th percentile) and ``p95``; ``n``, the
+            number of intervals.
             Without intervals, all statistics are NaN and ``n`` is 0.
 
     Raises:
@@ -110,7 +112,7 @@ def interval_durations(intervals: Any) -> dict[str, Any]:
     std = float(durations.std())
     percentiles = np.percentile(durations, list(PERCENTILES.values()))
     return {
-        "cv": float(std / mean),
+        "cv": std / mean if mean else float("nan"),
         "mean": mean,
         "std": std,
         **{
