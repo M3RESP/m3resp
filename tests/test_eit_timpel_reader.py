@@ -7,8 +7,10 @@ import os
 import numpy as np
 import pytest
 
-from m3resp.eit.io.timpel import _make_breaths, read_timpel
-from m3resp.eit.processing import global_impedance
+from m3resp.data import EventData, Signal
+from m3resp.data.events import Event
+from m3resp.eit.io.timpel import read_timpel
+from m3resp.eit.processing import breaths_from_device_marks, global_impedance
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 TIMPEL_FILE = os.path.join(TESTS_DIR, "data", "timpel_healthy_volunteer_1_60-120s.txt")
@@ -69,11 +71,41 @@ def _upstream():
     return pytest.importorskip("eitprocessing.datahandling.loading.timpel")
 
 
+def _reference_breaths(time, min_indices, max_indices, gi):
+    """The reference `_make_breaths`, given only the maxima between the minima.
+
+    The reference takes the values of all maxima, then leaves out the maxima
+    before the first and after the last minimum. When it leaves out a maximum
+    before the first minimum, its values and frames of the maxima go out of
+    step, and it can remove the higher of two maxima. With those maxima left
+    out first, it gives the breaths of `breaths_from_device_marks`.
+    """
+
+    min_indices = np.asarray(min_indices, dtype=int)
+    max_indices = np.asarray(max_indices, dtype=int)
+    if len(min_indices):
+        max_indices = max_indices[
+            (max_indices > min_indices[0]) & (max_indices < min_indices[-1])
+        ]
+    _, theirs = _upstream()._make_breaths(time, min_indices, max_indices, gi)
+    return theirs
+
+
 def _upstream_load(path, **kwargs):
     loading = pytest.importorskip("eitprocessing.datahandling.loading")
     if "max_n_frames" in kwargs:
         kwargs["max_frames"] = kwargs.pop("max_n_frames")
     return loading.load_eit_data(path, vendor="timpel", **kwargs)
+
+
+def _device_breaths(ours):
+    """The breaths that m3resp makes from the Timpel minima and maxima."""
+
+    return breaths_from_device_marks(
+        ours.events["minvalues_(timpel)"],
+        ours.events["maxvalues_(timpel)"],
+        global_impedance(ours.pixel_impedance),
+    )
 
 
 def _breath_rows(breaths) -> list[tuple[float, float, float]]:
@@ -105,13 +137,29 @@ def _assert_same_as_upstream(ours, sequence) -> None:
     for label, data in sequence.sparse_data.items():
         times = [e.time for e in ours.events[label].events]
         np.testing.assert_array_equal(times, data.time)
-    assert list(ours.intervals) == list(sequence.interval_data)
-    for label, data in sequence.interval_data.items():
-        intervals = ours.intervals[label].intervals
-        assert [(i.start_time, i.end_time) for i in intervals] == [
-            (i.start_time, i.end_time) for i in data.intervals
-        ]
-        assert _breath_rows(intervals) == _upstream_breath_rows(data.values)
+    # The reference reader makes breaths from the device marks; m3resp makes
+    # them with `breaths_from_device_marks`. The start and end of each breath
+    # are those of the reference reader; the maxima are those of the
+    # reference function with the maxima outside the minima left out first.
+    assert ours.intervals == {}
+    assert list(sequence.interval_data) == ["breaths_(timpel)"]
+    theirs = sequence.interval_data["breaths_(timpel)"]
+    breaths = _device_breaths(ours)
+    assert [(b.start_time, b.end_time) for b in breaths] == [
+        (b.start_time, b.end_time) for b in theirs.values
+    ]
+    time = ours.pixel_impedance.time
+    expected = _reference_breaths(
+        time,
+        np.searchsorted(
+            time, [e.time for e in ours.events["minvalues_(timpel)"].events]
+        ),
+        np.searchsorted(
+            time, [e.time for e in ours.events["maxvalues_(timpel)"].events]
+        ),
+        global_impedance(ours.pixel_impedance).values,
+    )
+    assert _breath_rows(breaths) == _upstream_breath_rows(expected)
 
 
 class TestGoldenFile:
@@ -170,9 +218,9 @@ class TestGoldenFile:
             )
 
     def test_device_breaths(self, ours, golden):
-        breaths = ours.intervals["breaths_(timpel)"].intervals
+        breaths = _device_breaths(ours)
 
-        assert list(ours.intervals) == ["breaths_(timpel)"]
+        assert ours.intervals == {}
         np.testing.assert_array_equal(
             [(b.start_time, b.end_time) for b in breaths],
             golden["interval/breaths_(timpel)/start_end"],
@@ -193,7 +241,7 @@ class TestSameAsEitprocessing:
 
         _assert_same_as_upstream(ours, _upstream_load(path))
         assert np.isnan(ours.pixel_impedance.values[:, 0, 3]).all()
-        assert len(ours.intervals["breaths_(timpel)"]) == 3
+        assert len(_device_breaths(ours)) == 3
 
     @pytest.mark.parametrize(
         ("first_frame", "max_n_frames"), [(0, 30), (10, None), (20, 40), (50, 100)]
@@ -230,12 +278,34 @@ class TestSameAsEitprocessing:
         assert ours.pixel_impedance.n_samples == 70
 
 
-class TestMakeBreaths:
-    """`_make_breaths` gives the breaths of eitprocessing's `_make_breaths`."""
+def _marks(indices, time, category: str) -> EventData:
+    return EventData(
+        name=f"{category}s",
+        modality="eit",
+        events=[
+            Event(name=category, modality="eit", time=float(time[index]))
+            for index in indices
+        ],
+        category=category,
+    )
+
+
+def _make_breaths(time, min_indices, max_indices, gi):
+    """m3resp's breaths, with the arguments of the reference `_make_breaths`."""
+
+    signal = Signal(values=gi, time=time, sample_frequency=50.0, name="gi")
+    return breaths_from_device_marks(
+        _marks(min_indices, time, "minvalue"),
+        _marks(max_indices, time, "maxvalue"),
+        signal,
+    )
+
+
+class TestBreathsFromDeviceMarks:
+    """`breaths_from_device_marks` against eitprocessing's `_make_breaths`."""
 
     @pytest.mark.parametrize("seed", range(40))
     def test_random_minima_and_maxima(self, seed):
-        upstream = _upstream()
         rng = np.random.default_rng(seed)
         n_frames = 200
         time = np.arange(n_frames) / 50
@@ -246,10 +316,11 @@ class TestMakeBreaths:
 
         ours = _make_breaths(time, min_indices, max_indices, gi)
         try:
-            _, theirs = upstream._make_breaths(time, min_indices, max_indices, gi)
+            theirs = _reference_breaths(time, min_indices, max_indices, gi)
         except ValueError:
             # eitprocessing fails when fewer than 2 minima are left; m3resp
-            # gives no breaths there (see the Provenance block of timpel.py).
+            # gives no breaths there (see the Provenance block of
+            # device_breaths.py).
             assert ours == []
         else:
             assert _breath_rows(ours) == _upstream_breath_rows(theirs)
@@ -265,6 +336,57 @@ class TestMakeBreaths:
         )
 
         assert _breath_rows(ours) == _upstream_breath_rows(theirs)
+
+    def test_the_higher_of_two_maxima_is_kept_after_a_maximum_before_the_first_minimum(
+        self,
+    ):
+        upstream = _upstream()
+        time = np.arange(10) / 50
+        # Frame 1 (a maximum before the first minimum) is low, frame 4 is the
+        # higher and frame 6 the lower of the two maxima between the minima.
+        gi = np.array([0, 0, 0, 0, 5, 0, 1, 0, 0, 0], dtype=float)
+        minima, maxima = np.array([2, 8]), np.array([1, 4, 6])
+
+        ours = _make_breaths(time, minima, maxima, gi)
+        _, theirs = upstream._make_breaths(time, minima, maxima, gi)
+
+        assert _breath_rows(ours) == [(time[2], time[4], time[8])]
+        # The reference compares the values of frames 1 and 4 for the maxima
+        # at frames 4 and 6, and keeps frame 6.
+        assert _upstream_breath_rows(theirs) == [(time[2], time[6], time[8])]
+
+    def test_draeger_marks_on_a_signal_with_other_times(self):
+        time = 36000.0 + np.arange(10) / 20
+        gi = np.array([0, 2, 5, 2, 0, 1, 4, 1, 0, 0], dtype=float)
+        signal = Signal(values=gi, time=time, sample_frequency=20.0, name="gi")
+        # Marks a little off the frame times, and one mark after the signal.
+        minima = _marks([0, 4, 8], time + 0.001, "minvalue")
+        maxima = _marks([2, 6], time - 0.001, "maxvalue")
+        maxima.events.append(Event(name="maxvalue", modality="eit", time=36001.0))
+
+        breaths = breaths_from_device_marks(minima, maxima, signal)
+
+        assert _breath_rows(breaths) == [
+            (time[0], time[2], time[4]),
+            (time[4], time[6], time[8]),
+        ]
+        assert all(breath.modality == "eit" for breath in breaths)
+
+    def test_a_frame_that_is_both_minimum_and_maximum_raises(self):
+        time = np.arange(10) / 50
+        gi = np.array([0, 3, 0, 3, 0, 3, 0, 0, 0, 0], dtype=float)
+
+        with pytest.raises(ValueError, match="both a minimum and a maximum"):
+            _make_breaths(time, np.array([0, 2, 4, 6]), np.array([1, 2, 3, 5]), gi)
+
+    def test_pixel_values_raise(self):
+        signal = Signal(
+            values=np.zeros((5, 2, 2)), time=np.arange(5) / 20, name="pixels"
+        )
+        marks = _marks([0, 2, 4], np.arange(5) / 20, "minvalue")
+
+        with pytest.raises(ValueError, match="one value per sample"):
+            breaths_from_device_marks(marks, marks, signal)
 
     def test_fewer_than_two_minima_left_gives_no_breaths(self):
         upstream = _upstream()
@@ -308,7 +430,8 @@ class TestFewFrames:
             ours.pixel_impedance.values, whole.pixel_impedance.values[[first_frame]]
         )
         assert ours.pixel_impedance.time[0] == whole.pixel_impedance.time[first_frame]
-        assert len(ours.intervals["breaths_(timpel)"]) == 0
+        assert ours.intervals == {}
+        assert _device_breaths(ours) == []
         with pytest.raises(IndexError):
             _upstream_load(path, first_frame=first_frame, max_n_frames=max_n_frames)
 

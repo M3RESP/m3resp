@@ -129,6 +129,10 @@ The step `metric.interval_cv` is now `metric.interval_durations` (#195). Next to
 
 The session, the recordings, the signals, the breaths and events, the values per breath, the pixel maps and masks, the parameters, the quality flags and the collections print as one line of at most 79 characters, with the name and the main values, for example `IntervalData('continuous_tivs', eit, 13 intervals, 13 values)`. Each collection has `names` (the names of its items, each once) and `summary()` (one line per item), and `M3Session.summary()` lists the recordings, the collections, the event lists and the number of linked breaths (#175).
 
+### Breaths from the device marks, for each device
+
+`m3resp.eit.processing.breaths_from_device_marks(minima, maxima, signal)` makes EIT breaths from the breath minima and maxima that a Draeger or Timpel device marks (`"minvalues_(draeger)"` and `"maxvalues_(draeger)"`, or the Timpel ones). A breath runs from one minimum to the next, with the maximum between them as its extremum; `signal` (for example `session.eit.raw_global_impedance`) decides which extra minimum or maximum is removed. The Timpel reader no longer gives `"breaths_(timpel)"`. Bug fix: after a maximum before the first minimum, the higher of two maxima between two minima is kept (#163).
+
 ### No automatic global impedance
 
 The Draeger and Timpel readers no longer add the sum of the raw pixels as the waveform `"global_impedance_(raw)"`, and `session.signals` holds no raw global impedance after `eit.load` or `session.preprocess_eit`. `EITRecording.raw_global_impedance` gives this sum on request, for plots before the preprocessing. `eit.load`, `eit.load_custom` and `eit.slice_recording` give only `raw_eit`. The breaths, TIV and EELI use the global impedance of the filtered pixel impedance. `m3resp.eit.processing.global_impedance` and the `eit.global_impedance` step sum the pixels of any pixel impedance (#156).

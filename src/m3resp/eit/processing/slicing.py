@@ -1,4 +1,4 @@
-"""Cut pixel impedance, waveforms, device marks and device breaths together.
+"""Cut pixel impedance, waveforms, device marks and intervals together.
 
 Provenance
 ----------
@@ -68,7 +68,7 @@ def slice_events(data: EventData, start_time: float, end_time: float) -> EventDa
 def interval_indices(
     data: IntervalData, start_time: float, end_time: float
 ) -> list[int]:
-    """Return the indices of the device intervals inside a time window.
+    """Return the indices of the intervals inside a time window.
 
     An interval is kept when its start and its end lie in the window,
     both window ends included. When ``metadata["default_partial_inclusion"]``
@@ -77,7 +77,8 @@ def interval_indices(
     ``start_time``) or the end of the last interval (for ``end_time``).
 
     Args:
-        data (IntervalData): Device intervals, for example Timpel breaths.
+        data (IntervalData): The intervals of the recording, for example
+            breaths.
         start_time (float): Start of the window, in seconds.
         end_time (float): End of the window, in seconds.
 
@@ -123,7 +124,8 @@ def slice_intervals(
     point and its value stay the same.
 
     Args:
-        data (IntervalData): Device intervals, for example Timpel breaths.
+        data (IntervalData): The intervals of the recording, for example
+            breaths.
         start_time (float): Start of the window, in seconds.
         end_time (float): End of the window, in seconds.
 
@@ -158,13 +160,13 @@ def slice_file_data(data: EITFileData, start_index: int, end_index: int) -> EITF
     The waveforms are cut at the same frames as the pixel impedance. Device marks
     are kept from the time of the first kept frame up to the time of the
     last kept frame; a mark at that last time is left out. A complete
-    device breath may end at the last kept frame. For device intervals, a
-    bound of exactly 0 s uses the outer interval bound. Values and times
+    interval may end at the last kept frame. For intervals, a bound of
+    exactly 0 s uses the outer interval bound. Values and times
     are copied; times keep their original values.
 
     Args:
         data (EITFileData): The recording: pixel impedance, waveforms, marks and
-            device breaths.
+            intervals.
         start_index (int): Index of the first frame to keep.
         end_index (int): Index after the last frame to keep.
 

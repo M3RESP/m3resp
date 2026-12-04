@@ -34,8 +34,8 @@ class EITFileData:
         events (dict[str, EventData]): Marks at single times, such as the
             breath minima and maxima found by the device, the event markers
             set by the user and the frames with a timing error.
-        intervals (dict[str, IntervalData]): Stretches of time, such as the
-            breaths found by the device.
+        intervals (dict[str, IntervalData]): Stretches of time that a
+            custom loader gives. The vendor readers give none.
     """
 
     vendor: str
