@@ -111,15 +111,15 @@ def read_draeger(
         OSError: If the file size is not a whole number of frames of a known
             format.
         ValueError: If ``first_frame`` is after the last frame, no frame is
-            left to read, the time does not increase from frame to frame,
-            the steps of the time axis differ by more than 0.1 %, or only one
-            frame is read, which gives no sample frequency.
+            left to read, the time does not increase from frame to frame, or
+            only one frame is read, which gives no sample frequency.
 
     Warns:
         RuntimeWarning: If ``max_n_frames`` is more than the frames left after
             ``first_frame``, a frame has a timing error, or a frame has a
             breath flag other than -1, 0 or 1.
-        UserWarning: If the time axis has gaps (``check_loaded_time_axis``).
+        UserWarning: If the time axis has gaps, or steps that differ from the
+            median step by more than 0.1 % (``check_loaded_time_axis``).
     """
     path = Path(path)
     file_size = path.stat().st_size
