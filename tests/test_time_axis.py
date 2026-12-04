@@ -72,6 +72,22 @@ def test_the_sample_frequency_must_match_the_time_within_one_in_a_thousand(
         check_loaded_time_axis(_time(), sample_frequency, name="file.bin")
 
 
+def test_many_late_frames_load_with_the_estimated_sample_frequency() -> None:
+    # One step in 20 is 30 % long: the mean step is 1.5 % longer than the
+    # median step.
+    steps = np.full(400, 1 / FS)
+    steps[::20] *= 1.3
+    time = np.concatenate([[0.0], np.cumsum(steps)])
+    sample_frequency = estimate_sample_frequency(time, name="file.bin")
+
+    for frequency in (sample_frequency, FS):
+        with pytest.warns(UserWarning, match="20 uneven steps"):
+            check_loaded_time_axis(time, frequency, name="file.bin")
+    assert sample_frequency == 19.7044
+    with pytest.raises(ValueError, match="differs from both"):
+        check_loaded_time_axis(time, 19.5, name="file.bin")
+
+
 def test_a_gap_at_load_gives_a_warning_with_its_place_and_length() -> None:
     time = _with_gap(_time(), at=40, seconds=3.0)
 

@@ -33,7 +33,9 @@ separate monitor export were started at different moments.
 
 Each ventilator breath names the loaded recording it was found in, in its
 metadata under ``"recording"``. `on_shared_clock` and `on_clock_of` move it
-by the start time and own first time of that recording.
+by the start time and own first time of that recording. A breath made from
+a sample index without the reader's times has ``"times_from_zero"`` set in
+its metadata: its own first time is 0 s.
 """
 
 from __future__ import annotations
@@ -43,7 +45,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from m3resp.adapters.ventilator_adapter import RECORDING_KEY
+from m3resp.adapters.ventilator_adapter import RECORDING_KEY, TIMES_FROM_ZERO_KEY
 from m3resp.data.events import Event, Interval
 from m3resp.modalities.names import VENTILATOR, normalize_modality
 from m3resp.modalities.ventilator import (
@@ -177,7 +179,9 @@ def event_clock_shift(session: M3Session, event: Event | Interval) -> float:
 
     For a ventilator event, the recording is the one named in its metadata
     under ``"recording"``. Without a name, or when no recording with that
-    name is loaded, it is the primary ventilator recording.
+    name is loaded, it is the primary ventilator recording. A ventilator
+    event with ``"times_from_zero"`` set in its metadata has times that
+    count from 0 s, so its shift is the start time of the recording.
 
     Args:
         session (M3Session): Session with the start time of each recording.
@@ -195,9 +199,12 @@ def event_clock_shift(session: M3Session, event: Event | Interval) -> float:
     modality = normalize_modality(_event_modality(event))
     name = None
     if modality == VENTILATOR:
-        name = (event.metadata or {}).get(RECORDING_KEY)
+        metadata = event.metadata or {}
+        name = metadata.get(RECORDING_KEY)
         if name not in (getattr(session, "ventilators", {}) or {}):
             name = None
+        if metadata.get(TIMES_FROM_ZERO_KEY):
+            return recording_start_time(session, modality, name)
     return shared_clock_shift(session, modality, name)
 
 

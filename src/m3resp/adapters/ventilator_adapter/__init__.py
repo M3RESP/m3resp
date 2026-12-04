@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from ._breaths import (
     RECORDING_KEY,
+    TIMES_FROM_ZERO_KEY,
     infer_ventilator_duration,
     infer_ventilator_fs,
     infer_ventilator_time,
@@ -84,6 +85,7 @@ __all__ = [
     "RECORDING_KEY",
     "SENTINEL_CUTOFF",
     "SUGGESTED_LOWPASS_HZ",
+    "TIMES_FROM_ZERO_KEY",
     "ChannelSpec",
     "VentilatorAdapter",
     "available_ventilator_channels",

@@ -24,6 +24,11 @@ from ._channels import reader_time
 #: recording, the ventilator signals and the ventilator breaths carry it.
 RECORDING_KEY = "recording"
 
+#: Metadata key of a breath made from a sample index. True when its times
+#: are index / fs and count from 0 s; False when they are the times of the
+#: reader's time axis (``metadata["time"]``).
+TIMES_FROM_ZERO_KEY = "times_from_zero"
+
 
 class _TimeAxis(NamedTuple):
     """The sample times of a recording and the range a breath can cover (s)."""
@@ -141,7 +146,8 @@ def normalize_ventilator_breath(
     Returns:
         BreathEvent: A new breath with modality ``"ventilator"``. For an index,
             ``extremum_time`` is the time of the sample and metadata records
-            the index, sampling rate and window width. For an existing breath,
+            the index, sampling rate and window width, and under
+            ``"times_from_zero"`` whether the times are index / fs. For an existing breath,
             its other fields are retained, including its identifier and
             metadata.
 
@@ -220,6 +226,7 @@ def _normalize(
         "sample_index": sample_index,
         "fs": None if fs is None else float(fs),
         "width_seconds": width_seconds,
+        TIMES_FROM_ZERO_KEY: axis is None,
     }
     return BreathEvent(
         modality=VENTILATOR,
