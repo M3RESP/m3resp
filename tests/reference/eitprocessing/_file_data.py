@@ -23,8 +23,10 @@ import numpy as np
 from m3resp.data.event_data import EventData, IntervalData
 from m3resp.data.events import BreathEvent, Event, Interval
 from m3resp.data.signals import Signal
+from m3resp.eit.io.draeger import TIMING_ERRORS_KEY
 from m3resp.eit.io.file_data import EITFileData
 from m3resp.eit.io.read_file import read_eit_file
+from m3resp.eit.processing import breaths_from_device_marks
 from m3resp.modalities.eit import EITRecording
 
 from ._shared import _lazy_import
@@ -170,14 +172,13 @@ def load_eit_file_as_sequence(
     label: str | None = None,
     name: str | None = None,
     description: str = "",
-    sample_frequency: float | None = None,
     first_frame: int | None = 0,
     max_frames: int | None = None,
 ) -> Any:
     """Read one EIT file with the m3resp reader and return its ``Sequence``.
 
     It takes the arguments of eitprocessing 1.8.7's ``load_eit_data`` for
-    one file and gives the same ``Sequence``.
+    one file, without ``sample_frequency``.
 
     Args:
         path (str | os.PathLike[str]): The file.
@@ -185,8 +186,6 @@ def load_eit_file_as_sequence(
         label (str | None): The label of the ``Sequence``.
         name (str | None): The name of the ``Sequence``.
         description (str): The description of the ``Sequence``.
-        sample_frequency (float | None): The sample frequency in Hz, see
-            ``m3resp.eit.io.read_eit_file``.
         first_frame (int | None): The index of the first frame to read.
         max_frames (int | None): The largest number of frames to read.
 
@@ -201,9 +200,8 @@ def load_eit_file_as_sequence(
     file_data = read_eit_file(
         path,
         vendor,
-        sample_frequency=sample_frequency,
         first_frame=first_frame,
-        max_frames=max_frames,
+        max_n_frames=max_frames,
     )
     return file_data_to_sequence(
         file_data, label=label, name=name, description=description
@@ -273,6 +271,7 @@ def file_data_to_sequence(
         "eitprocessing.datahandling.sparsedata.SparseData",
     )
 
+    file_data = _with_eitprocessing_extras(file_data)
     vendor = file_data.vendor
     pixels = file_data.pixel_impedance
     eit_data = EITData(
@@ -353,6 +352,73 @@ def file_data_to_sequence(
         continuous_data=continuous,
         sparse_data=sparse,
         interval_data=intervals,
+    )
+
+
+def _with_eitprocessing_extras(file_data: EITFileData) -> EITFileData:
+    """Return the file data with the items that eitprocessing 1.8.7 adds.
+
+    eitprocessing gives a Draeger and a Timpel file the sum of the raw pixels
+    as ``"global_impedance_(raw)"`` (Draeger: after the Medibus waveforms;
+    Timpel: first), and a Timpel file the breaths of the device marks as
+    ``"breaths_(timpel)"``. It keeps no timing errors.
+
+    Args:
+        file_data (EITFileData): The data of one file, from an m3resp reader.
+
+    Returns:
+        EITFileData: A copy with these items, or ``file_data`` itself for
+            other vendors or when the items are there.
+    """
+
+    vendor = file_data.vendor
+    key = "global_impedance_(raw)"
+    if vendor not in ("draeger", "timpel") or key in file_data.signals:
+        return file_data
+    pixels = file_data.pixel_impedance
+    summed = Signal(
+        values=np.nansum(pixels.values, axis=(1, 2)),
+        time=pixels.time,
+        sample_frequency=pixels.sample_frequency,
+        unit="a.u.",
+        name="Global impedance (raw)" if vendor == "draeger" else "Global impedance",
+        metadata=(
+            {}
+            if vendor == "draeger"
+            else {"description": "Global impedance calculated from raw EIT data"}
+        ),
+        modality="eit",
+        category="impedance" if vendor == "draeger" else "global_impedance",
+        channel="global_impedance",
+        source=vendor,
+    )
+    if vendor == "draeger":
+        signals = {**file_data.signals, key: summed}
+    else:
+        signals = {key: summed, **file_data.signals}
+    events = {k: v for k, v in file_data.events.items() if k != TIMING_ERRORS_KEY}
+    intervals = dict(file_data.intervals)
+    if vendor == "timpel" and {
+        "minvalues_(timpel)",
+        "maxvalues_(timpel)",
+    } <= set(file_data.events):
+        breaths = breaths_from_device_marks(
+            file_data.events["minvalues_(timpel)"],
+            file_data.events["maxvalues_(timpel)"],
+            summed,
+        )
+        intervals["breaths_(timpel)"] = IntervalData(
+            name="breaths_(timpel)",
+            modality="eit",
+            intervals=list(breaths),
+            category="breaths",
+            metadata={
+                "description": "Breaths (Timpel)",
+                "default_partial_inclusion": False,
+            },
+        )
+    return dataclasses.replace(
+        file_data, signals=signals, events=events, intervals=intervals
     )
 
 

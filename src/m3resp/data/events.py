@@ -10,6 +10,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import KW_ONLY, asdict, dataclass, field, is_dataclass
 from typing import TYPE_CHECKING, Any, NoReturn, cast
 
+from m3resp.data import _display
+
 if TYPE_CHECKING:
     from _typeshed import DataclassInstance
 
@@ -58,6 +60,17 @@ class Event:
     label: str | None = None
     confidence: float | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
+
+    def __repr__(self) -> str:
+        """One line: the name, the modality, the time and the label."""
+
+        return _display.short_repr(
+            "Event",
+            _display.quoted(self.name),
+            self.modality,
+            f"{_display.number(self.time)} s",
+            None if self.label is None else f"label {self.label!r}",
+        )
 
 
 @dataclass
@@ -116,6 +129,18 @@ class Interval:
     confidence: float | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
+    def __repr__(self) -> str:
+        """One line: the name, the modality, the time span and the extremum time."""
+
+        extremum = getattr(self, "extremum_time", None)
+        return _display.short_repr(
+            type(self).__name__,
+            None if isinstance(self, BreathEvent) else _display.quoted(self.name),
+            self.modality,
+            _display.time_span(self.start_time, self.end_time),
+            None if extremum is None else f"extremum {_display.number(extremum)} s",
+        )
+
     def __post_init__(self) -> None:
         """Check that the interval ends at or after its start."""
 
@@ -133,7 +158,7 @@ class Interval:
         return self.end_time - self.start_time
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, repr=False)
 class BreathEvent(Interval):
     """One breath from one modality, with a signal turning point.
 

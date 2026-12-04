@@ -47,7 +47,7 @@ The EIT functions take their data as the first argument and every other argument
 
 - `m3resp.eit.roi`: `breaths` and `signal` of `tiv_lungspace`, `amplitude_lungspace` and `watershed_lungspace`; `shape` of `geometric_mask`.
 - `m3resp.eit.processing`: `settings` of `find_breaths` and `detect_rates`; `breaths` of `tidal_impedance_variation`, `end_expiratory_lung_impedance`, `pixel_tidal_impedance_variation`, `pixel_end_expiratory_lung_impedance` and `mean_breath_image`; `signal` and `breaths` of `find_pixel_breaths`; `mask` of `regional_impedance`; `lung_space` of `functional_impedance`. The parts of `find_breaths` in `m3resp.eit.processing.breath_detection` follow the same rule.
-- `m3resp.eit.io`: `sample_frequency`, `first_frame` and `max_frames` of `read_eit_file`, `read_draeger`, `read_sentec` and `read_timpel`.
+- `m3resp.eit.io`: `sample_frequency`, `first_frame` and `max_n_frames` of `read_eit_file`, `read_draeger`, `read_sentec` and `read_timpel`.
 - `m3resp.visualization`: `ax` of `plot_pixel_map`; `ax` and `labels` of `add_region_labels`; `time` of `eit_image_plot_data`; `start`, `end` and `step` of `eit_images_plot_data`; `settings` of `rate_spectrum_plot_data`; `session` of `save_eit_figures`; `values` of `scale_limits`, `pixel_colors` and `style_plot_data`.
 - `m3resp.data`: `mask_name` of `masked_metadata`. `PixelBreaths` and `PixelMapStyle` take all fields by name.
 
@@ -81,7 +81,7 @@ Loading:
 - The loader name `"eitprocessing"` of `session.load_eit`, `m3resp.io.load_eit` and `eit.load` is now `"vendor"`.
 - A custom EIT loader is given as `M3Session(eit_loader=...)`, or as `eit_loader=` of `run_workflow` and `run_spec`. It returns an `EITFileData`. Any other value gives a `TypeError`. The argument `eit_adapter` of `M3Session`, `run_workflow` and `run_spec` is removed.
 - All arguments of `M3Session` are keyword arguments, for example `M3Session(metadata=..., allow_overwrite=True)`.
-- `eit.load` has no `loader_options` setting. Its options are `sample_frequency`, `first_frame` and `max_frames`. `eit.load_custom` keeps `loader_options`.
+- `eit.load` has no `loader_options` setting. Its options are `first_frame` and `max_n_frames`. `eit.load_custom` keeps `loader_options`.
 - The output `eit_sequence` of `eit.load`, `eit.load_custom` and `eit.slice_recording`, the artifact type `eit_sequence`, the `eit_sequence` inputs of the filter and impedance steps and the key `session.processed["eit"]["sequence"]` are removed.
 - `ventilator_payload_from_sequence` is now `ventilator_payload_from_eit`. It takes an `EITRecording` or an `EITFileData`.
 
@@ -96,11 +96,63 @@ Steps and session:
 
 ### m3resp reads the EIT files
 
-`eit.load` reads Draeger `.bin`, Sentec `.zri` and Timpel `.txt` files with the readers in `m3resp.eit.io` (`read_eit_file`, `read_draeger`, `read_sentec`, `read_timpel`). Each reader returns an `EITFileData`: the pixel impedance and the waveforms as `Signal`s, the device marks (breath minima and maxima, event markers, QRS complexes) as `EventData`, and the Timpel device breaths as `BreathEvent`s. The readers are copied from eitprocessing 1.8.7 and give the same values. The tests compare them with the saved eitprocessing results in `tests/regression/golden/eit/` and with eitprocessing itself.
+`eit.load` reads Draeger `.bin`, Sentec `.zri` and Timpel `.txt` files with the readers in `m3resp.eit.io` (`read_eit_file`, `read_draeger`, `read_sentec`, `read_timpel`). Each reader returns an `EITFileData`: the pixel impedance and the waveforms as `Signal`s, the device marks (breath minima and maxima, event markers, QRS complexes) as `EventData`, and the Timpel device breaths as `BreathEvent`s. The readers are copied from eitprocessing 1.8.7. The tests compare them with the saved eitprocessing results in `tests/regression/golden/eit/` and with eitprocessing itself.
 
 The steps after `eit.load` still read an eitprocessing `Sequence`. `m3resp.adapters.eitprocessing_adapter.file_data_to_sequence` builds it from the reader result, field by field, so the `eit` extra still installs eitprocessing. The provenance record of `eit.load` names `m3resp.eit.io.read_eit_file`.
 
 A recording loaded with `M3Session().load_eit` holds the m3resp data next to the `Sequence`: `EITRecording.pixel_impedance`, `signals`, `events`, `intervals` and `sample_frequency`. `m3resp.eit.io.join_eit_file_data` joins the data of files recorded one after the other; `EITFileData.paths` lists the files in recording order, also after a join or a cut. A custom loader may return an `EITFileData`.
+
+### Interval duration statistics
+
+The step `metric.interval_cv` is now `metric.interval_durations` (#195). Next to `cv`, `mean`, `std` and `n`, it gives the `median` and the percentiles `p05`, `q1` (25th), `q3` (75th) and `p95` of the durations, which also describe a skewed distribution of breath durations. Without intervals, all statistics are NaN and `n` is 0. `cv` is NaN when the mean duration is 0, for example for breaths that start and end at the same time. A workflow file with `metric.interval_cv` gets the error for an unknown step. The ROTARC example uses the new name.
+
+### Set operators for pixel masks
+
+`PixelMask` has the set operators `a | b` (union), `a & b` (intersection) and `a ^ b` (symmetric difference), and the methods `union`, `intersection`, `symmetric_difference` and `difference` (the same as `a - b`). Every pixel that is not NaN is part of a mask, also a pixel of weight 0. The union keeps the larger weight, the intersection the smaller weight, and the symmetric difference the weight of the one mask that holds the pixel. For masks of 1 and NaN, `a | b` equals `a + b` and `a & b` equals `a * b` (#181).
+
+### One module for the breaths of all modalities
+
+`m3resp.data.breaths` holds the breath functions of all modalities, with the modality and the method as arguments (#182):
+
+- `as_breath_events` returns breaths from a list, a tuple or an `IntervalData` as `BreathEvent`s. It takes the place of `breath_intervals_to_breath_events` and `given_breath_events` of `m3resp.eit.processing.breath_inputs`.
+- `breaths_to_interval_data` holds the breaths of any modality in an `IntervalData`; `modality` and `method` are required.
+- `check_breaths` and `check_breath_modality` check the type and the modality of breaths.
+- `sample_intervals_to_breath_events` moves here from `m3resp.processing.intervals`.
+
+`m3resp.eit.processing.breath_inputs` is removed, and `m3resp.eit.processing` no longer exports `breath_intervals_to_breath_events` and `breaths_to_interval_data`. `pixel_sign_breaths` is in `m3resp.eit.processing.pixel_breath`.
+
+### Functional lung space in the EIT preprocessing
+
+`preprocess_eit_recording` and `session.preprocess_eit` take `lung_space` (`"tiv"`, `"amplitude"`, `"watershed"` or `"none"`, the default) and `lung_space_threshold` (default 0.15). With a method, the result holds `lung_space_mask` (a `PixelMask` of the filtered pixel impedance and the breaths) and `functional_impedance` (the sum of the filtered pixels inside the mask). The session adds the mask to `session.pixel_masks` and the functional impedance to `session.signals`. A lung space without the breaths gives a `ValueError` (#183).
+
+### Short text forms of the session and its results
+
+The session, the recordings, the signals, the breaths and events, the values per breath, the pixel maps and masks, the parameters, the quality flags and the collections print as one line of at most 79 characters, with the name and the main values, for example `IntervalData('continuous_tivs', eit, 13 intervals, 13 values)`. Each collection has `names` (the names of its items, each once) and `summary()` (one line per item), and `M3Session.summary()` lists the recordings, the collections, the event lists and the number of linked breaths (#175).
+
+### Breaths from the device marks, for each device
+
+`m3resp.eit.processing.breaths_from_device_marks(minima, maxima, signal)` makes EIT breaths from the breath minima and maxima that a Draeger or Timpel device marks (`"minvalues_(draeger)"` and `"maxvalues_(draeger)"`, or the Timpel ones). A breath runs from one minimum to the next, with the maximum between them as its extremum; `signal` (for example `session.eit.raw_global_impedance`) decides which extra minimum or maximum is removed. The Timpel reader no longer gives `"breaths_(timpel)"`. Bug fix: after a maximum before the first minimum, the higher of two maxima between two minima is kept (#163).
+
+### No automatic global impedance
+
+The Draeger and Timpel readers no longer add the sum of the raw pixels as the waveform `"global_impedance_(raw)"`, and `session.signals` holds no raw global impedance after `eit.load` or `session.preprocess_eit`. `EITRecording.raw_global_impedance` gives this sum on request, for plots before the preprocessing. `eit.load`, `eit.load_custom` and `eit.slice_recording` give only `raw_eit`. The breaths, TIV and EELI use the global impedance of the filtered pixel impedance. `m3resp.eit.processing.global_impedance` and the `eit.global_impedance` step sum the pixels of any pixel impedance (#156).
+
+### Timing errors in Draeger files
+
+The Draeger reader keeps the frames with a timing error as the `EventData` `"timing_errors_(draeger)"` (category `"timing_error"`, one event at the time of each frame), and gives one `RuntimeWarning` per file with their number. `session.preprocess_eit` adds the quality flag `"no_timing_errors"` (severity `"warning"`) for a Draeger recording: it fails when one or more frames have a timing error, with the number in `value` and the times in `metadata["times"]`. `m3resp.eit.processing.timing_error_flag` gives the same flag for the marks of any recording (#159).
+
+### Changes in the EIT readers and the breath detection
+
+- `find_breaths` removes every valley at the start or the end of the waveform that the edge can cut off, also when there are several, as in unfiltered data. The tutorial recording `m3resp_multimodal_1_eit_draeger.bin` gives 12 breaths, and the last one ends at 55.7 s (#177).
+- `read_draeger`: the breath minima and maxima and the event markers have the time of their frame, also after midnight (#155).
+- `read_draeger`: a breath flag other than -1, 0 or 1 gives one `RuntimeWarning` for each file, with the values and their number of frames. These frames give no minimum or maximum event (#157).
+- `read_draeger`: the error for a file of unknown size says that files exported with the Draeger software SW 1.2 and SW 1.3 are supported (#154).
+- The error for `first_frame` or `max_n_frames` with several EIT files says that they cannot be used, and how to cut the joined recording (#164).
+- The largest number of frames to read is `max_n_frames` (it was `max_frames`) in `read_eit_file`, `read_draeger`, `read_sentec`, `read_timpel`, `session.load_eit` and the step `eit.load`. A workflow file with `max_frames` gets the error for an unknown setting (#160).
+- The Draeger, Sentec and Timpel readers check the time axis with `m3resp.data.time_axis.check_loaded_time_axis`. Times that do not increase, and a sample frequency that differs by more than 0.1 % from both 1 / median step and 1 / mean step (gaps left out), raise a `ValueError`. A gap (a step longer than 1.5 median steps) gives a `UserWarning` with its place and length. Steps that differ from the median step by more than 0.1 %, for example frames with a Draeger timing error, give a `UserWarning` with their number and the largest difference (#150).
+- `read_eit_file`, `read_draeger`, `read_sentec`, `session.load_eit` and the step `eit.load` have no `sample_frequency` argument. The Draeger and Sentec readers take the sample frequency from the frame times: 1 / the mean step without the gaps, rounded to 6 significant digits (`m3resp.data.time_axis.estimate_sample_frequency`). The Sentec test files give 50.8626 Hz, and the value in the file (50.86 Hz) must match it within 0.1 %. One frame gives a `ValueError`, except in a Sentec file that states its sample frequency. A Timpel file holds no times, so `read_timpel` keeps `sample_frequency` (50 Hz by default). Files whose sample frequencies differ by at most 0.1 % can be joined (#158).
+- The EIT Butterworth filter, `mdn_filter` and `detect_rates` give one `UserWarning` when the time axis has gaps or uneven steps, for example after a join of files with a pause. They treat the samples as evenly spaced (#188).
+- Ventilator signals and breaths use the time axis that the reader gives in `metadata["time"]`, after the check of the time axis. Ventilator data from an EIT file has the EIT frame times, so it starts at the time of day as the EIT data does. Without `metadata["fs"]`, the sample frequency is 1 / the median step. The synchronization reads the first time of each recording from its time axis, also for ventilator data; EMG times count from 0 s. The ventilator slicing and the synchronization traces use the same times. Each ventilator breath names its loaded recording in `metadata["recording"]`, and `on_shared_clock` and `on_clock_of` in `m3resp.synchronization.start_times` move it by the start time and first time of that recording. A breath made from a sample index without the reader's times has `metadata["times_from_zero"]` set, and moves by the start time only. `normalize_ventilator_breaths` converts all detections of one recording and reads its time axis once. A breath index outside the time axis, or reader times whose number differs from the number of samples, give a `ValueError` (#187).
 
 ### The EIT steps pass Signals
 
@@ -118,13 +170,13 @@ Ventilator waveforms can be read from `EITRecording.signals` or an `EITFileData`
 
 ### m3resp finds the EIT rates and breaths
 
-`eit.detect_rates`, `EITProcessingAdapter.detect_rates` and `session.preprocess_eit()` find the breathing rate and the heart rate with `m3resp.eit.processing.detect_rates`. `eit.detect_breaths`, `EITProcessingAdapter.find_breaths` and `session.preprocess_eit()` find the breaths with `m3resp.eit.processing.find_breaths`. The two functions are copied from `RateDetection` and `BreathDetection` of eitprocessing 1.8.7 and give the same numbers. Their settings are in `RateDetectionSettings` and `BreathDetectionSettings`, with the same names and defaults as in eitprocessing. The `method` of the rate results is `m3resp.eit.processing.detect_rates`.
+`eit.detect_rates`, `EITProcessingAdapter.detect_rates` and `session.preprocess_eit()` find the breathing rate and the heart rate with `m3resp.eit.processing.detect_rates`. `eit.detect_breaths`, `EITProcessingAdapter.find_breaths` and `session.preprocess_eit()` find the breaths with `m3resp.eit.processing.find_breaths`. The two functions are copied from `RateDetection` and `BreathDetection` of eitprocessing 1.8.7. Their settings are in `RateDetectionSettings` and `BreathDetectionSettings`, with the same names and defaults as in eitprocessing. The `method` of the rate results is `m3resp.eit.processing.detect_rates`.
 
 Some step outputs have a new form:
 
 - `breath_intervals` of `eit.detect_breaths` is an m3resp `IntervalData` whose `intervals` are `BreathEvent`s, with the artifact type `interval_data`. Before, it was an eitprocessing `IntervalData` of `Breath`s (type `interval_collection`). The peak of a breath is in `extremum_time`; eitprocessing calls it `middle_time`.
 - `rate_detector` of `eit.detect_rates` and `breath_detector` of `eit.detect_breaths` are the settings records. The artifact types `eit_rate_detector` and `eit_breath_detector` keep their names and now stand for the m3resp settings records. The TIV, EELI and pixel steps make an eitprocessing `BreathDetection` from the settings record.
-- `metric.interval_cv` reads `BreathEvent`s and `Interval`s, and its input has the type `interval_data`.
+- `metric.interval_durations` reads `BreathEvent`s and `Interval`s, and its input has the type `interval_data`.
 - `eit.detect_rates`, `eit.detect_breaths` and `eit.normalize_breaths` run without eitprocessing.
 
 `session.preprocess_eit()` also stores the breaths in the eitprocessing `Sequence` under `"eit_breaths"`, in the form of eitprocessing. `m3resp.visualization.plot_rate_detection` draws the figure of the rate detection (`rate_detection.png`), with the same look as the eitprocessing figure.
@@ -238,7 +290,7 @@ Changes that a user can see:
 
 ### Fixed: EIT reading options that stopped with an error
 
-- Sentec: `first_frame` above 0 together with `max_frames` gives `max_frames` frames from `first_frame` on. eitprocessing 1.8.7 stops with an IndexError.
+- Sentec: `first_frame` above 0 together with `max_n_frames` gives `max_n_frames` frames from `first_frame` on. eitprocessing 1.8.7 stops with an IndexError.
 - Timpel: with no frame left after `first_frame`, the reader gives a ValueError about `first_frame`. With one frame left, it reads that frame. eitprocessing 1.8.7 stops with an IndexError in both cases.
 - Timpel: when the device minima give fewer than two breath starts, the list of device breaths is empty. eitprocessing 1.8.7 stops with a ValueError.
 - `vendor="simulated"` gives the "No loading method" error of an unknown vendor. eitprocessing 1.8.7 stops with a KeyError.

@@ -29,7 +29,7 @@ from __future__ import annotations
 import json
 import re
 import warnings
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -38,6 +38,7 @@ import numpy as np
 
 from m3resp.core.exceptions import UnresolvedChannelError
 from m3resp.data.categories import normalize_category
+from m3resp.data.time_axis import check_loaded_time_axis
 
 #: Ventilator channel name -> the physical quantity it carries. The keys are
 #: the names used throughout the ventilator bundle dicts and as
@@ -499,6 +500,38 @@ def recording_payload(recording: Any) -> dict[str, Any] | None:
     return None
 
 
+def reader_time(metadata: Any, *, n_samples: int) -> np.ndarray | None:
+    """Return the time axis that a ventilator reader gives in its metadata.
+
+    A reader can give the time of each sample, in seconds, as
+    ``metadata["time"]``. The times can start at any value, for example the
+    time of day of an EIT file.
+
+    Args:
+        metadata (Any): The metadata of the recording.
+        n_samples (int): The number of samples of each channel.
+
+    Returns:
+        numpy.ndarray | None: The times as floats, or None when the reader
+            gives no times.
+
+    Raises:
+        ValueError: If the number of times differs from ``n_samples``.
+    """
+
+    value = metadata.get("time") if isinstance(metadata, Mapping) else None
+    if value is None:
+        return None
+    time = np.asarray(value, dtype=float).ravel()
+    if time.size != n_samples:
+        raise ValueError(
+            f"The ventilator recording has {n_samples} samples but "
+            f"{time.size} times in metadata['time']; it needs one time per "
+            "sample."
+        )
+    return time
+
+
 def split_channels(
     recording: Any,
     *,
@@ -530,11 +563,15 @@ def split_channels(
             The three individual index arguments take priority over this mapping.
         origin (str | None): Instrument or file name; defaults to metadata source.
         qualify (bool): Add origin to channel keys when supplied. Defaults to False.
-        fs (float | None): Sampling rate in Hz; overrides metadata fs.
+        fs (float | None): Sampling rate in Hz; overrides metadata fs. Without
+            it and without metadata fs, the rate is 1 / the median step of
+            metadata time.
 
     Returns:
         dict[str, Any]: One-dimensional arrays at their channel keys and in
-            channels, ChannelSpecs in specs, and fs in Hz. Also contains metadata,
+            channels, ChannelSpecs in specs, fs in Hz, and time: the time
+            axis of the reader in seconds (metadata time), or None when the
+            reader gives no times. Also contains metadata,
             units, labels, categories, channel_indices, origins, and a primary
             mapping from physical quantities to their first resolved channel key.
             Multiple channels for the same quantity are retained with unique keys.
@@ -542,10 +579,16 @@ def split_channels(
     Raises:
         TypeError: If the sample array or sampling rate is missing.
         ValueError: If a channel name is unknown or an explicit index is supplied
-            for a channel outside the requested selection.
+            for a channel outside the requested selection, or if metadata time
+            does not have one time per sample, does not increase, or does
+            not match fs (``check_loaded_time_axis``).
         UnresolvedChannelError: If a requested channel has no matching label or
             usable positional fallback.
         IndexError: If a resolved index exceeds the available channels.
+
+    Warns:
+        UserWarning: If metadata time has gaps, or steps that differ from the
+            median step by more than 0.1 %.
     """
 
     payload = recording_payload(recording)
@@ -559,16 +602,24 @@ def split_channels(
     if array is None:
         msg = "Ventilator preprocessing input needs an array."
         raise TypeError(msg)
+    array = np.asarray(array, dtype=float)
 
+    time = reader_time(metadata, n_samples=array.shape[-1] if array.ndim else 0)
     sample_frequency = fs if fs is not None else metadata.get("fs")
+    if sample_frequency is None and time is not None and time.size > 1:
+        sample_frequency = 1.0 / float(np.median(np.diff(time)))
     if sample_frequency is None:
         msg = (
-            "Ventilator preprocessing input needs a sampling rate. Pass `fs=` "
-            "or include metadata['fs'] in the recording."
+            "Ventilator preprocessing input needs a sampling rate. Pass `fs=`, "
+            "or include metadata['fs'] or metadata['time'] in the recording."
         )
         raise TypeError(msg)
-
-    array = np.asarray(array, dtype=float)
+    if time is not None:
+        check_loaded_time_axis(
+            time,
+            float(sample_frequency),
+            name=origin or metadata.get("source") or "the ventilator recording",
+        )
 
     overrides = dict(channel_indices or {})
     for name, index in (
@@ -642,6 +693,7 @@ def split_channels(
         "specs": by_key,
         "primary": primary,
         "fs": float(sample_frequency),
+        "time": time,
         "metadata": metadata,
         "channel_indices": {key: spec.index for key, spec in by_key.items()},
         "units": {key: spec.unit for key, spec in by_key.items()},

@@ -8,6 +8,13 @@ together.
 
 from __future__ import annotations
 
+from m3resp.data.breaths import (
+    as_breath_events,
+    breaths_to_interval_data,
+    check_breath_modality,
+    check_breaths,
+    sample_intervals_to_breath_events,
+)
 from m3resp.data.categories import (
     KNOWN_CATEGORIES,
     Category,
@@ -67,6 +74,10 @@ __all__ = [
     "Signal",
     "SignalCollection",
     "TimeSeries",
+    "as_breath_events",
+    "breaths_to_interval_data",
+    "check_breath_modality",
+    "check_breaths",
     "coerce_breath_event",
     "coerce_breath_events",
     "coerce_event",
@@ -78,4 +89,5 @@ __all__ = [
     "normalize_category",
     "pixel_breath_events",
     "register_category_alias",
+    "sample_intervals_to_breath_events",
 ]

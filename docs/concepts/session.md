@@ -35,7 +35,7 @@ M3Resp reads EIT files, sums global and regional impedance, slices EIT data, fin
 | `session.events` | `detect_eit_breaths`, `detect_emg_breaths`, `detect_ventilator_breaths`, `add_events` | Lists of {doc}`breaths and events <events-and-breaths>`, by name |
 | `session.parameter_results` | `preprocess_eit`, `postprocess_emg`, `compute_breath_timing_parameters` | {doc}`Parameters <parameters>` |
 | `session.interval_data` | `preprocess_eit` and the EIT workflow steps | Values per breath, for example TIV and EELI |
-| `session.pixel_masks` | The EIT lung region workflow steps | {doc}`Pixel masks <pixel-maps>` |
+| `session.pixel_masks` | `preprocess_eit` with `lung_space`, and the EIT lung region workflow steps | {doc}`Pixel masks <pixel-maps>` |
 | `session.quality` | `preprocess_eit`, `postprocess_emg` | {doc}`Quality flags <quality>` |
 | `session.linked_breaths` | `link_breaths` | {doc}`Linked breaths <synchronization>` |
 | `session.start_times` | `synchronize_raw_modalities`, the `slice_*` methods | The {term}`start time` of each recording on the shared clock, in seconds |
@@ -50,6 +50,27 @@ To find the results of one {term}`modality`, use `for_modality`:
 for signal in session.signals.for_modality("eit"):
     print(signal.name, signal.unit)
 ```
+
+## Look into a session
+
+Each object prints as one short line: its name and the few values that tell it apart, such as the modality, the number of samples and the time span. A long line ends in `...`.
+
+```python
+session                   # M3Session(eit + ventilator, 2 signals, 1 event list, ...)
+session.interval_data
+# IntervalDataCollection(4 items: continuous_tivs, continuous_eelis, pixel_ti...)
+session.interval_data.names
+# ['continuous_tivs', 'continuous_eelis', 'pixel_tivs', 'pixel_eelis']
+print(session.interval_data.summary())
+# IntervalDataCollection(4 items: continuous_tivs, continuous_eelis, pixel_ti...)
+#   IntervalData('continuous_tivs', eit, 12 intervals, 12 values)
+#   IntervalData('continuous_eelis', eit, 12 intervals, 12 values)
+#   IntervalData('pixel_tivs', eit, 12 intervals, 12 values)
+#   IntervalData('pixel_eelis', eit, 12 intervals, 12 values)
+print(session.summary())  # the recordings, the collections and the event lists
+```
+
+`names` gives the names of the items of a collection, each once, in the order they were added. `summary()` gives the line of the collection, then one line per item. `session.summary()` gives one line per recording and per collection that holds items, and the names of the event lists.
 
 ## The result dictionaries
 

@@ -21,8 +21,8 @@ from typing import Any
 import numpy as np
 
 from m3resp.core.session import M3Session
+from m3resp.data.breaths import as_breath_events
 from m3resp.data.pixel_maps import PixelMap
-from m3resp.eit.processing.breath_inputs import breath_intervals_to_breath_events
 from m3resp.synchronization.start_times import on_clock_of
 
 
@@ -124,7 +124,7 @@ def _figure_global_impedance(
 
     breath_intervals = context.get("breath_intervals")
     breaths = (
-        breath_intervals_to_breath_events(breath_intervals)
+        as_breath_events(breath_intervals, modality="eit", function="plot")
         if breath_intervals is not None
         else []
     )

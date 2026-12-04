@@ -19,14 +19,14 @@ The step names show this: `*.slice_recording` slices a recording, and `*.slice_s
 | 2 | `session.slice_eit(start, end)`, step `eit.slice_recording` | The EIT recording (pixel data, global impedance, other channels, markers), and the ventilator data in the same `.bin` file | Seconds from the first image | Yes: the EIT start time moves later |
 | 3 | `session.slice_ventilator(start, end, name=None)`, step `ventilator.slice_recording` | The separate ventilator recordings (loaded with `source="ventilator"`): the one with this name, or all | Seconds from the first sample | Yes: the start time of each sliced recording moves later |
 | 4 | Step `eit.slice_signal` | One M3Resp `Signal` in a workflow. The loaded recording does not change. | Sample numbers (`mode: index`), or the time values of the signal (`mode: time`) | No |
-| 5 | `session.load_eit(..., first_frame=, max_frames=)`, step `eit.load` | Reads only a part of the EIT file | Image numbers | Not needed: it happens before the synchronization |
+| 5 | `session.load_eit(..., first_frame=, max_n_frames=)`, step `eit.load` | Reads only a part of the EIT file | Image numbers | Not needed: it happens before the synchronization |
 
 - Ways 1 to 4 keep the samples from `start` up to the sample before `end`.
 - Ways 1 to 3 keep all samples from `start` to the end of the recording if you leave out `end`. `eit.slice_signal` always needs `end`.
 - Way 5 takes the number of the first frame and the number of frames.
 - `slice_eit` cuts the pixel impedance, waveforms, device marks and breaths of the loaded recording. `eit.slice_signal` cuts one `Signal`; any other input gives a `TypeError`.
 
-For a recording slice, device marks at the first kept image are included and marks at the final kept image are excluded. Complete device breaths can end at the final kept image. For interval bounds, a boundary of exactly 0 s uses the corresponding outer interval boundary. A single-frame slice at time 0 s therefore keeps all device breaths.
+For a recording slice, device marks at the first kept image are included and marks at the final kept image are excluded. Complete intervals of the recording (from a custom loader) can end at the final kept image. For interval bounds, a boundary of exactly 0 s uses the corresponding outer interval boundary. A single-frame slice at time 0 s therefore keeps all intervals.
 
 In time mode, `eit.slice_signal` also accepts `start_inclusive` and `end_inclusive`, both False by default. An exact start is included with either start flag. When the start falls between samples, `start_inclusive=True` keeps the preceding sample. `end_inclusive=True` keeps the first sample at or after the end time. The helper `m3resp.processing.slicing.slice_by_time` exposes the same flags and permits empty selections with `allow_empty=True`.
 
@@ -46,7 +46,7 @@ The file of the ventilator data gives its clock, so it also gives the way to sli
 
 - Slice the recordings before the preprocessing. `slice_eit` and `slice_ventilator` refuse to run after the preprocessing of that modality, because the preprocessed results cover the whole recording. `slice_emg` runs, but it slices only the loaded EMG: the filtered EMG and the envelope in `session.signals` keep their full length.
 - A slice removes the samples outside the time window from the loaded recording. Load the file again to get them back.
-- In a workflow, the steps after a slice use the sliced recording. `eit.slice_recording` gives it under the names of `eit.load` (`raw_eit`, `raw_global_impedance` and the two raw signals). `emg.slice_recording` gives it under the names of `emg.load` (`emg_recording`, `raw_emg_signals`). The raw signals of the sliced recording replace the full ones in `session.signals`.
+- In a workflow, the steps after a slice use the sliced recording. `eit.slice_recording` gives it under the name of `eit.load` (`raw_eit`, the raw pixel impedance). `emg.slice_recording` gives it under the names of `emg.load` (`emg_recording`, `raw_emg_signals`). The raw signals of the sliced recording replace the full ones in `session.signals`.
 - `eit.slice_signal` with `mode: time` uses the time values of the signal. An EIT file can have the time of day as its times: a Dräger file can start at 36528.6 s. The `slice_recording` steps always use seconds from the start.
 - `slice_eit` selects the frames by their times. The times of a device can be a little uneven, so 100 s can hold a slightly different number of frames than the frame rate × 100 s.
 - The older step names still work: `emg.slice` runs `emg.slice_recording`, and `eit.slice` runs `eit.slice_signal`.

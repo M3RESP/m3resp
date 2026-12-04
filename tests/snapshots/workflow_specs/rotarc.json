@@ -119,7 +119,7 @@
       "out": {
         "cv": "breath_duration_cv"
       },
-      "uses": "metric.interval_cv",
+      "uses": "metric.interval_durations",
       "with": {}
     },
     {

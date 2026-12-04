@@ -5,7 +5,9 @@
 the three phase correction modes on the same data, with the same pixels left
 out. The exceptions are two bug fixes: a search window partly outside the
 data, and a pixel with every breath left out (see
-``_assert_equals_upstream``).
+``_assert_equals_upstream``). The ``BreathDetection`` of these tests removes
+the valleys at each edge in a loop, as m3resp does
+(``reference.eitprocessing._breath_detection``).
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from reference.eitprocessing._breath_detection import use_edge_valley_loop
 
 from m3resp.data import BreathEvent, PixelBreaths, Signal
 from m3resp.eit.processing import (
@@ -116,6 +119,11 @@ def _breaths(
 ) -> list[BreathEvent]:
     settings = BreathDetectionSettings(minimum_duration=minimum_duration)
     return find_breaths(waveform, settings=settings)
+
+
+@pytest.fixture(autouse=True)
+def _edge_valley_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    use_edge_valley_loop(monkeypatch)
 
 
 def _upstream(

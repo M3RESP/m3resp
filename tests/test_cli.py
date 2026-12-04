@@ -179,10 +179,10 @@ def test_run_missing_spec_file_exits_with_invalid_spec_code(capsys):
 
 
 def test_describe_known_operation_prints_json(capsys):
-    exit_code = _run_cli(["describe", "metric.interval_cv"])
+    exit_code = _run_cli(["describe", "metric.interval_durations"])
     assert exit_code == EXIT_SUCCESS
     description = json.loads(capsys.readouterr().out)
-    assert description["name"] == "metric.interval_cv"
+    assert description["name"] == "metric.interval_durations"
 
 
 def test_describe_unknown_operation_exits_with_invalid_spec_code(capsys):
@@ -194,7 +194,7 @@ def test_steps_json_output_is_parseable(capsys):
     exit_code = _run_cli(["steps", "--json"])
     assert exit_code == EXIT_SUCCESS
     descriptions = json.loads(capsys.readouterr().out)
-    assert any(d["name"] == "metric.interval_cv" for d in descriptions)
+    assert any(d["name"] == "metric.interval_durations" for d in descriptions)
 
 
 def test_steps_details_shows_parameters(capsys):

@@ -16,7 +16,6 @@ from m3resp.processing.intervals import (
     baseline_crossings,
     onoff_from_baseline_crossings,
     onoff_from_slope,
-    sample_intervals_to_breath_events,
 )
 from m3resp.processing.metrics import (
     amplitude_at_peaks,
@@ -106,7 +105,6 @@ __all__ = [
     "rolling_median_absolute",
     "rolling_rms",
     "rolling_rms_ci",
-    "sample_intervals_to_breath_events",
     "skipped_quality_flag",
     "slice_by_index",
     "slice_by_time",

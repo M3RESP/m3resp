@@ -9,12 +9,14 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from m3resp.adapters.ventilator_adapter import (
+    RECORDING_KEY,
     VentilatorAdapter,
     infer_ventilator_duration,
     infer_ventilator_fs,
-    iter_ventilator_detections,
-    normalize_ventilator_breath,
+    infer_ventilator_time,
+    normalize_ventilator_breaths,
     primary_channel,
+    ventilator_recording_name,
 )
 from m3resp.core.exceptions import (
     MissingModalityDataError,
@@ -23,6 +25,8 @@ from m3resp.core.exceptions import (
 )
 from m3resp.core.metadata import SessionMetadata
 from m3resp.core.provenance import ProvenanceRecord, record
+from m3resp.data import _display
+from m3resp.data.breaths import as_breath_events
 from m3resp.data.collections import (
     IntervalDataCollection,
     ParameterResultCollection,
@@ -40,11 +44,11 @@ from m3resp.data.linked_breath import LinkedBreath
 from m3resp.data.parameters import ParameterResult
 from m3resp.data.processing import ProcessingHistory
 from m3resp.data.quality import QualityFlag
-from m3resp.eit.processing.breath_inputs import breath_intervals_to_breath_events
 from m3resp.eit.processing.preprocess import (
     PER_BREATH_KEYS,
     preprocess_eit_recording,
 )
+from m3resp.eit.processing.quality import TIMING_ERRORS_FLAG, timing_error_flag
 from m3resp.emg import ReSurfEMG
 from m3resp.export.session_export import export_session_summary
 from m3resp.modalities.eit import (
@@ -73,7 +77,6 @@ from m3resp.modalities.ventilator import keep_samples as keep_ventilator_samples
 from m3resp.modalities.ventilator import load as load_ventilator_recording
 from m3resp.modalities.ventilator import sample_window as ventilator_sample_window
 from m3resp.synchronization.alignment import (
-    align_events_by_modality_offset,
     breath_reference_modality,
     offsets_relative_to_reference,
     raw_reference_modality,
@@ -88,6 +91,7 @@ from m3resp.synchronization.linking import link_breaths_by_time
 from m3resp.synchronization.raw_traces import raw_synchronization_traces
 from m3resp.synchronization.start_times import (
     loaded_modalities,
+    on_shared_clock,
     recording_start_time,
     shared_clock_shift,
     shared_clock_shifts,
@@ -168,7 +172,9 @@ def _eit_breaths_of(data: Any, **kwargs: Any) -> list[BreathEvent]:
             "`preprocess_eit()`. Pass `detector=callable` to normalize "
             "custom detections."
         )
-    return breath_intervals_to_breath_events(data["breath_intervals"])
+    return as_breath_events(
+        data["breath_intervals"], modality="eit", function="detect_eit_breaths"
+    )
 
 
 def _eit_event_key(variant: str | None) -> str:
@@ -278,6 +284,68 @@ class M3Session:
         # Attach a recorder to save processing history and results in the data model.
         self.datamodel: DataModelRecorder | None = None
 
+    def _loaded_modalities(self) -> list[str]:
+        """Return the names of the loaded recordings, for example ``["eit", "ventilator"]``."""
+
+        names = [name for name in ("eit", "emg") if getattr(self, name) is not None]
+        if self.ventilators or self.ventilator is not None:
+            names.append("ventilator")
+        return names
+
+    def __repr__(self) -> str:
+        """One line: the loaded recordings and the number of results."""
+
+        counts = [
+            (len(self.signals), "signal"),
+            (len(self.events), "event list"),
+            (len(self.pixel_masks), "mask"),
+            (len(self.parameter_results), "parameter"),
+            (len(self.quality), "flag"),
+        ]
+        return _display.short_repr(
+            "M3Session",
+            " + ".join(self._loaded_modalities()) or "nothing loaded",
+            *(_display.count_text(count, noun) for count, noun in counts if count),
+            f"{len(self.interval_data)} interval data"
+            if len(self.interval_data)
+            else None,
+        )
+
+    def summary(self) -> str:
+        """Return an overview of the loaded recordings and the stored results.
+
+        Returns:
+            str: The ``repr`` of the session, then one line per recording and
+                per collection that holds items, and the names of the event
+                lists.
+        """
+
+        lines = [repr(self)]
+        for name in ("eit", "emg"):
+            recording = getattr(self, name)
+            if recording is not None:
+                lines.append(f"  {recording!r}")
+        for name, recording in self.ventilators.items():
+            lines.append(f"  {name}: {recording!r}")
+        if not self.ventilators and self.ventilator is not None:
+            lines.append(f"  {self.ventilator!r}")
+        for collection in (
+            self.signals,
+            self.interval_data,
+            self.pixel_masks,
+            self.parameter_results,
+            self.quality,
+        ):
+            if len(collection):
+                lines.append(f"  {collection!r}")
+        if self.events:
+            lines.append("  events: " + ", ".join(self.events))
+        if self.linked_breaths:
+            lines.append(
+                "  " + _display.count_text(len(self.linked_breaths), "linked breath")
+            )
+        return "\n".join(lines)
+
     def load_eit(
         self,
         path: str | Path | Sequence[str | Path],
@@ -295,9 +363,9 @@ class M3Session:
             path (str | Path | list): The EIT file to read, or a list of
                 files recorded one after the other, read as one recording.
                 The files are joined in the given order; a pause between two
-                files stays in the time axis and gives a warning. With
-                ``first_frame``/``max_frames`` apply to one file; use
-                ``slice_eit`` after loading several files.
+                files stays in the time axis and gives a warning.
+                ``first_frame`` and ``max_n_frames`` work with one file
+                only; use ``slice_eit`` after loading several files.
             vendor (str | None): The EIT device maker, passed to
                 the M3Resp reader (for example ``"draeger"``).
             loader (str): ``"vendor"`` reads a Draeger, Sentec or Timpel file
@@ -306,8 +374,8 @@ class M3Session:
                 ``"auto"`` uses that custom loader when there is one, else
                 the vendor reader.
             **kwargs (Any): Passed on to the EIT file reader:
-                ``sample_frequency`` (Hz), ``first_frame`` and ``max_frames``,
-                or the options of the custom loader.
+                ``first_frame`` and ``max_n_frames``, or the options of the
+                custom loader.
 
         Returns:
             EITRecording: The loaded recording (`session.eit`).
@@ -399,6 +467,11 @@ class M3Session:
             path, adapter=self.ventilator_adapter, **kwargs
         )
         key = name or DEFAULT_VENTILATOR_NAME
+        # The name travels with the reader metadata into the channel bundle,
+        # so the breaths found in this recording can name it.
+        payload = ventilator_payload(recording)
+        if payload is not None and isinstance(payload.get("metadata"), dict):
+            payload["metadata"][RECORDING_KEY] = key
         self.ventilators[key] = recording
         if key == DEFAULT_VENTILATOR_NAME or self.ventilator is None:
             self.ventilator = recording
@@ -455,8 +528,11 @@ class M3Session:
         variant name, or ``'default'`` when omitted. The default result is
         also stored in ``session.processed['eit']``. The preprocessing
         (``m3resp.eit.processing.preprocess.preprocess_eit_recording``) adds
-        the global impedance waveforms, the rates, the values per breath and
-        quality flags to the session's collections. Per-breath results reuse
+        the global impedance of the filtered pixel impedance, the rates, the values per breath, the
+        functional impedance and the lung space mask (with ``lung_space``)
+        and quality flags to the session's collections. For a file that
+        stores timing errors (Draeger), the flag ``"no_timing_errors"`` fails
+        when one or more frames have a timing error. Per-breath results reuse
         breaths stored under the matching variant's event key.
 
         Args:
@@ -497,6 +573,14 @@ class M3Session:
             self._extend_typed_collections_from_eit(
                 result, event_key=_eit_event_key(variant)
             )
+            # One timing error flag per recording: it replaces the flag of an
+            # earlier run of preprocess_eit.
+            self.quality.items = [
+                flag for flag in self.quality if flag.name != TIMING_ERRORS_FLAG
+            ]
+            timing_flag = timing_error_flag(getattr(recording, "events", {}))
+            if timing_flag is not None:
+                self.quality.add(timing_flag)
         else:
             # The output of a custom `preprocess` function can have any form,
             # so it goes to the processed results only.
@@ -957,9 +1041,11 @@ class M3Session:
 
         Times are in seconds from the start of the recording as it is now
         (after any earlier slicing). ``end_seconds=None`` keeps everything up
-        to the end. After slicing, the recording's times count from the new
-        start, and its start time moves later by `start_seconds`: it is
-        stored under its own ``"ventilator:<name>"`` entry in
+        to the end. After slicing, a recording without reader times
+        (``metadata["time"]``) counts its times from the new start; a
+        recording with reader times keeps them, so they start at the time of
+        the first kept sample. Its start time moves later by `start_seconds`:
+        it is stored under its own ``"ventilator:<name>"`` entry in
         `session.start_times`, so the recording stays lined up with the
         other modalities and no other recording moves.
 
@@ -1518,10 +1604,6 @@ class M3Session:
         # to* the reference.
         offsets = offsets_relative_to_reference(configured_offsets, resolved_reference)
         start_time_shifts = shared_clock_shifts(self)
-        total_offsets = {
-            modality: offset + start_time_shifts.get(modality, 0.0)
-            for modality, offset in offsets.items()
-        }
         synchronized: dict[str, Any] = {}
         aligned_event_lists: list[str] = []
         missing_event_lists: list[str] = []
@@ -1532,7 +1614,7 @@ class M3Session:
                 continue
             if not isinstance(events, list):
                 continue
-            synchronized[name] = align_events_by_modality_offset(events, total_offsets)
+            synchronized[name] = on_shared_clock(self, events, offsets)
             aligned_event_lists.append(name)
         for modality, name in ALIGNMENT_EVENT_LISTS.items():
             if name in aligned_event_lists:
@@ -1636,7 +1718,6 @@ class M3Session:
         synchronized = self.processed.get("synchronized")
         if not isinstance(synchronized, dict):
             synchronized = {}
-        start_time_shifts = shared_clock_shifts(self)
         warn_if_not_synchronized(
             self,
             [
@@ -1655,7 +1736,7 @@ class M3Session:
             if not isinstance(stored, list):
                 return stored
             breaths: list[BreathEvent] = stored
-            return align_events_by_modality_offset(breaths, start_time_shifts)
+            return on_shared_clock(self, breaths)
 
         self.linked_breaths = link_breaths_by_time(
             {
@@ -1818,17 +1899,23 @@ class M3Session:
     def _extend_typed_collections_from_eit(
         self, preprocessed: dict[str, Any], *, event_key: str = "eit_breaths"
     ) -> None:
-        """Add EIT signals, rates, values per breath and quality flags to the session.
+        """Add EIT signals, rates, values per breath, the lung space and quality flags.
+
+        The functional impedance goes to ``self.signals`` and the lung space
+        mask to ``self.pixel_masks``.
 
         Per-breath values reuse matching breaths already stored under
         ``event_key``.
         """
 
-        raw_waveform = preprocessed.get("raw_global_impedance")
         filtered_waveform = preprocessed.get("filtered_global_impedance")
-        for signal in (raw_waveform, filtered_waveform):
+        functional = preprocessed.get("functional_impedance")
+        for signal in (filtered_waveform, functional):
             if signal is not None:
                 self.signals.add(signal)
+        lung_space_mask = preprocessed.get("lung_space_mask")
+        if lung_space_mask is not None:
+            self.pixel_masks.add(lung_space_mask)
         for name in ("respiratory_rate", "heart_rate"):
             rate = preprocessed.get(f"{name}_hz")
             if rate is not None:
@@ -1848,7 +1935,11 @@ class M3Session:
         ]
         if results:
             breaths = reuse_matching_breaths(
-                breath_intervals_to_breath_events(preprocessed["breath_intervals"]),
+                as_breath_events(
+                    preprocessed["breath_intervals"],
+                    modality="eit",
+                    function="preprocess_eit",
+                ),
                 self.get_events(event_key, None),
             )
             for result in results:
@@ -1936,15 +2027,14 @@ class M3Session:
             else float(ventilator_breath_width_seconds)
         )
         duration_seconds = infer_ventilator_duration(ventilator, fs)
-        return [
-            normalize_ventilator_breath(
-                detection,
-                fs=fs,
-                width_seconds=width_seconds,
-                duration_seconds=duration_seconds,
-            )
-            for detection in iter_ventilator_detections(detections)
-        ]
+        return normalize_ventilator_breaths(
+            detections,
+            fs=fs,
+            width_seconds=width_seconds,
+            duration_seconds=duration_seconds,
+            time=infer_ventilator_time(ventilator),
+            recording=ventilator_recording_name(ventilator),
+        )
 
 
 def _coerce_metadata(

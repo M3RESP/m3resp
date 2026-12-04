@@ -20,14 +20,19 @@ import m3resp.workflows.steps  # noqa: F401 - registers the steps
 from m3resp.core.exceptions import UnsynchronizedDataWarning
 from m3resp.core.session import M3Session
 from m3resp.data import BreathEvent, IntervalData, Signal
+from m3resp.data.breaths import breaths_to_interval_data
 from m3resp.eit.io import read_eit_file
 from m3resp.eit.processing import (
     BreathDetectionSettings,
+    breaths_from_device_marks,
     end_expiratory_lung_impedance,
     find_breaths,
     global_impedance,
+    pixel_end_expiratory_lung_impedance,
+    pixel_tidal_impedance_variation,
+    tidal_impedance_variation,
 )
-from m3resp.eit.processing.breath_inputs import breaths_to_interval_data
+from m3resp.eit.processing.breath_detection import METHOD as BREATH_DETECTION_METHOD
 from m3resp.synchronization.start_times import on_clock_of, shared_clock_shift
 from m3resp.synchronization.sync_methods import clock_key
 from m3resp.workflows import run_workflow
@@ -71,7 +76,11 @@ def test_eit_breaths_through_the_input_give_the_values_of_the_detector() -> None
     session = _eit_session()
     waveform = session.eit.raw_global_impedance
     settings = BreathDetectionSettings()
-    breaths = breaths_to_interval_data(find_breaths(waveform, settings=settings))
+    breaths = breaths_to_interval_data(
+        find_breaths(waveform, settings=settings),
+        modality="eit",
+        method=BREATH_DETECTION_METHOD,
+    )
 
     with warnings.catch_warnings():
         warnings.simplefilter("error")
@@ -95,7 +104,15 @@ def test_eit_breaths_through_the_input_give_the_values_of_the_detector() -> None
 def test_timpel_device_breaths_give_the_impedance_at_their_samples() -> None:
     data = read_eit_file(TIMPEL_FILE, "timpel")
     waveform = global_impedance(data.pixel_impedance)
-    device_breaths = data.intervals["breaths_(timpel)"]
+    device_breaths = IntervalData(
+        name="device_breaths",
+        modality="eit",
+        intervals=breaths_from_device_marks(
+            data.events["minvalues_(timpel)"],
+            data.events["maxvalues_(timpel)"],
+            waveform,
+        ),
+    )
     assert len(device_breaths) > 1
 
     function_result = end_expiratory_lung_impedance(
@@ -141,6 +158,93 @@ def test_a_step_with_no_breaths_and_no_detector_is_refused() -> None:
 
 
 # Breaths of another modality
+
+
+# Breaths with the same start and end time
+
+
+def _impedance(shape: tuple[int, ...] = ()) -> Signal:
+    """10 s of a 0.25 Hz sine at 20 Hz, as a waveform or as pixels."""
+
+    time = np.arange(200) / 20.0
+    wave = np.sin(2 * np.pi * 0.25 * time)
+    values = wave.reshape(-1, *([1] * len(shape))) * np.ones((1, *shape))
+    return Signal(
+        values=values if shape else wave,
+        time=time,
+        sample_frequency=20.0,
+        name="impedance",
+        modality="eit",
+        category="impedance",
+    )
+
+
+def _point_breath(time: float, **metadata: bool) -> BreathEvent:
+    """A breath with one time point, as the default EMG breath detection gives."""
+
+    return BreathEvent("emg", time, time, extremum_time=time, metadata=metadata)
+
+
+TIV_AND_EELI = [
+    (tidal_impedance_variation, (), "their TIV is 0"),
+    (pixel_tidal_impedance_variation, (2, 2), "their pixel TIV is 0"),
+    (
+        end_expiratory_lung_impedance,
+        (),
+        "their EELI is the impedance at that one time point",
+    ),
+    (
+        pixel_end_expiratory_lung_impedance,
+        (2, 2),
+        "their pixel EELI is the impedance at that one time point",
+    ),
+]
+
+
+@pytest.mark.parametrize(("function", "shape", "consequence"), TIV_AND_EELI)
+def test_breaths_with_one_time_point_give_one_warning(function, shape, consequence):
+    breaths = [
+        BreathEvent("eit", 1.0, 3.0, extremum_time=2.0),
+        _point_breath(3.5, boundaries_measured=False),
+        BreathEvent("eit", 4.0, 6.0, extremum_time=5.0),
+        _point_breath(6.5, boundaries_measured=False),
+        BreathEvent("eit", 7.0, 9.0, extremum_time=8.0),
+    ]
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        function(_impedance(shape), breaths=breaths)
+
+    messages = [str(w.message) for w in caught if w.category is UserWarning]
+    expected = (
+        f"{function.__name__}: 2 of 5 breaths have the same start and end time, "
+        f"so {consequence}. These breaths have no measured start and end "
+        '(metadata["boundaries_measured"] is False).'
+    )
+    assert messages == [expected]
+
+
+def test_breaths_with_one_time_point_and_no_flag_give_the_short_warning() -> None:
+    with pytest.warns(UserWarning) as record:
+        tidal_impedance_variation(_impedance(), breaths=[_point_breath(5.0)])
+
+    expected = (
+        "tidal_impedance_variation: 1 of 1 breaths have the same start and end "
+        "time, so their TIV is 0."
+    )
+    assert [str(w.message) for w in record] == [expected]
+
+
+@pytest.mark.parametrize(("function", "shape", "consequence"), TIV_AND_EELI)
+def test_breaths_with_a_duration_give_no_warning(function, shape, consequence):
+    breaths = [
+        BreathEvent("eit", 1.0, 3.0, extremum_time=2.0),
+        BreathEvent("eit", 4.0, 6.0, extremum_time=5.0),
+    ]
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        function(_impedance(shape), breaths=breaths)
 
 
 def _other_breaths() -> list[BreathEvent]:
@@ -404,3 +508,9 @@ def test_the_workflow_computes_eeli_and_tiv_on_ventilator_and_emg_breaths() -> N
             else np.nan
         )
     np.testing.assert_array_equal(emg_tiv.values, expected_tiv)
+    n_emg = len(emg_breaths)
+    assert (
+        f"tidal_impedance_variation: {n_emg} of {n_emg} breaths have the same "
+        "start and end time, so their TIV is 0. These breaths have no measured "
+        'start and end (metadata["boundaries_measured"] is False).'
+    ) in [w.message for w in result.warnings]

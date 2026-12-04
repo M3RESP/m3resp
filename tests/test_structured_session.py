@@ -84,7 +84,8 @@ def test_preprocess_eit_populates_typed_collections_on_default_adapter_path(
 
     session.preprocess_eit()
 
-    assert len(session.signals) == 2
+    # The sum of the raw pixels stays in session.processed only.
+    assert session.signals.names == ["filtered gi"]
     assert all(isinstance(s, Signal) for s in session.signals)
     assert {s.modality for s in session.signals.for_modality("eit")} == {"eit"}
     parameter_names = {p.name for p in session.parameter_results}

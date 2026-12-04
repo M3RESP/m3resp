@@ -1,8 +1,7 @@
-"""The breath forms of the EIT steps and the Butterworth filter of EIT images.
+"""The Butterworth filter of EIT images.
 
-``m3resp.eit.processing.breath_inputs`` takes m3resp breaths only, and
-``m3resp.eit.processing.butterworth`` filters EIT images with the same
-values as the filter that the EIT steps use.
+``m3resp.eit.processing.butterworth`` filters EIT images with the same values
+as the filter that the EIT steps use.
 """
 
 from __future__ import annotations
@@ -13,48 +12,12 @@ from reference.eitprocessing import (
     butterworth_filter_pixels as adapter_butterworth_filter_pixels,
 )
 
-from m3resp.data import BreathEvent, Signal
-from m3resp.eit.processing.breath_inputs import (
-    breath_intervals_to_breath_events,
-    breaths_to_interval_data,
-    given_breath_events,
-)
+from m3resp.data import Signal
 from m3resp.eit.processing.butterworth import (
     MAX_EIT_BUTTERWORTH_ORDER,
     butterworth_filter_pixels,
 )
 from m3resp.processing.filters import butterworth_filter
-
-
-def _breaths() -> list[BreathEvent]:
-    return [
-        BreathEvent(start_time=0.0, end_time=2.0, extremum_time=1.0, modality="eit"),
-        BreathEvent(start_time=2.0, end_time=4.5, extremum_time=3.0, modality="eit"),
-    ]
-
-
-def test_breaths_in_an_interval_data_or_a_list_are_the_same_breaths() -> None:
-    breaths = _breaths()
-    held = breaths_to_interval_data(breaths)
-    assert held.name == "eit_breaths"
-    assert held.category == "breath"
-    assert breath_intervals_to_breath_events(held) == breaths
-    assert breath_intervals_to_breath_events(breaths) == breaths
-    assert given_breath_events(held, function="test") == breaths
-    assert given_breath_events(tuple(breaths), function="test") == breaths
-
-
-@pytest.mark.parametrize("value", [None, 3.0, {"start_time": 0.0}, np.zeros(3)])
-def test_other_breath_forms_are_refused(value) -> None:
-    with pytest.raises(TypeError, match="BreathEvent"):
-        breath_intervals_to_breath_events(value)
-    with pytest.raises(TypeError, match="eit.tiv needs"):
-        given_breath_events(value, function="eit.tiv")
-
-
-def test_an_item_that_is_not_a_breath_is_refused() -> None:
-    with pytest.raises(TypeError, match="BreathEvent"):
-        given_breath_events([_breaths()[0], (0.0, 1.0)], function="eit.eeli")
 
 
 def _images() -> Signal:

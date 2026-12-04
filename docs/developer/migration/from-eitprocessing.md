@@ -27,12 +27,12 @@ The recording in `session.eit` holds native data:
 | Field | Data |
 |---|---|
 | `pixel_impedance` | Pixel impedance as a `Signal`, with shape (frames, rows, columns) |
-| `signals` | Recorded global impedance and device waveforms, keyed by vendor label |
+| `signals` | Device waveforms, keyed by vendor label |
 | `events` | Device marks as `EventData`, including marker values and text |
-| `intervals` | Device breaths as `IntervalData`; Timpel breaths are `BreathEvent`s with a turning point |
-| `raw_global_impedance` | Recorded global waveform, or the sum of the native pixel impedance |
+| `intervals` | Stretches of time as `IntervalData`, from a custom loader. `breaths_from_device_marks` in `m3resp.eit.processing` makes breaths from the device minima and maxima. |
+| `raw_global_impedance` | The sum of the native pixel impedance, computed on request |
 
-The raw EIT Signals identify the vendor in `source`. `eit.load` and `eit.slice_recording` give the native pixel impedance as `raw_eit` and the global waveform as `raw_global_impedance`. The steps give and take M3Resp objects only. Their older `*_signal` output names refer to the same objects. Device marks and breaths are available through the recording fields above.
+The raw EIT Signals identify the vendor in `source`. `eit.load` and `eit.slice_recording` give the native pixel impedance as `raw_eit`. The `eit.global_impedance` step sums the pixels of a pixel impedance. The steps give and take M3Resp objects only. Their older `*_signal` output names refer to the same objects. Device marks and breaths are available through the recording fields above.
 
 `session.slice_eit(start, end)` cuts the native pixel impedance, waveforms, marks and breaths using seconds from the first frame. See {doc}`../../concepts/slicing` for boundary rules. Ventilator waveforms can be read from the native recording or an `EITFileData` with `ventilator_payload_from_eit` in `m3resp.adapters.ventilator_adapter`.
 

@@ -9,7 +9,8 @@ import warnings
 import numpy as np
 import pytest
 
-from m3resp.eit.io.draeger import read_draeger
+from m3resp.eit.io.draeger import TIMING_ERRORS_KEY, read_draeger
+from m3resp.eit.processing import breaths_from_device_marks, global_impedance
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 DRAEGER_FILE = os.path.join(TESTS_DIR, "data", "draeger_synthetic_draeger_20Hz.bin")
@@ -19,6 +20,17 @@ GOLDEN_READER = os.path.join(
 
 SECONDS_PER_DAY = 24 * 60 * 60
 N_MEDIBUS = {"original": 52, "pressure_pod": 58}
+
+
+#: The reference package gives the sum of all pixels as a waveform under this
+#: key. m3resp gives it on request, with `global_impedance`.
+RAW_SUM_KEY = "global_impedance_(raw)"
+
+
+def _assert_is_the_sum_of_the_pixels(ours, values, time) -> None:
+    summed = global_impedance(ours.pixel_impedance)
+    np.testing.assert_array_equal(summed.time, time)
+    np.testing.assert_array_equal(summed.values, values)
 
 
 def _frame(
@@ -90,7 +102,25 @@ def _marked_file(tmp_path) -> str:
 
 def _upstream_load(path, **kwargs):
     loading = pytest.importorskip("eitprocessing.datahandling.loading")
+    if "max_n_frames" in kwargs:
+        kwargs["max_frames"] = kwargs.pop("max_n_frames")
     return loading.load_eit_data(path, vendor="draeger", **kwargs)
+
+
+def _frame_times(event_times, raw_time) -> np.ndarray:
+    """Return the frame time of each reference event time.
+
+    The reference reader gives the breath flags and the event markers the
+    time of day. ``read_draeger`` gives them the time of their frame, which
+    has one day added after midnight.
+    """
+
+    time_of_day = np.mod(raw_time, SECONDS_PER_DAY)
+    indices = [
+        int(np.flatnonzero(np.isclose(time_of_day, t, rtol=0, atol=1e-6))[0])
+        for t in np.mod(event_times, SECONDS_PER_DAY)
+    ]
+    return np.asarray(raw_time)[indices]
 
 
 def _assert_same_as_upstream(ours, sequence) -> None:
@@ -98,17 +128,29 @@ def _assert_same_as_upstream(ours, sequence) -> None:
     assert ours.sample_frequency == raw.sample_frequency
     np.testing.assert_array_equal(ours.pixel_impedance.time, raw.time)
     np.testing.assert_array_equal(ours.pixel_impedance.values, raw.pixel_impedance)
-    assert list(ours.signals) == list(sequence.continuous_data)
+    assert list(ours.signals) == [
+        label for label in sequence.continuous_data if label != RAW_SUM_KEY
+    ]
+    raw_sum = sequence.continuous_data[RAW_SUM_KEY]
+    _assert_is_the_sum_of_the_pixels(ours, raw_sum.values, raw_sum.time)
     for label, data in sequence.continuous_data.items():
+        if label == RAW_SUM_KEY:
+            continue
         signal = ours.signals[label]
         assert signal.unit == data.unit
         assert signal.values.dtype == np.asarray(data.values).dtype
         np.testing.assert_array_equal(signal.time, data.time)
         np.testing.assert_array_equal(signal.values, data.values)
-    assert list(ours.events) == list(sequence.sparse_data)
+    # The reference package has no timing error events.
+    assert ours.events[TIMING_ERRORS_KEY].events == []
+    assert [key for key in ours.events if key != TIMING_ERRORS_KEY] == list(
+        sequence.sparse_data
+    )
     for label, data in sequence.sparse_data.items():
         marks = ours.events[label]
-        np.testing.assert_array_equal([e.time for e in marks.events], data.time)
+        np.testing.assert_array_equal(
+            [e.time for e in marks.events], _frame_times(data.time, raw.time)
+        )
         if data.values is None:
             assert marks.values is None
         else:
@@ -142,8 +184,17 @@ class TestGoldenFile:
         labels = sorted(
             {key.split("/")[1] for key in golden if key.startswith("continuous/")}
         )
-        assert sorted(ours.signals) == labels
+        assert sorted(ours.signals) == [
+            label for label in labels if label != RAW_SUM_KEY
+        ]
+        _assert_is_the_sum_of_the_pixels(
+            ours,
+            golden[f"continuous/{RAW_SUM_KEY}/values"],
+            golden[f"continuous/{RAW_SUM_KEY}/time"],
+        )
         for label in labels:
+            if label == RAW_SUM_KEY:
+                continue
             signal = ours.signals[label]
             assert signal.unit == str(golden[f"continuous/{label}/unit"])
             np.testing.assert_array_equal(
@@ -157,7 +208,8 @@ class TestGoldenFile:
         labels = sorted(
             {key.split("/")[1] for key in golden if key.startswith("sparse/")}
         )
-        assert sorted(ours.events) == labels
+        assert sorted(ours.events) == sorted([*labels, TIMING_ERRORS_KEY])
+        assert ours.events[TIMING_ERRORS_KEY].events == []
         for label in labels:
             marks = ours.events[label]
             np.testing.assert_array_equal(
@@ -187,7 +239,7 @@ class TestSameAsEitprocessing:
 
         _assert_same_as_upstream(ours, _upstream_load(path))
         n_waveforms = 6 if fmt == "original" else 10
-        assert len(ours.signals) == n_waveforms + 1  # and the global impedance
+        assert len(ours.signals) == n_waveforms
 
     def test_flags_markers_nan_and_midnight(self, tmp_path):
         path = _marked_file(tmp_path)
@@ -203,35 +255,51 @@ class TestSameAsEitprocessing:
             "event 3",
         ]
 
-    @pytest.mark.parametrize(
-        ("first_frame", "max_frames"), [(0, 5), (10, None), (11, 9), (25, None)]
-    )
-    def test_first_frame_and_max_frames(self, tmp_path, first_frame, max_frames):
+    def test_flags_and_markers_after_midnight_have_the_frame_time(self, tmp_path):
         path = _marked_file(tmp_path)
-        options = {"first_frame": first_frame, "max_frames": max_frames}
+
+        ours = read_draeger(path)
+
+        time = ours.pixel_impedance.time
+        assert time[-1] > SECONDS_PER_DAY
+        events = ours.events["events_(draeger)"].events
+        minima = ours.events["minvalues_(draeger)"].events
+        maxima = ours.events["maxvalues_(draeger)"].events
+        np.testing.assert_array_equal([e.time for e in events], time[[0, 10, 20]])
+        np.testing.assert_array_equal([e.time for e in minima], time[0::3])
+        np.testing.assert_array_equal([e.time for e in maxima], time[2::3])
+
+    @pytest.mark.parametrize(
+        ("first_frame", "max_n_frames"), [(0, 5), (10, None), (11, 9), (25, None)]
+    )
+    def test_first_frame_and_max_n_frames(self, tmp_path, first_frame, max_n_frames):
+        path = _marked_file(tmp_path)
+        options = {"first_frame": first_frame, "max_n_frames": max_n_frames}
 
         ours = read_draeger(path, **options)
 
         _assert_same_as_upstream(ours, _upstream_load(path, **options))
 
-    def test_given_sample_frequency(self, tmp_path):
-        path = _regular_file(tmp_path)
+    @pytest.mark.parametrize(("fs", "expected"), [(20.0, 20.0), (50.8626272, 50.8626)])
+    def test_sample_frequency_comes_from_the_frame_times(self, tmp_path, fs, expected):
+        path = _regular_file(tmp_path, fs=fs)
 
-        with pytest.warns(RuntimeWarning, match="does not match the estimated"):
-            ours = read_draeger(path, sample_frequency=25.0)
-        with pytest.warns(RuntimeWarning, match="does not match the estimated"):
-            sequence = _upstream_load(path, sample_frequency=25.0)
+        ours = read_draeger(path)
 
-        assert ours.sample_frequency == 25.0
-        _assert_same_as_upstream(ours, sequence)
+        assert ours.sample_frequency == expected
+        assert ours.pixel_impedance.sample_frequency == expected
 
 
 class TestChecks:
     def test_unknown_file_size_raises(self, tmp_path):
         path = _write(tmp_path / "short.bin", [b"\x00" * 100])
 
-        with pytest.raises(OSError, match="does not match the supported"):
+        with pytest.raises(OSError, match="does not match the supported") as error:
             read_draeger(path)
+
+        assert "Files exported using SW 1.2 and SW 1.3 are supported." in str(
+            error.value
+        )
 
     def test_first_frame_after_the_end_raises(self, tmp_path):
         path = _regular_file(tmp_path, n_frames=4)
@@ -245,15 +313,87 @@ class TestChecks:
         path = _regular_file(tmp_path, n_frames=4)
 
         with pytest.warns(RuntimeWarning, match="4 frames will be loaded"):
-            ours = read_draeger(path, max_frames=10)
+            ours = read_draeger(path, max_n_frames=10)
 
         assert ours.pixel_impedance.n_samples == 4
 
-    def test_timing_error_warns(self, tmp_path):
-        path = _regular_file(tmp_path, n_frames=4, timing_error=1)
+    def test_timing_errors_are_kept_as_events_with_one_warning(self, tmp_path):
+        errors = [0, 1, 0, 0, 1, 1]
+        frames = [
+            _frame(1000.0 + index / 20, n_medibus=52, timing_error=error)
+            for index, error in enumerate(errors)
+        ]
+        path = _write(tmp_path / "timing.bin", frames)
 
-        with pytest.warns(RuntimeWarning, match="timing error"):
-            read_draeger(path)
+        with pytest.warns(RuntimeWarning) as record:
+            ours = read_draeger(path)
+
+        messages = [str(w.message) for w in record]
+        assert messages == [
+            (
+                "3 frames in timing.bin have a timing error. Their times are in "
+                "the events 'timing_errors_(draeger)'."
+            )
+        ]
+        marks = ours.events[TIMING_ERRORS_KEY]
+        assert marks.category == "timing_error"
+        np.testing.assert_array_equal(
+            [e.time for e in marks.events], ours.pixel_impedance.time[[1, 4, 5]]
+        )
+
+    def test_one_timing_error_is_singular(self, tmp_path):
+        frames = [
+            _frame(1000.0 + index / 20, n_medibus=52, timing_error=int(index == 2))
+            for index in range(4)
+        ]
+        path = _write(tmp_path / "one.bin", frames)
+
+        with pytest.warns(RuntimeWarning, match="^1 frame in one.bin has a timing"):
+            ours = read_draeger(path)
+
+        assert len(ours.events[TIMING_ERRORS_KEY].events) == 1
+
+    def test_a_file_without_timing_errors_has_an_empty_list(self, tmp_path):
+        path = _regular_file(tmp_path, n_frames=4)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            ours = read_draeger(path)
+
+        assert ours.events[TIMING_ERRORS_KEY].events == []
+
+    def test_unknown_breath_flag_warns_once(self, tmp_path):
+        flags = [-1, 0, 2, 1, 0, 2, -3, 0, 1]
+        frames = [
+            _frame(1000.0 + index / 20, n_medibus=52, min_max_flag=flag)
+            for index, flag in enumerate(flags)
+        ]
+        path = _write(tmp_path / "flags.bin", frames)
+
+        with pytest.warns(RuntimeWarning) as record:
+            ours = read_draeger(path)
+
+        messages = [str(w.message) for w in record]
+        assert len(messages) == 1
+        assert messages[0].startswith(
+            "Unknown breath minimum/maximum flag values in flags.bin: "
+            "-3 (1 frame), 2 (2 frames)."
+        )
+        time = ours.pixel_impedance.time
+        minima = ours.events["minvalues_(draeger)"].events
+        maxima = ours.events["maxvalues_(draeger)"].events
+        np.testing.assert_array_equal([e.time for e in minima], time[[0]])
+        np.testing.assert_array_equal([e.time for e in maxima], time[[3, 8]])
+
+    def test_known_breath_flags_give_no_warning(self, tmp_path):
+        path = _marked_file(tmp_path)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            ours = read_draeger(path)
+
+        assert len(ours.events["minvalues_(draeger)"].events) == 10
+        assert len(ours.events["maxvalues_(draeger)"].events) == 10
 
     def test_time_that_goes_back_raises(self, tmp_path):
         frames = [_frame(t, n_medibus=52) for t in (10.0, 10.05, 10.02)]
@@ -262,30 +402,11 @@ class TestChecks:
         with pytest.raises(ValueError, match="not strictly monotonically"):
             read_draeger(path)
 
-    def test_one_frame_needs_a_sample_frequency(self, tmp_path):
+    def test_one_frame_gives_no_sample_frequency(self, tmp_path):
         path = _regular_file(tmp_path, n_frames=1)
 
-        with pytest.raises(ValueError, match="Could not estimate sample frequency"):
+        with pytest.raises(ValueError, match="needs at least 2 samples"):
             read_draeger(path)
-        with pytest.warns(RuntimeWarning, match="Could not estimate"):
-            ours = read_draeger(path, sample_frequency=20)
-
-        assert ours.sample_frequency == 20.0
-
-    def test_sample_frequency_must_be_a_number(self, tmp_path):
-        path = _regular_file(tmp_path)
-
-        with pytest.raises(TypeError, match="invalid type"):
-            read_draeger(path, sample_frequency="20")  # type: ignore[arg-type]
-
-    def test_close_sample_frequency_gives_no_warning(self, tmp_path):
-        path = _regular_file(tmp_path)
-
-        with warnings.catch_warnings():
-            warnings.simplefilter("error")
-            ours = read_draeger(path, sample_frequency=20.0)
-
-        assert ours.sample_frequency == 20.0
 
 
 def test_signals_are_tagged():
@@ -293,6 +414,25 @@ def test_signals_are_tagged():
 
     assert ours.pixel_impedance.channel == "pixel_impedance"
     assert ours.pixel_impedance.modality == "eit"
-    assert ours.signals["global_impedance_(raw)"].channel == "global_impedance"
+    assert RAW_SUM_KEY not in ours.signals
     assert ours.signals["airway pressure"].modality == "ventilator"
     assert {s.source for s in ours.signals.values()} == {"draeger"}
+
+
+def test_breaths_from_the_draeger_marks():
+    ours = read_draeger(DRAEGER_FILE)
+    minima = ours.events["minvalues_(draeger)"]
+    maxima = ours.events["maxvalues_(draeger)"]
+
+    breaths = breaths_from_device_marks(
+        minima, maxima, global_impedance(ours.pixel_impedance)
+    )
+
+    # The test file marks every local minimum and maximum, one after the other.
+    assert len(minima.events) == len(maxima.events) == 233
+    assert len(breaths) == 232
+    minimum_times = [e.time for e in minima.events]
+    maximum_times = [e.time for e in maxima.events]
+    assert [b.start_time for b in breaths] == minimum_times[:-1]
+    assert [b.end_time for b in breaths] == minimum_times[1:]
+    assert [b.extremum_time for b in breaths] == maximum_times[1:]

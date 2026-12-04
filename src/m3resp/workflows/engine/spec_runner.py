@@ -276,7 +276,6 @@ def _maybe_assemble_eit(result: WorkflowResult) -> None:
     filtered_eit = ctx.get("filtered_eit")
     result.session.processed["eit"] = {
         "raw_eit": ctx.get("raw_eit"),
-        "raw_global_impedance": ctx.get("raw_global_impedance"),
         "filter_mode": _infer_filter_mode(filtered_eit),
         "filter_captures": ctx.get("filter_captures", {}),
         "rate_detector": ctx.get("rate_detector"),
@@ -284,9 +283,7 @@ def _maybe_assemble_eit(result: WorkflowResult) -> None:
         "respiratory_rate_hz": ctx.get("respiratory_rate_hz"),
         "heart_rate_hz": ctx.get("heart_rate_hz"),
         "filtered_eit": filtered_eit,
-        "filtered_global_impedance": ctx.get(
-            "global_impedance", ctx.get("raw_global_impedance")
-        ),
+        "filtered_global_impedance": ctx.get("global_impedance"),
         "breath_intervals": ctx.get("breath_intervals"),
         "continuous_tiv": ctx.get("continuous_tiv_result"),
         "eeli": ctx.get("eeli_result"),

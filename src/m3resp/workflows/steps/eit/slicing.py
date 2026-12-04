@@ -133,7 +133,7 @@ def slice_signal(
     writes=("eit_slice", *_LOAD_WRITES),
     replaces=_LOAD_WRITES,
     summary="Keep only a time window of the loaded EIT recording.",
-    description="Keep a time window of the pixel impedance, waveforms, device marks and breaths. A ventilator recording from the same EIT file is cut at the same frames. The outputs have the same names as eit.load (raw_eit, raw_global_impedance, ...), and the cut raw Signals replace the full ones in session.signals. Run before preprocessing.",
+    description="Keep a time window of the pixel impedance, waveforms, device marks and breaths. A ventilator recording from the same EIT file is cut at the same frames. The outputs have the same names as eit.load (raw_eit), and the cut raw pixel impedance replaces the full one in session.signals. Run before preprocessing.",
     category="preprocessing",
     modality="eit",
     session_reads=("session.raw.eit",),
@@ -182,7 +182,7 @@ def slice_recording(
     Returns:
         dict[str, Any]: ``eit_slice`` (the kept window, see
             `M3Session.slice_eit`) and the cut recording under the names
-            `eit.load` uses: ``raw_eit`` and ``raw_global_impedance``.
+            `eit.load` uses: ``raw_eit``.
     """
 
     summary = session.slice_eit(start_seconds, end_seconds)

@@ -269,7 +269,7 @@ def test_parameters_reviewed_explicit_true_with_no_parameters(_cleanup):
 
 
 def test_describe_step_carries_parameters_reviewed():
-    description = describe_step("metric.interval_cv")
+    description = describe_step("metric.interval_durations")
     assert description.parameters_reviewed is True
     assert description.as_dict()["parameters_reviewed"] is True
 
@@ -375,11 +375,21 @@ def test_every_session_taking_step_has_been_audited():
 
 
 def test_describe_step_matches_registered_metadata():
-    description = describe_step("metric.interval_cv")
-    assert description.name == "metric.interval_cv"
+    description = describe_step("metric.interval_durations")
+    assert description.name == "metric.interval_durations"
     assert description.category == "reducer"
     assert [a.name for a in description.input_artifacts] == ["intervals"]
-    assert {a.name for a in description.output_artifacts} == {"cv", "mean", "std", "n"}
+    assert {a.name for a in description.output_artifacts} == {
+        "cv",
+        "mean",
+        "std",
+        "median",
+        "p05",
+        "q1",
+        "q3",
+        "p95",
+        "n",
+    }
     assert description.capability == "available"
 
 
@@ -417,7 +427,7 @@ def test_describe_step_output_is_json_serializable():
 
 
 def test_capability_available_for_step_without_optional_packages():
-    assert step_capability_state("metric.interval_cv") == "available"
+    assert step_capability_state("metric.interval_durations") == "available"
 
 
 def test_capability_missing_optional_dependency(_cleanup):

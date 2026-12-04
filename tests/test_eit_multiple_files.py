@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import os
 from pathlib import Path
 
@@ -57,6 +58,19 @@ def test_two_consecutive_files_give_the_same_recording_as_one_file(two_halves):
     assert joined.provenance[-1].parameters["path"] == two_halves
 
 
+@pytest.mark.parametrize(("second", "joins"), [(20.0002, True), (20.05, False)])
+def test_sample_frequencies_join_within_one_in_a_thousand(two_halves, second, joins):
+    first_file, second_file = (read_eit_file(path, "draeger") for path in two_halves)
+    second_file = dataclasses.replace(second_file, sample_frequency=second)
+
+    if joins:
+        joined = join_eit_file_data([first_file, second_file])
+        assert joined.sample_frequency == 20.0
+    else:
+        with pytest.raises(ValueError, match="sample frequency 20.0 Hz and 20.05 Hz"):
+            join_eit_file_data([first_file, second_file])
+
+
 def test_files_out_of_order_are_refused(two_halves):
     with pytest.raises(
         ValueError, match=r"part_1\.bin' starts .* before .*part_2\.bin' ends"
@@ -84,16 +98,18 @@ def test_a_pause_between_files_is_kept_and_reported(tmp_path):
     assert time[400] - time[399] == pytest.approx(20.05)
 
 
-@pytest.mark.parametrize("option", [{"first_frame": 10}, {"max_frames": 100}])
+@pytest.mark.parametrize("option", [{"first_frame": 10}, {"max_n_frames": 100}])
 def test_frame_limits_are_refused_with_several_files(two_halves, option):
-    with pytest.raises(ValueError, match="apply to each file"):
+    with pytest.raises(
+        ValueError, match="cannot be used when loading several EIT files"
+    ):
         load(M3Session(), file_path=two_halves, vendor="draeger", **option)
 
 
 def test_one_file_in_a_list_reads_like_a_single_path():
     session = M3Session()
 
-    load(session, file_path=[DRAEGER_PATH], vendor="draeger", max_frames=30)
+    load(session, file_path=[DRAEGER_PATH], vendor="draeger", max_n_frames=30)
 
     assert session.eit.pixel_impedance.values.shape[0] == 30
 

@@ -9,6 +9,7 @@ from typing import Any, Literal
 
 import numpy as np
 
+from m3resp.data import _display
 from m3resp.data.event_data import EventData, IntervalData
 from m3resp.data.signals import Signal
 from m3resp.eit.io.file_data import EITFileData
@@ -23,14 +24,15 @@ EITLoader = Callable[..., EITFileData]
 
 @dataclass
 class EITRecording:
-    """A loaded EIT recording: pixel impedance, waveforms, marks and device breaths.
+    """A loaded EIT recording: pixel impedance, waveforms and device marks.
 
     ``paths`` lists the files read, in recording order: one file, or several
     files joined into this recording. ``pixel_impedance`` holds the pixel
     impedance (frames, rows, columns), ``signals`` the waveforms of the device (one
     value per frame), ``events`` the marks of the device and ``intervals``
-    the breaths found by the device (Timpel). The keys are the labels of the
-    file readers, for example ``"global_impedance_(raw)"``.
+    the stretches of time that a custom loader gives (the vendor readers
+    give none). The keys are the labels of the
+    file readers, for example ``"events_(draeger)"``.
     """
 
     paths: tuple[Path, ...]
@@ -43,6 +45,22 @@ class EITRecording:
     _image_sum: tuple[Signal, Signal] | None = field(
         default=None, init=False, repr=False, compare=False
     )
+
+    def __repr__(self) -> str:
+        """One line: the vendor, the frames, the sample frequency, the time span, the file."""
+
+        time = np.asarray(self.pixel_impedance.time)
+        files = self.paths[0].name if self.paths else None
+        if len(self.paths) > 1:
+            files = f"{files} + {len(self.paths) - 1} more"
+        return _display.short_repr(
+            "EITRecording",
+            repr(self.vendor),
+            f"{len(time)} frames",
+            f"{_display.number(self.sample_frequency)} Hz",
+            _display.time_span(time[0], time[-1]) if time.size else None,
+            files,
+        )
 
     @classmethod
     def from_file_data(cls, file_data: EITFileData) -> EITRecording:
@@ -98,20 +116,18 @@ class EITRecording:
 
     @property
     def raw_global_impedance(self) -> Signal:
-        """The raw global impedance: one value per frame.
+        """The sum of all pixels of each raw image: one value per frame.
 
-        This is the waveform the file gives (``signals["global_impedance_(raw)"]``,
-        Draeger and Timpel). For a file without one (Sentec), it is the sum
-        of all pixels of each raw image. The sum is computed once and kept
-        until ``pixel_impedance`` is replaced by another Signal.
+        Use it to look at the data before preprocessing. The breaths, TIV
+        and EELI come from the filtered pixel impedance (see
+        ``M3Session.preprocess_eit``). The sum is computed when it is first
+        asked for, and kept until ``pixel_impedance`` is replaced by another
+        Signal.
 
         Returns:
-            Signal: The waveform.
+            Signal: The waveform, named ``"Global impedance (raw)"``.
         """
 
-        signal = self.signals.get("global_impedance_(raw)")
-        if signal is not None:
-            return signal
         if self._image_sum is None or self._image_sum[0] is not self.pixel_impedance:
             from m3resp.eit.processing import global_impedance
 
@@ -125,7 +141,7 @@ class EITRecording:
 EITLoaderChoice = Literal["auto", "vendor", "custom"]
 
 #: The reading options of the vendor readers (``m3resp.eit.io.read_eit_file``).
-_READ_OPTIONS = ("sample_frequency", "first_frame", "max_frames")
+_READ_OPTIONS = ("first_frame", "max_n_frames")
 
 
 def _read_vendor_files(
@@ -136,16 +152,16 @@ def _read_vendor_files(
     Args:
         paths (tuple[Path, ...]): The files, in recording order.
         vendor (str | None): ``"draeger"``, ``"sentec"`` or ``"timpel"``.
-        **options (Any): ``sample_frequency``, ``first_frame`` and
-            ``max_frames`` for ``m3resp.eit.io.read_eit_file``.
+        **options (Any): ``first_frame`` and ``max_n_frames`` for
+            ``m3resp.eit.io.read_eit_file``.
 
     Returns:
         EITFileData: The data of all files, joined in the given order.
 
     Raises:
         ValueError: If ``vendor`` is None, if ``first_frame`` or
-            ``max_frames`` is set with more than one file (they would apply
-            to each file), or if the files cannot be joined.
+            ``max_n_frames`` is set with more than one file, or if the files
+            cannot be joined.
         TypeError: If an option is unknown.
     """
 
@@ -161,10 +177,10 @@ def _read_vendor_files(
             f"{', '.join(_READ_OPTIONS)}."
         )
     if len(paths) > 1 and (
-        options.get("first_frame") or options.get("max_frames") is not None
+        options.get("first_frame") or options.get("max_n_frames") is not None
     ):
         raise ValueError(
-            "first_frame and max_frames apply to each file, so they cannot "
+            "first_frame and max_n_frames cannot "
             "be used when loading several EIT files at once. Load the "
             "files, then cut the recording with eit.slice_recording "
             "(session.slice_eit)."
@@ -201,9 +217,8 @@ def load(
             ``custom_loader(path, vendor=..., **kwargs)`` that returns an
             ``EITFileData``. With ``loader="custom"``, ``vendor`` is None.
         loader (EITLoaderChoice): ``"auto"``, ``"vendor"`` or ``"custom"``.
-        **kwargs (Any): For the vendor reader: ``sample_frequency`` (Hz),
-            ``first_frame`` and ``max_frames``. For a custom loader: its
-            own options.
+        **kwargs (Any): For the vendor reader: ``first_frame`` and
+            ``max_n_frames``. For a custom loader: its own options.
 
     Returns:
         EITRecording: The recording.

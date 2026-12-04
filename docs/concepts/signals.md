@@ -6,7 +6,7 @@ A {term}`signal` is one time series with a {term}`sampling rate` and a unit, for
 
 ```python
 signal = session.signals.for_modality("eit")[0]
-print(signal.name)               # Global impedance (raw)
+print(signal.name)               # Global impedance (mdn_filtered)
 print(signal.sample_frequency)   # 20.0
 print(signal.unit)               # a.u.
 print(signal.values.shape)       # (1200,)

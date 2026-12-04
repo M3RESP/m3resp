@@ -14,6 +14,12 @@ made by ``scripts/make_eit_golden_files.py``. This file checks three things:
 Comparison rule (also in ``manifest.json``): shapes, counts, indices and
 masks exact; other floating-point values within 1e-9 times the largest
 absolute value of the same array; NaN must stay NaN.
+
+The m3resp Sentec reader takes the sample frequency from the time stamps
+(50.8626 Hz). The golden files use the value that the file states
+(50.86 Hz), so the m3resp runs here read the Sentec file with the stated
+value (``sentec_with_stated_frequency``). ``tests/test_eit_sentec_reader.py``
+checks the sample frequency of the reader.
 """
 
 from __future__ import annotations
@@ -27,10 +33,14 @@ from typing import Any
 
 import numpy as np
 import pytest
+from reference.eitprocessing._sentec import sentec_with_stated_frequency
 
 from m3resp.core.session import M3Session
 from m3resp.data import PixelBreaths
-from m3resp.eit.processing import pixel_end_expiratory_lung_impedance
+from m3resp.eit.processing import (
+    global_impedance,
+    pixel_end_expiratory_lung_impedance,
+)
 from m3resp.workflows.engine import run_workflow
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -242,6 +252,11 @@ def _spec(path: str, vendor: str) -> dict[str, Any]:
 def m3resp_results() -> dict[str, Any]:
     """Run the m3resp EIT steps once for every test file."""
 
+    with sentec_with_stated_frequency():
+        return _run_m3resp_steps()
+
+
+def _run_m3resp_steps() -> dict[str, Any]:
     results = {}
     for dataset in DATASETS:
         entry = MANIFEST["inputs"][dataset]
@@ -306,7 +321,7 @@ def test_m3resp_global_impedance_matches_golden(
 ) -> None:
     result = m3resp_results[dataset]
     golden = _golden(dataset, "global_impedance")
-    raw = result.value("raw_global_impedance")
+    raw = global_impedance(result.value("raw_eit"))
     assert_matches(raw.time, golden["raw/time"], "raw/time")
     assert_matches(raw.values, golden["raw/values"], "raw/values")
     filtered = result.value("global_impedance")
@@ -446,6 +461,11 @@ def test_m3resp_lung_space_masks_match_golden(
 def preprocess_results() -> dict[str, Any]:
     """Run ``session.preprocess_eit()`` once for every test file."""
 
+    with sentec_with_stated_frequency():
+        return _run_preprocess()
+
+
+def _run_preprocess() -> dict[str, Any]:
     settings = MANIFEST["settings"]
     results = {}
     for dataset in DATASETS:

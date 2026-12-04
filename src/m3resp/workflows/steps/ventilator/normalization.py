@@ -5,8 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 from m3resp.adapters.ventilator_adapter import (
-    iter_ventilator_detections,
-    normalize_ventilator_breath,
+    normalize_ventilator_breaths,
+    ventilator_recording_name,
 )
 from m3resp.core.session import M3Session
 from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
@@ -83,9 +83,12 @@ def normalize_breaths(
 
     Returns:
         dict[str, Any]: ``ventilator_breath_events``, the breaths stored by
-            `session.add_events` under ``"ventilator_breaths"``. Event times
-            are in seconds from the recording's first sample, with modality
-            "ventilator".
+            `session.add_events` under ``"ventilator_breaths"``, with modality
+            "ventilator". Event times are in seconds on the time axis of the
+            recording: the reader's times when it gives them in
+            ``metadata["time"]`` (for example the EIT frame times of
+            ventilator data from an EIT file), and index / fs from 0 s
+            otherwise.
     """
 
     fs = float(ventilator_signals["fs"])
@@ -97,14 +100,13 @@ def normalize_breaths(
     }
     lengths = [len(values) for values in channels.values() if values is not None]
     duration_seconds = lengths[0] / fs if lengths and fs else None
-    events = [
-        normalize_ventilator_breath(
-            detection,
-            fs=fs,
-            width_seconds=breath_width_seconds,
-            duration_seconds=duration_seconds,
-        )
-        for detection in iter_ventilator_detections(ventilator_breath_indices)
-    ]
+    events = normalize_ventilator_breaths(
+        ventilator_breath_indices,
+        fs=fs,
+        width_seconds=breath_width_seconds,
+        duration_seconds=duration_seconds,
+        time=ventilator_signals.get("time"),
+        recording=ventilator_recording_name(ventilator_signals),
+    )
     stored = session.add_events("ventilator_breaths", events)
     return {"ventilator_breath_events": stored}

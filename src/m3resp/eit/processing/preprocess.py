@@ -3,8 +3,9 @@
 ``preprocess_eit_recording`` runs the EIT calculations of
 ``m3resp.eit.processing`` in a fixed order: the breathing rate and the heart
 rate, a filter of the pixel impedance (MDN, Butterworth low-pass or band-pass, or
-none), the global impedance of the filtered pixel impedance, the breaths, and the TIV
-and the EELI of each breath, for the whole waveform and for each pixel.
+none), the global impedance of the filtered pixel impedance, the breaths, the TIV
+and the EELI of each breath, for the whole waveform and for each pixel, and
+optionally the functional lung space and the functional impedance.
 ``M3Session.preprocess_eit`` calls it.
 """
 
@@ -12,18 +13,21 @@ from __future__ import annotations
 
 from typing import Any, Literal, Protocol, cast
 
-from m3resp.data import Signal
+from m3resp.data import BreathEvent, PixelMask, Signal
+from m3resp.data.breaths import breaths_to_interval_data
+from m3resp.eit.processing.breath_detection import (
+    METHOD as BREATH_DETECTION_METHOD,
+)
 from m3resp.eit.processing.breath_detection import (
     BreathDetectionSettings,
     find_breaths,
 )
-from m3resp.eit.processing.breath_inputs import breaths_to_interval_data
 from m3resp.eit.processing.butterworth import butterworth_filter_pixels
 from m3resp.eit.processing.eeli import (
     end_expiratory_lung_impedance,
     pixel_end_expiratory_lung_impedance,
 )
-from m3resp.eit.processing.impedance import global_impedance
+from m3resp.eit.processing.impedance import functional_impedance, global_impedance
 from m3resp.eit.processing.mdn_filter import mdn_filter
 from m3resp.eit.processing.rate_detection import (
     RateDetectionSettings,
@@ -37,6 +41,9 @@ from m3resp.eit.processing.tidal_impedance_variation import (
 
 #: The filters of ``preprocess_eit_recording``.
 FILTER_MODES = ("mdn", "lowpass", "bandpass", "none")
+
+#: The methods of the functional lung space of ``preprocess_eit_recording``.
+LUNG_SPACE_METHODS = ("tiv", "amplitude", "watershed", "none")
 
 #: The keys of the per-breath results, in the order they are stored.
 PER_BREATH_KEYS = ("continuous_tiv", "eeli", "pixel_tiv", "pixel_eeli")
@@ -75,20 +82,22 @@ def preprocess_eit_recording(
     compute_pixel_eeli: bool = False,
     include_filtered_data: bool = True,
     include_global_impedance: bool = True,
+    lung_space: str = "none",
+    lung_space_threshold: float = 0.15,
 ) -> dict[str, Any]:
     """Filter the pixel impedance of a recording and compute the breath results.
 
     The MDN filter needs the breathing rate and the heart rate, so the rates
     are found for ``filter_mode="mdn"`` even when ``compute_rates`` is False.
-    The breaths are found on the global impedance of the filtered pixel impedance.
-    Without a filter, this is the raw global impedance of the recording (the
-    waveform of the file for Draeger and Timpel, the sum of the pixels for
-    Sentec).
+    The breaths are found on the global impedance of the filtered pixel
+    impedance (the sum of all filtered pixels of each image). Without a
+    filter, this is the sum of the raw pixels.
 
     Args:
         recording (_Recording): The loaded recording, an ``EITRecording``
-            (``session.eit``), with the raw pixel impedance in ``pixel_impedance`` and
-            the raw global impedance in ``raw_global_impedance``.
+            (``session.eit``), with the raw pixel impedance in
+            ``pixel_impedance`` and the sum of its pixels in
+            ``raw_global_impedance``.
         subject_type (SubjectType | None): ``"adult"`` or ``"neonate"`` sets
             the default rate ranges of the rate detection. With None, give
             all four rate limits.
@@ -119,15 +128,29 @@ def preprocess_eit_recording(
         compute_pixel_eeli (bool): Compute one map of EELI per breath.
         include_filtered_data (bool): Return the filtered pixel impedance under
             ``filtered_eit``.
-        include_global_impedance (bool): Return the raw global impedance and
-            the global impedance of the filtered pixel impedance. The breath
+        include_global_impedance (bool): Return the sum of the raw pixels
+            and the global impedance of the filtered pixel impedance. The breath
             calculations use the global impedance also when this is False.
+        lung_space (str): The method of the functional lung space:
+            ``"tiv"`` (``tiv_lungspace``), ``"amplitude"``
+            (``amplitude_lungspace``), ``"watershed"``
+            (``watershed_lungspace``) or ``"none"`` (upper or lower case).
+            The mask comes from the filtered pixel impedance and the breaths;
+            the amplitude and watershed methods also use the global impedance
+            of the filtered pixel impedance.
+        lung_space_threshold (float): The threshold of the lung space method,
+            a fraction of the largest mean value between 0 and 1:
+            ``threshold`` of the TIV and amplitude methods,
+            ``threshold_fraction`` of the watershed method.
 
     Returns:
         dict[str, Any]: ``raw_eit`` (the raw pixel impedance, a ``Signal``),
-            ``raw_global_impedance`` and ``filtered_global_impedance``
-            (``Signal`` objects, times in seconds), ``filtered_eit`` (the filtered
+            ``raw_global_impedance`` (the sum of the raw pixels, for plots)
+            and ``filtered_global_impedance`` (``Signal`` objects, times in
+            seconds), ``filtered_eit`` (the filtered
             pixel impedance, with the label of the filter in ``metadata["label"]``),
+            ``lung_space_mask`` (``PixelMask``) and ``functional_impedance``
+            (``Signal``, the sum of the filtered pixels in the mask),
             ``filter_mode``, ``filter_captures`` (the in-between results of
             the filter), ``rate_detector`` (``RateDetectionSettings``),
             ``rate_captures`` (the spectra), ``respiratory_rate_hz`` and
@@ -139,26 +162,36 @@ def preprocess_eit_recording(
             captures of a skipped calculation are empty.
 
     Raises:
-        ValueError: If the filter mode is unknown, if the Butterworth order is
-            below 1, if TIV, EELI, pixel TIV or pixel EELI is
-            asked for without the breaths, or if ``subject_type`` is None and
-            a rate limit is missing.
+        ValueError: If the filter mode or the lung space method is unknown,
+            if the Butterworth order is below 1, if TIV, EELI, pixel TIV,
+            pixel EELI or a lung space is asked for without the breaths, or if
+            ``subject_type`` is None and a rate limit is missing. The lung
+            space functions raise more errors, for example for a threshold
+            outside 0 to 1.
 
     Warns:
         RuntimeWarning: When a rate is at the edge of its range. Such a rate
             is usually wrong.
     """
 
+    lung_space = lung_space.lower()
+    if lung_space not in LUNG_SPACE_METHODS:
+        raise ValueError(
+            "lung_space must be one of: 'tiv', 'amplitude', 'watershed', "
+            f"'none'; got {lung_space!r}."
+        )
     if not detect_breaths and (
         compute_continuous_tiv
         or compute_eeli
         or compute_pixel_tiv
         or compute_pixel_eeli
+        or lung_space != "none"
     ):
         raise ValueError(
-            "TIV, EELI, pixel TIV and pixel EELI need the breaths. Set "
-            "detect_breaths=True, or set compute_continuous_tiv, compute_eeli, "
-            "compute_pixel_tiv and compute_pixel_eeli to False."
+            "TIV, EELI, pixel TIV, pixel EELI and the lung space need the "
+            "breaths. Set detect_breaths=True, or set compute_continuous_tiv, "
+            "compute_eeli, compute_pixel_tiv and compute_pixel_eeli to False "
+            "and lung_space to 'none'."
         )
     filter_mode = "none" if not filter_enabled else filter_mode.lower()
     if filter_mode not in FILTER_MODES:
@@ -210,6 +243,8 @@ def preprocess_eit_recording(
     eeli = None
     pixel_tiv = None
     pixel_eeli = None
+    lung_space_mask = None
+    functional = None
     if detect_breaths:
         if filtered_global_impedance is None:
             filtered_global_impedance = (
@@ -223,7 +258,9 @@ def preprocess_eit_recording(
                 minimum_duration=breath_min_duration_seconds
             ),
         )
-        breath_intervals = breaths_to_interval_data(breaths)
+        breath_intervals = breaths_to_interval_data(
+            breaths, modality="eit", method=BREATH_DETECTION_METHOD
+        )
         if compute_continuous_tiv:
             continuous_tiv = tidal_impedance_variation(
                 filtered_global_impedance, breaths=breaths, name="continuous_tivs"
@@ -240,6 +277,15 @@ def preprocess_eit_recording(
             pixel_eeli = pixel_end_expiratory_lung_impedance(
                 filtered_eit, breaths=breaths, name="pixel_eelis"
             )
+        if lung_space != "none":
+            lung_space_mask = _lung_space_mask(
+                lung_space,
+                filtered_eit,
+                breaths=breaths,
+                signal=filtered_global_impedance,
+                threshold=lung_space_threshold,
+            )
+            functional = functional_impedance(filtered_eit, lung_space=lung_space_mask)
 
     return {
         "raw_eit": raw_eit,
@@ -257,7 +303,48 @@ def preprocess_eit_recording(
         "eeli": eeli,
         "pixel_tiv": pixel_tiv,
         "pixel_eeli": pixel_eeli,
+        "lung_space_mask": lung_space_mask,
+        "functional_impedance": functional,
     }
+
+
+def _lung_space_mask(
+    method: str,
+    pixels: Signal,
+    *,
+    breaths: list[BreathEvent],
+    signal: Signal,
+    threshold: float,
+) -> PixelMask:
+    """Return the functional lung space of one method.
+
+    Args:
+        method (str): ``"tiv"``, ``"amplitude"`` or ``"watershed"``.
+        pixels (Signal): The filtered pixel impedance.
+        breaths (list[BreathEvent]): The global breaths of ``signal``.
+        signal (Signal): The global impedance of ``pixels``.
+        threshold (float): The threshold of the method, between 0 and 1.
+
+    Returns:
+        PixelMask: 1 for the pixels of the lung space, NaN elsewhere.
+    """
+
+    # m3resp.eit.roi imports m3resp.eit.processing, so it is imported here.
+    from m3resp.eit.roi import (
+        amplitude_lungspace,
+        tiv_lungspace,
+        watershed_lungspace,
+    )
+
+    if method == "tiv":
+        return tiv_lungspace(pixels, breaths=breaths, threshold=threshold)
+    if method == "amplitude":
+        return amplitude_lungspace(
+            pixels, breaths=breaths, signal=signal, threshold=threshold
+        )
+    return watershed_lungspace(
+        pixels, breaths=breaths, signal=signal, threshold_fraction=threshold
+    )
 
 
 def _filter_pixels(

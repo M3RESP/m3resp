@@ -103,6 +103,7 @@ from typing import Any, Literal, overload
 
 import numpy as np
 
+from m3resp.data import _display
 from m3resp.data.categories import normalize_category
 from m3resp.data.event_data import IntervalData
 from m3resp.data.events import BreathEvent
@@ -213,6 +214,17 @@ class PixelMap:
     #: A NumPy number or array on the left of ``+ - * /`` gives the
     #: calculation to the map, so the result is a ``PixelMap``.
     __array_priority__ = 1000
+
+    def __repr__(self) -> str:
+        """One line: the name, the grid size, the kind and the unit."""
+
+        return _display.short_repr(
+            type(self).__name__,
+            _display.quoted(self.name),
+            _display.grid_text(self.values),
+            None if self.kind is None else f"kind {self.kind!r}",
+            self.unit,
+        )
 
     def __post_init__(self) -> None:
         """Check the 2D numeric grid and the kind, then normalize unit and category names."""
@@ -697,6 +709,21 @@ class PixelMask:
     becomes NaN with a warning, and a result that is NaN everywhere gives a
     warning.
 
+    The set operators treat every pixel that is not NaN as part of the mask,
+    a pixel of weight 0 too, and keep the weights:
+
+    - ``a | b`` or ``a.union(b)`` (name ``"a or b"``): the pixels in one mask
+      or both, with the larger weight.
+    - ``a & b`` or ``a.intersection(b)`` (name ``"a and b"``): the pixels in
+      both masks, with the smaller weight.
+    - ``a ^ b`` or ``a.symmetric_difference(b)`` (name ``"a xor b"``): the
+      pixels in exactly one mask, with the weight of that mask.
+    - ``a.difference(b)``: the same as ``a - b``.
+
+    For masks of 1 and NaN, ``a | b`` equals ``a + b`` and ``a & b`` equals
+    ``a * b``. The methods take one mask and give the same result as the
+    operators.
+
     Attributes:
         name: What the mask is, e.g. ``'tiv_lungspace_mask'``.
         values: The mask as a 2D grid of shape (row, column), stored as
@@ -721,6 +748,17 @@ class PixelMask:
     suppress_value_range_error: InitVar[bool] = field(default=False, kw_only=True)
     suppress_zero_conversion_warning: InitVar[bool] = field(default=False, kw_only=True)
     suppress_all_nan_warning: InitVar[bool] = field(default=False, kw_only=True)
+
+    def __repr__(self) -> str:
+        """One line: the name, the grid size, the number of pixels and the weights."""
+
+        return _display.short_repr(
+            "PixelMask",
+            _display.quoted(self.name),
+            _display.grid_text(self.values),
+            f"{self.included_pixel_count} pixels",
+            "weighted" if self.is_weighted else None,
+        )
 
     def __post_init__(
         self,
@@ -844,6 +882,146 @@ class PixelMask:
             values=values,
             modality=self.modality,
             suppress_zero_conversion_warning=True,
+        )
+
+    def union(self, other: PixelMask) -> PixelMask:
+        """Return the pixels in this mask, in ``other`` or in both, named ``"a or b"``.
+
+        Args:
+            other (PixelMask): A mask of the same shape.
+
+        Returns:
+            PixelMask: Each pixel with the larger of its two weights; NaN
+                where both masks are NaN.
+
+        Raises:
+            TypeError: If ``other`` is not a ``PixelMask``.
+            ValueError: If the shapes differ.
+        """
+
+        self._check_set_operand(other, "union")
+        return self._set_result(other, np.fmax(self.values, other.values), "or")
+
+    def intersection(self, other: PixelMask) -> PixelMask:
+        """Return the pixels in both masks, named ``"a and b"``.
+
+        Args:
+            other (PixelMask): A mask of the same shape.
+
+        Returns:
+            PixelMask: Each pixel of both masks with the smaller of its two
+                weights; NaN elsewhere.
+
+        Raises:
+            TypeError: If ``other`` is not a ``PixelMask``.
+            ValueError: If the shapes differ.
+        """
+
+        self._check_set_operand(other, "intersection")
+        in_both = ~np.isnan(self.values) & ~np.isnan(other.values)
+        values = np.where(in_both, np.fmin(self.values, other.values), np.nan)
+        return self._set_result(other, values, "and")
+
+    def symmetric_difference(self, other: PixelMask) -> PixelMask:
+        """Return the pixels in exactly one of the two masks, named ``"a xor b"``.
+
+        Args:
+            other (PixelMask): A mask of the same shape.
+
+        Returns:
+            PixelMask: Each pixel of one mask only, with the weight of that
+                mask; NaN for pixels in both masks or in neither.
+
+        Raises:
+            TypeError: If ``other`` is not a ``PixelMask``.
+            ValueError: If the shapes differ.
+        """
+
+        self._check_set_operand(other, "symmetric_difference")
+        in_self = ~np.isnan(self.values)
+        in_other = ~np.isnan(other.values)
+        values = np.where(
+            in_self & ~in_other,
+            self.values,
+            np.where(in_other & ~in_self, other.values, np.nan),
+        )
+        return self._set_result(other, values, "xor")
+
+    def difference(self, other: PixelMask) -> PixelMask:
+        """Return ``self - other``: the pixels of this mask that are not in ``other``.
+
+        Args:
+            other (PixelMask): A mask of the same shape.
+
+        Returns:
+            PixelMask: The result of ``self - other``, named ``"a without b"``.
+
+        Raises:
+            TypeError: If ``other`` is not a ``PixelMask``.
+            ValueError: If the shapes differ.
+        """
+
+        self._check_set_operand(other, "difference")
+        return self - other
+
+    def __or__(self, other: object) -> PixelMask:
+        """Return ``self.union(other)``."""
+
+        if not isinstance(other, PixelMask):
+            return NotImplemented
+        return self.union(other)
+
+    def __and__(self, other: object) -> PixelMask:
+        """Return ``self.intersection(other)``."""
+
+        if not isinstance(other, PixelMask):
+            return NotImplemented
+        return self.intersection(other)
+
+    def __xor__(self, other: object) -> PixelMask:
+        """Return ``self.symmetric_difference(other)``."""
+
+        if not isinstance(other, PixelMask):
+            return NotImplemented
+        return self.symmetric_difference(other)
+
+    def _check_set_operand(self, other: object, method: str) -> None:
+        """Raise an error when ``other`` cannot be combined with this mask.
+
+        Args:
+            other (object): The second operand.
+            method (str): Name of the set operation, for the message.
+
+        Raises:
+            TypeError: If ``other`` is not a ``PixelMask``.
+            ValueError: If the shapes differ.
+        """
+
+        if not isinstance(other, PixelMask):
+            raise TypeError(
+                f"PixelMask.{method} needs a PixelMask, got {type(other).__name__}."
+            )
+        self._check_same_shape(other)
+
+    def _set_result(self, other: PixelMask, values: np.ndarray, word: str) -> PixelMask:
+        """Return the result of a set operation, named ``"<self> <word> <other>"``.
+
+        A pixel of weight 0 stays in the result with weight 0.
+
+        Args:
+            other (PixelMask): The second mask.
+            values (np.ndarray): The weights of the result; NaN outside.
+            word (str): ``"or"``, ``"and"`` or ``"xor"``.
+
+        Returns:
+            PixelMask: The result, with the modality of this mask.
+        """
+
+        return PixelMask(
+            name=f"{self.name} {word} {other.name}",
+            values=values,
+            modality=self.modality,
+            keep_zeros=True,
         )
 
     @overload

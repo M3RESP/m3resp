@@ -43,6 +43,7 @@ from typing import Any, Literal
 
 import numpy as np
 
+from m3resp.data import _display
 from m3resp.data.categories import normalize_category
 from m3resp.data.event_data import IntervalData
 from m3resp.data.parameters import ParameterResult
@@ -56,6 +57,26 @@ class SignalCollection:
     """An ordered collection of `Signal` objects, queryable by modality."""
 
     items: list[Signal] = field(default_factory=list)
+
+    def __repr__(self) -> str:
+        """One line: the number of signals and their names."""
+
+        return _display.collection_repr("SignalCollection", self.items, "signal")
+
+    @property
+    def names(self) -> list[str]:
+        """The names of the signals, each once, in the order they were added."""
+
+        return _display.unique_names(self.items)
+
+    def summary(self) -> str:
+        """Return the ``repr`` of this collection and one line per Signal.
+
+        Returns:
+            str: The lines, joined with line breaks.
+        """
+
+        return _display.collection_summary(repr(self), self.items)
 
     def add(self, signal: Signal) -> Signal:
         """Append `signal`, unless this exact object is already present.
@@ -102,6 +123,28 @@ class ParameterResultCollection:
 
     items: list[ParameterResult] = field(default_factory=list)
 
+    def __repr__(self) -> str:
+        """One line: the number of results and their names."""
+
+        return _display.collection_repr(
+            "ParameterResultCollection", self.items, "result"
+        )
+
+    @property
+    def names(self) -> list[str]:
+        """The names of the results, each once, in the order they were added."""
+
+        return _display.unique_names(self.items)
+
+    def summary(self) -> str:
+        """Return the ``repr`` of this collection and one line per ParameterResult.
+
+        Returns:
+            str: The lines, joined with line breaks.
+        """
+
+        return _display.collection_summary(repr(self), self.items)
+
     def add(self, parameter: ParameterResult) -> ParameterResult:
         """Append `parameter`, unless this exact object is already present
         (see `SignalCollection.add`).
@@ -140,6 +183,33 @@ class QualityReport:
     """An ordered collection of `QualityFlag` results."""
 
     items: list[QualityFlag] = field(default_factory=list)
+
+    def __repr__(self) -> str:
+        """One line: the number of flags and their names."""
+
+        failed = [flag for flag in self.items if not flag.passed]
+        return _display.short_repr(
+            "QualityReport",
+            _display.count_text(len(self.items), "flag") if self.items else "empty",
+            f"{len(failed)} failed: " + ", ".join(_display.unique_names(failed))
+            if failed
+            else None,
+        )
+
+    @property
+    def names(self) -> list[str]:
+        """The names of the flags, each once, in the order they were added."""
+
+        return _display.unique_names(self.items)
+
+    def summary(self) -> str:
+        """Return the ``repr`` of this collection and one line per QualityFlag.
+
+        Returns:
+            str: The lines, joined with line breaks.
+        """
+
+        return _display.collection_summary(repr(self), self.items)
 
     def add(self, flag: QualityFlag) -> QualityFlag:
         self.items.append(flag)
@@ -182,6 +252,26 @@ class IntervalDataCollection:
 
     items: list[IntervalData] = field(default_factory=list)
 
+    def __repr__(self) -> str:
+        """One line: the number of items and their names."""
+
+        return _display.collection_repr("IntervalDataCollection", self.items, "item")
+
+    @property
+    def names(self) -> list[str]:
+        """The names of the items, each once, in the order they were added."""
+
+        return _display.unique_names(self.items)
+
+    def summary(self) -> str:
+        """Return the ``repr`` of this collection and one line per IntervalData.
+
+        Returns:
+            str: The lines, joined with line breaks.
+        """
+
+        return _display.collection_summary(repr(self), self.items)
+
     def add(self, interval_data: IntervalData) -> IntervalData:
         """Add and return the result, keeping each object once in insertion order."""
 
@@ -219,6 +309,26 @@ class PixelMaskCollection:
     """
 
     items: list[PixelMask] = field(default_factory=list)
+
+    def __repr__(self) -> str:
+        """One line: the number of masks and their names."""
+
+        return _display.collection_repr("PixelMaskCollection", self.items, "mask")
+
+    @property
+    def names(self) -> list[str]:
+        """The names of the masks, each once, in the order they were added."""
+
+        return _display.unique_names(self.items)
+
+    def summary(self) -> str:
+        """Return the ``repr`` of this collection and one line per PixelMask.
+
+        Returns:
+            str: The lines, joined with line breaks.
+        """
+
+        return _display.collection_summary(repr(self), self.items)
 
     def add(self, mask: PixelMask) -> PixelMask:
         """Add and return the mask, keeping each object once in insertion order."""
