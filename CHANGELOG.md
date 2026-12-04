@@ -106,6 +106,10 @@ A recording loaded with `M3Session().load_eit` holds the m3resp data next to the
 
 The step `metric.interval_cv` is now `metric.interval_durations` (#195). Next to `cv`, `mean`, `std` and `n`, it gives the `median` and the percentiles `p05`, `q1` (25th), `q3` (75th) and `p95` of the durations, which also describe a skewed distribution of breath durations. Without intervals, all statistics are NaN and `n` is 0. A workflow file with `metric.interval_cv` gets the error for an unknown step. The ROTARC example uses the new name.
 
+### Set operators for pixel masks
+
+`PixelMask` has the set operators `a | b` (union), `a & b` (intersection) and `a ^ b` (symmetric difference), and the methods `union`, `intersection`, `symmetric_difference` and `difference` (the same as `a - b`). Every pixel that is not NaN is part of a mask, also a pixel of weight 0. The union keeps the larger weight, the intersection the smaller weight, and the symmetric difference the weight of the one mask that holds the pixel. For masks of 1 and NaN, `a | b` equals `a + b` and `a & b` equals `a * b` (#181).
+
 ### Changes in the EIT readers and the breath detection
 
 - `find_breaths` removes every valley at the start or the end of the waveform that the edge can cut off, also when there are several, as in unfiltered data. The tutorial recording `m3resp_multimodal_1_eit_draeger.bin` gives 12 breaths, and the last one ends at 55.7 s (#177).
