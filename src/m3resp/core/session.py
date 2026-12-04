@@ -48,7 +48,7 @@ from m3resp.eit.processing.preprocess import (
     PER_BREATH_KEYS,
     preprocess_eit_recording,
 )
-from m3resp.eit.processing.quality import timing_error_flag
+from m3resp.eit.processing.quality import TIMING_ERRORS_FLAG, timing_error_flag
 from m3resp.emg import ReSurfEMG
 from m3resp.export.session_export import export_session_summary
 from m3resp.modalities.eit import (
@@ -573,6 +573,11 @@ class M3Session:
             self._extend_typed_collections_from_eit(
                 result, event_key=_eit_event_key(variant)
             )
+            # One timing error flag per recording: it replaces the flag of an
+            # earlier run of preprocess_eit.
+            self.quality.items = [
+                flag for flag in self.quality if flag.name != TIMING_ERRORS_FLAG
+            ]
             timing_flag = timing_error_flag(getattr(recording, "events", {}))
             if timing_flag is not None:
                 self.quality.add(timing_flag)

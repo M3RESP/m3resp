@@ -19,15 +19,16 @@ rebuild the upstream objects at the adapter boundary.
 from __future__ import annotations
 
 import copy
+import dataclasses
 from typing import Any
 
 import numpy as np
 
 from m3resp.eit.io.file_data import EITFileData
-from m3resp.eit.processing.slicing import interval_indices
+from m3resp.eit.processing.slicing import interval_indices, slice_file_data
 from m3resp.processing.slicing import slice_by_index, time_slice_indices
 
-from ._file_data import sequence_to_file_data
+from ._file_data import _with_eitprocessing_extras, sequence_to_file_data
 from ._signals import continuous_data_to_signal, eit_data_to_signal
 
 
@@ -54,6 +55,13 @@ def sequence_from_sliced_data(
         Any: A new eitprocessing ``Sequence`` with the kept frames.
     """
 
+    if any(key not in original.intervals for key in sequence.interval_data):
+        # Breaths that only eitprocessing gives (the Timpel breaths) are cut
+        # from the full recording, as eitprocessing cuts them.
+        original = _with_eitprocessing_extras(original)
+        sliced = dataclasses.replace(
+            sliced, intervals=slice_file_data(original, start, end).intervals
+        )
     images = type(sequence.eit_data)(sequence.eit_data.data_type)
     for key, value in sequence.eit_data.items():
         signal = (

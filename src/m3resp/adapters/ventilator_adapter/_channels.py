@@ -29,7 +29,7 @@ from __future__ import annotations
 import json
 import re
 import warnings
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -519,7 +519,7 @@ def reader_time(metadata: Any, *, n_samples: int) -> np.ndarray | None:
         ValueError: If the number of times differs from ``n_samples``.
     """
 
-    value = metadata.get("time") if isinstance(metadata, dict) else None
+    value = metadata.get("time") if isinstance(metadata, Mapping) else None
     if value is None:
         return None
     time = np.asarray(value, dtype=float).ravel()

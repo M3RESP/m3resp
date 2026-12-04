@@ -13,6 +13,7 @@ from reference.eitprocessing import (
     file_data_to_sequence,
     sequence_to_file_data,
 )
+from reference.eitprocessing._file_data import _with_eitprocessing_extras
 
 from m3resp.core.session import M3Session
 from m3resp.eit.io import EITFileData, join_eit_file_data, read_eit_file
@@ -64,7 +65,11 @@ def _assert_native_matches_sequence(native: EITFileData, sequence) -> None:
         np.testing.assert_array_equal([e.time for e in marks.events], data.time)
         if data.values is not None:
             assert list(marks.values or []) == [e.marker for e in data.values]
-    assert list(native.intervals) == list(sequence.interval_data)
+    # The m3resp readers give no breaths; breaths_from_device_marks makes the
+    # Timpel breaths (tests/test_eit_timpel_reader.py).
+    assert list(native.intervals) == [
+        key for key in sequence.interval_data if key != "breaths_(timpel)"
+    ]
     for key, breaths in native.intervals.items():
         data = sequence.interval_data[key]
         assert [(b.start_time, b.end_time) for b in breaths.intervals] == [
@@ -203,8 +208,10 @@ class TestSequenceToFileData:
 
         back = sequence_to_file_data(file_data_to_sequence(read))
 
+        # The Sequence also holds the raw sum, and for Timpel the breaths, as
+        # eitprocessing gives them.
         assert back is not None
-        _assert_same_file_data(back, read)
+        _assert_same_file_data(back, _with_eitprocessing_extras(read))
 
     def test_other_objects_give_none(self):
         assert sequence_to_file_data({"path": "x"}) is None

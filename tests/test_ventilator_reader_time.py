@@ -9,6 +9,7 @@ value.
 from __future__ import annotations
 
 from pathlib import Path
+from types import MappingProxyType
 
 import numpy as np
 import pytest
@@ -18,6 +19,7 @@ from m3resp.adapters.ventilator_adapter import (
     infer_ventilator_time,
     normalize_ventilator_breaths,
     register_ventilator_loader,
+    split_channels,
     unregister_ventilator_loader,
 )
 from m3resp.data import Signal
@@ -324,3 +326,38 @@ def test_reader_times_of_the_wrong_length_raise(times) -> None:
 
     with pytest.raises(ValueError, match="1499 times in metadata"):
         infer_ventilator_time(recording)
+
+
+# Breaths from sample indices without the reader's times
+
+
+def test_breaths_without_the_reader_times_count_from_zero_on_the_shared_clock():
+    """A plain array gives breaths at index / fs. The primary recording has
+    the EIT times (from 1000 s), but these breaths are moved by the start
+    time only."""
+
+    session = _eit_session()
+    session.start_times["eit"] = 12.0
+
+    breaths = normalize_ventilator_breaths([50, 100], fs=FS, width_seconds=0.4)
+
+    assert [breath.metadata["times_from_zero"] for breath in breaths] == [True, True]
+    shared = on_shared_clock(session, breaths)
+    on_eit_clock = on_clock_of(session, breaths, "eit")
+    for breath, on_shared, moved in zip(breaths, shared, on_eit_clock, strict=True):
+        assert on_shared.extremum_time == pytest.approx(breath.extremum_time + 12.0)
+        assert moved.extremum_time == pytest.approx(breath.extremum_time + FIRST_TIME)
+
+
+def test_breaths_with_the_reader_times_are_marked(times) -> None:
+    breaths = normalize_ventilator_breaths([50], fs=FS, width_seconds=0.4, time=times)
+
+    assert breaths[0].metadata["times_from_zero"] is False
+
+
+def test_the_reader_times_are_read_from_any_mapping(times) -> None:
+    metadata = MappingProxyType({"time": times, "fs": FS})
+
+    split = split_channels({"array": _waveforms(times), "metadata": metadata})
+
+    np.testing.assert_array_equal(split["time"], times)

@@ -105,6 +105,22 @@ class TestSession:
         time = session.eit.pixel_impedance.time
         assert flags[0].metadata["times"] == [float(time[100]), float(time[700])]
 
+    def test_each_preprocessing_run_keeps_one_flag(self, tmp_path):
+        path = _draeger_file_with_timing_errors(tmp_path / "errors.bin", [100])
+        with pytest.warns(RuntimeWarning, match="timing error"):
+            session = self._preprocess(path, "draeger")
+
+        session.preprocess_eit(
+            variant="b", filter_mode="lowpass", compute_pixel_tiv=False
+        )
+        session.preprocess_eit(
+            filter_mode="lowpass", compute_pixel_tiv=False, overwrite=True
+        )
+
+        flags = [f for f in session.quality if f.name == "no_timing_errors"]
+        assert len(flags) == 1
+        assert not flags[0].passed
+
     def test_cutting_the_recording_keeps_the_timing_errors_inside(self, tmp_path):
         path = _draeger_file_with_timing_errors(tmp_path / "errors.bin", [100, 700])
         session = M3Session()
