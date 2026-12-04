@@ -231,6 +231,10 @@ def test_session_device_marks_and_breaths_match_reader_golden(recording):
     session.load_eit(data.paths[0], vendor=data.vendor)
     with np.load(os.path.join(GOLDEN, dataset, "reader.npz")) as golden:
         for key, marks in session.eit.events.items():
+            if key == "timing_errors_(draeger)":
+                # The golden reader results have no timing error events.
+                assert marks.events == []
+                continue
             np.testing.assert_array_equal(
                 [e.time for e in marks.events], golden[f"sparse/{key}/time"]
             )

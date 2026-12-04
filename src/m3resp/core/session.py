@@ -48,6 +48,7 @@ from m3resp.eit.processing.preprocess import (
     PER_BREATH_KEYS,
     preprocess_eit_recording,
 )
+from m3resp.eit.processing.quality import timing_error_flag
 from m3resp.emg import ReSurfEMG
 from m3resp.export.session_export import export_session_summary
 from m3resp.modalities.eit import (
@@ -529,7 +530,9 @@ class M3Session:
         (``m3resp.eit.processing.preprocess.preprocess_eit_recording``) adds
         the global impedance waveforms, the rates, the values per breath, the
         functional impedance and the lung space mask (with ``lung_space``)
-        and quality flags to the session's collections. Per-breath results reuse
+        and quality flags to the session's collections. For a file that
+        stores timing errors (Draeger), the flag ``"no_timing_errors"`` fails
+        when one or more frames have a timing error. Per-breath results reuse
         breaths stored under the matching variant's event key.
 
         Args:
@@ -570,6 +573,9 @@ class M3Session:
             self._extend_typed_collections_from_eit(
                 result, event_key=_eit_event_key(variant)
             )
+            timing_flag = timing_error_flag(getattr(recording, "events", {}))
+            if timing_flag is not None:
+                self.quality.add(timing_flag)
         else:
             # The output of a custom `preprocess` function can have any form,
             # so it goes to the processed results only.

@@ -9,7 +9,7 @@ import warnings
 import numpy as np
 import pytest
 
-from m3resp.eit.io.draeger import read_draeger
+from m3resp.eit.io.draeger import TIMING_ERRORS_KEY, read_draeger
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 DRAEGER_FILE = os.path.join(TESTS_DIR, "data", "draeger_synthetic_draeger_20Hz.bin")
@@ -123,7 +123,11 @@ def _assert_same_as_upstream(ours, sequence) -> None:
         assert signal.values.dtype == np.asarray(data.values).dtype
         np.testing.assert_array_equal(signal.time, data.time)
         np.testing.assert_array_equal(signal.values, data.values)
-    assert list(ours.events) == list(sequence.sparse_data)
+    # The reference package has no timing error events.
+    assert ours.events[TIMING_ERRORS_KEY].events == []
+    assert [key for key in ours.events if key != TIMING_ERRORS_KEY] == list(
+        sequence.sparse_data
+    )
     for label, data in sequence.sparse_data.items():
         marks = ours.events[label]
         np.testing.assert_array_equal(
@@ -177,7 +181,8 @@ class TestGoldenFile:
         labels = sorted(
             {key.split("/")[1] for key in golden if key.startswith("sparse/")}
         )
-        assert sorted(ours.events) == labels
+        assert sorted(ours.events) == sorted([*labels, TIMING_ERRORS_KEY])
+        assert ours.events[TIMING_ERRORS_KEY].events == []
         for label in labels:
             marks = ours.events[label]
             np.testing.assert_array_equal(
@@ -285,11 +290,50 @@ class TestChecks:
 
         assert ours.pixel_impedance.n_samples == 4
 
-    def test_timing_error_warns(self, tmp_path):
-        path = _regular_file(tmp_path, n_frames=4, timing_error=1)
+    def test_timing_errors_are_kept_as_events_with_one_warning(self, tmp_path):
+        errors = [0, 1, 0, 0, 1, 1]
+        frames = [
+            _frame(1000.0 + index / 20, n_medibus=52, timing_error=error)
+            for index, error in enumerate(errors)
+        ]
+        path = _write(tmp_path / "timing.bin", frames)
 
-        with pytest.warns(RuntimeWarning, match="timing error"):
-            read_draeger(path)
+        with pytest.warns(RuntimeWarning) as record:
+            ours = read_draeger(path)
+
+        messages = [str(w.message) for w in record]
+        assert messages == [
+            (
+                "3 frames in timing.bin have a timing error. Their times are in "
+                "the events 'timing_errors_(draeger)'."
+            )
+        ]
+        marks = ours.events[TIMING_ERRORS_KEY]
+        assert marks.category == "timing_error"
+        np.testing.assert_array_equal(
+            [e.time for e in marks.events], ours.pixel_impedance.time[[1, 4, 5]]
+        )
+
+    def test_one_timing_error_is_singular(self, tmp_path):
+        frames = [
+            _frame(1000.0 + index / 20, n_medibus=52, timing_error=int(index == 2))
+            for index in range(4)
+        ]
+        path = _write(tmp_path / "one.bin", frames)
+
+        with pytest.warns(RuntimeWarning, match="^1 frame in one.bin has a timing"):
+            ours = read_draeger(path)
+
+        assert len(ours.events[TIMING_ERRORS_KEY].events) == 1
+
+    def test_a_file_without_timing_errors_has_an_empty_list(self, tmp_path):
+        path = _regular_file(tmp_path, n_frames=4)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            ours = read_draeger(path)
+
+        assert ours.events[TIMING_ERRORS_KEY].events == []
 
     def test_unknown_breath_flag_warns_once(self, tmp_path):
         flags = [-1, 0, 2, 1, 0, 2, -3, 0, 1]

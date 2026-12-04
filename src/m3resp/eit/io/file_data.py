@@ -8,6 +8,10 @@ from pathlib import Path
 from m3resp.data.event_data import EventData, IntervalData
 from m3resp.data.signals import Signal
 
+#: The ``category`` of the ``EventData`` that holds the frames with a timing
+#: error. Only Draeger files store timing errors.
+TIMING_ERROR_CATEGORY = "timing_error"
+
 
 @dataclass
 class EITFileData:
@@ -29,8 +33,8 @@ class EITFileData:
             global impedance and the waveforms the device stores next to the
             pixel impedance (airway pressure, flow, volume, ...).
         events (dict[str, EventData]): Marks at single times, such as the
-            breath minima and maxima found by the device and the event
-            markers set by the user.
+            breath minima and maxima found by the device, the event markers
+            set by the user and the frames with a timing error.
         intervals (dict[str, IntervalData]): Stretches of time, such as the
             breaths found by the device.
     """
