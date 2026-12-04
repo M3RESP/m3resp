@@ -17,6 +17,7 @@ from typing import Any
 
 import numpy as np
 
+from m3resp.data.breaths import check_breaths
 from m3resp.data.event_data import IntervalData
 from m3resp.data.events import BreathEvent, Interval
 from m3resp.data.pixel_breaths import PixelBreaths
@@ -110,29 +111,6 @@ def _check_impedance(signal: Signal, *, function: str) -> np.ndarray:
             f"category {signal.category!r}."
         )
     return np.asarray(signal.values)
-
-
-def check_breaths(breaths: Sequence[Any], *, function: str) -> list[BreathEvent]:
-    """Return the breaths as a list, after a check of their type.
-
-    Args:
-        breaths (Sequence[Any]): The breaths.
-        function (str): Name of the calling function, for the message.
-
-    Returns:
-        list[BreathEvent]: The same breaths, in the same order.
-
-    Raises:
-        TypeError: If an item is not a ``BreathEvent``.
-    """
-
-    checked = list(breaths)
-    for breath in checked:
-        if not isinstance(breath, BreathEvent):
-            raise TypeError(
-                f"{function} needs BreathEvent objects, got {type(breath).__name__}."
-            )
-    return checked
 
 
 def warn_for_breaths_without_duration(

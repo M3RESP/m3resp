@@ -9,6 +9,7 @@ import numpy as np
 from m3resp.core.exceptions import UnsupportedWorkflowError
 from m3resp.core.session import M3Session
 from m3resp.data import PixelMask
+from m3resp.data.breaths import as_breath_events, breaths_to_interval_data
 from m3resp.eit import processing as eit_processing
 from m3resp.eit.processing import (
     TIV_METHODS,
@@ -17,10 +18,7 @@ from m3resp.eit.processing import (
     find_breaths,
     tidal_impedance_variation,
 )
-from m3resp.eit.processing.breath_inputs import (
-    breath_intervals_to_breath_events,
-    breaths_to_interval_data,
-)
+from m3resp.eit.processing.breath_detection import METHOD as BREATH_DETECTION_METHOD
 from m3resp.eit.processing.eeli import METHOD as EELI_FUNCTION
 from m3resp.eit.processing.impedance import GLOBAL_METHOD as GLOBAL_IMPEDANCE_FUNCTION
 from m3resp.eit.processing.impedance import (
@@ -390,7 +388,9 @@ def detect_breaths(signal: Any, *, min_duration_s: float = 2 / 3) -> dict[str, A
             find_breaths(
                 _as_signal(signal, name="signal", step="eit.detect_breaths"),
                 settings=settings,
-            )
+            ),
+            modality="eit",
+            method=BREATH_DETECTION_METHOD,
         ),
         "breath_detector": settings,
     }
@@ -436,7 +436,9 @@ def normalize_breaths(
             list.
     """
 
-    events = breath_intervals_to_breath_events(breath_intervals)
+    events = as_breath_events(
+        breath_intervals, modality="eit", function="eit.normalize_breaths"
+    )
     session.add_events("eit_breaths", events)
     return {}
 

@@ -16,8 +16,8 @@ import numpy as np
 
 from m3resp.core.session import M3Session
 from m3resp.data import BreathEvent, PixelMask, Signal
+from m3resp.data.breaths import as_breath_events
 from m3resp.eit.processing import BreathDetectionSettings, find_breaths
-from m3resp.eit.processing.breath_inputs import given_breath_events
 from m3resp.eit.roi import (
     GEOMETRIC_REGIONS,
     amplitude_lungspace,
@@ -92,7 +92,7 @@ def _lungspace_breaths(
             find_breaths(signal, settings=BreathDetectionSettings()), session
         )
     if any_modality:
-        given = given_breath_events(breaths, function=action)
+        given = as_breath_events(breaths, function=action)
         return _on_eit_clock(given, session, action=action)
     return _eit_breaths(breaths, action=action)
 

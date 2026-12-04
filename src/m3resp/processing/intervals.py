@@ -20,8 +20,6 @@ Modified for M3RESP:
     - Parameters renamed and reorganized as keyword-only arguments.
     - `baseline_crossings` extracted as a named function from the crossing
       calculation both upstream functions perform inline.
-    - `sample_intervals_to_breath_events` below is independent M3RESP code
-      (conversion to `BreathEvent`), not derived from ReSurfEMG.
 
 The original copyright and license notices are retained per Apache-2.0 §4.
 Full attribution notice: see top-level NOTICE.md.
@@ -34,11 +32,9 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from m3resp.data.events import BreathEvent
 from m3resp.processing.windows import compute_derivative
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
     from types import ModuleType
 
 
@@ -306,86 +302,6 @@ def onoff_from_slope(
         for detection in zip(valid_starts, valid_ends, strict=True)
     ]
     return peak_starts, peak_ends, valid_starts, valid_ends, valid_peaks
-
-
-def sample_intervals_to_breath_events(
-    *,
-    start_indices: Sequence[int],
-    end_indices: Sequence[int],
-    extremum_indices: Sequence[int] | None = None,
-    sample_frequency: float | None = None,
-    time: Sequence[float] | None = None,
-    modality: str,
-    source: str | None = None,
-) -> list[BreathEvent]:
-    """Convert breath sample positions into `BreathEvent` objects.
-
-    Use the supplied time vector when available; otherwise divide sample
-    positions by the sampling rate to obtain seconds from recording start.
-
-    Args:
-        start_indices: One start sample position per breath.
-        end_indices: One end sample position per breath, paired with starts.
-        extremum_indices: Optional turning-point positions, one per breath. These
-            become ``extremum_index`` and ``extremum_time`` on each breath.
-        sample_frequency: Signal sampling rate in Hz, required when time is None.
-        time: Optional signal time vector in seconds, indexed by sample position.
-        modality: Device or technique that produced the breath detections.
-        source: Optional detection method name.
-
-    Returns:
-        list[BreathEvent]: Breaths in input order, with times in seconds and
-            original start/end/extremum sample indices. Turning-point fields
-            are None when extremum_indices is None.
-
-    Raises:
-        ValueError: If start/end arrays differ in length, a converted interval
-            ends before it starts, or a nonempty input has neither time nor
-            sample_frequency.
-        IndexError: If a sample position is outside the time vector or
-            extremum_indices has fewer entries than the breath intervals.
-    """
-
-    starts = np.asarray(start_indices, dtype=int)
-    ends = np.asarray(end_indices, dtype=int)
-    extrema = (
-        None if extremum_indices is None else np.asarray(extremum_indices, dtype=int)
-    )
-    return [
-        BreathEvent(
-            modality=modality,
-            start_time=_sample_to_time(
-                start, sample_frequency=sample_frequency, time=time
-            ),
-            end_time=_sample_to_time(end, sample_frequency=sample_frequency, time=time),
-            extremum_time=(
-                None
-                if extrema is None
-                else _sample_to_time(
-                    extrema[index], sample_frequency=sample_frequency, time=time
-                )
-            ),
-            start_index=int(start),
-            extremum_index=None if extrema is None else int(extrema[index]),
-            end_index=int(end),
-            source=source,
-        )
-        for index, (start, end) in enumerate(zip(starts, ends, strict=True))
-    ]
-
-
-def _sample_to_time(
-    sample_index: int,
-    *,
-    sample_frequency: float | None,
-    time: Sequence[float] | None,
-) -> float:
-    if time is not None:
-        return float(time[sample_index])
-    if sample_frequency is None:
-        msg = "sample_frequency or time is required"
-        raise ValueError(msg)
-    return float(sample_index) / float(sample_frequency)
 
 
 def _scipy_signal() -> ModuleType:

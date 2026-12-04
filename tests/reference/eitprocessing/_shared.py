@@ -1,7 +1,7 @@
 """Helper functions of `EITProcessingAdapter` for eitprocessing objects.
 
-The m3resp parts are in ``m3resp.eit.processing.breath_inputs`` and
-``m3resp.eit.processing.butterworth``; this module adds the forms of
+The m3resp parts are in ``m3resp.data.breaths``,
+``m3resp.eit.processing.pixel_breath`` and ``m3resp.eit.processing.butterworth``; this module adds the forms of
 eitprocessing (``IntervalData`` of ``Breath``s, ``BreathDetection``).
 """
 
@@ -16,23 +16,19 @@ import numpy as np
 
 from m3resp.core.exceptions import OptionalDependencyError
 from m3resp.data import IntervalData, PixelMap
+from m3resp.data.breaths import as_breath_events
+from m3resp.data.breaths import (
+    breaths_to_interval_data as breaths_to_m3resp_interval_data,
+)
 from m3resp.data.events import BreathEvent, coerce_breath_events
 from m3resp.eit.processing import BreathDetectionSettings
-from m3resp.eit.processing.breath_inputs import (
-    breath_intervals_to_breath_events as m3resp_breath_events,
-)
-from m3resp.eit.processing.breath_inputs import (
-    breaths_to_interval_data,
-    pixel_sign_breaths,
-)
-from m3resp.eit.processing.breath_inputs import (
-    given_breath_events as m3resp_given_breath_events,
-)
+from m3resp.eit.processing.breath_detection import METHOD as BREATH_DETECTION_METHOD
 from m3resp.eit.processing.butterworth import (
     MAX_EIT_BUTTERWORTH_ORDER,
     check_eit_butterworth_order,
     filter_pixels_preserving_gaps,
 )
+from m3resp.eit.processing.pixel_breath import pixel_sign_breaths
 
 __all__ = [
     "MAX_EIT_BUTTERWORTH_ORDER",
@@ -126,6 +122,28 @@ def _breath_intervals_to_dicts(breath_intervals: Any) -> list[dict[str, Any]]:
         }
         for breath in breath_intervals.values
     ]
+
+
+def m3resp_breath_events(breath_intervals: Any) -> list[BreathEvent]:
+    """Return m3resp EIT breaths (an ``IntervalData`` or a list) as ``BreathEvent``s."""
+
+    return as_breath_events(
+        breath_intervals, modality="eit", function="breath_intervals_to_breath_events"
+    )
+
+
+def m3resp_given_breath_events(breaths: Any, *, function: str) -> list[BreathEvent]:
+    """Return m3resp breaths of any modality as ``BreathEvent``s."""
+
+    return as_breath_events(breaths, function=function)
+
+
+def breaths_to_interval_data(breaths: list[BreathEvent]) -> IntervalData:
+    """Return EIT breaths of ``find_breaths`` as an ``IntervalData`` named ``"eit_breaths"``."""
+
+    return breaths_to_m3resp_interval_data(
+        breaths, modality="eit", method=BREATH_DETECTION_METHOD
+    )
 
 
 def breath_intervals_to_breath_events(breath_intervals: Any) -> list[BreathEvent]:

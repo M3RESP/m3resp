@@ -99,17 +99,20 @@ from typing import Any, Literal, get_args
 import numpy as np
 from scipy import signal as scipy_signal
 
+from m3resp.data.breaths import check_breath_modality, check_breaths
 from m3resp.data.events import BreathEvent
 from m3resp.data.pixel_breaths import PixelBreaths
 from m3resp.data.signals import Signal
 from m3resp.eit.processing._breath_samples import (
     breath_samples,
     breath_source_metadata,
-    check_breaths,
     check_impedance_waveform,
     check_pixel_impedance,
 )
-from m3resp.eit.processing.breath_inputs import check_eit_breaths
+from m3resp.eit.processing.breath_detection import (
+    BreathDetectionSettings,
+    find_breaths,
+)
 from m3resp.eit.processing.tidal_impedance_variation import _tiv_values
 
 #: The phase correction modes. None is the same as ``"none"``.
@@ -127,6 +130,58 @@ NO_TIV = "no_tiv"
 FLAT = "flat"
 NO_CORRELATION_PEAK = "no_correlation_peak"
 TOO_MANY_BREATHS_SKIPPED = "too_many_breaths_skipped"
+
+
+#: Why the pixel breath search needs EIT breaths, for the error message.
+EIT_BREATHS_REASON = (
+    "The search windows of the pixel breaths lie between the ends of "
+    "inspiration of the impedance breaths."
+)
+
+
+def check_eit_breaths(breaths: Sequence[BreathEvent], *, function: str) -> None:
+    """Raise an error when a breath has another modality than EIT.
+
+    The pixel breath search uses the ends of inspiration of the breaths as
+    times on the EIT clock.
+
+    Args:
+        breaths (Sequence[BreathEvent]): The breaths to check.
+        function (str): Name of the calling function or step, for the message.
+
+    Raises:
+        ValueError: If a breath has another modality than EIT.
+    """
+
+    check_breath_modality(
+        breaths, modality="eit", function=function, reason=EIT_BREATHS_REASON
+    )
+
+
+def pixel_sign_breaths(
+    signal: Signal, *, detector: BreathDetectionSettings
+) -> list[BreathEvent] | None:
+    """Return the breaths that give the sign of each pixel in the pixel breath search.
+
+    These breaths are found on the waveform with the default settings of the
+    breath detection, whatever the settings of the global breaths. The
+    result goes to ``sign_breaths`` of ``find_pixel_breaths``.
+
+    Args:
+        signal (Signal): The waveform the global breaths were found in.
+        detector (BreathDetectionSettings): The settings of the global
+            breaths.
+
+    Returns:
+        list[BreathEvent] | None: The breaths of ``signal`` found with the
+            default settings. None when ``detector`` holds the default
+            settings, because the global breaths are then the same breaths.
+    """
+
+    default = BreathDetectionSettings()
+    if detector == default:
+        return None
+    return find_breaths(signal, settings=default)
 
 
 def find_pixel_breaths(

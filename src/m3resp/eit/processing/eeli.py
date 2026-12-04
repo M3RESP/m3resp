@@ -55,6 +55,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from m3resp.data.breaths import check_breaths
 from m3resp.data.event_data import IntervalData
 from m3resp.data.events import BreathEvent, Interval
 from m3resp.data.pixel_breaths import PixelBreaths
@@ -62,7 +63,6 @@ from m3resp.data.signals import Signal
 from m3resp.eit.processing._breath_samples import (
     breath_samples,
     breath_source_metadata,
-    check_breaths,
     check_impedance_waveform,
     check_pixel_breaths,
     check_pixel_impedance,

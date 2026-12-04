@@ -20,6 +20,7 @@ import m3resp.workflows.steps  # noqa: F401 - registers the steps
 from m3resp.core.exceptions import UnsynchronizedDataWarning
 from m3resp.core.session import M3Session
 from m3resp.data import BreathEvent, IntervalData, Signal
+from m3resp.data.breaths import breaths_to_interval_data
 from m3resp.eit.io import read_eit_file
 from m3resp.eit.processing import (
     BreathDetectionSettings,
@@ -30,7 +31,7 @@ from m3resp.eit.processing import (
     pixel_tidal_impedance_variation,
     tidal_impedance_variation,
 )
-from m3resp.eit.processing.breath_inputs import breaths_to_interval_data
+from m3resp.eit.processing.breath_detection import METHOD as BREATH_DETECTION_METHOD
 from m3resp.synchronization.start_times import on_clock_of, shared_clock_shift
 from m3resp.synchronization.sync_methods import clock_key
 from m3resp.workflows import run_workflow
@@ -74,7 +75,11 @@ def test_eit_breaths_through_the_input_give_the_values_of_the_detector() -> None
     session = _eit_session()
     waveform = session.eit.raw_global_impedance
     settings = BreathDetectionSettings()
-    breaths = breaths_to_interval_data(find_breaths(waveform, settings=settings))
+    breaths = breaths_to_interval_data(
+        find_breaths(waveform, settings=settings),
+        modality="eit",
+        method=BREATH_DETECTION_METHOD,
+    )
 
     with warnings.catch_warnings():
         warnings.simplefilter("error")

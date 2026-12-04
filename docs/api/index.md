@@ -61,7 +61,7 @@ These objects hold the processed signals, the calculated parameters, the quality
 
 ## Events and synchronization
 
-These objects and functions hold breaths, events and values per breath, and put the recordings on one clock.
+These objects and functions hold breaths, events and values per breath, and put the recordings on one clock. `m3resp.data.breaths` changes the breaths of any modality between a list of `BreathEvent`s and an `IntervalData`, checks their type and modality, and makes breaths from sample numbers.
 
 ```{eval-rst}
 .. autosummary::
@@ -86,6 +86,10 @@ These objects and functions hold breaths, events and values per breath, and put 
    m3resp.coerce_intervals
    m3resp.coerce_breath_event
    m3resp.coerce_breath_events
+   m3resp.data.breaths.as_breath_events
+   m3resp.data.breaths.breaths_to_interval_data
+   m3resp.data.breaths.check_breath_modality
+   m3resp.data.breaths.sample_intervals_to_breath_events
    m3resp.event_to_dict
    m3resp.compute_offsets_from_timestamps
    m3resp.link_breaths_by_time
@@ -160,7 +164,7 @@ These functions read one EIT file of a Draeger, Sentec or Timpel device. Each re
 
 ## EIT calculations
 
-`global_impedance(...)` sums the pixels of each EIT image into the global impedance waveform. `regional_impedance(...)` and `functional_impedance(...)` sum the pixels inside a mask. Each of these three functions returns a `Signal`. `detect_rates(...)` finds the breathing rate and the heart rate of the pixel impedance, in Hz, from their frequency spectra. `find_breaths(...)` finds the breaths of an impedance waveform and returns them as `BreathEvent`s. `RateDetectionSettings` and `BreathDetectionSettings` hold the settings of these two functions. `mdn_filter(...)` removes the heart signal from the pixel impedance or a waveform with the MDN (multiple digital notch) filter and returns a `Signal`. `tidal_impedance_variation(...)` and `end_expiratory_lung_impedance(...)` give the TIV and the EELI of each breath of an impedance waveform, as an `IntervalData`; the breaths are `BreathEvent`s of any modality, on the time axis of the waveform. `TIV_METHODS` lists the three TIV methods. `find_pixel_breaths(...)` finds the breaths of each pixel of the pixel impedance from the global breaths and returns a `PixelBreaths`. `pixel_tidal_impedance_variation(...)` and `pixel_end_expiratory_lung_impedance(...)` give one `PixelMap` of TIV or EELI per breath, with the times of the global breaths or of the breaths of each pixel. `mean_breath_image(...)` gives the mean pixel TIV or pixel amplitude over the breaths inside a time window, for example the minute image. `butterworth_filter_pixels(...)` filters each pixel of the pixel impedance with a Butterworth low-pass, high-pass, band-pass or band-stop filter, of order 1 or more; an order above `MAX_EIT_BUTTERWORTH_ORDER` (10) gives a warning. `breath_intervals_to_breath_events(...)` gives EIT breaths as a list of `BreathEvent`s, and `breaths_to_interval_data(...)` puts them in an `IntervalData`. `preprocess_eit_recording(...)` runs the rate detection, a filter, the breath detection, and the TIV and the EELI of each breath in one call on a loaded `EITRecording`; `M3Session.preprocess_eit(...)` uses it.
+`global_impedance(...)` sums the pixels of each EIT image into the global impedance waveform. `regional_impedance(...)` and `functional_impedance(...)` sum the pixels inside a mask. Each of these three functions returns a `Signal`. `detect_rates(...)` finds the breathing rate and the heart rate of the pixel impedance, in Hz, from their frequency spectra. `find_breaths(...)` finds the breaths of an impedance waveform and returns them as `BreathEvent`s. `RateDetectionSettings` and `BreathDetectionSettings` hold the settings of these two functions. `mdn_filter(...)` removes the heart signal from the pixel impedance or a waveform with the MDN (multiple digital notch) filter and returns a `Signal`. `tidal_impedance_variation(...)` and `end_expiratory_lung_impedance(...)` give the TIV and the EELI of each breath of an impedance waveform, as an `IntervalData`; the breaths are `BreathEvent`s of any modality, on the time axis of the waveform. `TIV_METHODS` lists the three TIV methods. `find_pixel_breaths(...)` finds the breaths of each pixel of the pixel impedance from the global breaths and returns a `PixelBreaths`. `pixel_tidal_impedance_variation(...)` and `pixel_end_expiratory_lung_impedance(...)` give one `PixelMap` of TIV or EELI per breath, with the times of the global breaths or of the breaths of each pixel. `mean_breath_image(...)` gives the mean pixel TIV or pixel amplitude over the breaths inside a time window, for example the minute image. `butterworth_filter_pixels(...)` filters each pixel of the pixel impedance with a Butterworth low-pass, high-pass, band-pass or band-stop filter, of order 1 or more; an order above `MAX_EIT_BUTTERWORTH_ORDER` (10) gives a warning. `preprocess_eit_recording(...)` runs the rate detection, a filter, the breath detection, and the TIV and the EELI of each breath in one call on a loaded `EITRecording`; `M3Session.preprocess_eit(...)` uses it.
 
 ```{eval-rst}
 .. autosummary::
@@ -182,8 +186,6 @@ These functions read one EIT file of a Draeger, Sentec or Timpel device. Each re
    m3resp.eit.processing.pixel_end_expiratory_lung_impedance
    m3resp.eit.processing.mean_breath_image
    m3resp.eit.processing.butterworth_filter_pixels
-   m3resp.eit.processing.breath_intervals_to_breath_events
-   m3resp.eit.processing.breaths_to_interval_data
    m3resp.eit.processing.preprocess_eit_recording
    m3resp.eit.processing.slicing.slice_file_data
    m3resp.processing.slicing.slice_by_index
