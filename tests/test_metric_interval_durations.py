@@ -94,3 +94,16 @@ def test_no_intervals_give_nan_and_zero():
     assert result["n"] == 0
     for name in ("cv", "mean", "std", "median", "p05", "q1", "q3", "p95"):
         assert math.isnan(result[name]), name
+
+
+def test_breaths_without_duration_give_a_cv_of_nan():
+    breaths = [
+        BreathEvent("emg", start, start, extremum_time=start) for start in STARTS
+    ]
+
+    result = interval_durations(SimpleNamespace(intervals=breaths))
+
+    assert math.isnan(result["cv"])
+    assert result["mean"] == 0.0
+    assert result["std"] == 0.0
+    assert result["n"] == len(STARTS)
