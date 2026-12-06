@@ -19,9 +19,8 @@ the spectrum and its two neighbours. This gives a rate between two frequency
 steps of the spectrum.
 
 The pixels are converted to single precision (float32) before the spectra
-are made, as in eitprocessing, so both packages give the same rates. On the
-three test files, double precision changes the rates by less than 1e-6 of
-their value. The sum of the pixels can differ a little from the global
+are made. On the three test files, double precision changes the rates by
+less than 1e-6 of their value. The sum of the pixels can differ a little from the global
 impedance of ``m3resp.eit.processing.global_impedance``, which is summed in
 double precision.
 

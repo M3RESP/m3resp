@@ -77,7 +77,7 @@ def _lungspace_breaths(
     Returns:
         list[BreathEvent]: The given breaths, or, when ``breaths`` is None,
             the breaths found on ``signal`` with the default
-            ``BreathDetectionSettings``, as in eitprocessing. Found breaths
+            ``BreathDetectionSettings``. Found breaths
             that match a breath of ``session.events['eit_breaths']`` are
             that stored breath.
 

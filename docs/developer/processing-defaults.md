@@ -2,7 +2,7 @@
 
 This page lists the default settings of the EIT, EMG and ventilator processing in one place. It also lists the settings where two places use different values for the same thing.
 
-M3Resp does the EIT processing with its own code, ported from `eitprocessing` 1.8.7. The last column of the EIT table says where a default differs from eitprocessing. The EMG processing and part of the ventilator processing come from `resurfemg`, which has its own defaults. M3Resp shows some of them as step settings. Others are fixed in the code of ReSurfEMG.
+M3Resp does the EIT processing with its own code, ported from `eitprocessing`. The last column of the EIT table says where a default differs from eitprocessing. The EMG processing and part of the ventilator processing come from `resurfemg`, which has its own defaults. M3Resp shows some of them as step settings. Others are fixed in the code of ReSurfEMG.
 
 ## Checked versions
 

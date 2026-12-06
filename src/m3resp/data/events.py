@@ -309,7 +309,7 @@ def coerce_breath_event(
 
     The turning point is read from ``extremum_time`` and ``extremum_index``,
     then from the older ``peak_time`` and ``peak_index``, then from
-    eitprocessing's ``middle_time``. The first pair with a value is used, and
+    ``middle_time``. The first pair with a value is used, and
     both time and index come from that pair. Reading ``peak_time`` or
     ``peak_index`` gives a ``UserWarning`` naming the current fields.
 
@@ -401,7 +401,7 @@ def coerce_interval(
 
     Args:
         value: An ``Interval``, a dictionary or object with ``start_time``
-            and ``end_time`` (including eitprocessing's ``Interval``), or a
+            and ``end_time``, or a
             ``(start_time, end_time)`` pair. Times are in seconds.
         name: Interval kind used when the input's name is missing or empty.
             Required for a pair. ``'breath'`` selects ``BreathEvent``.
@@ -513,7 +513,7 @@ def _has_start_and_end(value: Any) -> bool:
 
 #: The names a breath's turning point can be given under, as (time key,
 #: index key), most preferred first. ``peak_*`` is what older m3resp
-#: versions and other detectors use; eitprocessing has only ``middle_time``.
+#: versions and other detectors use; ``middle_time`` comes without an index.
 _TURNING_POINT_KEYS: tuple[tuple[str, str | None], ...] = (
     ("extremum_time", "extremum_index"),
     ("peak_time", "peak_index"),

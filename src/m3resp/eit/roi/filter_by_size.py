@@ -28,13 +28,11 @@ Portions of this module are derived from eitprocessing.
 Modified for M3RESP:
     - The class `FilterROIBySize` and its method `apply` are one function,
       `filter_mask_by_size`.
-    - The kept groups are put together in one step (eitprocessing makes one
-      mask per group and adds them with `PixelMaskCollection.combine`). The
-      result is the same.
+    - The kept groups are put together in one step.
     - The mask has a `name`, and `metadata` with the settings and the count
       and fraction of included pixels. With a `captures` dictionary, the
       group numbers and sizes are stored.
-    - The weights of a weighted mask are lost, as in eitprocessing.
+    - The weights of a weighted mask are lost.
     - Error messages are reworded.
 
 The original copyright and license notices are retained per Apache-2.0 §4.

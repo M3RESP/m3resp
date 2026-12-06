@@ -67,7 +67,7 @@ The code is in `src/m3resp/adapters/ventilator_adapter/`. The adapter reads vent
 
 ## Comparison tests
 
-The tests in `tests/regression/` compare the result of each `ReSurfEMGAdapter` method with the direct call of `resurfemg`, and the result of the M3Resp EIT code with `eitprocessing` 1.8.7, with the same settings. Most tests require exactly equal values. If one of these tests fails, look at the adapter method or the M3Resp function first. The EIT comparisons need the `reference` option. The code that builds the `eitprocessing` objects for them is in `tests/reference/eitprocessing/`. See {doc}`testing`.
+The tests in `tests/regression/` compare the result of each `ReSurfEMGAdapter` method with the direct call of `resurfemg`, and the result of the M3Resp EIT code with `eitprocessing`, with the same settings. Most tests require exactly equal values. If one of these tests fails, look at the adapter method or the M3Resp function first. The EIT comparisons need the `reference` option. The code that builds the `eitprocessing` objects for them is in `tests/reference/eitprocessing/`. See {doc}`testing`.
 
 ## Add a function of resurfemg
 

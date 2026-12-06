@@ -28,15 +28,10 @@ Portions of this module are derived from eitprocessing.
 Modified for M3RESP:
     - The class `AmplitudeLungspace` and its method `apply` are one function,
       `amplitude_lungspace`, with the pixel impedance and the waveform as
-      `Signal`s. As in eitprocessing, the waveform (`timing_data`) is the
-      sum of the pixels by default. The global breaths are an input
-      (eitprocessing runs `BreathDetection` with the default settings on the
-      timing data).
+      `Signal`s. The waveform (`timing_data`) is the sum of the pixels by
+      default. The global breaths are an input.
     - The amplitude per breath comes from `find_pixel_breaths` with
-      "phase shift" and `pixel_tidal_impedance_variation` (eitprocessing:
-      `TIV.compute_pixel_parameter` with `tiv_timing="pixel"` and
-      `PixelBreath(phase_correction_mode="phase shift")`); the numbers are
-      the same.
+      "phase shift" and `pixel_tidal_impedance_variation`.
     - The capture "amplitude per breath" is an `IntervalData` with one
       `PixelMap` per breath; "mean amplitude" is a `PixelMap` of kind
       "amplitude".

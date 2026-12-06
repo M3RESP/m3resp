@@ -40,11 +40,11 @@ and the interactive figures use Plotly
 this module holds a copy of the matplotlib colour maps and norms: the colour
 tables in ``pixel_map_colors.json``, and in :func:`scale_limits` and
 :func:`pixel_colors` the rules that matplotlib uses to give a colour to a
-value (the norm, and the colours below and above the scale and for NaN). The copy depends on the matplotlib version stored in the
-file (``matplotlib_version``) and on the plot settings of eitprocessing
-1.8.7. After a matplotlib update, run ``scripts/make_pixel_map_colors.py``
-again. ``tests/test_pixel_map_style.py`` compares the colours and the scale
-ends with matplotlib and eitprocessing.
+value (the norm, and the colours below and above the scale and for NaN).
+The copy depends on the matplotlib version stored in the file
+(``matplotlib_version``). After a matplotlib update, run
+``scripts/make_pixel_map_colors.py`` again. ``tests/test_pixel_map_style.py``
+compares the colours and the scale ends with matplotlib.
 
 ---------------------------------------------------------------------------
 Provenance
@@ -79,9 +79,7 @@ Modified for M3RESP:
     - `scale_limits` and `pixel_colors` give the scale ends and the pixel
       colours that matplotlib gives with the colour map and the norm.
     - A map with the scale "from_zero" and only negative values gets the
-      scale from its largest value to 0. In eitprocessing the scale goes
-      from 0 down to the largest value: matplotlib raises ValueError, or,
-      with a colour bar, turns the scale around and widens it by 10 %.
+      scale from its largest value to 0.
 
 The original copyright and license notices are retained per Apache-2.0 §4.
 Full attribution notice: see top-level NOTICE.md.
@@ -395,7 +393,7 @@ def style_of(item: PixelMap | PixelMask) -> PixelMapStyle:
 
 
 def normalized_values(values: Any) -> np.ndarray:
-    """Return the values divided by their largest value, as eitprocessing does.
+    """Return the values divided by their largest value.
 
     The divisor is the largest value or 1, whichever is larger, so a map
     whose largest value is below 1 keeps its values. NaN pixels stay NaN.

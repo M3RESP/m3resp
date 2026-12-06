@@ -48,38 +48,25 @@ Portions of this module are derived from eitprocessing.
 Modified for M3RESP:
     - The class `PixelBreath` and its method `find_pixel_breaths` are one
       function, `find_pixel_breaths`, with the pixel impedance and the waveform
-      as `Signal`s. The global breaths are an input (eitprocessing runs its
-      own `BreathDetection`). The result is a `PixelBreaths`, with NaN times
-      for a pixel with no breath (eitprocessing: an `IntervalData` of
-      `Breath` objects and None).
+      as `Signal`s. The global breaths are an input. The result is a
+      `PixelBreaths`, with NaN times for a pixel with no breath.
     - The sign of each pixel comes from its inspiratory TIV, as in
       `pixel_tidal_impedance_variation`, on `sign_breaths`, or on `breaths`
       when `sign_breaths` is None.
-      eitprocessing computes it with `TIV()` on the breaths of a second
-      `BreathDetection` with the default settings.
     - The warnings for left-out pixels come once per kind (no
       cross-correlation peak; too many breaths left out) with the number
-      of pixels and their positions (eitprocessing: one warning per pixel).
-      Every left-out pixel and its reason is in the result `metadata`. The
-      message for too many breaths gives the real limit, 25 %
-      (eitprocessing: "more than half").
-    - The waveform is detrended once, and only in the "phase shift" mode
-      (eitprocessing: once per pixel, in every mode; the detrended data is
-      used only for the cross-correlation).
-    - Bug fix: with fewer than two global breaths, the result has no pixel
-      breaths (eitprocessing raises a ValueError).
-    - Bug fix: a pixel breath with a search window partly outside the data
-      is left out. eitprocessing moves the end of inspiration of such a
-      global breath to the first or the last sample, and keeps the pixel
-      breaths of the moved window; two moved breaths give an empty window
-      and a ValueError. A global breath whose end of inspiration lies
-      outside the time axis of the data counts as outside, also before the
-      first sample.
-    - Bug fix: the 25 % rule counts each left-out pixel breath once.
-      eitprocessing counts a breath twice when it is left out for two
-      reasons, and counts global breaths that are no pixel breaths. A pixel
-      with every breath left out is listed under
-      ``"too_many_breaths_skipped"`` (eitprocessing: no warning).
+      of pixels and their positions. Every left-out pixel and its reason is
+      in the result `metadata`. The message for too many breaths gives the
+      limit, 25 %.
+    - The waveform is detrended once, for the cross-correlation of the
+      "phase shift" mode.
+    - With fewer than two global breaths, the result has no pixel breaths.
+    - A pixel breath with a search window partly outside the data is left
+      out. A global breath whose end of inspiration lies outside the time
+      axis of the data counts as outside, also before the first sample.
+    - The 25 % rule counts each left-out pixel breath once, out of the
+      possible pixel breaths. A pixel with every breath left out is listed
+      under ``"too_many_breaths_skipped"``, with a warning.
     - New: the waveform must be on the time axis of the pixel impedance.
     - New: a warning when no pixel has a breath.
     - Docstrings and error texts are reworded.

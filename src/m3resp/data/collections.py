@@ -21,11 +21,9 @@ Portions of this module are derived from eitprocessing.
 Modified for M3RESP:
     - The collection is a list of masks with names. `apply` gives a
       dictionary with the mask names as keys, and refuses two masks with the
-      same name (eitprocessing: a dictionary of masks with labels, or of
-      masks without labels, keyed 0, 1, 2, ...).
+      same name.
     - `combine` takes a `name` for the combined mask, and `apply` takes a
-      `name_format` with `{mask_name}` (eitprocessing: `label` and
-      `label_format` with `{mask_label}`).
+      `name_format` with `{mask_name}`.
     - `apply` works on a NumPy array, a `Signal` or a `PixelMap`.
     - Error messages are reworded.
 
@@ -352,7 +350,7 @@ class PixelMaskCollection:
         multiplies them (``a * b * ...``): the pixels in every mask.
 
         The result runs the checks of :class:`PixelMask` again with the
-        default settings, as in eitprocessing, also for a collection of one
+        default settings, also for a collection of one
         mask. So a weight of 0 becomes NaN (with a warning), and a mask made
         with ``suppress_value_range_error=True`` and values outside 0 to 1
         raises ValueError.

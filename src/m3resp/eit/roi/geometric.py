@@ -37,11 +37,8 @@ Modified for M3RESP:
       by name; the result is an
       m3resp `PixelMask` with the full region name as `name`, and `region`
       and `shape` in `metadata`.
-    - Each mask is set from a range of rows and a range of columns
-      (eitprocessing makes the dorsal, anatomical left and quadrant masks by
-      flipping and multiplying other masks). The grids are the same.
-    - The error for an image height that does not divide shows the number
-      (the eitprocessing message shows the text "{height_divisor}").
+    - Each mask is set from a range of rows and a range of columns.
+    - The error for an image height that does not divide shows the number.
     - A shape that is not two positive whole numbers raises ValueError.
     - Error messages are reworded.
 

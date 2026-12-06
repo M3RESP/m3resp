@@ -9,7 +9,7 @@ modality.
 ``pixel_end_expiratory_lung_impedance`` gives one map of EELI values per
 breath, one value for each pixel: the impedance of the pixel at
 the end of the global breath, or at the end of its own breath
-(``PixelBreaths``). It is m3resp code, with no eitprocessing version.
+(``PixelBreaths``).
 
 The value is an EELI only when the breath end marks the end of expiration in
 the impedance. This is true for EIT breaths. Breaths of another modality can
@@ -31,19 +31,15 @@ Modified for M3RESP:
     - The class `EELI` and its method `compute_parameter` are one function,
       `end_expiratory_lung_impedance`, with the waveform as a `Signal` and
       the breaths as a list of `BreathEvent`s. The function finds no breaths
-      itself (eitprocessing runs its own `BreathDetection`).
+      itself.
     - The result is an m3resp `IntervalData` with the given breaths and the
-      unit of the signal (eitprocessing: a `SparseData` with no unit and
-      empty settings).
-    - Each breath end is read at the nearest sample. eitprocessing reads
-      only a sample at exactly the breath end time, and gives fewer values
-      than breaths, with no message, when a breath end lies between two
-      samples. Both give the same values for breaths found on the same
-      waveform.
+      unit of the signal.
+    - Each breath end is read at the nearest sample, so a breath end between
+      two samples also gets a value.
     - New: a breath partly outside the data or in a gap of the time axis
       gets NaN, with a warning.
-    - The category check reads the m3resp `Signal.category` (eitprocessing:
-      its category tree). The impedance categories of eitprocessing pass.
+    - The category check reads the m3resp `Signal.category`: it must be None
+      or an impedance category.
     - Docstrings and error texts are reworded.
 
 The original copyright and license notices are retained per Apache-2.0 §4.

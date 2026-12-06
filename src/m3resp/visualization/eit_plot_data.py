@@ -38,9 +38,8 @@ Portions of this module are derived from eitprocessing.
 
 Modified for M3RESP:
     - `region_label_positions` gives the point of every region of a map of
-      kind "integer", by region number (eitprocessing finds the point of one
-      region inside `add_region_markers`). Region 0, the background, gets
-      no point (eitprocessing labels it).
+      kind "integer", by region number. Region 0, the background, gets no
+      point.
     - Docstrings are reworded.
 
 The original copyright and license notices are retained per Apache-2.0 §4.

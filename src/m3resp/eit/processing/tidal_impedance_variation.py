@@ -36,24 +36,18 @@ Modified for M3RESP:
     - The class `TIV` and its method `compute_continuous_parameter` are one
       function, `tidal_impedance_variation`, with the waveform as a `Signal`
       and the breaths as a list of `BreathEvent`s. The function finds no
-      breaths itself (eitprocessing runs its own `BreathDetection`).
+      breaths itself.
     - `compute_pixel_parameter` is the function
       `pixel_tidal_impedance_variation`, with the pixel impedance as a `Signal`.
-      The breaths are a list of `BreathEvent`s (eitprocessing
-      `tiv_timing="continuous"`) or a `PixelBreaths` (eitprocessing
-      `tiv_timing="pixel"`, which runs its own `PixelBreath`). The function
+      The breaths are a list of `BreathEvent`s, for the global breath times,
+      or a `PixelBreaths`, for the breath times of each pixel. The function
       finds no breaths itself.
     - The result is an m3resp `IntervalData` with the given breaths and the
-      unit of the signal (eitprocessing: a `SparseData` with no unit). For
-      pixels, the result has one `PixelMap` per breath and the global
-      breaths; the times of each pixel stay in the `PixelBreaths`
-      (eitprocessing: a list of middle times per pixel, packed to the front
-      when a pixel has no breath, so out of step with the values).
-    - The TIV of all pixels is computed at once on arrays (eitprocessing: a
-      loop over the pixels).
-    - Each breath time is read at the nearest sample (eitprocessing: the
-      first sample at or after the time). Both give the same sample for
-      breaths found on the same waveform.
+      unit of the signal. For pixels, the result has one `PixelMap` per
+      breath and the global breaths; the times of each pixel stay in the
+      `PixelBreaths`.
+    - The TIV of all pixels is computed at once on arrays.
+    - Each breath time is read at the nearest sample.
     - New: a breath partly outside the data or in a gap of the time axis,
       or with no extremum time, gets NaN, with a warning.
     - New: the data category must be an impedance category.

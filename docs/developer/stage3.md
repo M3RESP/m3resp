@@ -84,7 +84,7 @@ The EIT part of this transition is met:
 
 - `pip install m3resp` with no option reads, processes and plots EIT data. Every `eit.*` step has the status `"available"` in this install.
 - No file in `src/m3resp` imports `eitprocessing`. `tests/test_eit_without_eitprocessing.py` checks this, and runs the EIT test files, `session.preprocess_eit()`, the EIT full and multimodal full example workflows and `save_eit_figures` with `eitprocessing` hidden.
-- `eitprocessing` 1.8.7 is only in the `reference` option. The tests that use it have the marker `reference`. The CI job "Comparison with eitprocessing" runs them. The golden tests run without it.
+- `eitprocessing` is only in the `reference` option. The tests that use it have the marker `reference`. The CI job "Comparison with eitprocessing" runs them. The golden tests run without it.
 - `EITProcessingAdapter` and the code that builds `eitprocessing` objects are test code in `tests/reference/eitprocessing/`. `M3Session` takes a custom EIT loader as `eit_loader`. The session has no EIT adapter.
 
 The EMG part (`resurfemg`) is still open.

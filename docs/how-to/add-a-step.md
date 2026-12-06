@@ -22,7 +22,7 @@ def my_threshold(signal, *, threshold: float = 0.5) -> dict:
 - The function gets the results as keyword arguments, and returns a dictionary with one entry per name in `writes`.
 - A step with no results returns `{}` or `None`.
 - Keyword arguments with a default value (here `threshold`) are the {term}`settings <setting>` of the step.
-- Import `eitprocessing` or `resurfemg` inside the function, so M3Resp works also without these packages.
+- Import `resurfemg` inside the function, so M3Resp works also without it.
 
 ## Use the step
 

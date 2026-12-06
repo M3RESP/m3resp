@@ -67,7 +67,7 @@ class Signal(TimeSeries):
       lead name, ``"global_impedance"`` for EIT).
     - ``source``: *where the data came from* - the upstream producer/origin,
       typically the loader or library that emitted it (e.g. ``"resurfemg"``,
-      ``"eitprocessing"``). Provenance of origin, not of transformation.
+      ``"draeger"``). Provenance of origin, not of transformation.
     - ``method``: *what was done to it* - the specific algorithm/function that
       produced this particular signal (e.g.
       ``"resurfemg.postprocessing.moving_baseline"``). This is what

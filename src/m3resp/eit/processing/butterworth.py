@@ -3,8 +3,7 @@
 ``butterworth_filter_pixels`` filters each pixel of the pixel impedance along time with
 ``m3resp.processing.filters.butterworth_filter``, forwards and backwards.
 A pixel without any value stays without value. The order must be 1 or more.
-An order above ``MAX_EIT_BUTTERWORTH_ORDER`` (10) gives a warning; eitprocessing
-1.8.7 refuses such an order unless ``ignore_max_order=True``.
+An order above ``MAX_EIT_BUTTERWORTH_ORDER`` (10) gives a warning.
 """
 
 from __future__ import annotations
@@ -24,7 +23,7 @@ from m3resp.processing.filters import ButterworthFilterType, butterworth_filter
 #: Public name of the function, stored as the method of each result.
 METHOD = "m3resp.eit.processing.butterworth_filter_pixels"
 
-#: Highest Butterworth order without a warning, as in eitprocessing.
+#: Highest Butterworth order without a warning.
 MAX_EIT_BUTTERWORTH_ORDER = 10
 
 

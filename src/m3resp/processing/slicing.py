@@ -39,8 +39,7 @@ def time_slice_indices(
 ) -> tuple[int, int]:
     """Return the first sample and the sample after the last one in a window.
 
-    The rules are those of eitprocessing 1.8.7 (``select_by_time``). A
-    sample exactly at ``start_time`` is always kept. When ``start_time``
+    A sample exactly at ``start_time`` is always kept. When ``start_time``
     falls between two samples, ``start_inclusive=True`` keeps the sample
     before it and False starts at the sample after it.
     ``end_inclusive=True`` also keeps the first sample at or after
