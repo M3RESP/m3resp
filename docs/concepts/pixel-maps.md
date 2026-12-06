@@ -157,7 +157,7 @@ The watershed method ([Somhorst et al., Physiol. Meas. 47, 02NT01 (2026)](https:
 3. The local maxima of the mean amplitude are the centres of the watershed regions. Each pixel belongs to the region of the maximum that it reaches by moving to higher values. Pixels with a NaN mean amplitude belong to no region.
 4. The lung space is the union of the regions whose maximum lies inside the TIV mask, multiplied by the amplitude mask.
 
-Warning: the treatment of pixels with a NaN mean amplitude in part 3 is unfinished and can change. `eitprocessing` 1.8.7 gives these pixels to the watershed, and m3resp leaves them out. Near these pixels the regions differ, and at a low `threshold_fraction` the mask can differ too. `watershed_lungspace` and `eit.roi_watershed` give a `UserWarning` when a pixel has a NaN mean amplitude. See [eitprocessing issue 483](https://github.com/EIT-ALIVE/eitprocessing/issues/483).
+Warning: the treatment of pixels with a NaN mean amplitude in part 3 is unfinished and can change. m3resp leaves these pixels out of the watershed regions. Near these pixels the regions, and at a low `threshold_fraction` also the mask, can change in a later version. `watershed_lungspace` and `eit.roi_watershed` give a `UserWarning` when a pixel has a NaN mean amplitude. See [eitprocessing issue 483](https://github.com/EIT-ALIVE/eitprocessing/issues/483).
 
 A pixel with a low TIV because of pendelluft (air that moves between lung regions during the breath) can still be in the watershed lung space, because its amplitude is large and its region has a maximum in the TIV mask.
 

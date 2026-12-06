@@ -35,14 +35,11 @@ Modified for M3RESP:
     - `load_from_single_path` is `read_sentec`. It returns an `EITFileData`
       with the pixel impedance as a `Signal`.
     - Docstrings and comments are reworded.
-    - Bug fix: each image is stored at its place after `first_frame`
-      (`index - first_frame`). The image store has room for `max_n_frames`
-      frames, and the original stores each image at `index`, which also
-      counts the skipped frames. So with `first_frame` above 0 and
-      `max_n_frames` both given, eitprocessing 1.8.7 stops with an IndexError
-      once `index` reaches `max_n_frames`. The fix gives the frames
-      `first_frame` up to `first_frame + max_n_frames`. The results for all
-      other options are unchanged.
+    - Each image is stored at its place after `first_frame`
+      (`index - first_frame`), in an image store with room for
+      `max_n_frames` frames. So with `first_frame` above 0 and `max_n_frames`
+      both given, the reader gives the frames `first_frame` up to
+      `first_frame + max_n_frames`.
     - The sample frequency is 1 / the mean step of the time stamps, rounded
       to 6 significant digits (`m3resp.data.time_axis.estimate_sample_frequency`).
       The value in the file must match it within 0.1 %. A file with one frame

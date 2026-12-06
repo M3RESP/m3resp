@@ -99,8 +99,7 @@ def _figure_global_impedance(
 ) -> Path | None:
     """Global impedance with per-breath TIV segments and EELI reference band.
 
-    Mirrors ``eitprocessing``'s own TIV/EELI example conventions: TIV is the
-    "inspiratory" rise ``value_at_middle - value_at_start`` drawn as a vertical
+    TIV is the "inspiratory" rise ``value_at_middle - value_at_start`` drawn as a vertical
     segment per breath, and EELIs sit on the curve's troughs at each breath's
     end-expiratory sample, with the session mean/median and a +/-1 SD band.
     The mean, median and SD leave out NaN values (breaths outside the data).

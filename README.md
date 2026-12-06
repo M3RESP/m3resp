@@ -120,7 +120,7 @@ The base package needs:
 - [Matplotlib](https://matplotlib.org) 3.9 or newer, for the EIT figures
 - [scikit-image](https://scikit-image.org) 0.25.2 or newer
 
-The EMG and `[all]` options also need [ReSurfEMG](https://github.com/M3RESP/ReSurfEMG), from its `m3resp-integration` branch. The `[reference]` option installs [eitprocessing](https://github.com/M3RESP/eitprocessing) 1.8.7 from PyPI. [pyproject.toml](pyproject.toml) gives the exact sources.
+The EMG and `[all]` options also need [ReSurfEMG](https://github.com/M3RESP/ReSurfEMG), from its `m3resp-integration` branch. The `[reference]` option installs [eitprocessing](https://github.com/M3RESP/eitprocessing) from PyPI, for the comparison tests. [pyproject.toml](pyproject.toml) gives the exact sources.
 
 ## Documentation
 

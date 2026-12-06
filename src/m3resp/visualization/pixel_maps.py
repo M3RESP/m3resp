@@ -30,11 +30,10 @@ Modified for M3RESP:
     - `colorbar_kwargs` is named `colorbar_options` and `facecolor` is
       named `background`.
     - `add_region_labels` takes a map of kind "integer" and raises TypeError
-      for other maps (eitprocessing: NotImplementedError). The labels are
-      whole numbers ("1", the values are stored as floats); `labels` maps a
-      region number to a label. All `text_options` go to `Axes.text`
-      (eitprocessing uses only `color`, `fontsize` and `bbox`). Region 0,
-      the background, gets no label (eitprocessing labels it).
+      for other maps. The labels are whole numbers ("1", the values are
+      stored as floats); `labels` maps a region number to a label. All
+      `text_options` go to `Axes.text`. Region 0, the background, gets no
+      label.
     - `contour` and `surface` are left out.
     - Docstrings are reworded.
 

@@ -190,7 +190,7 @@ def _pixel_breath_timing(
         PixelBreaths: ``pixel_breaths`` as it is, or the pixel breaths found
             in the mode "negative amplitude". For breaths found with
             ``breath_detector``, the sign of each pixel comes from the
-            breaths found with the default settings, as in eitprocessing.
+            breaths found with the default settings.
 
     Raises:
         TypeError: If ``pixel_breaths`` is not a ``PixelBreaths``, or if an
@@ -726,8 +726,7 @@ def pixel_breaths(
             ``IntervalData`` of breaths) on the time axis of
             ``timing_data``. They also give the sign of each pixel. None
             finds them on ``timing_data``; the sign of each pixel then comes
-            from the breaths found with the default settings, as in
-            eitprocessing.
+            from the breaths found with the default settings.
         phase_correction_mode (PhaseCorrectionMode): ``'negative
             amplitude'``, ``'phase shift'``, ``'none'`` or ``None``.
             ``None`` selects no phase correction.

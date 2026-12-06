@@ -25,7 +25,7 @@ from .loading import _LOAD_OUTPUTS, _LOAD_WRITES, _loaded_recording_outputs
     aliases=("eit.slice",),
     writes=("result",),
     summary="Cut one EIT signal to a window, by sample index or time.",
-    description="Copy a window of one EIT Signal, by sample index or by time in seconds on its own clock. For Draeger data the clock may be the time of day. The boundary flags in time mode follow eitprocessing's sample-selection rules. Use eit.slice_recording to cut the loaded recording.",
+    description="Copy a window of one EIT Signal, by sample index or by time in seconds on its own clock. For Draeger data the clock may be the time of day. In time mode, start_inclusive and end_inclusive set whether the samples next to the window edges are kept. Use eit.slice_recording to cut the loaded recording.",
     category="preprocessing",
     modality="eit",
     input_artifacts=(

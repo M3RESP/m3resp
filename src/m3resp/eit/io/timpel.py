@@ -33,14 +33,11 @@ Modified for M3RESP:
     - `load_from_single_path` is `read_timpel`. It returns an
       `EITFileData` of m3resp types: the pixel impedance and the waveforms are
       `Signal`s, and the minima, maxima and QRS complexes are `EventData`.
-      The dictionary keys are the eitprocessing labels.
-    - Bug fix: the text is read with `numpy.loadtxt(..., ndmin=2)`, and the
-      "no frames" check comes before the column check. With 0 or 1 frames
-      left after `first_frame`, `numpy.loadtxt` gives an array with fewer
-      than 2 dimensions, and eitprocessing 1.8.7 stops with an IndexError.
-      With the fix, 0 frames give the ValueError the original meant to give,
-      and 1 frame is read.
-    - The results for all other inputs are unchanged by the fix.
+      The dictionary keys are labels such as ``"airway_pressure_(timpel)"``
+      and ``"minvalues_(timpel)"``.
+    - The text is read with `numpy.loadtxt(..., ndmin=2)`, and the
+      "no frames" check comes before the column check. So 0 frames left
+      after `first_frame` give a ValueError, and 1 frame is read.
     - The reader gives no global impedance waveform. The file holds none;
       ``global_impedance`` in ``m3resp.eit.processing`` sums the pixels.
     - The reader gives no breaths. ``breaths_from_device_marks`` in

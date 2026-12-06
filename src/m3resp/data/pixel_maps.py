@@ -16,9 +16,6 @@ into a mask with a threshold (``create_mask_from_threshold``). Masks combine
 with ``*`` (pixels in both masks), ``+`` (pixels in one mask or both) and
 ``-`` (pixels of the first mask that are not in the second).
 
-Both follow eitprocessing's ``PixelMap`` and ``PixelMask``, so values can be
-handed back to eitprocessing without being changed.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -50,8 +47,8 @@ Modified for M3RESP:
       `suppress_zero_conversion_warning`, `suppress_all_nan_warning`) run in
       `PixelMask.__post_init__`.
     - The mask has the fields `name`, `values`, `modality`, `method` and
-      `metadata`, the same as `PixelMap`; plot settings stay in
-      eitprocessing.
+      `metadata`, the same as `PixelMap`. The plot settings are in
+      `m3resp.visualization.pixel_map_style`.
     - `PixelMask.apply` takes a NumPy array, a `Signal` or a `PixelMap` and
       gives the same kind back; a `Signal` or `PixelMap` keeps all its other
       fields.
@@ -60,12 +57,11 @@ Modified for M3RESP:
       "signed_pendelluft" and "integer" (None for a plain `PixelMap`).
       `convert_to` takes a kind.
     - A map of kind "integer" holds whole numbers, stored as floats; NaN or
-      infinity raises TypeError, as in eitprocessing `IntegerMap`.
+      infinity raises TypeError.
     - A `PixelMap` that is NaN everywhere gives no warning.
     - A map keeps its `suppress_negative_warning` choice in its copies
       (`with_values`, `dataclasses.replace`, `normalize`, `convert_to`,
-      `+ - * /` with a number or a grid, `PixelMask.apply`); eitprocessing
-      checks each copy with the default setting.
+      `+ - * /` with a number or a grid, `PixelMask.apply`).
     - Warnings point to the line of the user's code that made the map or
       the mask.
     - `normalize(mode="reference")`, `create_mask_from_threshold` and
@@ -79,9 +75,9 @@ Modified for M3RESP:
     - NumPy numbers (for example `numpy.int64`) work like Python numbers in
       `+ - * /`.
     - Dividing by the number 0 gives the "Dividing by 0" warning, the same
-      as dividing by a grid with a 0 (eitprocessing warns for a grid only).
+      as dividing by a grid with a 0.
     - The division fills the result with NaN first, so NumPy gives no
-      "'where' used without 'out'" warning (eitprocessing gives it).
+      "'where' used without 'out'" warning.
     - `create_mask_from_threshold` takes a `name` for the mask.
     - Error and warning messages are reworded.
 
@@ -153,8 +149,7 @@ NormalizeMode = Literal["zero-based", "symmetric", "maximum", "reference"]
 class PixelMap:
     """One number for each pixel of an EIT image.
 
-    The ``kind`` says what the numbers are. It follows the subclasses of
-    eitprocessing's ``PixelMap``:
+    The ``kind`` says what the numbers are:
 
     - ``"tiv"``: tidal impedance variation.
     - ``"amplitude"``: amplitude; values are normally 0 or more.
@@ -682,7 +677,7 @@ class PixelMask:
     multiplies each pixel by this number, so a NaN pixel drops out and a
     pixel with weight 0 adds nothing to a sum.
 
-    The checks follow eitprocessing's ``PixelMask``:
+    The checks:
 
     - A 0 becomes NaN, with a warning. Pass ``keep_zeros=True`` to keep it as
       weight 0, or ``suppress_zero_conversion_warning=True`` to skip the

@@ -47,7 +47,7 @@ from ._shared import (
     reads={"signal": "filtered_eit"},
     writes=("global_impedance",),
     summary="Compute and store the global impedance (sum of all pixels) of an EIT signal.",
-    description="Sum the pixel impedance of each image into the global impedance waveform used for breath detection. m3resp computes the sum (a port of eitprocessing's EITData.get_summed_impedance).",
+    description="Sum the pixel impedance of each image into the global impedance waveform used for breath detection.",
     category="preprocessing",
     modality="eit",
     parameters_reviewed=True,
@@ -104,8 +104,7 @@ def global_impedance(signal: Any) -> dict[str, Any]:
 def _as_mask(mask: Any) -> PixelMask:
     """Return ``mask`` as an m3resp ``PixelMask``.
 
-    A plain grid runs the checks of ``PixelMask``, so a 0 becomes NaN, as in
-    eitprocessing.
+    A plain grid runs the checks of ``PixelMask``, so a 0 becomes NaN.
 
     Args:
         mask (Any): An m3resp ``PixelMask``, or a 2D grid of numbers with
