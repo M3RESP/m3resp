@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import dataclasses
+import os
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -92,7 +94,7 @@ from m3resp.synchronization.linking import link_breaths_by_time
 from m3resp.synchronization.raw_traces import raw_synchronization_traces, shift_trace
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Sequence
 
     from m3resp.data.events import BreathEvent
     from m3resp.data.linked_breath import LinkedBreath
@@ -169,6 +171,36 @@ def _eit_event_key(variant: str | None) -> str:
     return "eit_breaths" if variant is None else f"eit_breaths:{variant}"
 
 
+def _read_defaults(
+    defaults: str | os.PathLike[str] | Mapping[str, Mapping[str, Any]] | None,
+) -> dict[str, dict[str, Any]]:
+    """Return the checked changed step settings given to a session."""
+
+    if defaults is None:
+        return {}
+    from m3resp.workflows.defaults import check_step_defaults, read_step_defaults
+
+    if isinstance(defaults, Mapping):
+        return check_step_defaults(defaults, source="session defaults")
+    return read_step_defaults(defaults)
+
+
+#: Built-in settings of `M3Session.emg_moving_baseline`.
+_MOVING_BASELINE_DEFAULTS: dict[str, float] = {
+    "window_seconds": 7.5,
+    "step_seconds": 0.2,
+    "percentile": 33.0,
+}
+
+#: Built-in settings of `M3Session.emg_slopesum_baseline`.
+_SLOPESUM_BASELINE_DEFAULTS: dict[str, float] = {
+    **_MOVING_BASELINE_DEFAULTS,
+    "augmented_percentile": 25.0,
+    "moving_average_seconds": 0.5,
+    "percentile_window_seconds": 1.0,
+}
+
+
 class M3Session:
     """Recordings, processing results and provenance for a multimodal study session."""
 
@@ -180,6 +212,10 @@ class M3Session:
         allow_overwrite: bool = False,
         ventilator_adapter: Any | None = None,
         eit_loader: EITLoader | None = None,
+        defaults: str
+        | os.PathLike[str]
+        | Mapping[str, Mapping[str, Any]]
+        | None = None,
     ):
         """Create a session for recordings, processing results and their history.
 
@@ -197,6 +233,18 @@ class M3Session:
                 cannot read. It is called as ``eit_loader(path, vendor=...,
                 **options)`` and returns an ``m3resp.eit.io.EITFileData``.
                 ``load_eit`` and ``eit.load_custom`` use it.
+            defaults: Changed default settings of the workflow steps, as a
+                defaults file or as a mapping of step names to settings (see
+                `m3resp.workflows.defaults`). The session methods that run a
+                step (for example ``preprocess_emg`` for ``emg.preprocess``)
+                use them for every setting the call leaves out, and a
+                workflow run on this session uses them with the lowest
+                priority.
+
+        Raises:
+            WorkflowSpecError: If ``defaults`` names an unknown step or
+                setting, or gives a value that the setting does not accept.
+            OSError: If the defaults file cannot be read.
         """
 
         self.eit_loader = eit_loader
@@ -258,6 +306,8 @@ class M3Session:
         self.linked_breaths: list[LinkedBreath] = []
         self.metadata = _coerce_metadata(metadata)
         self.provenance: list[ProvenanceRecord] = []
+        # Changed step settings: step name -> setting name -> value.
+        self.defaults: dict[str, dict[str, Any]] = _read_defaults(defaults)
         # The workflow engine records each step's settings and timing here.
         self.processing_history = ProcessingHistory()
         # Attach a recorder to save processing history and results in the data model.
@@ -535,6 +585,8 @@ class M3Session:
                 replacement is disabled.
         """
 
+        kwargs = self._with_changed_defaults("preprocess_eit", kwargs)
+
         recording = self._require_raw("eit")
         name = variant if variant is not None else "default"
         if (
@@ -606,6 +658,8 @@ class M3Session:
                 sampling rate ``"fs"`` in Hz and the ``"ecg_peak_indices"``
                 found for ECG removal.
         """
+
+        kwargs = self._with_changed_defaults("preprocess_emg", kwargs)
 
         recording = self._require_raw("emg")
         name = variant if variant is not None else "default"
@@ -1188,9 +1242,9 @@ class M3Session:
     def emg_moving_baseline(
         self,
         *,
-        window_seconds: float = 7.5,
-        step_seconds: float = 0.2,
-        percentile: float = 33.0,
+        window_seconds: float | None = None,
+        step_seconds: float | None = None,
+        percentile: float | None = None,
         variant: str | None = None,
     ) -> Any:
         """Compute the moving baseline of the EMG envelope (Grasshoff et al. 2021).
@@ -1208,11 +1262,17 @@ class M3Session:
         for a variant), replacing the one from an earlier call, and the call
         is recorded in `session.provenance`.
 
+        A setting left at None takes the changed default of the session
+        (``emg.moving_baseline`` in ``session.defaults``) or else the
+        built-in default.
+
         Args:
-            window_seconds (float): Window length in seconds.
-            step_seconds (float): Time between baseline updates, in seconds.
-            percentile (float): Percentile of the envelope in each window,
-                0 to 100.
+            window_seconds (float | None): Window length in seconds; 7.5 s by
+                default.
+            step_seconds (float | None): Time between baseline updates, in
+                seconds; 0.2 s by default.
+            percentile (float | None): Percentile of the envelope in each
+                window, 0 to 100; 33 by default.
             variant (str | None): Use the `preprocess_emg` result with this
                 name; None uses the current processed EMG.
 
@@ -1233,13 +1293,15 @@ class M3Session:
         if processed is None:
             msg = "No processed EMG; call preprocess_emg() first."
             raise MissingModalityDataError(msg)
-        baseline, signal, parameters = compute_moving_baseline(
-            self,
-            processed,
+        settings = self._baseline_settings(
+            "emg_moving_baseline",
+            _MOVING_BASELINE_DEFAULTS,
             window_seconds=window_seconds,
             step_seconds=step_seconds,
             percentile=percentile,
-            variant=variant,
+        )
+        baseline, signal, parameters = compute_moving_baseline(
+            self, processed, variant=variant, **settings
         )
         self.signals.items[:] = [
             existing
@@ -1253,12 +1315,12 @@ class M3Session:
     def emg_slopesum_baseline(
         self,
         *,
-        window_seconds: float = 7.5,
-        step_seconds: float = 0.2,
-        percentile: float = 33.0,
-        augmented_percentile: float = 25.0,
-        moving_average_seconds: float = 0.5,
-        percentile_window_seconds: float = 1.0,
+        window_seconds: float | None = None,
+        step_seconds: float | None = None,
+        percentile: float | None = None,
+        augmented_percentile: float | None = None,
+        moving_average_seconds: float | None = None,
+        percentile_window_seconds: float | None = None,
         variant: str | None = None,
     ) -> Any:
         """Compute the slope-sum baseline of the EMG envelope (ReSurfEMG).
@@ -1281,18 +1343,23 @@ class M3Session:
         ones from an earlier call. The call is recorded in
         `session.provenance`.
 
+        A setting left at None takes the changed default of the session
+        (``emg.slopesum_baseline`` in ``session.defaults``) or else the
+        built-in default.
+
         Args:
-            window_seconds (float): Window length in seconds.
-            step_seconds (float): Time between updates of the moving
-                baseline, in seconds.
-            percentile (float): Percentile of the envelope in each window for
-                the moving baseline, 0 to 100.
-            augmented_percentile (float): Percentile of the envelope plus its
-                slope in each window, 0 to 100.
-            moving_average_seconds (float): Smoothing window of the envelope
-                slope, in seconds.
-            percentile_window_seconds (float): Time between updates of the
-                slope-sum baseline, in seconds.
+            window_seconds (float | None): Window length in seconds; 7.5 s by
+                default.
+            step_seconds (float | None): Time between updates of the moving
+                baseline, in seconds; 0.2 s by default.
+            percentile (float | None): Percentile of the envelope in each
+                window for the moving baseline, 0 to 100; 33 by default.
+            augmented_percentile (float | None): Percentile of the envelope
+                plus its slope in each window, 0 to 100; 25 by default.
+            moving_average_seconds (float | None): Smoothing window of the
+                envelope slope, in seconds; 0.5 s by default.
+            percentile_window_seconds (float | None): Time between updates of
+                the slope-sum baseline, in seconds; 1.0 s by default.
             variant (str | None): Use the `preprocess_emg` result with this
                 name; None uses the current processed EMG.
 
@@ -1313,16 +1380,18 @@ class M3Session:
         if processed is None:
             msg = "No processed EMG; call preprocess_emg() first."
             raise MissingModalityDataError(msg)
-        baseline, signals, _detail, parameters = compute_slopesum_baseline(
-            self,
-            processed,
+        settings = self._baseline_settings(
+            "emg_slopesum_baseline",
+            _SLOPESUM_BASELINE_DEFAULTS,
             window_seconds=window_seconds,
             step_seconds=step_seconds,
             percentile=percentile,
             augmented_percentile=augmented_percentile,
             moving_average_seconds=moving_average_seconds,
             percentile_window_seconds=percentile_window_seconds,
-            variant=variant,
+        )
+        baseline, signals, _detail, parameters = compute_slopesum_baseline(
+            self, processed, variant=variant, **settings
         )
         names = {signal.name for signal in signals}
         self.signals.items[:] = [
@@ -1350,6 +1419,8 @@ class M3Session:
         Returns:
             Any: The detected breaths, a list of `BreathEvent`.
         """
+
+        kwargs = self._with_changed_defaults("detect_emg_breaths", kwargs)
 
         data = self._processed_emg(variant)
         if variant is not None:
@@ -1400,6 +1471,8 @@ class M3Session:
         Returns:
             Any: The detected breaths, a list of `BreathEvent`.
         """
+
+        kwargs = self._with_changed_defaults("detect_ventilator_breaths", kwargs)
 
         if variant is not None:
             data = self.processed_variants[VENTILATOR].get(variant)
@@ -1469,6 +1542,8 @@ class M3Session:
                 the settings used (``"settings"``). Also stored in
                 `session.parameters["emg_postprocessing"]`.
         """
+
+        kwargs = self._with_changed_defaults("postprocess_emg", kwargs)
         variant = kwargs.get("variant")
         if variant is not None:
             if variant not in self.processed_variants["emg"]:
@@ -1925,6 +2000,55 @@ class M3Session:
                     modality="eit",
                 )
             )
+
+    def _with_changed_defaults(
+        self, method: str, settings: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Add the session's changed defaults for the settings left out.
+
+        A call with a function of the user's own (``preprocess=`` or
+        ``detector=``) gets no changed defaults.
+
+        Args:
+            method (str): Name of the session method.
+            settings (dict[str, Any]): The settings given to the call.
+
+        Returns:
+            dict[str, Any]: ``settings``, with the changed defaults of the
+                step that the method runs for every setting it leaves out.
+        """
+
+        if not self.defaults or {"preprocess", "detector"} & settings.keys():
+            return settings
+        from m3resp.workflows.defaults import session_method_defaults
+
+        changed = session_method_defaults(self.defaults, method)
+        return {
+            **{name: value for name, value in changed.items() if name not in settings},
+            **settings,
+        }
+
+    def _baseline_settings(
+        self, method: str, builtin: Mapping[str, float], **given: float | None
+    ) -> dict[str, float]:
+        """Return the settings of a baseline method.
+
+        Args:
+            method (str): Name of the session method.
+            builtin (Mapping[str, float]): The built-in default of each
+                setting.
+            **given (float | None): The settings of the call; None means
+                left out.
+
+        Returns:
+            dict[str, float]: The given value, else the changed default of
+                the session, else the built-in default, for each setting.
+        """
+
+        settings = self._with_changed_defaults(
+            method, {name: value for name, value in given.items() if value is not None}
+        )
+        return {**builtin, **settings}
 
     def _record(
         self,

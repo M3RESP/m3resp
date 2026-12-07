@@ -105,6 +105,42 @@ def _pressure_baseline(
             minimum=0,
             description="Minimum breath width.",
         ),
+        StepParameter(
+            name="threshold_fraction",
+            value_type="number",
+            required=False,
+            default=0.25,
+            minimum=0,
+            description="First detection: smallest peak height, as a fraction of the 90th percentile of the volume.",
+            advanced=True,
+        ),
+        StepParameter(
+            name="prominence_fraction",
+            value_type="number",
+            required=False,
+            default=0.1,
+            minimum=0,
+            description="First detection: smallest peak prominence, as a fraction of the 90th percentile of the volume.",
+            advanced=True,
+        ),
+        StepParameter(
+            name="threshold_refined_fraction",
+            value_type="number",
+            required=False,
+            default=0.5,
+            minimum=0,
+            description="Second detection: smallest peak height, as a fraction of the 90th percentile of the volume at the peaks of the first detection.",
+            advanced=True,
+        ),
+        StepParameter(
+            name="prominence_refined_fraction",
+            value_type="number",
+            required=False,
+            default=0.5,
+            minimum=0,
+            description="Second detection: smallest peak prominence, as a fraction of the 90th percentile of the volume.",
+            advanced=True,
+        ),
     ),
     output_artifacts=(
         StepArtifact(
@@ -115,7 +151,13 @@ def _pressure_baseline(
     ),
 )
 def detect_breaths(
-    ventilator_signals: Any, *, breath_width_seconds: float = 0.25
+    ventilator_signals: Any,
+    *,
+    breath_width_seconds: float = 0.25,
+    threshold_fraction: float = 0.25,
+    prominence_fraction: float = 0.10,
+    threshold_refined_fraction: float = 0.5,
+    prominence_refined_fraction: float = 0.5,
 ) -> dict[str, Any]:
     import numpy as np
 
@@ -127,6 +169,10 @@ def detect_breaths(
         start_index=0,
         end_index=len(volume) - 1,
         width_samples=width_samples,
+        threshold_fraction=threshold_fraction,
+        prominence_fraction=prominence_fraction,
+        threshold_refined_fraction=threshold_refined_fraction,
+        prominence_refined_fraction=prominence_refined_fraction,
     )
     return {"ventilator_breath_indices": np.asarray(indices, dtype=int)}
 
@@ -246,6 +292,33 @@ def detect_pressure_breaths(
             unit="cmH2O",
             description="PEEP baseline. When unset, PEEP is estimated from the airway pressure at the end of each breath out, found from the volume channel (Warnaar et al. 2024), so the volume channel is then needed.",
         ),
+        StepParameter(
+            name="prominence_factor",
+            value_type="number",
+            required=False,
+            default=0.8,
+            minimum=0,
+            description="Smallest depth of an occlusion, as a factor of the difference between PEEP and the lowest pressure.",
+            advanced=True,
+        ),
+        StepParameter(
+            name="min_width_seconds",
+            value_type="number",
+            required=False,
+            default=0.1,
+            unit="s",
+            minimum=0,
+            description="Shortest occlusion.",
+        ),
+        StepParameter(
+            name="distance_seconds",
+            value_type="number",
+            required=False,
+            default=0.5,
+            unit="s",
+            minimum=0,
+            description="Shortest time between two occlusions.",
+        ),
     ),
     output_artifacts=(
         StepArtifact(
@@ -256,7 +329,12 @@ def detect_pressure_breaths(
     ),
 )
 def find_occluded_breaths(
-    ventilator_signals: Any, *, peep: float | None = None
+    ventilator_signals: Any,
+    *,
+    peep: float | None = None,
+    prominence_factor: float = 0.8,
+    min_width_seconds: float = 0.1,
+    distance_seconds: float = 0.5,
 ) -> dict[str, Any]:
     """Detect occluded inspiratory efforts from airway-pressure dips.
 
@@ -265,6 +343,10 @@ def find_occluded_breaths(
             fs in Hz. Volume is also required when peep is None.
         peep (float | None): PEEP in the pressure's recorded unit. None estimates
             PEEP from airway pressure at end-expiratory volume minima.
+        prominence_factor (float): Smallest depth of an occlusion, as a factor
+            of PEEP minus the lowest pressure.
+        min_width_seconds (float): Shortest occlusion, in s.
+        distance_seconds (float): Shortest time between two occlusions, in s.
 
     Returns:
         dict[str, Any]: pocc_indices, an integer array with one pressure-minimum
@@ -286,6 +368,9 @@ def find_occluded_breaths(
         pressure,
         sample_frequency=fs,
         peep=peep,
+        prominence_factor=prominence_factor,
+        min_width_seconds=min_width_seconds,
+        distance_seconds=distance_seconds,
     )
     return {"pocc_indices": np.asarray(indices, dtype=int)}
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import warnings
 from pathlib import Path
 from typing import Any
@@ -47,6 +48,7 @@ def run_spec(
     eit_loader: Any = None,
     event_sink: EventSink | None = None,
     cancellation_token: CancellationToken | None = None,
+    defaults_file: str | os.PathLike[str] | None = None,
 ) -> WorkflowResult:
     """Run a workflow file, write its manifest and apply its export settings.
 
@@ -63,6 +65,9 @@ def run_spec(
             ``M3Session(eit_loader=...)``), for ``eit.load_custom``.
         event_sink: Optional synchronous progress-event receiver.
         cancellation_token: Optional flag checked between steps.
+        defaults_file: A defaults file with changed step settings that
+            replaces the ``defaults_file`` of the workflow for this run. A
+            relative path is resolved against the current working directory.
 
     Returns:
         WorkflowResult: The executed workflow's results, with its resolved
@@ -84,7 +89,7 @@ def run_spec(
     from m3resp.workflows.manifest import build_manifest, write_manifest_atomic
     from m3resp.workflows.utils import default_run_timestamp, resolve_output_dir
 
-    parsed = load_spec(path)
+    parsed = load_spec(path, defaults_file=defaults_file)
     mode, inferred = _resolve_output_mode(parsed)
     if inferred:
         warnings.warn(

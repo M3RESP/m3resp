@@ -128,6 +128,35 @@ def _select_ecg_source(
             default=True,
             description="Bandpass-filter the source before peak detection.",
         ),
+        StepParameter(
+            name="bandpass_high_pass_hz",
+            value_type="number",
+            required=False,
+            default=1.0,
+            unit="Hz",
+            minimum=0,
+            description="Lower cutoff of the band-pass filter before peak detection.",
+            advanced=True,
+        ),
+        StepParameter(
+            name="bandpass_low_pass_hz",
+            value_type="number",
+            required=False,
+            default=None,
+            unit="Hz",
+            minimum=0,
+            description="Upper cutoff of the band-pass filter before peak detection. Left unset: 500 Hz, or 95 % of the Nyquist frequency if that is lower.",
+            advanced=True,
+        ),
+        StepParameter(
+            name="bandpass_order",
+            value_type="integer",
+            required=False,
+            default=3,
+            minimum=1,
+            description="Order of the Butterworth band-pass filter before peak detection.",
+            advanced=True,
+        ),
     ),
     output_artifacts=(
         StepArtifact(
@@ -158,6 +187,9 @@ def ecg_detect_peaks(
     peak_width_seconds: float | None = None,
     peak_distance_seconds: float | None = 0.33,
     bandpass_filter: bool = True,
+    bandpass_high_pass_hz: float = 1.0,
+    bandpass_low_pass_hz: float | None = None,
+    bandpass_order: int = 3,
 ) -> dict[str, Any]:
     array, fs, source_label = _select_ecg_source(
         session, processed_emg, ecg_channel=ecg_channel, source=source
@@ -178,6 +210,9 @@ def ecg_detect_peaks(
         peak_width_samples=peak_width_samples,
         peak_distance_samples=peak_distance_samples,
         apply_bandpass_filter=bandpass_filter,
+        bandpass_high_pass_hz=bandpass_high_pass_hz,
+        bandpass_low_pass_hz=bandpass_low_pass_hz,
+        bandpass_order=bandpass_order,
     )
 
     detection_parameters = {
@@ -188,6 +223,9 @@ def ecg_detect_peaks(
         "effective_peak_width_samples": peak_width_samples,
         "effective_peak_distance_samples": peak_distance_samples,
         "apply_bandpass_filter": bandpass_filter,
+        "bandpass_high_pass_hz": bandpass_high_pass_hz,
+        "bandpass_low_pass_hz": bandpass_low_pass_hz,
+        "bandpass_order": bandpass_order,
     }
     events = [
         Event(

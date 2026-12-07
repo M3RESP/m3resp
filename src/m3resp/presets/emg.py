@@ -125,8 +125,9 @@ class EMGPreset(Preset):
                 "EMG that breath detection uses."
             )
             raise TypeError(msg)
+        # Settings left out take the session's changed defaults, then the
+        # built-in ones.
         settings: dict[str, Any] = {
-            name: float(options.get(name, default))
-            for name, default in _BASELINE_DEFAULTS.items()
+            name: float(value) for name, value in options.items()
         }
         return session.emg_moving_baseline(**settings)

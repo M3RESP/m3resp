@@ -7,12 +7,18 @@ and, when requested, package availability and missing input files.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
 from m3resp.core.exceptions import UnknownStepError, WorkflowSpecError
 from m3resp.core.path_helper import resolve_optional_path
 from m3resp.workflows.context import resolve_value
+from m3resp.workflows.defaults import (
+    StepDefaults,
+    exclusive_partners,
+    workflow_step_defaults,
+)
 from m3resp.workflows.diagnostics import Diagnostic
 from m3resp.workflows.engine import collect_diagnostics
 from m3resp.workflows.registry import (
@@ -91,13 +97,23 @@ class CompiledWorkflow:
 
 
 def compile_workflow(
-    spec: WorkflowSpec, *, available: set[str] | None = None
+    spec: WorkflowSpec,
+    *,
+    available: set[str] | None = None,
+    defaults: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> CompiledWorkflow:
     """Validate a workflow and resolve the settings needed to run its steps.
+
+    A setting of a step takes, from high to low priority: the value in the
+    step's ``with:`` block, the ``defaults`` section of the workflow, its
+    defaults file, ``defaults``, and the built-in default.
 
     Args:
         spec: Parsed workflow with ordered steps and a path-resolution root.
         available: Extra context keys supplied by the caller before execution.
+        defaults: Changed step settings with the lowest priority after the
+            built-in defaults, for example those of the session that runs
+            the workflow.
 
     Returns:
         CompiledWorkflow: Steps in spec order with operation names, input/output
@@ -110,7 +126,7 @@ def compile_workflow(
             parameters or other workflow structure.
     """
 
-    diagnostics = collect_diagnostics(spec, available=available)
+    diagnostics = collect_diagnostics(spec, available=available, defaults=defaults)
     errors = [d for d in diagnostics if d.severity == "error"]
     if errors:
         first = errors[0]
@@ -118,8 +134,11 @@ def compile_workflow(
             raise UnknownStepError(first.message)
         raise WorkflowSpecError(first.message)
 
+    step_defaults = workflow_step_defaults(spec, defaults)
     compiled_steps = tuple(
-        _compile_step(step_spec, get_step(step_spec.uses), spec, position)
+        _compile_step(
+            step_spec, get_step(step_spec.uses), spec, position, step_defaults
+        )
         for position, step_spec in enumerate(spec.steps)
     )
     return CompiledWorkflow(
@@ -132,6 +151,7 @@ def _compile_step(
     definition: StepDefinition,
     spec: WorkflowSpec,
     position: int,
+    step_defaults: StepDefaults,
 ) -> CompiledStep:
     """Resolve one step's input/output names, defaults, references and paths."""
 
@@ -167,11 +187,20 @@ def _compile_step(
             ]
         return value
 
+    # A setting of the step drops the default of a setting it excludes.
+    changed = dict(step_defaults.get(step_spec.uses, {}))
+    for name in exclusive_partners(step_spec.uses, step_spec.params):
+        changed.pop(name, None)
+
     resolved_parameters: dict[str, Any] = {}
     for parameter in definition.parameters:
         if parameter.name in step_spec.params:
             resolved_parameters[parameter.name] = _resolve(
                 parameter.name, step_spec.params[parameter.name]
+            )
+        elif parameter.name in changed:
+            resolved_parameters[parameter.name] = _resolve(
+                parameter.name, changed[parameter.name]
             )
         else:
             # A required-and-missing parameter would already have failed

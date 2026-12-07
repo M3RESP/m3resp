@@ -114,6 +114,8 @@ M3Resp reads a relative file path in a step (for example `file_path` of `eit.loa
 | `schema_version` | `1` for strict checks (see {ref}`workflow-strict`) |
 | `description` | A short text about the workflow |
 | `inputs` | Values that the steps use with `@name`, for example file paths |
+| `defaults_file` | A file with changed default settings of the steps (see {doc}`how-to/change-default-settings`) |
+| `defaults` | Changed default settings for this workflow: `{step name: {setting: value}}`. They apply to every use of the step, unless its `with:` sets the same setting. |
 | `outputs` | The results folder and the result files (see {ref}`workflow-outputs`) |
 | `experiment` | Study details for the file names of `export.rotarc_result`: `subject_id`, `mode`, `timepoint`, `run_identifier`, `selection` (default `"selected"`) |
 | `metadata` | Free notes about the study, the site or the session, as a dictionary |
@@ -176,10 +178,11 @@ The `id` of each step must be different from the others.
 
 | Command | What it does |
 |---|---|
-| `m3resp run file.yaml` | Runs the workflow. `--dry-run` shows the steps and runs nothing. `--debug` shows the full Python error. Ctrl-C stops the run after the current step. |
-| `m3resp validate file.yaml` | Checks the file (see {doc}`how-to/check-a-workflow`). `--readiness` also checks the input files and the packages. `--json` gives the report as JSON. |
+| `m3resp run file.yaml` | Runs the workflow. `--dry-run` shows the steps and runs nothing. `--defaults FILE` uses another defaults file for this run. `--debug` shows the full Python error. Ctrl-C stops the run after the current step. |
+| `m3resp validate file.yaml` | Checks the file (see {doc}`how-to/check-a-workflow`). `--readiness` also checks the input files and the packages. `--defaults FILE` uses another defaults file. `--json` gives the report as JSON. |
 | `m3resp steps` | Lists all steps. A step that needs a package that is not installed is marked `[missing_optional_dependency]`. `--details` adds the settings and the results of each step. `--json` gives JSON. |
 | `m3resp describe <step>` | Shows all details of one step, for example `m3resp describe eit.detect_rates` |
+| `m3resp defaults` | Writes the default of every step setting in the form of a defaults file. `--steps PREFIX` writes only the steps whose name starts with `PREFIX`. `--output FILE` writes to a file. |
 
 If you installed M3Resp with uv, put `uv run` in front of each command, for example `uv run m3resp steps`.
 

@@ -72,6 +72,17 @@ from ._shared import (
             description="Time-products from 'emg.time_product', used to normalize the fit error.",
         ),
     ),
+    parameters=(
+        StepParameter(
+            name="bell_threshold",
+            value_type="number",
+            required=False,
+            default=40.0,
+            unit="%",
+            minimum=0,
+            description="Largest bell-curve error of a valid breath, as a percentage of its time-product.",
+        ),
+    ),
     output_artifacts=(
         StepArtifact(
             name="evaluate_bell_curve_error",
@@ -100,8 +111,9 @@ def evaluate_bell_curve_error(
     end_indices: Any,
     processed_emg: Any,
     time_product: Any,
+    *,
+    bell_threshold: float = 40.0,
 ) -> dict[str, Any]:
-
     envelope = require_envelope(processed_emg, "emg.evaluate_bell_curve_error")
     fs = float(processed_emg["fs"])
     result = session.emg_adapter.evaluate_bell_curve_error(
@@ -111,6 +123,7 @@ def evaluate_bell_curve_error(
         envelope,
         time_product,
         sample_frequency=fs,
+        bell_threshold=bell_threshold,
     )
     valid_peak, percentage_bell_error, bell_error, y_min, fitted_parameters = result
 
@@ -160,7 +173,7 @@ def evaluate_bell_curve_error(
         "_provenance": _upstream_metadata(
             source_function="resurfemg.postprocessing.quality_assessment.evaluate_bell_curve_error",
             operation="emg.evaluate_bell_curve_error",
-            parameters={},
+            parameters={"bell_threshold": bell_threshold},
         ),
     }
 
@@ -211,6 +224,24 @@ def evaluate_bell_curve_error(
             description="Ventilator channel bundle supplying 'fs'.",
         ),
     ),
+    parameters=(
+        StepParameter(
+            name="min_delta_seconds",
+            value_type="number",
+            required=False,
+            default=0.0,
+            unit="s",
+            description="Shortest time by which the EMG peak must come before the ventilator peak. A negative value lets the EMG peak come after it.",
+        ),
+        StepParameter(
+            name="max_delta_seconds",
+            value_type="number",
+            required=False,
+            default=None,
+            unit="s",
+            description="Longest time by which the EMG peak may come before the ventilator peak. Left unset: no limit.",
+        ),
+    ),
     output_artifacts=(
         StepArtifact(
             name="evaluate_event_timing",
@@ -243,6 +274,9 @@ def evaluate_event_timing(
     processed_emg: Any,
     ventilator_breath_indices: Any,
     ventilator_signals: Any,
+    *,
+    min_delta_seconds: float = 0.0,
+    max_delta_seconds: float | None = None,
 ) -> dict[str, Any]:
     fs = float(processed_emg["fs"])
     vent_fs = float(ventilator_signals["fs"])
@@ -266,6 +300,8 @@ def evaluate_event_timing(
     result = session.emg_adapter.evaluate_event_timing(
         paired_emg_peaks / fs + emg_shift,
         paired_vent_peaks / vent_fs + ventilator_shift,
+        min_delta=min_delta_seconds,
+        max_delta=max_delta_seconds,
     )
     correct_timing, delta_time = result
 
@@ -326,7 +362,11 @@ def evaluate_event_timing(
         "_provenance": _upstream_metadata(
             source_function="resurfemg.postprocessing.quality_assessment.evaluate_event_timing",
             operation="emg.evaluate_event_timing",
-            parameters={"unmatched_count": unmatched_count},
+            parameters={
+                "unmatched_count": unmatched_count,
+                "min_delta_seconds": min_delta_seconds,
+                "max_delta_seconds": max_delta_seconds,
+            },
         ),
     }
 

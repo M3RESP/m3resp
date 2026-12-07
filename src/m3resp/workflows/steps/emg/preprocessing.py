@@ -338,6 +338,15 @@ def notch_filter(
             minimum=0,
             description="Upper cutoff frequency. Left unset: 500 Hz, or 95 % of the Nyquist frequency if that is lower.",
         ),
+        StepParameter(
+            name="order",
+            value_type="integer",
+            required=False,
+            default=3,
+            minimum=1,
+            description="Order of the Butterworth band-pass filter. The filter runs forwards and backwards, so the effective order is twice this value. An order above 10 gives a warning.",
+            advanced=True,
+        ),
     ),
     output_artifacts=(
         StepArtifact(
@@ -360,6 +369,7 @@ def bandpass_filter(
     *,
     high_pass_hz: float = 20.0,
     low_pass_hz: float | None = None,
+    order: int = 3,
 ) -> dict[str, Any]:
     """Band-pass filter the EMG.
 
@@ -369,6 +379,7 @@ def bandpass_filter(
         high_pass_hz: Lower cutoff in Hz.
         low_pass_hz: Upper cutoff in Hz; None uses the smaller of 500 Hz and
             95 % of the Nyquist frequency.
+        order: Order of the Butterworth filter.
 
     Returns:
         dict[str, Any]: ``processed_emg_after_bandpass`` (the bundle with the
@@ -398,8 +409,13 @@ def bandpass_filter(
         sample_frequency=fs,
         high_pass_hz=high_pass_hz,
         low_pass_hz=effective_low_pass_hz,
+        order=order,
     )
-    settings = {"high_pass_hz": high_pass_hz, "low_pass_hz": effective_low_pass_hz}
+    settings = {
+        "high_pass_hz": high_pass_hz,
+        "low_pass_hz": effective_low_pass_hz,
+        "bandpass_order": order,
+    }
     processed_after = {
         **processed_emg,
         "filtered": filtered,
@@ -617,6 +633,15 @@ _ENVELOPE_SETTINGS = ("envelope_window_seconds", "envelope_method", "compute_env
             description="Band-pass upper cutoff frequency. Left unset: 500 Hz, or 95 % of the Nyquist frequency if that is lower.",
         ),
         StepParameter(
+            name="bandpass_order",
+            value_type="integer",
+            required=False,
+            default=3,
+            minimum=1,
+            description="Order of the Butterworth band-pass filter. The filter runs forwards and backwards, so the effective order is twice this value. An order above 10 gives a warning.",
+            advanced=True,
+        ),
+        StepParameter(
             name="notch_base_frequency",
             value_type="number",
             required=False,
@@ -675,6 +700,7 @@ def preprocess(
     channel: int | None = None,
     high_pass_hz: float = 20.0,
     low_pass_hz: float | None = None,
+    bandpass_order: int = 3,
     notch_base_frequency: float | None = None,
     notch_max_frequency: float | None = None,
     notch_quality_factor: float = 30.0,
@@ -690,6 +716,7 @@ def preprocess(
         high_pass_hz: Band-pass lower cutoff in Hz.
         low_pass_hz: Band-pass upper cutoff in Hz; None uses the smaller of
             500 Hz and 95 % of the Nyquist frequency.
+        bandpass_order: Order of the Butterworth band-pass filter.
         notch_base_frequency: Notch frequency in Hz (with its harmonics);
             None applies no notch filter.
         notch_max_frequency: Highest harmonic notched, in Hz; None uses Nyquist.
@@ -719,6 +746,7 @@ def preprocess(
         channel=channel,
         high_pass_hz=high_pass_hz,
         low_pass_hz=low_pass_hz,
+        bandpass_order=bandpass_order,
         notch_base_frequency=notch_base_frequency,
         notch_max_frequency=notch_max_frequency,
         notch_quality_factor=notch_quality_factor,

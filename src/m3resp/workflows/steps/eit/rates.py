@@ -75,6 +75,16 @@ from ._shared import (
             ),
         ),
         StepParameter(
+            name="welch_overlap",
+            value_type="number",
+            required=False,
+            default=0.5,
+            minimum=0,
+            maximum=0.99,
+            description="Overlap of two Welch windows, as a fraction of the window length.",
+            advanced=True,
+        ),
+        StepParameter(
             name="min_respiratory_rate_hz",
             value_type="number",
             required=False,
@@ -178,6 +188,7 @@ def detect_rates(
     session: M3Session,
     subject_type: SubjectType | None = "adult",
     welch_window_seconds: float | None = None,
+    welch_overlap: float = 0.5,
     min_respiratory_rate_hz: float | None = None,
     max_respiratory_rate_hz: float | None = None,
     min_heart_rate_hz: float | None = None,
@@ -196,6 +207,8 @@ def detect_rates(
             sets the default rate ranges. With None, give all four limits.
         welch_window_seconds (float | None): Length of one Welch window in
             seconds. None gives 30 s.
+        welch_overlap (float): Overlap of two Welch windows, as a fraction
+            of the window length, 0 to below 1.
         min_respiratory_rate_hz (float | None): Lowest breathing rate in Hz.
             None gives the default of ``subject_type``.
         max_respiratory_rate_hz (float | None): Highest breathing rate in Hz.
@@ -227,6 +240,7 @@ def detect_rates(
         max_respiratory_rate=max_respiratory_rate_hz,
         min_heart_rate=min_heart_rate_hz,
         max_heart_rate=max_heart_rate_hz,
+        welch_overlap=welch_overlap,
         **window,
     )
     captures: dict[str, Any] = {}
@@ -260,6 +274,7 @@ def detect_rates(
         parameters={
             "subject_type": subject_type,
             "welch_window_seconds": welch_window_seconds,
+            "welch_overlap": welch_overlap,
             "min_respiratory_rate_hz": min_respiratory_rate_hz,
             "max_respiratory_rate_hz": max_respiratory_rate_hz,
             "min_heart_rate_hz": min_heart_rate_hz,

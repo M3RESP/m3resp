@@ -41,6 +41,33 @@
 
 ## Unreleased
 
+### Changed default settings for a group of analyses
+
+A defaults file lists the step settings that get another default value, for example for all analyses of one study group. Every other setting keeps the default of M3Resp. See the how-to "How to change the default settings".
+
+- A workflow file gives a defaults file with the new key `defaults_file:` and can change defaults for its own steps in the new section `defaults:`. `m3resp run --defaults FILE` and `m3resp validate --defaults FILE` use another defaults file for one run.
+- A setting takes its value from, in this order: the `with:` block of the step, the `defaults` section, the defaults file, the defaults of the session, and the default of M3Resp.
+- `M3Session(defaults=...)` takes a defaults file or a dictionary of the same form. The session methods that run a step use its changed settings, for example `preprocess_emg` those of `emg.preprocess`. A workflow run on the session uses them too.
+- `emg_moving_baseline` and `emg_slopesum_baseline` take None for a setting that the call leaves out. The `"emg"` preset passes only the baseline settings of its configuration.
+- The new command `m3resp defaults` writes the default of every step setting in the form of a defaults file. `--steps PREFIX` limits it to some steps.
+- New functions `m3resp.workflows.read_step_defaults`, `builtin_step_defaults` and `format_step_defaults`. `compile_workflow`, `collect_diagnostics`, `load_spec` and `run_spec` take the new arguments `defaults` or `defaults_file`.
+- A defaults file or section with an unknown step or setting, a value that the setting does not accept, or a reference to a workflow input gives an error. `validate_workflow` reports it with the codes `invalid_defaults`, `invalid_defaults_file`, `unknown_default_step`, `unknown_default_setting` and `default_input_reference`.
+
+### New step settings for fixed values
+
+Values that were fixed in the code are now step settings. Their defaults are the old values, so the results do not change.
+
+- `emg.detect_breaths`: `min_breath_width_seconds` (0.2 s), `distance_seconds` (0.5 s) and `prominence_factor` (0.5).
+- `emg.preprocess`: `bandpass_order` (3). `emg.bandpass_filter`: `order` (3).
+- `emg.ecg_detect_peaks`: `bandpass_high_pass_hz` (1.0 Hz), `bandpass_low_pass_hz` (the lower of 500 Hz and 0.95 × half the sampling rate) and `bandpass_order` (3) of the band-pass before the detection. The ECG events record these values.
+- `emg.evaluate_bell_curve_error`: `bell_threshold` (40 %). `emg.evaluate_event_timing`: `min_delta_seconds` (0 s) and `max_delta_seconds` (no limit).
+- `emg.respiratory_rate` and `ventilator.respiratory_rate`: `outlier_percentile` (33) and `outlier_factor` (3).
+- `ventilator.detect_breaths`: `threshold_fraction` (0.25), `prominence_fraction` (0.10), `threshold_refined_fraction` (0.5) and `prominence_refined_fraction` (0.5). `detect_ventilator_breath_peaks` takes the same arguments.
+- `ventilator.find_occluded_breaths`: `prominence_factor` (0.8), `min_width_seconds` (0.1 s) and `distance_seconds` (0.5 s).
+- `eit.detect_rates`: `welch_overlap` (0.5).
+- `eit.detect_breaths`: `averaging_window_seconds` (15 s), `amplitude_cutoff_fraction` (0.25), `invalid_data_removal_window_seconds` (0.5 s), `invalid_data_removal_percentile` (5) and `invalid_data_removal_multiplier` (4).
+- `bandpass_filter_emg` and `detect_ecg_peaks` in `m3resp.emg.processing` take the band-pass order and cutoffs as arguments.
+
 ### One filter interface
 
 The filters of `m3resp.processing.filters` (`butterworth_filter`, `lowpass_filter`, `highpass_filter`, `bandpass_filter`, `bandstop_filter`, `notch_filter` and `harmonic_notch_filter`) take a numpy array or a `Signal` (any `TimeSeries`) and give the same type.

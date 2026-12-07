@@ -2,10 +2,11 @@
 
 Usage::
 
-    m3resp run <workflow.yaml> [--dry-run] [--debug]
-    m3resp validate <workflow.yaml> [--readiness] [--json] [--debug]
+    m3resp run <workflow.yaml> [--defaults FILE] [--dry-run] [--debug]
+    m3resp validate <workflow.yaml> [--defaults FILE] [--readiness] [--json] [--debug]
     m3resp steps [--details] [--json]
     m3resp describe <operation>
+    m3resp defaults [--steps PREFIX] [--output FILE]
 
 Exit codes:
 
@@ -57,6 +58,8 @@ def main(argv: list[str] | None = None) -> None:
             sys.exit(_cmd_steps(args))
         elif args.command == "describe":
             sys.exit(_cmd_describe(args))
+        elif args.command == "defaults":
+            sys.exit(_cmd_defaults(args))
         else:  # pragma: no cover - argparse restricts choices already
             parser.print_help()
             sys.exit(EXIT_USAGE_ERROR)
@@ -82,6 +85,14 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     run_parser.add_argument("spec", help="Path to the workflow spec (YAML/JSON)")
     run_parser.add_argument(
+        "--defaults",
+        metavar="FILE",
+        help=(
+            "Defaults file with changed step settings; replaces the "
+            "workflow's defaults_file"
+        ),
+    )
+    run_parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Compile and print the resolved plan without executing any step",
@@ -94,6 +105,14 @@ def _build_parser() -> argparse.ArgumentParser:
         "validate", help="Validate a workflow spec without running it"
     )
     validate_parser.add_argument("spec", help="Path to the workflow spec (YAML/JSON)")
+    validate_parser.add_argument(
+        "--defaults",
+        metavar="FILE",
+        help=(
+            "Defaults file with changed step settings; replaces the "
+            "workflow's defaults_file"
+        ),
+    )
     validate_parser.add_argument(
         "--readiness",
         action="store_true",
@@ -125,6 +144,22 @@ def _build_parser() -> argparse.ArgumentParser:
         "operation", help="Registered step name, e.g. 'eit.load'"
     )
 
+    defaults_parser = subparsers.add_parser(
+        "defaults",
+        help="Write the built-in default of every step setting as a defaults file",
+    )
+    defaults_parser.add_argument(
+        "--steps",
+        metavar="PREFIX",
+        help="Only steps whose name starts with PREFIX, e.g. 'emg.'",
+    )
+    defaults_parser.add_argument(
+        "--output",
+        "-o",
+        metavar="FILE",
+        help="Write to FILE instead of printing",
+    )
+
     return parser
 
 
@@ -151,7 +186,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
     from m3resp.workflows.spec import load_spec
 
     if args.dry_run:
-        parsed = load_spec(args.spec)
+        parsed = load_spec(args.spec, defaults_file=args.defaults)
         compiled = compile_workflow(parsed)
         print(json.dumps(compiled.as_dict(), indent=2, sort_keys=True))
         return EXIT_SUCCESS
@@ -174,7 +209,9 @@ def _cmd_run(args: argparse.Namespace) -> int:
         # A step failure raises WorkflowExecutionError, which goes up to
         # main()'s single except block. That block prints a short message,
         # or the full traceback with --debug, for every subcommand.
-        result = run_spec(args.spec, cancellation_token=token)
+        result = run_spec(
+            args.spec, cancellation_token=token, defaults_file=args.defaults
+        )
     finally:
         signal.signal(signal.SIGINT, previous_handler)
 
@@ -190,7 +227,7 @@ def _cmd_validate(args: argparse.Namespace) -> int:
     from m3resp.workflows.compiler import validate_workflow
     from m3resp.workflows.spec import load_spec
 
-    parsed = load_spec(args.spec)
+    parsed = load_spec(args.spec, defaults_file=args.defaults)
     report = validate_workflow(parsed, readiness=args.readiness)
 
     if args.json:
@@ -266,6 +303,21 @@ def _cmd_describe(args: argparse.Namespace) -> int:
 
     description = describe_step(args.operation)
     print(json.dumps(description.as_dict(), indent=2, sort_keys=True))
+    return EXIT_SUCCESS
+
+
+def _cmd_defaults(args: argparse.Namespace) -> int:
+    """Print or write the built-in defaults of the step settings."""
+
+    from pathlib import Path
+
+    from m3resp.workflows.defaults import builtin_step_defaults, format_step_defaults
+
+    text = format_step_defaults(builtin_step_defaults(args.steps))
+    if args.output:
+        Path(args.output).expanduser().write_text(text, encoding="utf-8")
+    else:
+        print(text, end="")
     return EXIT_SUCCESS
 
 
