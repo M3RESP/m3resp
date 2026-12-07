@@ -41,7 +41,7 @@ These parts come from m3resp itself:
 These parts are illustrative:
 
 - EMG and ventilator waveforms, quality flag numbers, and the data previews on 2 · Design (in the node window and in Available data). A change of a setting gives a different preview shape, but the shape does not show the real effect of that setting.
-- The run on 2 · Design. The steps run one after the other with a fixed time each. A step fails when none of its inputs is linked; `emg_ecg_gating` always gives the warning seen in a real run.
+- The run on 2 · Design. The steps run one after the other with a fixed time each. A step fails when none of its inputs is linked, and gives a warning when a linked input gets another quantity than it needs; `emg_ecg_gating` always gives the warning seen in a real run.
 - The ports of the 15 steps on the default graph come from a hand-written list (`STEP_DEFS` in `graph-data.js`). For many EIT steps this list has a named signal input where the registry reads the signal through the session. Steps added from the palette get the registry ports.
 - The two entries under Recent on the welcome card, and the greyed-out step `emg.ecg_wavelet_denoising` (an example of a missing optional package).
 
@@ -67,7 +67,7 @@ These parts are illustrative:
 - A click on the head of a part (Steps, Available data, Help, Edge legend, Inspector) closes or opens it. A closed part moves to the bottom of its panel; open parts keep their order at the top. Drag the bar between two open parts to change their sizes; a double-click on the bar makes the two equal. One open part alone fills its panel. The side panels of 1 · Prepare, 3 · Check and 4 · Results work the same way.
 - A click on a palette step adds it next to the selected step; a drag puts it where it is dropped. A double-click or right-click on empty canvas opens a quick menu of steps. A link dropped on empty canvas opens the same menu with only the steps that take that data type, and the new step arrives connected. A link dropped on a step with several matching inputs asks which input to use.
 - A click on a step shows its parameters in the Inspector. A double-click opens the node window: parameters on the left, a preview of an output and the linked inputs on the right. With "Apply automatically" on, each change goes to the step at once; with it off, changes wait for "Apply".
-- "▶ Run workflow" runs the steps in graph order with a progress ring on each step and a line per step in the Run log. Badges show done, warning, failed and out of date. A change of a setting or a link makes the step and every step after it out of date; with "Auto-run" on, those steps run again at once. "Validate" fills the Problems list without a run, and a click on a problem shows its step.
+- "▶ Run workflow" runs the steps in graph order with a progress ring on each step and a line per step in the Run log. Badges show done, warning, failed and out of date. A change of a setting or a link makes the step and every step after it out of date; with "Auto-run" on, those steps run again at once. "Validate" fills the Problems list without a run, and a click on a problem shows its step. A run and Validate both give a `quantity_mismatch` warning when a linked input gets data of another quantity than it needs, for example impedance at an input for electrical potential. This is the same check as in `m3resp validate`: the output quantity must be the input quantity or a category under it in the category tree.
 - Steps never land on top of each other. A new step goes to the nearest free place, an opened workflow pushes the other steps aside, and a dropped step slides to a free place. A workflow from the Workflows tab arrives as one box; a click opens it, and "Pack" on its frame closes it again.
 - "⇶ Arrange" puts the steps in columns by graph order, with one lane per modality. In the detailed view, the space after each column is wide enough for the longest data name on its links. "Examples…" opens the welcome card: empty canvas, open a pipeline file, the multimodal-full example, recent files.
 - ✎ adds a note and ↗ draws an arrow on the canvas. Notes and arrows move and zoom with the canvas.
@@ -93,7 +93,7 @@ These parts are illustrative:
 
 ## Step list from the registry
 
-`src/js/data/step-info.js` holds the name, summary, modality, category, inputs, outputs, parameters and optional packages of every registered step. Make it again after a change to the step registry. Run this from the repository root, in the environment where m3resp is installed:
+`src/js/data/step-info.js` holds the name, summary, modality, category, inputs, outputs (with their quantity, when they have one), parameters and optional packages of every registered step, and the category tree of `m3resp.data.categories`. Make it again after a change to the step registry or the tree. Run this from the repository root, in the environment where m3resp is installed:
 
 ```bash
 .venv/bin/python tools/mockup_tool/export_step_info.py

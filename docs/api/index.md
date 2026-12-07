@@ -300,6 +300,7 @@ The warning classes of M3Resp. {doc}`../concepts/warnings` says what each one me
    m3resp.core.exceptions.MissingValueWarning
    m3resp.core.exceptions.OutsideDataWarning
    m3resp.core.exceptions.UnsynchronizedDataWarning
+   m3resp.core.exceptions.QuantityWarning
    m3resp.core.exceptions.ProcessingWarning
    m3resp.core.exceptions.FilterSettingWarning
    m3resp.core.exceptions.ShortDataWarning

@@ -56,17 +56,20 @@ from ._shared import (
         StepArtifact(
             name="signal",
             artifact_type="eit_pixel_signal",
+            quantity="impedance",
             description="Pixel impedance to filter.",
         ),
         StepArtifact(
             name="respiratory_rate_hz",
             artifact_type="scalar_metric",
+            quantity="respiratory_rate",
             unit="Hz",
             description="Breathing rate; the first removed band starts at least halfway between it and the heart rate.",
         ),
         StepArtifact(
             name="heart_rate_hz",
             artifact_type="scalar_metric",
+            quantity="heart_rate",
             unit="Hz",
             description="Heart rate to remove, with its harmonics.",
         ),
@@ -111,6 +114,7 @@ from ._shared import (
         StepArtifact(
             name="filtered_eit",
             artifact_type="eit_pixel_signal",
+            quantity="impedance",
             description="MDN-filtered pixel impedance as a Signal.",
         ),
         StepArtifact(
@@ -218,6 +222,7 @@ def mdn_filter(
         StepArtifact(
             name="signal",
             artifact_type="eit_pixel_signal",
+            quantity="impedance",
             description="Pixel impedance to filter.",
         ),
         _SESSION_ARTIFACT,
@@ -269,6 +274,7 @@ def mdn_filter(
         StepArtifact(
             name="filtered_eit",
             artifact_type="eit_pixel_signal",
+            quantity="impedance",
             description="Butterworth-filtered pixel impedance as a Signal.",
         ),
         StepArtifact(

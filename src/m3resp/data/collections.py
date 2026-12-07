@@ -42,7 +42,7 @@ from typing import Any, Literal
 import numpy as np
 
 from m3resp.data import _display
-from m3resp.data.categories import normalize_category
+from m3resp.data.categories import is_category
 from m3resp.data.event_data import IntervalData
 from m3resp.data.parameters import ParameterResult
 from m3resp.data.pixel_maps import PixelMap, PixelMask, masked_metadata
@@ -94,16 +94,23 @@ class SignalCollection:
         return [signal for signal in self.items if signal.modality == modality]
 
     def for_category(self, category: str) -> list[Signal]:
-        """Filter by physical quantity (e.g. ``"airway_pressure"``).
+        """Return the signals of a physical quantity or a group of quantities.
 
-        Independent of `for_modality`: a ventilator contributes several
-        categories, and one category can come from several devices. `category`
-        is matched after canonicalization, so a known alias (``"paw"``) finds
-        signals stored under the canonical name.
+        Args:
+            category (str): A category or alias, for example
+                ``"airway_pressure"`` or ``"paw"``, or a group such as
+                ``"pressure"``.
+
+        Returns:
+            list[Signal]: The signals whose category is ``category`` or part
+                of it in the category tree (`m3resp.data.categories`). A
+                ventilator gives signals of several categories, and one
+                category can come from several devices.
         """
 
-        resolved = normalize_category(category) or category
-        return [signal for signal in self.items if signal.category == resolved]
+        return [
+            signal for signal in self.items if is_category(signal.category, category)
+        ]
 
     def to_manifest_rows(self) -> list[dict[str, Any]]:
         return [signal.to_manifest_row() for signal in self.items]
@@ -158,10 +165,9 @@ class ParameterResultCollection:
         return [p for p in self.items if p.modality == modality]
 
     def for_category(self, category: str) -> list[ParameterResult]:
-        """Filter by source physical quantity (see `SignalCollection.for_category`)."""
+        """Return the results of a quantity or group (see `SignalCollection.for_category`)."""
 
-        resolved = normalize_category(category) or category
-        return [p for p in self.items if p.category == resolved]
+        return [p for p in self.items if is_category(p.category, category)]
 
     def for_name(self, name: str) -> list[ParameterResult]:
         return [p for p in self.items if p.name == name]
@@ -222,10 +228,9 @@ class QualityReport:
         return [flag for flag in self.items if flag.modality == modality]
 
     def for_category(self, category: str) -> list[QualityFlag]:
-        """Filter by checked physical quantity (see `SignalCollection.for_category`)."""
+        """Return the flags of a quantity or group (see `SignalCollection.for_category`)."""
 
-        resolved = normalize_category(category) or category
-        return [flag for flag in self.items if flag.category == resolved]
+        return [flag for flag in self.items if is_category(flag.category, category)]
 
     def for_signal(self, signal_name: str) -> list[QualityFlag]:
         return [flag for flag in self.items if flag.signal_name == signal_name]

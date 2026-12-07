@@ -149,6 +149,7 @@ def pseudo_slope(
         StepArtifact(
             name="baseline",
             artifact_type="signal_array",
+            quantity="electrical_potential",
             description="Baseline from 'emg.moving_baseline' or 'emg.slopesum_baseline'.",
         ),
     ),
@@ -199,6 +200,7 @@ def amplitude(processed_emg: Any, peak_indices: Any, baseline: Any) -> dict[str,
         StepArtifact(
             name="baseline",
             artifact_type="signal_array",
+            quantity="electrical_potential",
             description="Baseline from 'emg.moving_baseline' or 'emg.slopesum_baseline'.",
         ),
     ),
@@ -261,6 +263,7 @@ def time_product(
         StepArtifact(
             name="baseline",
             artifact_type="signal_array",
+            quantity="electrical_potential",
             description="Baseline from 'emg.moving_baseline' or 'emg.slopesum_baseline'.",
         ),
     ),
@@ -332,6 +335,7 @@ def area_under_baseline(
         StepArtifact(
             name="respiratory_rate",
             artifact_type="scalar_metric",
+            quantity="respiratory_rate",
             unit="breaths/min",
             description="EMG-derived respiratory rate.",
         ),

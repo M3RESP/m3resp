@@ -10,6 +10,8 @@ m3resp validate my-analysis.workflow.yaml
 
 This checks that the file is correct: each step exists, each input of a step comes from an earlier step, and each {term}`setting` has the correct type. M3Resp lists all problems in one report.
 
+The check also gives a warning when a step input that needs one physical quantity gets the result of a step with another quantity, for example impedance at an input for pressure (see {ref}`category-groups`). A warning does not stop the run.
+
 ## Check that the files and packages are there
 
 ```bash

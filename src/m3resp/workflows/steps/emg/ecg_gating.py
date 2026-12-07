@@ -96,6 +96,7 @@ if TYPE_CHECKING:
         StepArtifact(
             name="ecg_gated_emg",
             artifact_type="signal_array",
+            quantity="electrical_potential",
             description="Gated EMG array.",
         ),
         StepArtifact(
@@ -107,6 +108,7 @@ if TYPE_CHECKING:
         StepArtifact(
             name="ecg_gated_signal",
             artifact_type="signal",
+            quantity="electrical_potential",
             description="Native Signal wrapping the gated EMG.",
         ),
         StepArtifact(

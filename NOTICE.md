@@ -59,7 +59,7 @@ Portions of `src/m3resp/processing/filters.py`,
 `src/m3resp/visualization/rate_detection.py`,
 `src/m3resp/visualization/pixel_map_style.py`, `src/m3resp/visualization/pixel_maps.py`,
 `src/m3resp/visualization/_tick_formats.py`, `src/m3resp/visualization/eit_plot_data.py`,
-and `src/m3resp/processing/slicing.py`
+`src/m3resp/processing/slicing.py`, and the category tree `src/m3resp/data/category_tree.yaml`
 are derived from eitprocessing; see the per-module "Provenance"
 notes in those files for the specific functions and upstream revision.
 

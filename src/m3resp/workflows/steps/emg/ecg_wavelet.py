@@ -98,6 +98,7 @@ from ._shared import (
         StepArtifact(
             name="ecg_wavelet_cleaned_emg",
             artifact_type="signal_array",
+            quantity="electrical_potential",
             description="Cleaned EMG array.",
         ),
         StepArtifact(
@@ -109,6 +110,7 @@ from ._shared import (
         StepArtifact(
             name="ecg_wavelet_cleaned_signal",
             artifact_type="signal",
+            quantity="electrical_potential",
             description="Native Signal wrapping the cleaned EMG.",
         ),
         StepArtifact(

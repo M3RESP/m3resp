@@ -35,6 +35,7 @@ _LOAD_OUTPUTS = (
     StepArtifact(
         name="raw_eit",
         artifact_type="eit_pixel_signal",
+        quantity="impedance",
         description="Raw pixel impedance as a Signal with values of shape (frames, rows, columns).",
     ),
 )

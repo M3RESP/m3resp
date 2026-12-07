@@ -41,6 +41,18 @@
 
 ## Unreleased
 
+### Category tree
+
+The categories of signals, parameter results, pixel maps and quality flags form a tree, in `m3resp/data/category_tree.yaml`. For example, `airway_pressure`, `esophageal_pressure`, `gastric_pressure` and `transpulmonary_pressure` are in the group `pressure`, and `airflow` is in the group `flow`.
+
+- `is_category(category, group)` and `category_path(name)` in `m3resp.data` test and show the groups of a category.
+- `for_category` of `SignalCollection`, `ParameterResultCollection` and `QualityReport` with a group gives the items of all categories in it.
+- `"pressure"` is the group of all pressures and `"flow"` the group of all flows. They were aliases of `"airway_pressure"` and `"airflow"`.
+- Category names may use spaces and hyphens: `"Airway pressure"` gives `"airway_pressure"`.
+- The Timpel reader gives its pressure and flow the categories `airway_pressure` and `airflow`. The Draeger reader gives each waveform a category of the tree, for example `airflow` for "flow" and `esophageal_pressure` for "esophageal pressure (pod)".
+- `StepArtifact` has a field `quantity`: the category that a step input needs or that a step output holds. The EIT, EMG and ventilator steps set it, for example `impedance` for the EIT pixel data.
+- `validate_workflow` and `m3resp validate` give a `quantity_mismatch` warning when a connected output holds another quantity than the input needs. Before a step runs, a workflow run gives a `QuantityWarning` (a `DataWarning`) when an input value has a category of another quantity. Both warnings let the step run.
+
 ### Warning classes
 
 Every m3resp warning has a class under `M3RespWarning` in `m3resp.core.exceptions`. `DataWarning` holds the warnings about the input data (`DeviceFileWarning`, `TimingErrorWarning`, `TimeAxisWarning`, `MissingValueWarning`, `OutsideDataWarning`, `UnsynchronizedDataWarning`), `ProcessingWarning` the warnings about a method and its result (`FilterSettingWarning`, `ShortDataWarning`, `RateRangeWarning`, `RateRangeEdgeWarning`, `BreathWarning`, `PixelMapWarning`, `UnfinishedMethodWarning`), and `OldNameWarning` (also a `FutureWarning`) the warnings for old names. The page "Warnings" in the concepts lists them.

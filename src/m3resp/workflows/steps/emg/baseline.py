@@ -72,12 +72,14 @@ if TYPE_CHECKING:
         StepArtifact(
             name="baseline",
             artifact_type="signal_array",
+            quantity="electrical_potential",
             unit=None,
             description="Moving-percentile baseline array, one value per envelope sample.",
         ),
         StepArtifact(
             name="baseline_signal",
             artifact_type="signal",
+            quantity="electrical_potential",
             description="Native Signal wrapping the baseline.",
         ),
     ),
@@ -279,6 +281,7 @@ def compute_moving_baseline(
         StepArtifact(
             name="baseline",
             artifact_type="signal_array",
+            quantity="electrical_potential",
             description="Slope-sum baseline array, one value per envelope sample.",
         ),
         StepArtifact(
@@ -291,6 +294,7 @@ def compute_moving_baseline(
         StepArtifact(
             name="baseline_signal",
             artifact_type="signal",
+            quantity="electrical_potential",
             description="Native Signal wrapping the baseline.",
         ),
         StepArtifact(
@@ -301,11 +305,13 @@ def compute_moving_baseline(
         StepArtifact(
             name="baseline_running_mean_signal",
             artifact_type="signal",
+            quantity="electrical_potential",
             description="Native Signal wrapping the running mean of the moving baseline.",
         ),
         StepArtifact(
             name="baseline_running_std_signal",
             artifact_type="signal",
+            quantity="electrical_potential",
             description="Native Signal wrapping the running standard deviation of the moving baseline.",
         ),
     ),

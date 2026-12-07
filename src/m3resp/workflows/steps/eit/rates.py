@@ -44,6 +44,7 @@ from ._shared import (
         StepArtifact(
             name="signal",
             artifact_type="eit_pixel_signal",
+            quantity="impedance",
             default_context_key="selected_eit",
             description="Pixel impedance, typically the detection-window slice, to estimate rates from.",
         ),
@@ -133,12 +134,14 @@ from ._shared import (
         StepArtifact(
             name="respiratory_rate_hz",
             artifact_type="scalar_metric",
+            quantity="respiratory_rate",
             unit="Hz",
             description="Estimated respiratory rate.",
         ),
         StepArtifact(
             name="heart_rate_hz",
             artifact_type="scalar_metric",
+            quantity="heart_rate",
             unit="Hz",
             description="Estimated heart rate.",
         ),

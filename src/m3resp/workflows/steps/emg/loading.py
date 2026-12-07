@@ -30,6 +30,7 @@ _LOAD_OUTPUTS = (
     StepArtifact(
         name="raw_emg_signals",
         artifact_type="signal_list",
+        quantity="electrical_potential",
         description="Native Signal per raw EMG channel.",
     ),
 )
@@ -165,6 +166,7 @@ def _loaded_recording_outputs(
         StepArtifact(
             name="baseline",
             artifact_type="signal_array",
+            quantity="electrical_potential",
             default_context_key="baseline",
             description="EMG baseline from 'emg.moving_baseline' or 'emg.slopesum_baseline'. Detection thresholds are set against the envelope above this level; without it they are set against zero.",
         ),

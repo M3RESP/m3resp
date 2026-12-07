@@ -37,6 +37,7 @@ from m3resp.workflows.registry import StepArtifact, register_step
         StepArtifact(
             name="ventilator_respiratory_rate",
             artifact_type="scalar_metric",
+            quantity="respiratory_rate",
             unit="breaths/min",
             description="Ventilator-derived respiratory rate.",
         ),

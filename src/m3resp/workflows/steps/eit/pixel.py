@@ -63,6 +63,7 @@ _PIXEL_TIMINGS = ("pixel", "continuous")
 _PIXEL_SIGNAL = StepArtifact(
     name="eit_data",
     artifact_type="eit_pixel_signal",
+    quantity="impedance",
     default_context_key="filtered_eit",
     description=(
         "EIT pixel signal to compute the values on. Defaults to the "
@@ -73,6 +74,7 @@ _PIXEL_SIGNAL = StepArtifact(
 _TIMING_WAVEFORM = StepArtifact(
     name="signal",
     artifact_type="eit_impedance_waveform",
+    quantity="impedance",
     default_context_key="global_impedance",
     description="Impedance waveform (global, or regional from an ROI) supplying breath timing.",
 )
@@ -630,12 +632,14 @@ def pixel_eeli(
         StepArtifact(
             name="eit_data",
             artifact_type="eit_pixel_signal",
+            quantity="impedance",
             default_context_key="filtered_eit",
             description="Filtered EIT pixel signal to detect pixel breaths on.",
         ),
         StepArtifact(
             name="timing_data",
             artifact_type="eit_impedance_waveform",
+            quantity="impedance",
             default_context_key="global_impedance",
             description="Impedance waveform (global, or regional from an ROI) supplying overall breath timing.",
         ),

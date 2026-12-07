@@ -65,7 +65,8 @@ M3RespWarning
 │   ├── TimeAxisWarning
 │   ├── MissingValueWarning
 │   ├── OutsideDataWarning
-│   └── UnsynchronizedDataWarning
+│   ├── UnsynchronizedDataWarning
+│   └── QuantityWarning
 ├── ProcessingWarning
 │   ├── FilterSettingWarning
 │   ├── ShortDataWarning
@@ -89,6 +90,7 @@ M3RespWarning
 | `MissingValueWarning` | The input has NaN or Inf values, a breath has no `extremum_time`, or a `PixelMask` is NaN everywhere | The result is NaN where the values are missing |
 | `OutsideDataWarning` | Breaths or time points lie partly outside the data or in a gap of the time axis | Their values are NaN |
 | `UnsynchronizedDataWarning` | A step compares recordings that are not on one shared clock | The times of the recordings do not match; call `M3Session.synchronize_raw_modalities`, or `M3Session.skip_synchronization` if they started at the same moment |
+| `QuantityWarning` | A step input gets data of another physical quantity than the step needs, for example impedance at an input for pressure (see {ref}`category-groups`) | The method of the step may not fit the data; check that the right signal is connected |
 
 ### Warnings about a method and its result
 
