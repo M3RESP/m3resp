@@ -211,6 +211,7 @@ def read_draeger(
         msg = "The time axis is not strictly monotonically increasing."
         raise ValueError(msg)
 
+    signals: dict[str, Signal] = {}
     sample_frequency = _estimate_sample_frequency(time, sample_frequency)
 
     pixel_signal = Signal(
@@ -223,9 +224,7 @@ def read_draeger(
         channel="pixel_impedance",
         source=VENDOR,
     )
-    signals = _convert_medibus_data(
-        medibus_data, medibus_fields, time, sample_frequency
-    )
+
     signals["global_impedance_(raw)"] = Signal(
         values=np.nansum(pixel_impedance, axis=(1, 2)),
         time=time,
@@ -253,6 +252,11 @@ def read_draeger(
             metadata={"description": "Events loaded from Draeger data"},
         ),
     }
+
+    medibus_signals = _convert_medibus_data(
+        medibus_data, medibus_fields, time, sample_frequency
+    )
+    signals |= medibus_signals
 
     return EITFileData(
         vendor=VENDOR,
