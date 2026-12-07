@@ -61,9 +61,10 @@ import numpy as np
 import scipy as sp
 from numpy.typing import NDArray
 
-from m3resp.data.event_data import EventData
+from m3resp.data.event_data import EventData, IntervalData
 from m3resp.data.events import Event
 from m3resp.data.signals import Signal
+from m3resp.eit.io._shared import _make_breaths
 from m3resp.eit.io.binreader import BinReader
 from m3resp.eit.io.file_data import EITFileData
 
@@ -212,6 +213,8 @@ def read_draeger(
         raise ValueError(msg)
 
     signals: dict[str, Signal] = {}
+    eventdata: dict[str, EventData] = {}
+
     sample_frequency = _estimate_sample_frequency(time, sample_frequency)
 
     pixel_signal = Signal(
@@ -225,8 +228,9 @@ def read_draeger(
         source=VENDOR,
     )
 
+    global_impedance = np.nansum(pixel_impedance, axis=(1, 2))
     signals["global_impedance_(raw)"] = Signal(
-        values=np.nansum(pixel_impedance, axis=(1, 2)),
+        values=global_impedance,
         time=time,
         sample_frequency=sample_frequency,
         unit="a.u.",
@@ -237,7 +241,19 @@ def read_draeger(
         source=VENDOR,
     )
 
-    marks = {
+    breaths = _make_breaths(time, min_indices, max_indices, global_impedance)
+    eventdata["breaths_(draeger)"] = IntervalData(
+        name="breaths_(draeger)",
+        modality="eit",
+        intervals=list(breaths),
+        category="breaths",
+        metadata={
+            "description": "Breaths (Timpel)",
+            "default_partial_inclusion": False,
+        },
+    )
+
+    eventdata |= {
         "minvalues_(draeger)": _phase_events(time[min_indices], "Minimum", "minvalue"),
         "maxvalues_(draeger)": _phase_events(time[max_indices], "Maximum", "maxvalue"),
         "events_(draeger)": EventData(
@@ -264,7 +280,7 @@ def read_draeger(
         sample_frequency=sample_frequency,
         pixel_impedance=pixel_signal,
         signals=signals,
-        events=marks,
+        events=eventdata,
     )
 
 
