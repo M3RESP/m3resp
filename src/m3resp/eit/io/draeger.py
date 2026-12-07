@@ -52,6 +52,7 @@ import mmap
 import os
 import sys
 import warnings
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 from warnings import catch_warnings
@@ -68,8 +69,12 @@ from m3resp.eit.io.file_data import EITFileData
 
 VENDOR = "draeger"
 
-#: Medibus values below this number mean "not measured" and become NaN.
-NAN_VALUE_INDICATOR = -1e30
+#: Medibus values that are true using the function and comparator value mean
+# "not measured" and become NaN.
+NAN_VALUE_INDICATORS: list[tuple[Callable, float]] = [
+    (np.less, -1e30),
+    (np.equal, -1000.0),
+]
 
 #: The estimated sample frequency is rounded to this number of digits.
 SAMPLE_FREQUENCY_ESTIMATION_PRECISION = 4
@@ -377,7 +382,8 @@ def _convert_medibus_data(
     signals: dict[str, Signal] = {}
 
     for field_info, data in zip(medibus_fields, medibus_data, strict=True):
-        data[data < NAN_VALUE_INDICATOR] = np.nan
+        for func, value in NAN_VALUE_INDICATORS:
+            data[func(data, value)] = np.nan
         if field_info.continuous:
             signals[field_info.signal_name] = Signal(
                 values=data,
