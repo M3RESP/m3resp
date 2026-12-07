@@ -41,6 +41,17 @@
 
 ## Unreleased
 
+### One filter interface
+
+The filters of `m3resp.processing.filters` (`butterworth_filter`, `lowpass_filter`, `highpass_filter`, `bandpass_filter`, `bandstop_filter`, `notch_filter` and `harmonic_notch_filter`) take a numpy array or a `Signal` (any `TimeSeries`) and give the same type.
+
+- For a `Signal`, the filter takes the sample frequency from the `Signal` and runs along the first axis. The result has a copy of the time and the metadata, the processing state `"intermediate"` and the method of the filter, for example `"m3resp.processing.filters.butterworth_filter"`. The new argument `name` gives the name of the result.
+- For an array, `sample_frequency` is needed.
+- For arrays and Signals: a series of values with NaN at every sample (one pixel or one channel) stays NaN. A series with NaN or infinite values at some samples only gives a `ValueError`. Before, an array with any NaN gave a `ValueError`, and `notch_filter` and `harmonic_notch_filter` gave NaN without an error.
+- A Butterworth order above `MAX_BUTTERWORTH_ORDER` (10) gives a `FilterSettingWarning` for all data. An order below 1 gives the message "The Butterworth order must be 1 or more".
+- `m3resp.eit.processing.butterworth_filter_pixels` (before: `butterworth_filter_images`) and `MAX_EIT_BUTTERWORTH_ORDER` are removed. Call `butterworth_filter` with the pixel impedance. The step `eit.butterworth_filter` and `preprocess_eit_recording` give the same values, with the method `"m3resp.processing.filters.butterworth_filter"`.
+- The captures of `harmonic_notch_filter` hold the data before and after all harmonics in `unfiltered_data` and `filtered_data`.
+
 ### One clock object in the session
 
 The start times of the recordings and their synchronization records are in one object, `session.clock` (`SessionClock` in `m3resp.synchronization.clock`).
@@ -89,9 +100,6 @@ The EIT functions take their data as the first argument and every other argument
 
 The docs, docstrings and error messages call the EIT data over time (frames, rows, columns) the pixel impedance. "Image" is one frame, as in `image_width`, `mean_breath_image` and `eit_image_plot_data`.
 
-- `butterworth_filter_images` is now `butterworth_filter_pixels`, and its first argument is `pixel_impedance`.
-- `butterworth_filter_pixels` returns the filtered `Signal` and fills the optional `captures` dictionary, as `mdn_filter` does. Before, it returned the `Signal` and the captures as a pair.
-- The result of `butterworth_filter_pixels` and of the step `eit.butterworth_filter` has the method `"m3resp.eit.processing.butterworth_filter_pixels"`. Before, it was `"m3resp.processing.filters.butterworth_filter"`.
 
 Each EIT function that makes a result has a `METHOD` constant with its public name, for example `"m3resp.eit.roi.watershed_lungspace"` in `m3resp.eit.roi.watershed`. The result and the provenance of its workflow step both use this constant. This now also holds for `geometric_mask`, `mdn_filter`, `global_impedance`, `regional_impedance`, `functional_impedance`, `detect_rates` and `breaths_to_interval_data`. The `NAME` and `PIXEL_NAME` constants are gone: the default name of each result is in the function signature.
 
@@ -123,7 +131,7 @@ Steps and session:
 - The step outputs have no `metadata["eitprocessing_fields"]`. The filtered pixel impedance of `eit.mdn_filter` and `eit.butterworth_filter` keeps its `label` in `metadata["label"]`.
 - `session.preprocess_eit()` calls the new `m3resp.eit.processing.preprocess_eit_recording`, with the same settings and defaults. The values are the same as before. In `session.processed["eit"]`, `raw_eit`, `filtered_eit`, `raw_global_impedance` and `filtered_global_impedance` are `Signal`s. The breaths name the stored waveform in `signal_name`, for example `"Global impedance (mdn_filtered)"`.
 - Breaths of a custom `detector=` without a source get the source `"custom_detector"`.
-- `m3resp.eit.processing` also exports `preprocess_eit_recording`, `butterworth_filter_pixels`, `MAX_EIT_BUTTERWORTH_ORDER`, `breath_intervals_to_breath_events` and `breaths_to_interval_data`.
+- `m3resp.eit.processing` also exports `preprocess_eit_recording`, `breath_intervals_to_breath_events` and `breaths_to_interval_data`.
 - `EITProcessingAdapter` and the code that builds eitprocessing objects moved to `tests/reference/eitprocessing/`. `m3resp.adapters` has `ReSurfEMGAdapter` and `VentilatorAdapter`.
 
 ### m3resp reads the EIT files

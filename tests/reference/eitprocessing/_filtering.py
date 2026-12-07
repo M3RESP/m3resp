@@ -7,8 +7,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from m3resp.data.signals import Signal
-from m3resp.eit.processing import butterworth
-from m3resp.processing.filters import ButterworthFilterType
+from m3resp.processing.filters import ButterworthFilterType, butterworth_filter
 
 from ._signals import EITPROCESSING_FIELDS, eitprocessing_fields
 
@@ -20,13 +19,11 @@ def butterworth_filter_pixels(
     cutoff_frequency: float | Sequence[float],
     order: int,
     label: str,
-    operation: str,
 ) -> tuple[Signal, dict[str, Any]]:
-    """Filter EIT images with ``m3resp.eit.processing.butterworth``.
+    """Filter EIT images with ``m3resp.processing.filters.butterworth_filter``.
 
-    The result is that of
-    ``m3resp.eit.processing.butterworth.butterworth_filter_pixels``, with
-    the label, name and description for an eitprocessing ``Sequence`` added
+    The result is that of ``butterworth_filter``, named
+    ``"<Mode>-filtered EIT data"``, with the label, name and description for an eitprocessing ``Sequence`` added
     to ``metadata["eitprocessing_fields"]`` of the filtered images.
 
     Args:
@@ -37,27 +34,26 @@ def butterworth_filter_pixels(
         cutoff_frequency (float | Sequence[float]): One cutoff in Hz for
             ``"lowpass"`` and ``"highpass"``; (low, high) in Hz for the two
             band modes.
-        order (int): Butterworth order, 1 to 10.
+        order (int): Butterworth order, 1 or more. Above 10 gives a warning.
         label (str): Label of the filtered images in an eitprocessing
             ``Sequence``.
-        operation (str): Name of the calling step or function, for messages.
 
     Returns:
         tuple[Signal, dict[str, Any]]: The filtered images and the captures;
             ``captures["filtered_data"]`` holds the same filtered images.
 
     Raises:
-        ValueError: If the order is outside 1 to 10, if a pixel has gaps
+        ValueError: If the order is below 1, if a pixel has gaps
             among otherwise present samples, or if the cutoffs are invalid.
     """
 
     captures: dict[str, Any] = {}
-    filtered = butterworth.butterworth_filter_pixels(
+    filtered = butterworth_filter(
         images,
-        mode=mode,
+        filter_type=mode,
         cutoff_frequency=cutoff_frequency,
         order=order,
-        operation=operation,
+        name=f"{mode.title()}-filtered EIT data",
         captures=captures,
     )
     fields = {

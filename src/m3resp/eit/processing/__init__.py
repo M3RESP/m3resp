@@ -12,19 +12,15 @@ TIV and the EELI of each breath of an impedance waveform, and
 give one map of TIV or EELI values per breath, one value for each pixel.
 ``find_pixel_breaths`` finds the breaths of each pixel from the global
 breaths. ``mean_breath_image`` gives the mean pixel TIV or pixel amplitude over
-the breaths in a time window, for example the minute image. ``butterworth_filter_pixels`` filters each pixel of the pixel impedance along time with a
-Butterworth filter. ``preprocess_eit_recording`` runs
-these calculations in one call on a loaded recording. ``timing_error_flag``
-gives a quality flag for the frames of the file with a timing error.
+the breaths in a time window, for example the minute image.
+``preprocess_eit_recording`` runs these calculations in one call on a loaded
+recording. ``timing_error_flag`` gives a quality flag for the frames of the
+file with a timing error.
 """
 
 from m3resp.eit.processing.breath_detection import (
     BreathDetectionSettings,
     find_breaths,
-)
-from m3resp.eit.processing.butterworth import (
-    MAX_EIT_BUTTERWORTH_ORDER,
-    butterworth_filter_pixels,
 )
 from m3resp.eit.processing.device_breaths import breaths_from_device_marks
 from m3resp.eit.processing.eeli import (
@@ -52,12 +48,10 @@ from m3resp.eit.processing.tidal_impedance_variation import (
 )
 
 __all__ = [
-    "MAX_EIT_BUTTERWORTH_ORDER",
     "TIV_METHODS",
     "BreathDetectionSettings",
     "RateDetectionSettings",
     "breaths_from_device_marks",
-    "butterworth_filter_pixels",
     "detect_rates",
     "end_expiratory_lung_impedance",
     "find_breaths",

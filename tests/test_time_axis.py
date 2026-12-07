@@ -14,7 +14,7 @@ from m3resp.data.time_axis import (
     estimate_sample_frequency,
     warn_for_uneven_time_axis,
 )
-from m3resp.eit.processing import butterworth_filter_pixels
+from m3resp.processing.filters import butterworth_filter
 
 FS = 20.0
 
@@ -183,7 +183,5 @@ def test_the_eit_butterworth_filter_warns_for_a_gap() -> None:
         category="impedance",
     )
 
-    with pytest.warns(UserWarning, match="butterworth_filter_pixels: the time axis"):
-        butterworth_filter_pixels(
-            pixels, mode="lowpass", cutoff_frequency=1.0, order=4, operation="test"
-        )
+    with pytest.warns(UserWarning, match="butterworth_filter: the time axis"):
+        butterworth_filter(pixels, filter_type="lowpass", cutoff_frequency=1.0, order=4)

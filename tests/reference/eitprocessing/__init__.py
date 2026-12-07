@@ -65,7 +65,6 @@ from ._file_data import (
 from ._filtering import butterworth_filter_pixels
 from ._joining import eit_file_paths, join_eit_sequences
 from ._shared import (
-    MAX_EIT_BUTTERWORTH_ORDER,
     _lazy_import,
     _require_eit_sequence,
     add_to_collection,
@@ -73,8 +72,6 @@ from ._shared import (
     breath_intervals_to_breath_events,
     breaths_to_eitprocessing,
     breaths_to_interval_data,
-    check_eit_butterworth_order,
-    filter_pixels_preserving_gaps,
     given_breath_events,
     pixel_sign_breaths,
     sparse_data_to_interval_data,
@@ -96,7 +93,6 @@ from ._signals import (
 
 __all__ = [
     "EITPROCESSING_FIELDS",
-    "MAX_EIT_BUTTERWORTH_ORDER",
     "EITProcessingAdapter",
     "add_to_collection",
     "as_breath_detection",
@@ -108,14 +104,12 @@ __all__ = [
     "breaths_to_eitprocessing",
     "breaths_to_interval_data",
     "butterworth_filter_pixels",
-    "check_eit_butterworth_order",
     "continuous_data_fields",
     "continuous_data_to_signal",
     "eit_data_fields",
     "eit_data_to_signal",
     "eitprocessing_fields",
     "file_data_to_sequence",
-    "filter_pixels_preserving_gaps",
     "given_breath_events",
     "load_eit_file_as_sequence",
     "pixel_sign_breaths",
@@ -1188,7 +1182,6 @@ class EITProcessingAdapter:
                 cutoff_frequency=cutoff_frequency,
                 order=filter_order,
                 label=f"{normalized_filter_mode}_filtered",
-                operation=f"preprocess(filter_mode={normalized_filter_mode!r})",
             )
             filtered_eit = signal_to_eit_data(filtered_images)
 

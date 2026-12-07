@@ -81,7 +81,7 @@ class TestButterworthArgumentChecks:
         [
             (2.5, TypeError, "whole number"),
             (True, TypeError, "whole number"),
-            (0, ValueError, "order must be positive"),
+            (0, ValueError, "order must be 1 or more"),
         ],
     )
     def test_order_checks(self, order, error, match):
