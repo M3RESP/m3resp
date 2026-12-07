@@ -25,6 +25,22 @@ mixins `Ventilator` is assembled from.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
+from .io import (
+    DEFAULT_EIT_CHANNELS,
+    EIT_ORIGIN,
+    SENTINEL_CUTOFF,
+    available_ventilator_channels,
+    register_ventilator_loader,
+    reset_ventilator_loaders,
+    resolve_ventilator_source,
+    unregister_ventilator_loader,
+    ventilator_loaders,
+    ventilator_payload_from_eit,
+)
+
 # `processing` must be imported before `io`: `processing.core` imports
 # `io.eit_source`, which imports `processing.channels`. Loading `io` first
 # leaves `eit_source` half-initialized when `core` asks it for names.
@@ -53,20 +69,6 @@ from .processing import (
     resolve_channels,
     save_channel_aliases,
     split_channels,
-)
-
-# isort: split
-from .io import (
-    DEFAULT_EIT_CHANNELS,
-    EIT_ORIGIN,
-    SENTINEL_CUTOFF,
-    available_ventilator_channels,
-    register_ventilator_loader,
-    reset_ventilator_loaders,
-    resolve_ventilator_source,
-    unregister_ventilator_loader,
-    ventilator_loaders,
-    ventilator_payload_from_eit,
 )
 
 __all__ = [
@@ -109,3 +111,22 @@ __all__ = [
 
 class Ventilator(_CoreMixin, _DefaultsMixin):
     """Native ventilator pressure/flow/volume loading and processing."""
+
+    def __init__(
+        self,
+        loader: Callable[..., Any] | None = None,
+        *,
+        eit_loader: Callable[..., Any] | None = None,
+    ) -> None:
+        """Create a ventilator adapter.
+
+        Args:
+            loader: Reads the multi-channel file shared with the sEMG.
+                ``None`` uses the m3resp EMG file loader.
+            eit_loader: Reads an EIT ``*.bin``. ``None`` uses the m3resp
+                EIT loader.
+
+        A ``loader=``/``eit_loader=`` passed to `load` itself still wins.
+        """
+        self._loader = loader
+        self._eit_loader = eit_loader
