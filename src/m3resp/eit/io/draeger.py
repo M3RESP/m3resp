@@ -54,7 +54,7 @@ import sys
 import warnings
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 from warnings import catch_warnings
 
 import numpy as np
@@ -177,7 +177,8 @@ def read_draeger(
     pixel_impedance = np.zeros((n_frames, 32, 32))
     time = np.zeros((n_frames,))
     events: list[tuple[float, int, str]] = []
-    phases: list[tuple[float, int]] = []
+    min_indices: list[int] = []
+    max_indices: list[int] = []
     medibus_data = np.zeros((len(medibus_fields), n_frames), dtype=np.float32)
 
     with (
@@ -198,7 +199,8 @@ def read_draeger(
                 medibus_data,
                 len(medibus_fields),
                 events,
-                phases,
+                min_indices,
+                max_indices,
                 previous_marker,
             )
 
@@ -237,8 +239,8 @@ def read_draeger(
     )
 
     marks = {
-        "minvalues_(draeger)": _phase_events(phases, -1, "minvalue"),
-        "maxvalues_(draeger)": _phase_events(phases, 1, "maxvalue"),
+        "minvalues_(draeger)": _phase_events(time[min_indices], "Minimum", "minvalue"),
+        "maxvalues_(draeger)": _phase_events(time[max_indices], "Maximum", "maxvalue"),
         "events_(draeger)": EventData(
             name="events_(draeger)",
             modality="eit",
@@ -263,19 +265,17 @@ def read_draeger(
 
 
 def _phase_events(
-    phases: list[tuple[float, int]], flag: int, category: str
+    phase_times: list[float], kind: Literal["Minimum", "Maximum"], category: str
 ) -> EventData:
     """Return the times of one min/max flag value as ``EventData``."""
 
-    kind = "Minimum" if flag == -1 else "Maximum"
     label = f"{category}s_(draeger)"
     return EventData(
         name=label,
         modality="eit",
         events=[
             Event(name=category, modality="eit", time=float(phase_time))
-            for phase_time, phase_flag in phases
-            if phase_flag == flag
+            for phase_time in phase_times
         ],
         category=category,
         metadata={"description": f"{kind} values detected by Draeger device."},
@@ -412,7 +412,8 @@ def _read_frame(
     medibus_data: NDArray,
     n_medibus_fields: int,
     events: list[tuple[float, int, str]],
-    phases: list[tuple[float, int]],
+    min_indices: list[int],
+    max_indices: list[int],
     previous_marker: int | None,
 ) -> int:
     """Read one frame and store its data at ``index``.
@@ -470,8 +471,11 @@ def _read_frame(
             RuntimeWarning,
             stacklevel=2,
         )
-    if min_max_flag in (1, -1):
-        phases.append((frame_time, min_max_flag))
+
+    if min_max_flag == 1:
+        max_indices.append(index)
+    elif min_max_flag == -1:
+        min_indices.append(index)
 
     return event_marker
 
