@@ -1,7 +1,7 @@
 """Registered ventilator workflow steps.
 
 Split out of `m3resp.workflows.steps.emg` once the ventilator became a peer
-modality (its own `VentilatorAdapter`, its own `M3Session.load_ventilator`/
+modality (its own `Ventilator`, its own `M3Session.load_ventilator`/
 `preprocess_ventilator`/`detect_ventilator_breaths`) rather than a passenger of
 the EMG path. Every former `emg.*` id these steps used to be registered under
 still resolves - see `register_step`'s `aliases=` and `m3resp.workflows.

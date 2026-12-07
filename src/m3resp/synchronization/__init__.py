@@ -1,12 +1,8 @@
 """Synchronization helpers for multimodal recordings."""
 
 # These two turn ventilator detections into breaths. They live in
-# `m3resp.adapters.ventilator_adapter` and are imported here so older code
+# `m3resp.ventilator` and are imported here so older code
 # that imports them from `m3resp.synchronization` keeps working.
-from m3resp.adapters.ventilator_adapter import (
-    iter_ventilator_detections,
-    normalize_ventilator_breath,
-)
 from m3resp.synchronization.alignment import (
     align_events_by_modality_offset,
     align_events_manual_offset,
@@ -23,6 +19,10 @@ from m3resp.synchronization.linking import link_breaths_by_time
 from m3resp.synchronization.offset_estimation import (
     SyncOffsetResult,
     estimate_sync_offset,
+)
+from m3resp.ventilator import (
+    iter_ventilator_detections,
+    normalize_ventilator_breath,
 )
 
 __all__ = [
