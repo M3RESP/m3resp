@@ -22,7 +22,6 @@ from m3resp.eit.processing.breath_detection import (
     BreathDetectionSettings,
     find_breaths,
 )
-from m3resp.eit.processing.butterworth import butterworth_filter_pixels
 from m3resp.eit.processing.eeli import (
     end_expiratory_lung_impedance,
     pixel_end_expiratory_lung_impedance,
@@ -38,6 +37,7 @@ from m3resp.eit.processing.tidal_impedance_variation import (
     pixel_tidal_impedance_variation,
     tidal_impedance_variation,
 )
+from m3resp.processing.filters import butterworth_filter
 
 #: The filters of ``preprocess_eit_recording``.
 FILTER_MODES = ("mdn", "lowpass", "bandpass", "none")
@@ -388,14 +388,14 @@ def _filter_pixels(
             captures=captures,
         )
     elif filter_mode in ("lowpass", "bandpass"):
-        filtered = butterworth_filter_pixels(
+        filtered = butterworth_filter(
             pixel_impedance,
-            mode=cast(Literal["lowpass", "bandpass"], filter_mode),
+            filter_type=cast(Literal["lowpass", "bandpass"], filter_mode),
             cutoff_frequency=lowpass_hz
             if filter_mode == "lowpass"
             else (highpass_hz, lowpass_hz),
             order=order,
-            operation=f"preprocess(filter_mode={filter_mode!r})",
+            name=f"{filter_mode.title()}-filtered EIT data",
             captures=captures,
         )
     else:

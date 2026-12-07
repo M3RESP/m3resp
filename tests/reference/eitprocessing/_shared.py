@@ -1,7 +1,7 @@
 """Helper functions of `EITProcessingAdapter` for eitprocessing objects.
 
 The m3resp parts are in ``m3resp.data.breaths``,
-``m3resp.eit.processing.pixel_breath`` and ``m3resp.eit.processing.butterworth``; this module adds the forms of
+``m3resp.eit.processing.pixel_breath``; this module adds the forms of
 eitprocessing (``IntervalData`` of ``Breath``s, ``BreathDetection``).
 """
 
@@ -23,22 +23,14 @@ from m3resp.data.breaths import (
 from m3resp.data.events import BreathEvent, coerce_breath_events
 from m3resp.eit.processing import BreathDetectionSettings
 from m3resp.eit.processing.breath_detection import METHOD as BREATH_DETECTION_METHOD
-from m3resp.eit.processing.butterworth import (
-    MAX_EIT_BUTTERWORTH_ORDER,
-    check_eit_butterworth_order,
-    filter_pixels_preserving_gaps,
-)
 from m3resp.eit.processing.pixel_breath import pixel_sign_breaths
 
 __all__ = [
-    "MAX_EIT_BUTTERWORTH_ORDER",
     "add_to_collection",
     "as_breath_detection",
     "breath_intervals_to_breath_events",
     "breaths_to_eitprocessing",
     "breaths_to_interval_data",
-    "check_eit_butterworth_order",
-    "filter_pixels_preserving_gaps",
     "given_breath_events",
     "pixel_sign_breaths",
     "sparse_data_to_interval_data",

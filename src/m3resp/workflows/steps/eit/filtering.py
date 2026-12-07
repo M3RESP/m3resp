@@ -11,14 +11,13 @@ from typing import Any, get_args
 
 from m3resp.core.session import M3Session
 from m3resp.eit import processing as eit_processing
-from m3resp.eit.processing.butterworth import METHOD as BUTTERWORTH_FUNCTION
-from m3resp.eit.processing.butterworth import butterworth_filter_pixels
 from m3resp.eit.processing.mdn_filter import METHOD as MDN_FUNCTION
 from m3resp.eit.processing.mdn_filter import (
     NOISE_FREQUENCY_LIMIT,
     NOTCH_DISTANCE,
     ORDER,
 )
+from m3resp.processing import filters
 from m3resp.processing.filters import ButterworthFilterType
 from m3resp.workflows.registry import (
     StepArtifact,
@@ -343,12 +342,12 @@ def butterworth_filter(
     # is (lower edge, upper edge) = (highpass_hz, lowpass_hz) in both modes.
     single_sided = {"lowpass": lowpass_hz, "highpass": highpass_hz}
     captures: dict[str, Any] = {}
-    filtered_eit = butterworth_filter_pixels(
+    filtered_eit = filters.butterworth_filter(
         _as_signal(signal, name="signal", step="eit.butterworth_filter"),
-        mode=mode,
+        filter_type=mode,
         cutoff_frequency=single_sided.get(mode, (highpass_hz, lowpass_hz)),
         order=order,
-        operation="eit.butterworth_filter",
+        name=f"{mode.title()}-filtered EIT data",
         captures=captures,
     )
     filtered_eit = dataclasses.replace(
@@ -359,8 +358,8 @@ def butterworth_filter(
 
     metadata = _step_provenance(
         source_package="m3resp",
-        source_function=BUTTERWORTH_FUNCTION,
-        implementation="m3resp.eit.processing.butterworth",
+        source_function="m3resp.processing.filters.butterworth_filter",
+        implementation="m3resp.processing.filters",
         operation="eit.butterworth_filter",
         parameters={
             "mode": mode,
