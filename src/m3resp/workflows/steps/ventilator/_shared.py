@@ -6,8 +6,8 @@ from typing import Any
 
 import numpy as np
 
-from m3resp.adapters.ventilator_adapter import primary_channel
 from m3resp.core.exceptions import MissingModalityDataError
+from m3resp.ventilator import primary_channel
 from m3resp.workflows.registry import StepArtifact
 
 #: Ventilator loading/quality steps currently go through ReSurfEMG

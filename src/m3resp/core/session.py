@@ -3,19 +3,12 @@
 from __future__ import annotations
 
 import dataclasses
+import functools
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from m3resp.adapters.ventilator_adapter import (
-    VentilatorAdapter,
-    infer_ventilator_duration,
-    infer_ventilator_fs,
-    iter_ventilator_detections,
-    normalize_ventilator_breath,
-    primary_channel,
-)
 from m3resp.core.exceptions import (
     MissingModalityDataError,
     UnsupportedWorkflowError,
@@ -99,6 +92,14 @@ from m3resp.synchronization.sync_methods import (
     clock_key,
     recording_keys,
     warn_if_not_synchronized,
+)
+from m3resp.ventilator import (
+    Ventilator,
+    infer_ventilator_duration,
+    infer_ventilator_fs,
+    iter_ventilator_detections,
+    normalize_ventilator_breath,
+    primary_channel,
 )
 
 if TYPE_CHECKING:
@@ -209,19 +210,17 @@ class M3Session:
 
         self.eit_loader = eit_loader
         self.emg_adapter = emg_adapter or ReSurfEMG()
-        # Ventilator processing is native (`VentilatorAdapter` wraps no upstream
+        # Ventilator processing is native (`Ventilator` wraps no upstream
         # library), but *loading* borrows whichever adapter owns the file the
         # ventilator channels arrived in: the sEMG's multi-channel export, or
         # the EIT `*.bin` that stores ventilator waveforms beside its impedance
         # frames. Wiring both through this session's own adapters means a
         # loader injected for EMG or EIT covers the ventilator path too, with
         # no second injection. Pass `ventilator_adapter=` to separate them.
-        self.ventilator_adapter = ventilator_adapter or VentilatorAdapter(
-            loader=lambda path, **kwargs: self.emg_adapter.load(path, **kwargs),
-            eit_loader=lambda path, **kwargs: load_eit_recording(
-                path, custom_loader=self.eit_loader, **kwargs
-            ),
-        )
+        self.ventilator_adapter = ventilator_adapter or Ventilator()
+        # Only a session-built adapter borrows the session's loaders; one passed
+        # in via `ventilator_adapter=` keeps its own loading behaviour.
+        self._ventilator_uses_session_loaders = ventilator_adapter is None
 
         self.eit: EITRecording | None = None
         self.emg: EMGRecording | None = None
@@ -277,6 +276,15 @@ class M3Session:
         self.processing_history = ProcessingHistory()
         # Attach a recorder to save processing history and results in the data model.
         self.datamodel: DataModelRecorder | None = None
+
+    def _session_ventilator_loaders(self) -> dict[str, Any]:
+        """The session's EMG/EIT readers, in the form `Ventilator.load` takes."""
+        return {
+            "loader": self.emg_adapter.load,
+            "eit_loader": functools.partial(
+                load_eit_recording, custom_loader=self.eit_loader
+            ),
+        }
 
     def load_eit(
         self,
@@ -372,7 +380,7 @@ class M3Session:
             path (str | Path): The file the ventilator data arrives in: the
                 multi-channel export shared with the sEMG, or an EIT ``*.bin``
                 carrying ventilator waveforms beside its impedance frames.
-                `VentilatorAdapter` picks by file suffix.
+                `Ventilator` picks by file suffix.
             name (str | None): Files this recording alongside any already
                 loaded, for a study where more than one instrument recorded
                 ventilator data - a ventilator export and the EIT file's own
@@ -386,14 +394,17 @@ class M3Session:
             **kwargs (Any): Passed on to the ventilator file reader. Use
                 ``source="eit"``/``"emg"``/``"ventilator"`` to choose the file
                 type, and ``ventilator_channels=`` to select which channels to
-                read from a ``*.bin`` (see
-                `m3resp.adapters.ventilator_adapter`).
+                read from a ``*.bin`` (see `m3resp.ventilator`).
 
         Returns:
             Any: The loaded ventilator data (`VentilatorRecording.data`), a
                 dictionary with the samples under ``"array"`` and the file
                 details under ``"metadata"``.
         """
+        if self._ventilator_uses_session_loaders:
+            for key, session_loader in self._session_ventilator_loaders().items():
+                # A `loader=`/`eit_loader=` given to this call still wins.
+                kwargs.setdefault(key, session_loader)
 
         recording = load_ventilator_recording(
             path, adapter=self.ventilator_adapter, **kwargs
@@ -618,7 +629,7 @@ class M3Session:
                 recording name supplied in `name`, or "default" when name is None.
             overwrite (bool): Allow replacement of an existing variant. The
                 session's `allow_overwrite` setting also allows replacement.
-            **kwargs (Any): Options for `VentilatorAdapter.preprocess`, including
+            **kwargs (Any): Options for `Ventilator.preprocess`, including
                 `channels`, explicit channel indices, `fs` in Hz, `lowpass_hz`
                 in Hz, and `filter_order`. The default selection is airway_pressure,
                 flow and volume. With lowpass_hz=None, values retain their recorded
@@ -1311,7 +1322,7 @@ class M3Session:
             **defaults,
         )
         self.add_events(event_key, events)
-        recorded = {**kwargs, **defaults}
+        recorded: dict[str, Any] = {**kwargs, **defaults}
         if "baseline" in recorded:
             # The baseline is a full-length array; record that one was used,
             # not its samples.
@@ -1336,7 +1347,7 @@ class M3Session:
                 `detect_eit_breaths`. When None and the ventilator has not
                 been preprocessed, it is preprocessed here with the default
                 settings.
-            **kwargs (Any): Passed on to `VentilatorAdapter.detect_breaths`
+            **kwargs (Any): Passed on to `Ventilator.detect_breaths`
                 (for example ``breath_width_seconds``). ``detector=``
                 replaces the detection with a function of your own.
 

@@ -11,73 +11,93 @@ import pandas as pd
 
 from m3resp.core.exceptions import OptionalDependencyError
 
+# Every loader has the signature loader(file_path, **kwargs) -> dict.
+_LOADERS: dict[str, Callable[..., dict[str, Any]]] = {
+    "poly5": lambda fp, **kw: _load_poly5(fp),
+    "mat": lambda fp, **kw: _load_mat(fp, kw.get("key_name", "")),
+    "csv": lambda fp, **kw: _load_csv(fp, kw.get("force_col_reading", False)),
+    "npy": lambda fp, **kw: _load_npy(fp),
+    "adi": lambda fp, **kw: _load_adicht(
+        fp,
+        kw.get("record_index", 0),
+        kw.get("channel_indexes"),
+        kw.get("resample_channels"),
+    ),
+    "txt": lambda fp, **kw: _load_biopac_txt(fp),
+}
 
-class _LoaderMixin:
-    def __init__(self, loader: Callable[..., Any] | None = None):
-        self._loader = loader
 
-    def load(self, file_path: str, **kwargs) -> dict[str, Any]:
-        """Load a file as numpy array.
+def _normalize_extension(extension: str) -> str:
+    ext = extension.strip().lower().lstrip(".")
+    return "adi" if ext.startswith("adi") else ext
 
-        This function loads a file from a given path and returns the data as a
-        numpy array. The function can handle .poly5, .mat, .csv, and .npy files.
-        The function can also rename channels and drop channels from the data.
 
-        Args:
-            file_path (str): Path to the file to be loaded.
-            verbose (bool): Print verbose output.
-            **kwargs: Additional keyword arguments for specific file loaders:
+def register_loader(extension: str, loader: Callable[..., dict[str, Any]]) -> None:
+    """Register (or override) the loader for a file extension.
 
-                - key_name (str): Key name for loading .mat files.
-                - force_col_reading (bool): If True, force reading columns for
-                .csv files. Default is False.
-                - record_index (int): Record index for loading .adi* files.
-                Default is 0.
-                - channel_indexes (list): List of channel indices for loading .adi
-                files.
-                - labels (list): List of new channel names to rename the columns.
+    Args:
+        extension (str): File extension, with or without the dot, any case.
+        loader (Callable): Called as loader(file_path, **kwargs). Must return
+            a dict with the same structure as the built-in loaders.
 
-        Returns:
-            dict:
-                - numpy.ndarray: Numpy array of the loaded data.
-                - pandas.DataFrame: Pandas DataFrame of the loaded data.
-                - dict: Metadata of the loaded data.
+    Raises:
+        TypeError: If loader is not callable.
+    """
+    if not callable(loader):
+        msg = "loader should be a callable."
+        raise TypeError(msg)
+    _LOADERS[_normalize_extension(extension)] = loader
 
-        Raises:
-            TypeError: If file_path is not a str.
-            FileNotFoundError: If the file does not exist.
-        """
-        if self._loader is not None:
-            return self._loader(file_path, **kwargs)
-        if not isinstance(file_path, str):
-            msg = "file_path should be a str."
-            raise TypeError(msg)
-        if not Path(file_path).exists():
-            msg = f"File {file_path} does not exist. No EMG data will be imported."
-            raise FileNotFoundError(msg)
-        if self._loader is not None:
-            return self._loader(file_path, **kwargs)
-        file_extension = Path(file_path).name.split(".")[-1].lower()
-        loaders = {
-            "poly5": _load_poly5,
-            "mat": lambda fp: _load_mat(fp, kwargs.get("key_name", "")),
-            "csv": lambda fp: _load_csv(fp, kwargs.get("force_col_reading", False)),
-            "npy": _load_npy,
-            "adi": lambda fp: _load_adicht(
-                fp,
-                kwargs.get("record_index", 0),
-                kwargs.get("channel_indexes"),
-                kwargs.get("resample_channels"),
-            ),
-            "txt": _load_biopac_txt,
-        }
-        if file_extension.startswith("adi"):
-            file_extension = "adi"
-        if file_extension in loaders:
-            return loaders[file_extension](file_path)
 
-        msg = f"No methods available for file extension {file_extension}."
-        raise UserWarning(msg)
+def load(file_path: str, **kwargs) -> dict[str, Any]:
+    """Load a file as numpy array.
+
+    This function loads a file from a given path and returns the data as a
+    numpy array. The function can handle .poly5, .mat, .csv, and .npy files.
+    The function can also rename channels and drop channels from the data.
+
+    Args:
+        file_path (str): Path to the file to be loaded.
+        **kwargs: Passed to the loader. Built-in loaders use:
+            - key_name (str): Key name for .mat files.
+            - force_col_reading (bool): Force column reading for .csv files.
+            - record_index (int): Record index for .adi* files. Default 0.
+            - channel_indexes (list): Channel indices for .adi* files.
+            - resample_channels: Resampling spec for .adi* files.
+            - modality (str): Name used in the missing-file warning.
+            - loader (Callable): One-off loader, bypasses the table.
+
+    Returns:
+        dict:
+            - numpy.ndarray: Numpy array of the loaded data.
+            - pandas.DataFrame: Pandas DataFrame of the loaded data.
+            - dict: Metadata of the loaded data.
+
+    Raises:
+        TypeError: If file_path is not a str or loader is not callable.
+        ValueError: If no loader exists for the file extension.
+    """
+    modality = kwargs.pop("modality", "EMG")
+    loader = kwargs.pop("loader", None)
+
+    if not isinstance(file_path, str):
+        msg = "file_path should be a str."
+        raise TypeError(msg)
+    if not Path(file_path).exists():
+        msg = f"File {file_path} does not exist. No {modality} data will be imported."
+        warnings.warn(msg, UserWarning, stacklevel=2)
+
+    if loader is None:
+        extension = _normalize_extension(Path(file_path).suffix)
+        loader = _LOADERS.get(extension)
+        if loader is None:
+            msg = f"No methods available for file extension {extension}."
+            raise ValueError(msg)
+    elif not callable(loader):
+        msg = "loader should be a callable."
+        raise TypeError(msg)
+
+    return loader(file_path, **kwargs)
 
 
 def _load_biopac_txt(path: str) -> dict[str, Any]:
@@ -427,3 +447,12 @@ def _sio() -> Any:
         )
         raise OptionalDependencyError(msg) from e
     return sio
+
+
+class _LoaderMixin:
+    def load(self, file_path: str, **kwargs: Any) -> dict[str, Any]:
+        """Load a file, using this adapter's injected loader if it has one."""
+        injected = getattr(self, "_loader", None)
+        if injected is not None:
+            kwargs.setdefault("loader", injected)
+        return load(file_path, **kwargs)
