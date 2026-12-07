@@ -8,6 +8,7 @@ import numpy as np
 
 from m3resp.core.session import M3Session
 from m3resp.data import ParameterResult, QualityFlag
+from m3resp.modalities.emg import first_sample_time
 from m3resp.processing.intervals import (
     onoff_from_baseline_crossings,
     onoff_from_slope,
@@ -260,6 +261,7 @@ def onoffpeak_baseline_crossing(
         modality="emg",
         extremum_indices=peak_indices,
         fs=fs,
+        first_time=first_sample_time(processed_emg),
     )
     for index, flag in enumerate(flags):
         flag.metadata.update(

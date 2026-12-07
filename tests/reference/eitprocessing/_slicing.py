@@ -19,14 +19,12 @@ rebuild the upstream objects at the adapter boundary.
 from __future__ import annotations
 
 import copy
-import dataclasses
 from typing import Any
 
 import numpy as np
 
 from m3resp.eit.io.file_data import EITFileData
-from m3resp.eit.processing.slicing import interval_indices, slice_file_data
-from m3resp.processing.slicing import slice_by_index, time_slice_indices
+from m3resp.processing.slicing import slice_by_index
 
 from ._file_data import _with_eitprocessing_extras, sequence_to_file_data
 from ._signals import continuous_data_to_signal, eit_data_to_signal
@@ -37,7 +35,11 @@ def sequence_from_sliced_data(
 ) -> Any:
     """Build the eitprocessing ``Sequence`` of a recording cut with m3resp.
 
-    The images, waveforms, marks and breaths come from ``sliced``. Images
+    The images and waveforms come from ``sliced``. The marks and the
+    intervals are cut by the eitprocessing rules: marks from the first kept
+    frame up to, not including, the last kept frame; intervals between the
+    first and the last kept frame, with a bound of exactly 0 s replaced by
+    the outer interval bound. Images
     and waveforms that exist only in ``sequence`` (for example filtered
     images) are cut at the same frames. File paths and keys stay the same.
     Labels, names and descriptions are those eitprocessing 1.8.7 gives a
@@ -59,9 +61,6 @@ def sequence_from_sliced_data(
         # Breaths that only eitprocessing gives (the Timpel breaths) are cut
         # from the full recording, as eitprocessing cuts them.
         original = _with_eitprocessing_extras(original)
-        sliced = dataclasses.replace(
-            sliced, intervals=slice_file_data(original, start, end).intervals
-        )
     images = type(sequence.eit_data)(sequence.eit_data.data_type)
     for key, value in sequence.eit_data.items():
         signal = (
@@ -121,8 +120,11 @@ def sequence_from_sliced_data(
         if not len(value.time):
             sparse.add(copy.deepcopy(value))
             continue
-        marks = sliced.events[key]
-        i, j = time_slice_indices(value.time, start_time=first, end_time=last)
+        # eitprocessing keeps the marks from the first kept frame up to, not
+        # including, the time of the last kept frame.
+        times = np.asarray(value.time)
+        i = int(np.searchsorted(times, first, side="left"))
+        j = int(np.searchsorted(times, last, side="left"))
         sparse.add(
             type(value)(
                 label=value.label,
@@ -131,7 +133,7 @@ def sequence_from_sliced_data(
                 category=value.category,
                 description=f"Slice ({i}-{j}) of <{value.description}>",
                 derived_from=[*value.derived_from, value],
-                time=np.array([event.time for event in marks.events]),
+                time=np.copy(times[i:j]),
                 values=copy.deepcopy(value.values[i:j])
                 if value.values is not None
                 else None,
@@ -140,7 +142,10 @@ def sequence_from_sliced_data(
 
     intervals = type(sequence.interval_data)(sequence.interval_data.data_type)
     for key, value in sequence.interval_data.items():
-        indices = interval_indices(original.intervals[key], first, last)
+        items = original.intervals[key].intervals
+        partial = original.intervals[key].metadata.get("partial", "drop") != "drop"
+        low, high = _upstream_interval_bounds(items, first, last)
+        indices = _upstream_interval_indices(items, low, high, partial=partial)
         intervals.add(
             type(value)(
                 label=value.label,
@@ -149,8 +154,8 @@ def sequence_from_sliced_data(
                 category=value.category,
                 derived_from=[*value.derived_from, value],
                 intervals=[
-                    (item.start_time, item.end_time)
-                    for item in sliced.intervals[key].intervals
+                    (max(items[i].start_time, low), min(items[i].end_time, high))
+                    for i in indices
                 ],
                 values=[copy.deepcopy(value.values[i]) for i in indices]
                 if value.values is not None
@@ -167,6 +172,36 @@ def sequence_from_sliced_data(
         sparse_data=sparse,
         interval_data=intervals,
     )
+
+
+def _upstream_interval_bounds(
+    items: Any, start_time: float, end_time: float
+) -> tuple[float, float]:
+    """eitprocessing replaces a bound of exactly 0 s by the outer interval bound."""
+
+    if not items:
+        return start_time, end_time
+    return start_time or items[0].start_time, end_time or items[-1].end_time
+
+
+def _upstream_interval_indices(
+    items: Any, start_time: float, end_time: float, *, partial: bool
+) -> list[int]:
+    """The intervals eitprocessing keeps: complete ones (both window ends
+    included), or with ``partial`` every interval that overlaps the window.
+    """
+
+    if partial:
+        return [
+            i
+            for i, item in enumerate(items)
+            if item.start_time < end_time and item.end_time > start_time
+        ]
+    return [
+        i
+        for i, item in enumerate(items)
+        if item.start_time >= start_time and item.end_time <= end_time
+    ]
 
 
 def slice_sequence(sequence: Any, start: int, end: int) -> Any:

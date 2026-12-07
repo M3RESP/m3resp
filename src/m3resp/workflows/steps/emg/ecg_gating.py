@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal
 import numpy as np
 
 from m3resp.data import ParameterResult, Signal
+from m3resp.modalities.emg import first_sample_time, sample_times
 from m3resp.workflows.registry import StepArtifact, register_step
 from m3resp.workflows.step_settings import Setting
 
@@ -162,7 +163,7 @@ def ecg_gating(
     _store_processed_emg(session, processed_emg_after_ecg)
 
     label, unit = _processed_channel_label_and_unit(processed_emg)
-    time = np.arange(len(gated), dtype=float) / fs
+    time = sample_times(len(gated), fs, first_sample_time(processed_emg))
     gating_parameters = {
         "source": source,
         "requested_gate_width_seconds": gate_width_seconds,

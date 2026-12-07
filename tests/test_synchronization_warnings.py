@@ -166,7 +166,7 @@ class TestLoadingClearsTheRecord:
         session.synchronize_raw_modalities(
             offset_seconds={"emg": -2.0}, reference_modality="eit"
         )
-        session.slice_emg(1.0)
+        session.slice_emg(start_time=1.0)
 
         session.load_emg("emg.txt")
 

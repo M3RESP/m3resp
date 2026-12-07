@@ -96,7 +96,7 @@ class TestEitAndEmgStreams:
             offset_seconds={"emg": 1.5}, reference_modality="eit"
         )
 
-        session.slice_emg(2.0)
+        session.slice_emg(start_time=2.0)
 
         assert _stream(store, "emg_raw").time_offset_ms == 3500.0
 

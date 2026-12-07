@@ -8,9 +8,11 @@ from typing import Annotated, Any, Literal
 
 from m3resp.core.session import M3Session
 from m3resp.data import Signal
+from m3resp.synchronization.sequences import RecordingSequence
 from m3resp.workflows.registry import StepArtifact, register_step
 from m3resp.workflows.step_settings import Setting
 
+from .._sequence import SEQUENCE_INPUT, cut_to_sequence
 from ._shared import (
     _SESSION_ARTIFACT,
     _step_provenance,
@@ -39,18 +41,20 @@ _LOAD_OUTPUTS = (
 
 @register_step(
     "eit.load",
-    reads={"session": "session"},
+    reads={"session": "session", "sequence": "sequence"},
+    optional_reads=("sequence",),
     summary="Load an EIT recording into the session.",
     description="Load a Draeger, Sentec or Timpel EIT recording file and give the raw pixel impedance as a Signal.",
     category="loading",
     modality="eit",
     session_writes=_LOAD_SESSION_WRITES,
-    input_artifacts=(_SESSION_ARTIFACT,),
+    input_artifacts=(_SESSION_ARTIFACT, SEQUENCE_INPUT),
     output_artifacts=_LOAD_OUTPUTS,
     record=True,
 )
 def load(
     session: M3Session,
+    sequence: RecordingSequence | None = None,
     *,
     file_path: Annotated[str | list[str], Setting(path="file")],
     vendor: Literal["draeger", "sentec", "timpel"],
@@ -65,6 +69,9 @@ def load(
 
     Args:
         session: Session that loads and stores the recording and signals.
+        sequence (RecordingSequence | None): A sequence from
+            'sync.read_sequence'. The recording takes the start time of the
+            sequence and keeps only its time window.
         file_path (str | list[str]): EIT recording file to load, or a list of files
             recorded one after the other, which are joined into one recording in the
             given order. A pause between two files stays in the time axis and gives a
@@ -92,6 +99,7 @@ def load(
         read_options["max_n_frames"] = max_n_frames
 
     session.load_eit(file_path, vendor=vendor, loader="vendor", **read_options)
+    cut_to_sequence(session, sequence, "eit")
     return {
         **_loaded_recording_outputs(session),
         "_provenance": _step_provenance(
@@ -103,6 +111,7 @@ def load(
                 "vendor": vendor,
                 "first_frame": first_frame,
                 "max_n_frames": max_n_frames,
+                "sequence": None if sequence is None else sequence.name,
             },
         ),
     }
@@ -110,7 +119,8 @@ def load(
 
 @register_step(
     "eit.load_custom",
-    reads={"session": "session"},
+    reads={"session": "session", "sequence": "sequence"},
+    optional_reads=("sequence",),
     summary="Load an EIT recording with your own loader.",
     description=(
         "Load an EIT recording with the custom loader of the session "
@@ -122,12 +132,13 @@ def load(
     modality="eit",
     session_writes=_LOAD_SESSION_WRITES,
     alternatives=("eit.load",),
-    input_artifacts=(_SESSION_ARTIFACT,),
+    input_artifacts=(_SESSION_ARTIFACT, SEQUENCE_INPUT),
     output_artifacts=_LOAD_OUTPUTS,
     record=True,
 )
 def load_custom(
     session: M3Session,
+    sequence: RecordingSequence | None = None,
     *,
     file_path: Annotated[str | list[str], Setting(path=True)],
     loader_options: Mapping[str, Any] | None = None,
@@ -142,6 +153,9 @@ def load_custom(
 
     Args:
         session: Session that loads and stores the recording and signals.
+        sequence (RecordingSequence | None): A sequence from
+            'sync.read_sequence'. The recording takes the start time of the
+            sequence and keeps only its time window.
         file_path (str | list[str]): File or folder the loader reads, or a list of them
             (passed to the loader as a list).
         loader_options (Mapping[str, Any] | None): Keyword arguments passed on to the
@@ -164,6 +178,7 @@ def load_custom(
         raise TypeError(msg)
     extra = dict(loader_options or {})
     session.load_eit(file_path, loader="custom", **extra)
+    cut_to_sequence(session, sequence, "eit")
     loader = session.eit_loader
     return {
         **_loaded_recording_outputs(session),
@@ -171,7 +186,10 @@ def load_custom(
             "source_package": getattr(loader, "__module__", None),
             "source_function": getattr(loader, "__qualname__", repr(loader)),
             "implementation": "custom_loader",
-            "parameters": {"loader_options": extra},
+            "parameters": {
+                "loader_options": extra,
+                "sequence": None if sequence is None else sequence.name,
+            },
             "operation": "eit.load_custom",
         },
     }

@@ -27,6 +27,7 @@ from m3resp.emg.processing.defaults import (
     default_low_pass_hz,
     notch_max_frequency_hz,
 )
+from m3resp.modalities.emg import first_sample_time, sample_times
 from m3resp.processing.windows import ENVELOPE_METHODS, EnvelopeMethod
 from m3resp.workflows.registry import StepArtifact, register_step
 from m3resp.workflows.step_settings import Setting
@@ -85,13 +86,13 @@ def _trace_signal(
     source: str,
     metadata: dict[str, Any],
 ) -> Signal:
-    """A `Signal` for one trace of the bundle, on a time axis starting at 0 s."""
+    """A `Signal` for one trace of the bundle, on the clock of the recording."""
 
     label, unit = _processed_channel_label_and_unit(processed_emg)
     fs = float(processed_emg["fs"])
     return Signal(
         values=values,
-        time=np.arange(len(values), dtype=float) / fs,
+        time=sample_times(len(values), fs, first_sample_time(processed_emg)),
         sample_frequency=fs,
         unit=unit,
         name=f"{label}_{suffix}",

@@ -9,6 +9,7 @@ import numpy as np
 from m3resp.adapters.ventilator_adapter import ventilator_recording_name
 from m3resp.core.session import M3Session
 from m3resp.data import ParameterResult, QualityFlag
+from m3resp.modalities.emg import first_sample_time
 from m3resp.modalities.names import VENTILATOR
 from m3resp.modalities.ventilator import ventilator_recordings
 from m3resp.workflows.registry import StepArtifact, register_step
@@ -138,6 +139,7 @@ def evaluate_bell_curve_error(
         unit="%",
         method="resurfemg.evaluate_bell_curve_error",
         fs=fs,
+        first_time=first_sample_time(processed_emg),
         extra_metadata_per_item=[
             {"bell_error": float(bell_error[index]), "y_min": float(y_min[index])}
             for index in range(len(percentage_bell_error))
@@ -154,6 +156,7 @@ def evaluate_bell_curve_error(
             extremum_indices=peak_indices,
             method="resurfemg.evaluate_bell_curve_error",
             fs=fs,
+            first_time=first_sample_time(processed_emg),
         )
     )
     flags = _per_breath_flags(
@@ -162,6 +165,7 @@ def evaluate_bell_curve_error(
         modality="emg",
         extremum_indices=peak_indices,
         fs=fs,
+        first_time=first_sample_time(processed_emg),
     )
 
     for parameter_result in results:
@@ -310,6 +314,7 @@ def evaluate_event_timing(
         unit="s",
         method="resurfemg.evaluate_event_timing",
         fs=fs,
+        first_time=first_sample_time(processed_emg),
         extra_metadata_per_item=[
             {
                 "emg_sample_index": int(paired_emg_peaks[index]),
@@ -326,6 +331,7 @@ def evaluate_event_timing(
         modality="emg",
         extremum_indices=paired_emg_peaks,
         fs=fs,
+        first_time=first_sample_time(processed_emg),
     )
     if unmatched_count:
         flags.append(

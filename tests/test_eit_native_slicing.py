@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 from pathlib import Path
@@ -38,11 +39,12 @@ def test_native_time_slices_match_all_golden_windows_and_flags(recording):
                 np.searchsorted(pixels.time, pixels.time[0] + start)
             ]
             last_time = pixels.time[np.searchsorted(pixels.time, pixels.time[0] + end)]
+            # Both bounds are frame times, so eitprocessing's start flag
+            # changes nothing, and its end flag keeps the frame at the end.
             selected = slice_by_time(
                 pixels,
                 start_time=first_time,
                 end_time=last_time,
-                start_inclusive=flags[0] == "1",
                 end_inclusive=flags[1] == "1",
                 allow_empty=True,
             )
@@ -65,9 +67,7 @@ def test_native_time_slices_match_all_golden_windows_and_flags(recording):
             assert not np.shares_memory(selected.values, pixels.values)
 
 
-@pytest.mark.parametrize("start_flag", [False, True])
-@pytest.mark.parametrize("end_flag", [False, True])
-def test_between_sample_bounds_match_eitprocessing(start_flag, end_flag):
+def test_between_sample_bounds_without_flags_match_eitprocessing():
     pytest.importorskip("eitprocessing")
     from eitprocessing.datahandling.continuousdata import ContinuousData
 
@@ -81,17 +81,51 @@ def test_between_sample_bounds_match_eitprocessing(start_flag, end_flag):
         values=np.arange(6.0),
         sample_frequency=1.0,
     )
-    expected = upstream.select_by_time(
-        11.3, 14.2, start_inclusive=start_flag, end_inclusive=end_flag
-    )
-    first, last = time_slice_indices(
-        time,
-        start_time=11.3,
-        end_time=14.2,
-        start_inclusive=start_flag,
-        end_inclusive=end_flag,
-    )
+    expected = upstream.select_by_time(11.3, 14.2)
+    first, last = time_slice_indices(time, start_time=11.3, end_time=14.2)
     np.testing.assert_array_equal(time[first:last], expected.time)
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "end_inclusive", "kept"),
+    [
+        (11.3, 14.2, False, [12.0, 14.0]),
+        (11.3, 14.2, True, [12.0, 14.0]),
+        (11.0, 14.0, False, [11.0, 12.0]),
+        (11.0, 14.0, True, [11.0, 12.0, 14.0]),
+        (12.5, 13.5, False, []),
+    ],
+)
+def test_a_window_keeps_the_samples_from_start_up_to_end(
+    start, end, end_inclusive, kept
+):
+    time = np.array([10.0, 11.0, 12.0, 14.0, 15.0, 16.0])
+    first, last = time_slice_indices(
+        time, start_time=start, end_time=end, end_inclusive=end_inclusive
+    )
+    np.testing.assert_array_equal(time[first:last], kept)
+
+
+def test_neighbouring_windows_share_no_sample_and_miss_none():
+    time = np.arange(0.0, 10.0, 0.05)
+    bounds = [0.0, 1.234, 4.0, 4.01, 9.99]
+    pieces = [
+        time_slice_indices(time, start_time=a, end_time=b)
+        for a, b in zip(bounds, [*bounds[1:], None], strict=True)
+    ]
+    assert pieces[0][0] == 0
+    assert pieces[-1][1] == len(time)
+    for (_, end), (start, _) in itertools.pairwise(pieces):
+        assert end == start
+
+
+def test_a_bound_within_rounding_of_a_sample_counts_as_that_sample():
+    time = np.arange(100) / 3.0
+    first, last = time_slice_indices(
+        time, start_time=10.0 + 1e-12, end_time=20.0 - 1e-12, end_inclusive=True
+    )
+    assert time[first] == pytest.approx(10.0)
+    assert time[last - 1] == pytest.approx(20.0)
 
 
 @pytest.mark.parametrize(
@@ -153,9 +187,15 @@ def test_recording_slice_has_distinct_mark_and_breath_end_rules():
     selected = slice_file_data(original, 1, 5)
 
     np.testing.assert_array_equal(selected.pixel_impedance.time, [1.0, 2.0, 3.0, 4.0])
-    assert [mark.time for mark in selected.events["marks"].events] == [1.0, 3.9]
-    assert selected.events["marks"].values == [1, 2]
-    assert [mark.label for mark in selected.events["marks"].events] == ["1.0", "3.9"]
+    # A mark is kept from the first kept frame (1 s) up to the first frame
+    # after the cut (5 s), so the mark on the last kept frame (4 s) stays.
+    assert [mark.time for mark in selected.events["marks"].events] == [1.0, 3.9, 4.0]
+    assert selected.events["marks"].values == [1, 2, 3]
+    assert [mark.label for mark in selected.events["marks"].events] == [
+        "1.0",
+        "3.9",
+        "4.0",
+    ]
     assert (
         selected.events["marks"].events[0].id == original.events["marks"].events[1].id
     )
@@ -166,20 +206,49 @@ def test_recording_slice_has_distinct_mark_and_breath_end_rules():
     assert selected.signals["pressure"].unit == "cmH2O"
 
 
-def test_one_frame_keeps_no_marks_and_no_complete_breaths():
+def test_one_frame_keeps_its_mark_and_no_complete_breaths():
     selected = slice_file_data(_device_data(), 1, 2)
-    assert selected.events["marks"].events == []
-    assert selected.events["marks"].values == []
+    assert [mark.time for mark in selected.events["marks"].events] == [1.0]
+    assert selected.events["marks"].values == [1]
     assert selected.intervals["breaths"].intervals == []
 
 
-def test_partial_intervals_are_trimmed_when_enabled():
+def test_the_marks_of_neighbouring_slices_add_up_to_all_marks():
     original = _device_data()
-    original.intervals["breaths"].metadata["default_partial_inclusion"] = True
+    pieces = [slice_file_data(original, a, b) for a, b in [(0, 2), (2, 4), (4, 7)]]
+    times = [mark.time for piece in pieces for mark in piece.events["marks"].events]
+    assert times == [mark.time for mark in original.events["marks"].events]
+
+
+def test_partial_intervals_follow_the_choice_stored_with_the_data():
+    original = _device_data()
+    original.intervals["breaths"].metadata["partial"] = "cut"
     selected = slice_file_data(original, 1, 5)
     assert [
         (b.start_time, b.end_time) for b in selected.intervals["breaths"].intervals
     ] == [(1.0, 2.0), (1.0, 4.0), (2.0, 4.0)]
+
+
+@pytest.mark.parametrize(
+    ("partial", "expected"),
+    [
+        ("drop", [(1.0, 4.0)]),
+        ("keep", [(0.0, 2.0), (1.0, 4.0), (2.0, 5.0)]),
+        ("cut", [(1.0, 2.0), (1.0, 4.0), (2.0, 4.0)]),
+    ],
+)
+def test_partial_argument_overrides_the_stored_choice(partial, expected):
+    original = _device_data()
+    original.intervals["breaths"].metadata["partial"] = "cut"
+    selected = slice_file_data(original, 1, 5, partial=partial)
+    assert [
+        (b.start_time, b.end_time) for b in selected.intervals["breaths"].intervals
+    ] == expected
+
+
+def test_a_slice_at_zero_seconds_keeps_only_its_own_breaths():
+    selected = slice_file_data(_device_data(), 0, 1)
+    assert selected.intervals["breaths"].intervals == []
 
 
 def test_waveforms_with_a_different_sample_count_are_refused():

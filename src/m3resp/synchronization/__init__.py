@@ -24,8 +24,15 @@ from m3resp.synchronization.offset_estimation import (
     SyncOffsetResult,
     estimate_sync_offset,
 )
+from m3resp.synchronization.sequences import (
+    RecordingSequence,
+    read_sequence,
+    read_sequences,
+    save_sequences,
+)
 
 __all__ = [
+    "RecordingSequence",
     "SyncOffsetResult",
     "align_events_by_modality_offset",
     "align_events_manual_offset",
@@ -39,4 +46,7 @@ __all__ = [
     "iter_ventilator_detections",
     "link_breaths_by_time",
     "normalize_ventilator_breath",
+    "read_sequence",
+    "read_sequences",
+    "save_sequences",
 ]

@@ -8,6 +8,7 @@ import numpy as np
 
 from m3resp.core.session import M3Session
 from m3resp.data import ParameterResult, Signal
+from m3resp.modalities.emg import first_sample_time, sample_times
 from m3resp.workflows.registry import StepArtifact, register_step
 from m3resp.workflows.step_settings import Setting
 
@@ -154,7 +155,7 @@ def ecg_wavelet_denoising(
     _store_processed_emg(session, processed_emg_after_ecg)
 
     label, unit = _processed_channel_label_and_unit(processed_emg)
-    time = np.arange(len(cleaned), dtype=float) / fs
+    time = sample_times(len(cleaned), fs, first_sample_time(processed_emg))
     wavelet_parameters = {
         "source": source,
         "hard_thresholding": hard_thresholding,

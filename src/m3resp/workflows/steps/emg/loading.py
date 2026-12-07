@@ -10,9 +10,12 @@ import numpy as np
 from m3resp.core.session import M3Session
 from m3resp.data import Signal
 from m3resp.emg.processing import peak_indices_from_events
+from m3resp.modalities.emg import first_sample_time, sample_times
+from m3resp.synchronization.sequences import RecordingSequence
 from m3resp.workflows.registry import StepArtifact, register_step
 from m3resp.workflows.step_settings import Setting
 
+from .._sequence import SEQUENCE_INPUT, cut_to_sequence
 from ._shared import (
     _RESURFEMG,
     _SESSION_ARTIFACT,
@@ -39,7 +42,8 @@ _LOAD_OUTPUTS = (
 
 @register_step(
     "emg.load",
-    reads={"session": "session"},
+    reads={"session": "session", "sequence": "sequence"},
+    optional_reads=("sequence",),
     summary="Load an EMG recording into the session.",
     description="Load an EMG recording file through ReSurfEMG and expose its raw channels as native Signals.",
     category="loading",
@@ -51,12 +55,13 @@ _LOAD_OUTPUTS = (
         # A new recording is not synchronized: its start time is cleared.
         "session.clock",
     ),
-    input_artifacts=(_SESSION_ARTIFACT,),
+    input_artifacts=(_SESSION_ARTIFACT, SEQUENCE_INPUT),
     output_artifacts=_LOAD_OUTPUTS,
     record=True,
 )
 def load(
     session: M3Session,
+    sequence: RecordingSequence | None = None,
     *,
     file_path: Annotated[str, Setting(path="file")],
     loader_options: Annotated[Mapping[str, Any] | None, Setting(advanced=True)] = None,
@@ -65,6 +70,9 @@ def load(
 
     Args:
         session (M3Session): The session of the workflow.
+        sequence (RecordingSequence | None): A sequence from
+            'sync.read_sequence'. The recording takes the start time of the
+            sequence and keeps only its time window.
         file_path (str): EMG recording file to load.
         loader_options (Mapping[str, Any] | None): Extra keyword arguments forwarded to
             M3Session.load_emg().
@@ -81,12 +89,16 @@ def load(
         raise TypeError(msg)
 
     session.load_emg(file_path, verbose=False, **dict(loader_options or {}))
+    cut_to_sequence(session, sequence, "emg")
     return {
         **_loaded_recording_outputs(session),
         "_provenance": _upstream_metadata(
             source_function="resurfemg.data_connector.converter_functions.load_file",
             operation="emg.load",
-            parameters={"loader_options": dict(loader_options or {})},
+            parameters={
+                "loader_options": dict(loader_options or {}),
+                "sequence": None if sequence is None else sequence.name,
+            },
         ),
     }
 
@@ -120,7 +132,7 @@ def _loaded_recording_outputs(
 
     raw_emg_signals: list[Signal] = []
     if raw_array is not None and fs:
-        time = np.arange(raw_array.shape[1], dtype=float) / float(fs)
+        time = sample_times(raw_array.shape[1], fs, first_sample_time(recording.data))
         for index in range(raw_array.shape[0]):
             label = labels[index] if index < len(labels) else f"emg_{index}"
             unit = units[index] if index < len(units) else None
@@ -256,4 +268,7 @@ def peak_indices(events: Any, processed_emg: Any) -> dict[str, Any]:
     import numpy as np
 
     fs = float(processed_emg["fs"])
-    return {"peak_indices": np.asarray(peak_indices_from_events(events, fs), dtype=int)}
+    indices = peak_indices_from_events(
+        events, fs, first_time=first_sample_time(processed_emg)
+    )
+    return {"peak_indices": np.asarray(indices, dtype=int)}

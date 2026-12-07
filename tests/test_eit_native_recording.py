@@ -242,7 +242,7 @@ def test_cut_recording_holds_the_frames_of_the_eitprocessing_cut():
     session.load_eit(TEST_FILES["draeger"], vendor="draeger")
     keys = list(session.eit.signals)
 
-    summary = session.slice_eit(10.0, 20.0)
+    summary = session.slice_eit(start_time=10.0, end_time=20.0)
 
     start = summary["removed_frames_start"]
     expected = EITProcessingAdapter().load_with_eitprocessing(

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from m3resp.core.session import M3Session
+from m3resp.processing.slicing import SliceClock
 from m3resp.workflows.registry import StepArtifact, register_step
 from m3resp.workflows.step_settings import Setting
 
@@ -20,7 +21,7 @@ from .loading import _LOAD_OUTPUTS, _LOAD_WRITES, _loaded_recording_outputs
     aliases=("emg.slice",),
     replaces=_LOAD_WRITES,
     summary="Keep only a time window of the loaded EMG recording.",
-    description="Keep only the part of the loaded EMG recording between two times, for example to leave out a stretch where another device disturbed the EMG. Ventilator channels from the same file are cut the same way. The step gives the cut recording under the same names as emg.load (emg_recording, raw_emg_signals), and its raw signals replace the uncut ones in session.signals. Run before emg.preprocess.",
+    description="Keep only the part of the loaded EMG recording between two times on the clock of the EMG file or on the shared clock of the session, for example to leave out a stretch where another device disturbed the EMG. Ventilator channels from the same file are cut the same way. The step gives the cut recording under the same names as emg.load (emg_recording, raw_emg_signals), and its raw signals replace the uncut ones in session.signals. Run before emg.preprocess.",
     category="preprocessing",
     modality="emg",
     session_reads=("session.raw.emg",),
@@ -43,17 +44,23 @@ from .loading import _LOAD_OUTPUTS, _LOAD_WRITES, _loaded_recording_outputs
 def slice_recording(
     session: M3Session,
     *,
-    start_seconds: Annotated[float, Setting(unit="s", minimum=0)],
-    end_seconds: Annotated[float | None, Setting(unit="s")] = None,
+    start_time: Annotated[float | None, Setting(unit="s")] = None,
+    end_time: Annotated[float | None, Setting(unit="s")] = None,
+    clock: SliceClock = "own",
+    end_inclusive: bool = False,
 ) -> dict[str, Any]:
     """Cut the loaded EMG recording to a window.
 
     Args:
         session (M3Session): The session of the workflow.
-        start_seconds (float): Start of the part to keep, in seconds from the start of
-            the recording as it is now (after any earlier slicing).
-        end_seconds (float | None): End of the part to keep, in seconds. Leave empty to
-            keep everything up to the end.
+        start_time (float | None): Start of the part to keep, in seconds on the clock
+            named by clock. Leave empty to keep everything from the first sample.
+        end_time (float | None): End of the part to keep, in seconds on the clock named
+            by clock. Leave empty to keep everything up to the last sample.
+        clock (str): "own" when the times are on the clock of the recording (the time
+            values of its samples), "shared" when they are on the shared clock of the
+            session after the synchronization.
+        end_inclusive (bool): Also keep a sample at end_time.
 
     Returns:
         dict[str, Any]: ``emg_slice`` (the kept window, see
@@ -61,7 +68,12 @@ def slice_recording(
             `emg.load` uses: ``emg_recording`` and ``raw_emg_signals``.
     """
 
-    summary = session.slice_emg(start_seconds, end_seconds)
+    summary = session.slice_emg(
+        start_time=start_time,
+        end_time=end_time,
+        clock=clock,
+        end_inclusive=end_inclusive,
+    )
     return {
         "emg_slice": summary,
         **_loaded_recording_outputs(session, replace_raw_signals=True),

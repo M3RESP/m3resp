@@ -219,13 +219,15 @@ class TestSliceEmgKeepsTheEmgInLine:
             offset_seconds={"emg": -2.0}, reference_modality="eit"
         )
 
-        session.slice_emg(1.0)
+        session.slice_emg(start_time=1.0)
 
         assert session.clock.start_times["emg"] == pytest.approx(-1.0)
-        # A breath at 3.0 s in the original EMG is at 2.0 s after slicing,
-        # and still lines up with the EIT breath at 1.0 s.
+        # The kept samples keep their times: a breath at 3.0 s in the EMG
+        # stays at 3.0 s after slicing, and still lines up with the EIT
+        # breath at 1.0 s.
+        assert session.clock.own_first_time("emg") == pytest.approx(1.0)
         session.add_events("eit_breaths", [_breath("eit", 1.0)])
-        session.add_events("emg_breaths", [_breath("emg", 2.0)])
+        session.add_events("emg_breaths", [_breath("emg", 3.0)])
         assert _linked_modalities(session) == [{"eit", "emg"}]
 
 

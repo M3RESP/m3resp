@@ -142,7 +142,9 @@ def sequence_to_file_data(sequence: Any) -> EITFileData | None:
                 )
         metadata: dict[str, Any] = {"description": data.name}
         if hasattr(data, "default_partial_inclusion"):
-            metadata["default_partial_inclusion"] = data.default_partial_inclusion
+            # eitprocessing cuts the intervals partly inside a window when
+            # default_partial_inclusion is True, and drops them otherwise.
+            metadata["partial"] = "cut" if data.default_partial_inclusion else "drop"
         intervals[key] = IntervalData(
             name=key,
             modality="eit",
@@ -366,9 +368,8 @@ def file_data_to_sequence(
                     Breath(b.start_time, b.extremum_time, b.end_time)
                     for b in breath_events
                 ],
-                default_partial_inclusion=breaths.metadata.get(
-                    "default_partial_inclusion", False
-                ),
+                default_partial_inclusion=breaths.metadata.get("partial", "drop")
+                != "drop",
             )
         )
 
@@ -442,7 +443,7 @@ def _with_eitprocessing_extras(file_data: EITFileData) -> EITFileData:
             category="breaths",
             metadata={
                 "description": "Breaths (Timpel)",
-                "default_partial_inclusion": False,
+                "partial": "drop",
             },
         )
     return dataclasses.replace(

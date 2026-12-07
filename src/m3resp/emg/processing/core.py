@@ -16,6 +16,7 @@ from m3resp.core.exceptions import (
 )
 from m3resp.data import ParameterResult, QualityFlag, Signal
 from m3resp.data.events import BreathEvent, coerce_breath_events
+from m3resp.modalities.emg import first_sample_time, sample_times
 from m3resp.processing.quality import quality_flag_from_result, skipped_quality_flag
 
 from .defaults import _detect_breaths_default, _postprocess_default, _preprocess_default
@@ -100,7 +101,7 @@ def to_signals(processed_emg: dict[str, Any]) -> list[Signal]:
         if array is None:
             continue
         array = np.asarray(array, dtype=float)
-        time = np.arange(array.shape[0], dtype=float) / fs
+        time = sample_times(array.shape[0], fs, first_sample_time(processed_emg))
         signals.append(
             Signal(
                 values=array,

@@ -133,7 +133,7 @@ def test_slicing_keeps_the_times_and_the_clock_shift(load_with, times) -> None:
     session = load_with(_reader(times))
     shift_before = session.clock.shared_clock_shift("ventilator")
 
-    session.slice_ventilator(2.0, 5.0)
+    session.slice_ventilator(start_time=FIRST_TIME + 2.0, end_time=FIRST_TIME + 5.0)
 
     kept = session.ventilator.data["metadata"]["time"]
     assert kept[0] == pytest.approx(FIRST_TIME + 2.0)

@@ -42,7 +42,7 @@ def test_slice_keeps_only_the_window():
     """Slicing keeps only the requested window and stores a summary."""
     session = _session()
 
-    summary = session.slice_emg(10.0, 25.0)
+    summary = session.slice_emg(start_time=10.0, end_time=25.0)
 
     array = session.emg.data["array"]
     assert array.shape[1] == int(15.0 * FS)
@@ -56,7 +56,7 @@ def test_without_an_end_the_rest_of_the_recording_is_kept():
     """Without an end time, everything after the start is kept."""
     session = _session()
 
-    session.slice_emg(50.0)
+    session.slice_emg(start_time=50.0)
 
     array = session.emg.data["array"]
     assert array.shape[1] == int(10.0 * FS)
@@ -69,7 +69,7 @@ def test_airway_pressure_from_the_same_file_is_cut_the_same_way():
     session = _session()
     session.load_ventilator("study.txt")
 
-    session.slice_emg(10.0, 25.0)
+    session.slice_emg(start_time=10.0, end_time=25.0)
 
     emg = session.emg.data["array"]
     ventilator = session.ventilator.data["array"]
@@ -78,8 +78,7 @@ def test_airway_pressure_from_the_same_file_is_cut_the_same_way():
 
 def test_ventilator_data_at_its_own_rate_is_cut_at_the_same_times():
     """Ventilator data from the EMG file, sampled at a different rate and a
-    little longer, is cut at the same times, counted at its own rate: the
-    start from its first sample, the end from its own last sample."""
+    little longer, keeps its own samples in the same time window."""
 
     ventilator_fs = 50.0
     n_ventilator = int(DURATION_SECONDS * ventilator_fs) + 7
@@ -95,12 +94,13 @@ def test_ventilator_data_at_its_own_rate_is_cut_at_the_same_times():
     session.load_emg("study.txt")
     session.load_ventilator("study.txt")  # on the EMG clock
 
-    session.slice_emg(10.0, 25.0)
+    session.slice_emg(start_time=10.0, end_time=25.0)
 
     ventilator = session.ventilator.data["array"]
-    # 10 s at 50 Hz off the front; 35 s at 50 Hz off its own end.
-    assert ventilator.shape == (3, n_ventilator - 500 - 1750)
+    # 10 s up to 25 s at 50 Hz: 750 samples.
+    assert ventilator.shape == (3, 750)
     assert ventilator[0, 0] == pytest.approx(10.0)
+    assert ventilator[0, -1] == pytest.approx(25.0 - 1 / ventilator_fs)
     assert session.ventilator.raw is ventilator
 
 
@@ -116,7 +116,7 @@ def test_emg_data_held_as_a_list_stays_a_list():
     )
     session.load_emg("study.txt")
 
-    session.slice_emg(10.0, 25.0)
+    session.slice_emg(start_time=10.0, end_time=25.0)
 
     assert isinstance(session.emg.data["array"], list)
     assert len(session.emg.data["array"][0]) == int(15.0 * FS)
@@ -125,14 +125,14 @@ def test_emg_data_held_as_a_list_stays_a_list():
 
 @pytest.mark.parametrize(
     ("start", "end"),
-    [(-1.0, 10.0), (20.0, 10.0), (10.0, 10.0), (0.0, DURATION_SECONDS + 1.0)],
+    [(20.0, 10.0), (10.0, 10.0), (-5.0, -1.0), (DURATION_SECONDS, 70.0)],
 )
-def test_a_window_outside_the_recording_is_refused(start, end):
-    """A window outside the recording raises ValueError and keeps the data."""
+def test_a_window_without_samples_is_refused(start, end):
+    """A window without samples raises ValueError and keeps the data."""
     session = _session()
 
-    with pytest.raises(ValueError, match="start < end"):
-        session.slice_emg(start, end)
+    with pytest.raises(ValueError, match="Cutting the EMG recording"):
+        session.slice_emg(start_time=start, end_time=end)
 
     assert session.emg.data["array"].shape[1] == int(DURATION_SECONDS * FS)
 
@@ -140,16 +140,16 @@ def test_a_window_outside_the_recording_is_refused(start, end):
 def test_slicing_needs_a_loaded_recording():
     """Slicing without loaded EMG raises MissingModalityDataError."""
     with pytest.raises(MissingModalityDataError):
-        M3Session().slice_emg(0.0, 1.0)
+        M3Session().slice_emg(start_time=0.0, end_time=1.0)
 
 
 def test_step_calls_the_session_method():
     """`emg.slice_recording` calls `session.slice_emg`."""
     session = _session()
 
-    result = slice_recording(session, start_seconds=5.0)
+    result = slice_recording(session, start_time=5.0)
 
-    assert result["emg_slice"]["start_seconds"] == 5.0
+    assert result["emg_slice"]["start_time"] == 5.0
     assert session.emg.data["array"].shape[1] == int(55.0 * FS)
 
 
@@ -167,7 +167,7 @@ def test_steps_after_the_slice_step_read_the_cut_recording(tmp_path):
             {"uses": "emg.load", "with": {"file_path": "study.txt"}},
             {
                 "uses": "emg.slice_recording",
-                "with": {"start_seconds": 10.0, "end_seconds": 25.0},
+                "with": {"start_time": 10.0, "end_time": 25.0},
             },
         ],
     }
@@ -185,3 +185,60 @@ def test_steps_after_the_slice_step_read_the_cut_recording(tmp_path):
     ]
     assert len(raw_in_session) == 2
     assert all(len(signal.values) == int(15.0 * FS) for signal in raw_in_session)
+
+
+def test_the_kept_samples_keep_their_times():
+    """After a cut, the EMG signals start at the time of the first kept sample."""
+
+    session = _session()
+    session.slice_emg(start_time=10.0, end_time=25.0)
+
+    raw = slice_recording(session, start_time=0.0)["raw_emg_signals"]
+    # Each sample holds its own time in the original recording.
+    for signal in raw:
+        np.testing.assert_allclose(signal.time, signal.values % 1000.0, atol=1e-9)
+    assert session.clock.own_first_time("emg") == pytest.approx(10.0)
+
+
+def test_preprocessed_signals_are_on_the_recording_clock():
+    session = _session()
+    session.slice_emg(start_time=10.0, end_time=25.0)
+
+    session.preprocess_emg(channel=1, remove_ecg=False)
+
+    emg_signals = [s for s in session.signals.items if s.modality == "emg"]
+    assert {s.processing_state for s in emg_signals} >= {"raw", "processed"}
+    for signal in emg_signals:
+        assert signal.time[0] == pytest.approx(10.0)
+
+
+def test_shared_clock_times_stay_the_same_after_a_cut():
+    """A sample has the same time on the shared clock before and after a cut."""
+
+    session = _session()
+    session.synchronize_raw_modalities(
+        offset_seconds={"emg": 5.0}, reference_modality="eit"
+    )
+    before = 12.34 + session.clock.shared_clock_shift("emg")
+
+    session.slice_emg(start_time=10.0, end_time=25.0)
+
+    assert 12.34 + session.clock.shared_clock_shift("emg") == pytest.approx(before)
+    assert session.clock.start_times["emg"] == pytest.approx(15.0)
+
+
+def test_peak_indices_count_from_the_first_kept_sample():
+    from types import SimpleNamespace
+
+    from m3resp.emg.processing import peak_indices_from_events
+
+    fs = 2000.0
+    first_time = 140.0
+    events = [
+        SimpleNamespace(extremum_time=first_time + index / fs)
+        for index in (0, 3, 12340, 119_999)
+    ]
+
+    indices = peak_indices_from_events(events, fs, first_time=first_time)
+
+    assert indices == [0, 3, 12340, 119_999]

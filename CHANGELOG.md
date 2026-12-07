@@ -41,6 +41,31 @@
 
 ## Unreleased
 
+### One rule for every slice
+
+Every slice of a recording or a signal keeps the samples with `start_time <= t < end_time`. The slice times can be on the clock of the recording or on the shared clock of the session. See the concept page "Slicing data to a time window". Refs #165.
+
+- `slice_eit`, `slice_emg` and `slice_ventilator` take their settings by name: `start_time`, `end_time`, `clock` (`"own"` or `"shared"`) and `end_inclusive`. `slice_eit` also takes `partial`, and `slice_ventilator` takes `name`. The steps `eit.slice_recording`, `emg.slice_recording` and `ventilator.slice_recording` take the same settings. They replace `start_seconds` and `end_seconds`, which counted from the first sample of the recording. With `clock="own"`, the times are the time values of the recording: for a Dräger file the time of day of the frames.
+- `eit.slice_signal` takes `clock` and reads the session. `start_inclusive` is removed. `end_inclusive=True` keeps a sample at the end time.
+- The EMG and ventilator slices use the same rule as the EIT slice. Before, they kept the sample nearest to each time.
+- The kept samples keep their times. The EMG recording stores the time of its first sample in `metadata["first_time"]`, and the EMG signals, breaths, ECG peaks and values per breath use it. A ventilator recording from its own file gets its times in `metadata["time"]` when its first samples are removed. Ventilator data in the EMG file keeps its own samples in the window of the EMG.
+- A window partly outside a recording keeps the samples inside. A window without samples gives an error that shows the time range of the recording.
+- Breaths and other intervals partly inside the window: the setting `partial` is `"drop"` (default), `"keep"` or `"cut"`. A list of intervals can store its own choice in `metadata["partial"]`, which replaces `metadata["default_partial_inclusion"]`. A bound at exactly 0 s is a bound like any other.
+- A device mark at the last kept frame stays.
+- New functions `slice_intervals`, `slice_interval_list` and `interval_indices` in `m3resp.processing.slicing`.
+- `peak_indices_from_events` takes `first_time`, so the step `emg.peak_indices` gives the right samples after a slice.
+- Ventilator signals record their recording in `metadata["recording"]`, and `session.clock.signal_clock_shift(signal)` gives the shift of a signal to the shared clock.
+
+### Sequences
+
+A sequence is a named time window of the recordings of one session on the shared clock, for example one PEEP step of a PEEP trial. See the how-to "How to cut a session into sequences". Refs #194.
+
+- New class `RecordingSequence` with the name, the windows, the modalities, the clock, and the start times and synchronization methods of the session. `RecordingSequence.from_session` makes one from a session. `save`, `save_sequences`, `read_sequence` and `read_sequences` write and read YAML and JSON files. A sequence can store several windows; a cut takes one window.
+- `M3Session.cut_sequence(sequence)` gives a new session with copies of the recordings cut to the window. The session itself stays whole.
+- `M3Session.apply_sequence(sequence, modality)` gives a loaded recording the start time of the sequence and cuts it to the window.
+- New step `sync.read_sequence`. The steps `eit.load`, `eit.load_custom`, `emg.load` and `ventilator.load` take an optional `sequence` input.
+- New example `examples/peep_trial_sequences/peep_trial_sequences.py`: a synthetic PEEP trial cut into ten sequences, with the TIV, the compliance and the pixel compliance of each PEEP step.
+
 ### Step settings in the step function
 
 The settings of a step come from its function. The argument gives the name, the type and the default. The `Args:` entry of the docstring gives the description. The new `m3resp.workflows.Setting` marker gives the unit, the limits, the path kind and the "advanced" flag. See the how-to "How to add a step of your own".

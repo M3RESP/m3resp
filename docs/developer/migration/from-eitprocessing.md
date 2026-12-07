@@ -34,7 +34,7 @@ The recording in `session.eit` holds native data:
 
 The raw EIT Signals identify the vendor in `source`. `eit.load` and `eit.slice_recording` give the native pixel impedance as `raw_eit`. The `eit.global_impedance` step sums the pixels of a pixel impedance. The steps give and take M3Resp objects only. Their older `*_signal` output names refer to the same objects. Device marks and breaths are available through the recording fields above.
 
-`session.slice_eit(start, end)` cuts the native pixel impedance, waveforms, marks and breaths using seconds from the first frame. See {doc}`../../concepts/slicing` for boundary rules. Ventilator waveforms can be read from the native recording or an `EITFileData` with `ventilator_payload_from_eit` in `m3resp.adapters.ventilator_adapter`.
+`session.slice_eit(start_time=, end_time=)` cuts the native pixel impedance, waveforms, marks and breaths. The times are the frame times of the file (`clock="own"`), or times on the shared clock of the session (`clock="shared"`). The setting `partial` (`"drop"`, `"keep"` or `"cut"`) replaces `default_partial_inclusion` for breaths partly inside the window. See {doc}`../../concepts/slicing` for the rules. Ventilator waveforms can be read from the native recording or an `EITFileData` with `ventilator_payload_from_eit` in `m3resp.adapters.ventilator_adapter`.
 
 ## Find the rates and the breaths
 
