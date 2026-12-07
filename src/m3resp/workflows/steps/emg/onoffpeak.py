@@ -198,6 +198,7 @@ def interpeak_dist(
         StepArtifact(
             name="baseline",
             artifact_type="signal_array",
+            quantity="electrical_potential",
             description="Baseline from 'emg.moving_baseline' or 'emg.slopesum_baseline'.",
         ),
         StepArtifact(

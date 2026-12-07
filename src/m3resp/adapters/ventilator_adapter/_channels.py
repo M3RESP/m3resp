@@ -480,7 +480,7 @@ def primary_channel(bundle: Any, quantity: str) -> str | None:
     if not isinstance(bundle, dict):
         return None
     primary = bundle.get("primary") or {}
-    category = normalize_category(quantity) or CHANNEL_CATEGORIES.get(quantity)
+    category = CHANNEL_CATEGORIES.get(quantity) or normalize_category(quantity)
     key = primary.get(category) if category else None
     if key is not None:
         return str(key)

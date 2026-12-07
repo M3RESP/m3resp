@@ -66,7 +66,20 @@ session.signals.for_category("airway_pressure")  # airway pressure from all devi
 
 `for_category` is also available on `session.parameter_results` and `session.quality`.
 
-Both fields accept any name. M3Resp changes a known other name of a category to its main name: `category="paw"` is stored as `"airway_pressure"`, and `for_category("paw")` also works. M3Resp keeps an unknown name as it is. To add a name of your own, use `register_category_alias` or `load_category_aliases` in `m3resp.data.categories`.
+Both fields accept any name. M3Resp changes a known other name of a category to its main name: `category="paw"` is stored as `"airway_pressure"`, and `for_category("paw")` also works. Spaces count as underscores, so `"Airway pressure"` is stored as `"airway_pressure"`. M3Resp keeps an unknown name as it is. To add a name of your own, use `register_category_alias` or `load_category_aliases` in `m3resp.data.categories`.
+
+(category-groups)=
+### Category groups
+
+The categories form a tree. For example, `airway_pressure`, `esophageal_pressure`, `gastric_pressure` and `transpulmonary_pressure` are in the group `pressure`, and `airflow` is in the group `flow`. `for_category` with a group gives the signals of all categories in it:
+
+```python
+session.signals.for_category("pressure")  # airway, esophageal, gastric and transpulmonary pressure
+```
+
+To test one name, use `is_category` in `m3resp.data.categories`: `is_category("airway_pressure", "pressure")` is `True`, and `is_category("pressure", "airway_pressure")` is `False`. `category_path("paw")` gives the groups above a category. The tree is in the file `category_tree.yaml` of the package `m3resp.data`. An unknown name is in no group.
+
+A workflow step can say which quantity an input needs. If the connected data has another quantity, for example impedance at an input for pressure, M3Resp gives a warning, and the step still runs. `m3resp validate` gives the warning before the run (see {doc}`../how-to/check-a-workflow`), and the run gives a `QuantityWarning` (see {doc}`warnings`).
 
 ## Processing state
 

@@ -54,6 +54,8 @@ Modified for M3RESP:
       `m3resp.data.time_axis`: 1 / the mean step of the frame times, rounded
       to 6 significant digits. The sample frequency comes only from the
       frame times.
+    - Each Medibus waveform gets a category of the m3resp category tree
+      (`MEDIBUS_CATEGORIES`), for example "airflow" for "flow".
     - Docstrings and comments are reworded.
 
 The original copyright and license notices are retained per Apache-2.0 §4.
@@ -83,6 +85,21 @@ from m3resp.eit.io.binreader import BinReader
 from m3resp.eit.io.file_data import TIMING_ERROR_CATEGORY, EITFileData
 
 VENDOR = "draeger"
+
+#: The category (`m3resp.data.categories`) of each Medibus waveform. The
+#: field "gastric pressure/auxiliary pressure (pod)" can hold any pressure.
+MEDIBUS_CATEGORIES: dict[str, str] = {
+    "airway pressure": "airway_pressure",
+    "airway pressure (pod)": "airway_pressure",
+    "esophageal pressure (pod)": "esophageal_pressure",
+    "transpulmonary pressure (pod)": "transpulmonary_pressure",
+    "gastric pressure/auxiliary pressure (pod)": "pressure",
+    "flow": "airflow",
+    "volume": "volume",
+    "CO2 (%)": "carbon_dioxide_percentage",
+    "CO2 (kPa)": "partial_pressure_of_carbon_dioxide",
+    "CO2 (mmHg)": "partial_pressure_of_carbon_dioxide",
+}
 
 #: The key of the frames with a timing error in ``EITFileData.events``.
 TIMING_ERRORS_KEY = "timing_errors_(draeger)"
@@ -352,7 +369,9 @@ def _convert_medibus_data(
                     )
                 },
                 modality="ventilator",
-                category=field_info.signal_name,
+                category=MEDIBUS_CATEGORIES.get(
+                    field_info.signal_name, field_info.signal_name
+                ),
                 source=VENDOR,
             )
 

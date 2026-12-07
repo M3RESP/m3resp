@@ -49,6 +49,7 @@ from ._shared import (
         StepArtifact(
             name="baseline",
             artifact_type="signal_array",
+            quantity="electrical_potential",
             description="Baseline from 'emg.moving_baseline' or 'emg.slopesum_baseline'.",
         ),
     ),
@@ -183,6 +184,7 @@ def snr_pseudo(
         StepArtifact(
             name="baseline",
             artifact_type="signal_array",
+            quantity="electrical_potential",
             description="Baseline from 'emg.moving_baseline' or 'emg.slopesum_baseline'.",
         ),
     ),

@@ -150,6 +150,15 @@ class UnsynchronizedDataWarning(DataWarning):
     """
 
 
+class QuantityWarning(DataWarning):
+    """A step input holds another physical quantity than the step needs, for
+    example an impedance signal at an input for pressure data.
+
+    The step runs, but its method may not fit the data. Check that the right
+    signal is connected. ``m3resp.data.categories`` holds the category tree.
+    """
+
+
 class FilterSettingWarning(ProcessingWarning):
     """A filter setting is outside its safe range, for example a high
     Butterworth order or a notch filter above the Nyquist frequency.

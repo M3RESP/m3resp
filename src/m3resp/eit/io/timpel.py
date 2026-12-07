@@ -42,6 +42,8 @@ Modified for M3RESP:
       ``global_impedance`` in ``m3resp.eit.processing`` sums the pixels.
     - The reader gives no breaths. ``breaths_from_device_marks`` in
       ``m3resp.eit.processing`` makes breaths from the minima and maxima.
+    - The waveforms get categories of the m3resp category tree:
+      "airway_pressure", "airflow" and "volume".
     - Docstrings and comments are reworded.
 
 The original copyright and license notices are retained per Apache-2.0 §4.
@@ -184,7 +186,7 @@ def read_timpel(
             sample_frequency,
             unit="cmH2O",
             name="Airway pressure",
-            category="pressure",
+            category="airway_pressure",
             description="Airway pressure measured by Timpel device",
         ),
         "flow_(timpel)": _waveform(
@@ -193,7 +195,7 @@ def read_timpel(
             sample_frequency,
             unit="L/s",
             name="Flow",
-            category="flow",
+            category="airflow",
             description="Flow measures by Timpel device",
         ),
         "volume_(timpel)": _waveform(

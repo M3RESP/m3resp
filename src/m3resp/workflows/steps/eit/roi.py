@@ -125,6 +125,7 @@ def _breath_origin(breaths: Any) -> str:
 _PIXELS = StepArtifact(
     name="eit_data",
     artifact_type="eit_pixel_signal",
+    quantity="impedance",
     default_context_key="filtered_eit",
     description="Filtered EIT pixel signal to find the lung space in.",
 )
@@ -143,6 +144,7 @@ def _timing_artifact(use: str) -> StepArtifact:
     return StepArtifact(
         name="timing_data",
         artifact_type="eit_impedance_waveform",
+        quantity="impedance",
         default_context_key="global_impedance",
         description=(
             "Impedance waveform (global, or regional from an ROI). Without "
@@ -705,6 +707,7 @@ def roi_filter_by_size(
         StepArtifact(
             name="eit_data",
             artifact_type="eit_pixel_signal",
+            quantity="impedance",
             default_context_key="filtered_eit",
             description="EIT pixel signal; it gives the number of rows and columns of the mask.",
         ),

@@ -94,9 +94,41 @@ function markStale(id){
 }
 
 // ---- checks ----
+// the quantity (a category name, for example "impedance") of an input or
+// output of a step in the registry, or null when the port has none
+function portQuantity(n, side, port){
+  const info = STEP_INFO[n.op];
+  const list = info ? (side==='in' ? info.ins : info.outs) : [];
+  const p = list.find(([name])=>name===port);
+  return (p && p[2]) || null;
+}
+// true when `category` is `group` or a category under it in the category
+// tree (m3resp.data.categories.is_category)
+function isCategory(category, group){
+  for(let c = category; c; c = CATEGORY_PARENTS[c]){
+    if(c===group) return true;
+  }
+  return false;
+}
+// a warning for each linked input that gets another quantity than it needs;
+// the same check as the quantity_mismatch warning of validate_workflow
+function quantityProblems(n){
+  const out = [];
+  EDGES.filter(e=>e.dst===n.id && e.key!=='session').forEach(e=>{
+    const src = NODES.find(x=>x.id===e.src);
+    const needs = portQuantity(n, 'in', e.key);
+    const holds = src && portQuantity(src, 'out', e.srcKey || e.key);
+    if(needs && holds && !isCategory(holds, needs)){
+      out.push({node:n.id, sev:'warn', code:'quantity_mismatch',
+        msg:`input <code>${e.key}</code> needs ${needs} data, but <code>${e.srcKey || e.key}</code> from <b>${e.src}</b> holds ${holds} data.`});
+    }
+  });
+  return out;
+}
 // problems of one step: a step (other than a loading step, which reads the
 // working window of 1 · Prepare) needs at least one linked input besides the
-// session; some steps also give a known warning
+// session; a linked input must get the quantity it needs; some steps also
+// give a known warning
 function checkNode(n){
   const out = [];
   const ins = n.ins.filter(([name])=>name!=='session');
@@ -104,6 +136,7 @@ function checkNode(n){
     out.push({node:n.id, sev:'error', code:'missing_binding',
       msg:`no input is linked; it needs ${ins.map(([name])=>`<code>${name}</code>`).join(' or ')}.`});
   }
+  out.push(...quantityProblems(n));
   const known = KNOWN_WARNINGS[n.id];
   if(known) out.push({node:n.id, sev:'warn', ...known});
   return out;

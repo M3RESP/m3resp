@@ -374,6 +374,7 @@ def find_occluded_breaths(
         StepArtifact(
             name="pressure_baseline",
             artifact_type="signal_array",
+            quantity="airway_pressure",
             unit="cmH2O",
             description="Moving baseline of the airway pressure, one value per sample.",
         ),
@@ -531,6 +532,7 @@ def pocc_intervals(
         StepArtifact(
             name="pressure_baseline",
             artifact_type="signal_array",
+            quantity="airway_pressure",
             unit="cmH2O",
             description="Moving pressure baseline from 'ventilator.pocc_intervals', so both steps measure against the same baseline.",
         ),

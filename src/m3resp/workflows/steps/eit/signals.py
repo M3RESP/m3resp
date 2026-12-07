@@ -55,6 +55,7 @@ from ._shared import (
         StepArtifact(
             name="signal",
             artifact_type="eit_pixel_signal",
+            quantity="impedance",
             default_context_key="filtered_eit",
             description="Filtered pixel impedance to sum.",
         ),
@@ -63,6 +64,7 @@ from ._shared import (
         StepArtifact(
             name="global_impedance",
             artifact_type="eit_impedance_waveform",
+            quantity="impedance",
             description="Global impedance: the sum of all pixels, with no mask, as a Signal.",
         ),
     ),
@@ -181,6 +183,7 @@ def _impedance_in_mask(
 _PIXEL_SIGNAL_TO_SUM = StepArtifact(
     name="signal",
     artifact_type="eit_pixel_signal",
+    quantity="impedance",
     default_context_key="filtered_eit",
     description="Filtered pixel impedance to sum.",
 )
@@ -217,6 +220,7 @@ _PIXEL_SIGNAL_TO_SUM = StepArtifact(
         StepArtifact(
             name="regional_impedance",
             artifact_type="eit_impedance_waveform",
+            quantity="impedance",
             description="Regional impedance: the sum of the pixels inside the mask, as a Signal.",
         ),
     ),
@@ -287,6 +291,7 @@ def regional_impedance(
         StepArtifact(
             name="functional_impedance",
             artifact_type="eit_impedance_waveform",
+            quantity="impedance",
             description="Functional impedance: the sum of the pixels inside the functional lung space, as a Signal.",
         ),
     ),
@@ -337,6 +342,7 @@ def functional_impedance(
         StepArtifact(
             name="signal",
             artifact_type="eit_impedance_waveform",
+            quantity="impedance",
             default_context_key="detection_signal",
             description="Impedance waveform (typically the detection-window slice) to detect breaths on.",
         ),
@@ -463,6 +469,7 @@ def normalize_breaths(
         StepArtifact(
             name="signal",
             artifact_type="eit_impedance_waveform",
+            quantity="impedance",
             default_context_key="global_impedance",
             description="Impedance waveform (global, or regional from an ROI) to compute TIV on.",
         ),
@@ -571,6 +578,7 @@ def continuous_tiv(
         StepArtifact(
             name="signal",
             artifact_type="eit_impedance_waveform",
+            quantity="impedance",
             default_context_key="global_impedance",
             description="Impedance waveform (global, or regional from an ROI) to compute EELI on.",
         ),

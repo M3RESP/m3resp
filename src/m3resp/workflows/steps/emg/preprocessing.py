@@ -222,6 +222,7 @@ def select_channel(session: M3Session, *, channel: int | None = None) -> dict[st
         StepArtifact(
             name="notch_filtered_signal",
             artifact_type="signal",
+            quantity="electrical_potential",
             description="Native Signal wrapping the notch-filtered EMG.",
         ),
     ),
@@ -347,6 +348,7 @@ def notch_filter(
         StepArtifact(
             name="bandpass_filtered_signal",
             artifact_type="signal",
+            quantity="electrical_potential",
             description="Native Signal wrapping the band-passed EMG.",
         ),
     ),
@@ -478,6 +480,7 @@ def bandpass_filter(
         StepArtifact(
             name="envelope_signal",
             artifact_type="signal",
+            quantity="electrical_potential",
             description="Native Signal wrapping the envelope.",
         ),
     ),

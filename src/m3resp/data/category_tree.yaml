@@ -1,0 +1,113 @@
+# The tree of physical quantities for Signal.category (and the category of
+# parameter results, pixel maps and quality flags).
+#
+# Each name is a category. A name that holds a list is a group: the categories
+# in the list are part of it, at any depth. For example, `plateau_pressure` is
+# part of `airway_pressure`, and through it part of `pressure`.
+# m3resp.data.categories reads this file.
+#
+# Provenance: derived from eitprocessing/config/categories-compact.yaml
+# (https://github.com/EIT-ALIVE/eitprocessing, version 1.8.7),
+# Copyright (c) Netherlands eScience Center and Erasmus MC,
+# Apache License, Version 2.0.
+# Modified for M3RESP: names written in lower case with underscores; new
+# categories electrical_potential and esophageal_pressure; "expiratoory time"
+# spelled expiratory_time. Full attribution notice: see top-level NOTICE.md.
+
+- physical_measurement:
+  - gas_content:
+    - partial_pressure:
+      - partial_pressure_of_carbon_dioxide
+      - end_tidal_partial_pressure_of_carbon_dioxide
+    - gas_percentage:
+      - fraction_inspired_oxygen
+      - carbon_dioxide_percentage
+      - end_tidal_carbon_dioxide_percentage
+  - pressure:
+    - pressure_relative_to_atmospheric_pressure:
+      - airway_pressure:
+        - p0.1
+        - mean_airway_pressure
+        - plateau_pressure
+        - positive_end_expiratory_pressure:
+          - total_positive_end_expiratory_pressure
+          - intrinsic_positive_end_expiratory_pressure
+        - peak_inspiratory_pressure
+        - negative_inspiratory_pressure
+      - esophageal_pressure
+      - gastric_pressure
+      - pleural_pressure
+    - relative_pressure:
+      - transpulmonary_pressure
+      - transdiaphragmatic_pressure
+    - pressure_difference
+  - impedance:
+    - absolute_impedance
+    - relative_impedance
+    - impedance_difference
+  - electrical_potential
+  - volume:
+    - absolute_volume:
+      - end_expiratory_lung_volume
+      - end_inspiratory_lung_volume
+      - functional_residual_capacity
+      - dead_space_volume
+    - volume_difference:
+      - tidal_volume:
+        - inspiratory_tidal_volume:
+          - mandatory_inspiratory_tidal_volume
+          - spontaneous_inspiratory_tidal_volume
+        - expiratory_tidal_volume:
+          - mandatory_expiratory_tidal_volume
+          - spontaneous_expiratory_tidal_volume
+        - mean_of_inspiratory_and_expiratory_tidal_volume
+        - mandatory_tidal_volume
+        - spontaneous_tidal_volume
+      - change_in_end_expiratory_lung_volume
+      - trapped_volume
+    - minute_volume:
+      - mandatory_minute_volume
+      - spontaneous_minute_volume
+      - leak_minute_volume
+  - flow:
+    - airflow
+    - bloodflow:
+      - cardiac_output
+    - gas_flow:
+      - carbon_dioxide_flow
+  - compliance:
+    - lung_compliance
+    - thoracic_wall_compliance
+  - elastance:
+    - lung_elastance
+    - thoracic_wall_elastance
+  - resistance:
+    - airway_resistance
+  - duration:
+    - inspiratory_time:
+      - spontaneous_inspiratory_time
+      - mandatory_inspiratory_time
+    - expiratory_time:
+      - mandatory_expiratory_time
+      - spontaneous_expiratory_time
+    - time_at_low_pressure
+  - rate:
+    - respiratory_rate:
+      - mandatory_respiratory_rate
+      - spontaneous_respiratory_rate
+    - heart_rate
+  - temperature:
+    - airway_temperature
+  - time_constant
+- calculated_value:
+  - index:
+    - rapid_shallow_breathing_index
+  - ratio:
+    - leak_percentage
+    - percentage_of_spontaneous_minute_volume
+    - inspiratory_to_expiratory_ratio:
+      - spontaneous_inspiratory_to_expiratory_ratio
+      - mandatory_inspiratory_to_expiratory_ratio
+    - percentage_dead_space_of_expiratory_tidal_volume
+    - ratio_between_upper_20%_pressure_range_and_total_dynamic_compliance
+- other

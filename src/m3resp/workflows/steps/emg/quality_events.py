@@ -367,6 +367,7 @@ def evaluate_event_timing(
         StepArtifact(
             name="ventilator_respiratory_rate",
             artifact_type="scalar_metric",
+            quantity="respiratory_rate",
             unit="breaths/min",
             description="Ventilator-derived respiratory rate from 'ventilator.respiratory_rate'.",
         ),

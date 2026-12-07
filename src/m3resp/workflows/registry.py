@@ -28,6 +28,7 @@ from inspect import Parameter, signature
 from typing import Any, Literal
 
 from m3resp.core.exceptions import StepMetadataError, UnknownStepError
+from m3resp.data.categories import normalize_category
 from m3resp.workflows.lifecycle import optional_package_version
 
 # A step callable receives bound keyword arguments and returns a mapping of
@@ -141,6 +142,12 @@ class StepArtifact:
     #: True for a temporary upstream/adapter object that a GUI leaves out of
     #: its results by default.
     compatibility_only: bool = False
+    #: The physical quantity, a category of `m3resp.data.categories`, for
+    #: example ``"impedance"`` or ``"pressure"``. On an input it is the
+    #: quantity the step needs: a connected value of another quantity gives a
+    #: warning. On an output it is the quantity the step makes. None for any
+    #: quantity.
+    quantity: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -154,6 +161,7 @@ class StepArtifact:
             "shape_hint": self.shape_hint,
             "public": self.public,
             "compatibility_only": self.compatibility_only,
+            "quantity": self.quantity,
         }
 
 
@@ -624,6 +632,16 @@ def _validate_artifacts(
             )
             raise StepMetadataError(msg)
         seen.add(artifact.name)
+        if (
+            artifact.quantity is not None
+            and normalize_category(artifact.quantity) != artifact.quantity
+        ):
+            msg = (
+                f"Step '{step_name}' gives {field_name} entry '{artifact.name}' "
+                f"the quantity {artifact.quantity!r}, which is not a category "
+                "name of m3resp.data.categories."
+            )
+            raise StepMetadataError(msg)
 
 
 def _validate_json_safe(definition: StepDefinition) -> None:

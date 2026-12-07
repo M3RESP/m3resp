@@ -7,8 +7,9 @@ import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from m3resp.core.exceptions import M3RespWarning, WorkflowSpecError
+from m3resp.core.exceptions import M3RespWarning, QuantityWarning, WorkflowSpecError
 from m3resp.core.session import M3Session
+from m3resp.data.categories import category_path, is_category
 from m3resp.workflows.context import (
     RESOLVED_OUTPUT_DIR_KEY,
     SESSION_KEY,
@@ -163,6 +164,7 @@ def run_workflow(
         try:
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter("always")
+                _warn_for_input_quantities(compiled_step, kwargs)
                 result = definition.func(**kwargs)
                 if result is None:
                     result = {}
@@ -307,6 +309,43 @@ def _record_processing_step(ctx: WorkflowContext, record: StepExecutionRecord) -
         status=record.status,
         optional_package_versions=dict(record.optional_package_versions),
     )
+
+
+def _warn_for_input_quantities(
+    compiled_step: CompiledStep, kwargs: dict[str, Any]
+) -> None:
+    """Warn when an input value holds another quantity than the step needs.
+
+    The check reads the ``category`` of each input value (a ``Signal``,
+    ``PixelMap``, ``ParameterResult`` or a list of these) for the inputs
+    that have a ``quantity``. A category outside the category tree gives no
+    warning.
+
+    Warns:
+        QuantityWarning: When a category in the tree is not the quantity of
+            the input and not a category under it.
+    """
+
+    for artifact in compiled_step.input_artifacts:
+        if artifact.quantity is None or artifact.name not in kwargs:
+            continue
+        value = kwargs[artifact.name]
+        items = value if isinstance(value, list | tuple) else [value]
+        for item in items:
+            category = getattr(item, "category", None)
+            if not isinstance(category, str) or not category_path(category):
+                continue
+            if is_category(category, artifact.quantity):
+                continue
+            name = getattr(item, "name", None)
+            label = f"{name!r}" if name else "the value"
+            warnings.warn(
+                f"Step '{compiled_step.operation_id}' input '{artifact.name}' "
+                f"needs {artifact.quantity} data, but {label} holds {category} "
+                "data. The step runs; check that the right signal is connected.",
+                QuantityWarning,
+                stacklevel=2,
+            )
 
 
 def _bind_compiled_arguments(
