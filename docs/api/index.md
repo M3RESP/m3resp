@@ -27,6 +27,7 @@ An `M3Session` holds the recordings and the results of one analysis. The presets
    m3resp.run_spec
    m3resp.available_steps
    m3resp.register_step
+   m3resp.workflows.Setting
    m3resp.workflows.WorkflowSpec
    m3resp.workflows.StepSpec
    m3resp.workflows.ValidationReport

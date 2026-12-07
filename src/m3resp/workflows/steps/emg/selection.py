@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
 
 from m3resp.core.session import M3Session
-from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
+from m3resp.workflows.registry import StepArtifact, register_step
 from m3resp.workflows.steps._per_breath import extremum_sample_index
 
 from ._shared import _SESSION_ARTIFACT, _upstream_metadata
@@ -35,7 +36,6 @@ _FEATURE_KEYS = (
         **{key: key for key in _FEATURE_KEYS},
     },
     optional_reads=("start_indices", "end_indices", *_FEATURE_KEYS),
-    writes=("valid_breaths",),
     summary="Keep only the EMG breaths that passed chosen quality checks.",
     description="Remove the EMG breaths that failed any of the chosen per-breath quality checks, and return the remaining breaths with their onsets, offsets and features. The original per-breath outputs are left unchanged. Comparable to ReSurfEMG's PeaksSet.sanitize, but the checks that decide are named explicitly.",
     category="quality",
@@ -67,14 +67,6 @@ _FEATURE_KEYS = (
             for key in _FEATURE_KEYS
         ),
     ),
-    parameters=(
-        StepParameter(
-            name="flag_names",
-            value_type="list",
-            default=("start_end_validity",),
-            description="Names of the per-breath EMG quality flags that decide. A breath is removed if any of them failed for it. For example 'start_end_validity', 'evaluate_bell_curve_error', 'snr_pseudo'.",
-        ),
-    ),
     output_artifacts=(
         StepArtifact(
             name="valid_breaths",
@@ -95,7 +87,7 @@ def remove_invalid_breaths(
     amplitude: Any = None,
     time_product: Any = None,
     area_under_baseline: Any = None,
-    flag_names: Any = ("start_end_validity",),
+    flag_names: Sequence[str] = ("start_end_validity",),
 ) -> dict[str, Any]:
     """Remove EMG breaths that do not pass the selected quality checks.
 
@@ -118,8 +110,9 @@ def remove_invalid_breaths(
         area_under_baseline: Optional pair of per-breath arrays containing
             areas in envelope units times seconds and reference signal
             nadir values in envelope units.
-        flag_names: Names of the quality checks used to decide which breaths
-            to keep; must contain at least one name.
+        flag_names (Sequence[str]): Names of the per-breath EMG quality flags that
+            decide. A breath is removed if any of them failed for it. For example
+            'start_end_validity', 'evaluate_bell_curve_error', 'snr_pseudo'.
 
     Returns:
         dict[str, Any]: A ``valid_breaths`` mapping containing original zero-based

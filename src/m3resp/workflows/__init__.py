@@ -42,6 +42,7 @@ from m3resp.workflows.registry import (
 )
 from m3resp.workflows.service import WorkflowService, summarize_workflow_result
 from m3resp.workflows.spec import StepSpec, WorkflowSpec, load_spec
+from m3resp.workflows.step_settings import Setting
 
 __all__ = [
     "RESOLVED_OUTPUT_DIR_KEY",
@@ -53,6 +54,7 @@ __all__ = [
     "CompiledWorkflow",
     "Diagnostic",
     "ExecutionContext",
+    "Setting",
     "StepDefinition",
     "StepExecutionRecord",
     "StepSpec",

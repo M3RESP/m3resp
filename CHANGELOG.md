@@ -41,6 +41,17 @@
 
 ## Unreleased
 
+### Step settings in the step function
+
+The settings of a step come from its function. The argument gives the name, the type and the default. The `Args:` entry of the docstring gives the description. The new `m3resp.workflows.Setting` marker gives the unit, the limits, the path kind and the "advanced" flag. See the how-to "How to add a step of your own".
+
+- `register_step` reads the settings from the function when `parameters` is not given, and takes `writes` from the names of `output_artifacts` when `writes` is not given. A setting without a type, or of type `Any`, gives an error.
+- `register_step(parameters_reviewed=...)` and `StepInfo.parameters_reviewed` are removed.
+- `eit.continuous_tiv`: `tiv_method` is a setting with choices (`"choice"`) in the step description, as in `eit.pixel_tiv`.
+- `emg.detect_breaths` has its own `variant` argument.
+- Two defaults of the step functions now match the workflow default: `ventilator.detect_breaths(breath_width_seconds=0.5)` (was 0.25 s in a direct Python call) and `emg.ecg_detect_peaks(peak_distance_seconds=None)` (was 0.33 s).
+- New type `GeometricRegion` in `m3resp.eit.roi`, with the 12 region names of `GEOMETRIC_REGIONS`.
+
 ### Changed default settings for a group of analyses
 
 A defaults file lists the step settings that get another default value, for example for all analyses of one study group. Every other setting keeps the default of M3Resp. See the how-to "How to change the default settings".

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 from m3resp.processing.metrics import (
     amplitude_at_peaks,
@@ -18,7 +18,8 @@ from m3resp.processing.metrics import (
 from m3resp.processing.metrics import (
     time_to_peak as _time_to_peak,
 )
-from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
+from m3resp.workflows.registry import StepArtifact, register_step
+from m3resp.workflows.step_settings import Setting
 
 from ._shared import require_envelope
 
@@ -30,12 +31,10 @@ from ._shared import require_envelope
         "start_indices": "start_indices",
         "end_indices": "end_indices",
     },
-    writes=("time_to_peak",),
     summary="Compute EMG breath time-to-peak.",
     description="Compute the time from breath onset to peak for each detected breath.",
     category="features",
     modality="emg",
-    parameters_reviewed=True,
     input_artifacts=(
         StepArtifact(
             name="processed_emg",
@@ -67,6 +66,16 @@ def time_to_peak(
     start_indices: Any,
     end_indices: Any,
 ) -> dict[str, Any]:
+    """Compute EMG breath time-to-peak.
+
+    Args:
+        processed_emg (Any): Processed EMG bundle supplying the envelope and 'fs'.
+        start_indices (Any): Breath onset indices.
+        end_indices (Any): Breath offset indices.
+
+    Returns:
+        dict[str, Any]: The output ``time_to_peak``.
+    """
 
     envelope = require_envelope(processed_emg, "emg.time_to_peak")
     absolute_times, percent_times = _time_to_peak(envelope, start_indices, end_indices)
@@ -80,12 +89,10 @@ def time_to_peak(
         "start_indices": "start_indices",
         "end_indices": "end_indices",
     },
-    writes=("pseudo_slope",),
     summary="Compute EMG breath pseudo-slope.",
     description="Compute the pseudo-slope (rise rate) of the envelope for each detected breath.",
     category="features",
     modality="emg",
-    parameters_reviewed=True,
     input_artifacts=(
         StepArtifact(
             name="processed_emg",
@@ -116,6 +123,16 @@ def pseudo_slope(
     start_indices: Any,
     end_indices: Any,
 ) -> dict[str, Any]:
+    """Compute EMG breath pseudo-slope.
+
+    Args:
+        processed_emg (Any): Processed EMG bundle supplying the envelope.
+        start_indices (Any): Breath onset indices.
+        end_indices (Any): Breath offset indices.
+
+    Returns:
+        dict[str, Any]: The output ``pseudo_slope``.
+    """
 
     envelope = require_envelope(processed_emg, "emg.pseudo_slope")
     result = _pseudo_slope(envelope, start_indices, end_indices)
@@ -129,12 +146,10 @@ def pseudo_slope(
         "peak_indices": "peak_indices",
         "baseline": "baseline",
     },
-    writes=("amplitude",),
     summary="Compute EMG breath amplitude above baseline.",
     description="Compute the envelope amplitude above baseline at each breath peak.",
     category="features",
     modality="emg",
-    parameters_reviewed=True,
     input_artifacts=(
         StepArtifact(
             name="processed_emg",
@@ -162,6 +177,16 @@ def pseudo_slope(
     ),
 )
 def amplitude(processed_emg: Any, peak_indices: Any, baseline: Any) -> dict[str, Any]:
+    """Compute EMG breath amplitude above baseline.
+
+    Args:
+        processed_emg (Any): Processed EMG bundle supplying the envelope.
+        peak_indices (Any): Breath peak indices.
+        baseline (Any): Baseline from 'emg.moving_baseline' or 'emg.slopesum_baseline'.
+
+    Returns:
+        dict[str, Any]: The output ``amplitude``.
+    """
 
     envelope = require_envelope(processed_emg, "emg.amplitude")
     return {"amplitude": amplitude_at_peaks(envelope, peak_indices, baseline)}
@@ -175,12 +200,10 @@ def amplitude(processed_emg: Any, peak_indices: Any, baseline: Any) -> dict[str,
         "end_indices": "end_indices",
         "baseline": "baseline",
     },
-    writes=("time_product",),
     summary="Compute EMG breath time-product (area above baseline).",
     description="Integrate the envelope above baseline over each breath's onset/offset window.",
     category="features",
     modality="emg",
-    parameters_reviewed=True,
     input_artifacts=(
         StepArtifact(
             name="processed_emg",
@@ -218,6 +241,17 @@ def time_product(
     end_indices: Any,
     baseline: Any,
 ) -> dict[str, Any]:
+    """Compute EMG breath time-product (area above baseline).
+
+    Args:
+        processed_emg (Any): Processed EMG bundle supplying the envelope and 'fs'.
+        start_indices (Any): Breath onset indices.
+        end_indices (Any): Breath offset indices.
+        baseline (Any): Baseline from 'emg.moving_baseline' or 'emg.slopesum_baseline'.
+
+    Returns:
+        dict[str, Any]: The output ``time_product``.
+    """
 
     envelope = require_envelope(processed_emg, "emg.time_product")
     fs = float(processed_emg["fs"])
@@ -234,7 +268,6 @@ def time_product(
         "end_indices": "end_indices",
         "baseline": "baseline",
     },
-    writes=("area_under_baseline",),
     summary="Compute EMG area under baseline around each breath peak.",
     description="Compute the area of the envelope that dips under baseline within a window around each breath peak.",
     category="features",
@@ -267,16 +300,6 @@ def time_product(
             description="Baseline from 'emg.moving_baseline' or 'emg.slopesum_baseline'.",
         ),
     ),
-    parameters=(
-        StepParameter(
-            name="window_seconds",
-            value_type="number",
-            default=5.0,
-            unit="s",
-            minimum=0,
-            description="Window around each peak searched for under-baseline area.",
-        ),
-    ),
     output_artifacts=(
         StepArtifact(
             name="area_under_baseline",
@@ -292,8 +315,22 @@ def area_under_baseline(
     end_indices: Any,
     baseline: Any,
     *,
-    window_seconds: float = 5.0,
+    window_seconds: Annotated[float, Setting(unit="s", minimum=0)] = 5.0,
 ) -> dict[str, Any]:
+    """Compute EMG area under baseline around each breath peak.
+
+    Args:
+        processed_emg (Any): Processed EMG bundle supplying the envelope and 'fs'.
+        peak_indices (Any): Breath peak indices.
+        start_indices (Any): Breath onset indices.
+        end_indices (Any): Breath offset indices.
+        baseline (Any): Baseline from 'emg.moving_baseline' or 'emg.slopesum_baseline'.
+        window_seconds (float): Window around each peak searched for under-baseline
+            area.
+
+    Returns:
+        dict[str, Any]: The output ``area_under_baseline``.
+    """
 
     envelope = require_envelope(processed_emg, "emg.area_under_baseline")
     fs = float(processed_emg["fs"])
@@ -313,12 +350,10 @@ def area_under_baseline(
 @register_step(
     "emg.respiratory_rate",
     reads={"peak_indices": "peak_indices", "processed_emg": "processed_emg"},
-    writes=("respiratory_rate",),
     summary="Compute respiratory rate from detected EMG breath peaks.",
     description="Compute respiratory rate from the detected EMG breath peak indices.",
     category="parameters",
     modality="emg",
-    parameters_reviewed=True,
     input_artifacts=(
         StepArtifact(
             name="peak_indices",
@@ -340,35 +375,30 @@ def area_under_baseline(
             description="EMG-derived respiratory rate.",
         ),
     ),
-    parameters=(
-        StepParameter(
-            name="outlier_percentile",
-            value_type="number",
-            required=False,
-            default=33.0,
-            minimum=0,
-            maximum=100,
-            description="Percentile of the breath-to-breath rates that sets the outlier limit.",
-            advanced=True,
-        ),
-        StepParameter(
-            name="outlier_factor",
-            value_type="number",
-            required=False,
-            default=3.0,
-            minimum=0,
-            description="A breath-to-breath rate above this factor times the percentile is an outlier and is left out of the median.",
-            advanced=True,
-        ),
-    ),
 )
 def respiratory_rate(
     peak_indices: Any,
     processed_emg: Any,
     *,
-    outlier_percentile: float = 33.0,
-    outlier_factor: float = 3.0,
+    outlier_percentile: Annotated[
+        float, Setting(minimum=0, maximum=100, advanced=True)
+    ] = 33.0,
+    outlier_factor: Annotated[float, Setting(minimum=0, advanced=True)] = 3.0,
 ) -> dict[str, Any]:
+    """Compute respiratory rate from detected EMG breath peaks.
+
+    Args:
+        peak_indices (Any): Breath peak indices.
+        processed_emg (Any): Processed EMG bundle supplying 'fs'.
+        outlier_percentile (float): Percentile of the breath-to-breath rates that sets
+            the outlier limit.
+        outlier_factor (float): A breath-to-breath rate above this factor times the
+            percentile is an outlier and is left out of the median.
+
+    Returns:
+        dict[str, Any]: The output ``respiratory_rate``.
+    """
+
     fs = float(processed_emg["fs"])
     return {
         "respiratory_rate": respiratory_rate_from_indices(

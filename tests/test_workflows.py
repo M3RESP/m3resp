@@ -28,7 +28,7 @@ def _temp_steps():
     created: list[str] = []
 
     @register_step("t.make", writes=("a",))
-    def _make(*, value: Any) -> dict[str, Any]:
+    def _make(*, value: float) -> dict[str, Any]:
         return {"a": value}
 
     @register_step("t.double", reads={"x": "a"}, writes=("result",))
@@ -43,7 +43,7 @@ def _temp_steps():
     def _no_output() -> None:
         return None
 
-    @register_step("t.falsy_output", writes=())
+    @register_step("t.falsy_output", writes=(), parameters=())
     def _falsy_output(*, value: Any) -> Any:
         return value
 

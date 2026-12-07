@@ -75,7 +75,7 @@ session
   The `M3Session` object of one analysis. It holds the loaded recordings, the signals, the breaths, the parameters, the quality flags and the provenance.
 
 setting
-  One value that controls a {term}`step`, for example `low_pass_hz: 500.0`. In a workflow file, the settings of a step are under `with:`. In code, a `StepParameter` describes each setting.
+  One value that controls a {term}`step`, for example `low_pass_hz: 500.0`. In a workflow file, the settings of a step are under `with:`. In code, each setting is an argument of the step function, and a `StepParameter` describes it.
 
 signal
   One series of values over time, with a {term}`sampling rate` and a unit. Examples are the global impedance of an EIT recording and the envelope of one EMG channel. A signal also tells its modality, its channel and its processing state: `"raw"`, `"intermediate"`, `"processed"` or `"derived"`. In code, a signal is a `Signal`.

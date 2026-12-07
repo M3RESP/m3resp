@@ -96,6 +96,7 @@ def test_emg_detect_breaths_passes_the_peak_settings():
         "min_breath_width_seconds": 0.3,
         "distance_seconds": 0.8,
         "prominence_factor": 0.7,
+        "variant": None,
     }
 
 

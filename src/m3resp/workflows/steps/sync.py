@@ -25,19 +25,19 @@ Run ``sync.estimate_offset`` *after* the ``*.load`` steps but *before*
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Annotated, Any, Literal
 
 from m3resp.core.session import M3Session
 from m3resp.modalities.names import VENTILATOR, normalize_modality
 from m3resp.synchronization.offset_estimation import estimate_sync_offset
-from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
+from m3resp.workflows.registry import StepArtifact, register_step
+from m3resp.workflows.step_settings import Setting
 
 
 @register_step(
     "sync.raw_modalities",
     aliases=("session.sync_raw",),
     reads={"session": "session"},
-    writes=("sync_summary",),
     summary="Set each recording's start time on a shared clock, from a manual offset.",
     description=(
         "Direct cross-modality session operation: stores a start time per "
@@ -60,39 +60,6 @@ from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
             public=False,
         ),
     ),
-    parameters=(
-        StepParameter(
-            name="method",
-            value_type="choice",
-            default="manual_offset",
-            choices=("manual_offset",),
-            description=(
-                "Synchronization method. Only 'manual_offset' is currently "
-                "supported; other values raise ValueError."
-            ),
-        ),
-        StepParameter(
-            name="offset_seconds",
-            value_type="number",
-            default=0.0,
-            unit="s",
-            description=(
-                "Offset applied to each modality, relative to "
-                "'reference_modality'. Also accepts a mapping of "
-                "{modality: offset_seconds} for per-modality offsets."
-            ),
-        ),
-        StepParameter(
-            name="reference_modality",
-            value_type="string",
-            required=False,
-            default=None,
-            description=(
-                "Modality whose offset is held at zero; others shift relative "
-                "to it. Defaults to the adapter's own resolution rule when unset."
-            ),
-        ),
-    ),
     output_artifacts=(
         StepArtifact(
             name="sync_summary",
@@ -104,10 +71,27 @@ from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
 def raw_modalities(
     session: M3Session,
     *,
-    method: str = "manual_offset",
-    offset_seconds: float | Mapping[str, float] = 0.0,
+    method: Literal["manual_offset"] = "manual_offset",
+    offset_seconds: Annotated[float | Mapping[str, float], Setting(unit="s")] = 0.0,
     reference_modality: str | None = None,
 ) -> dict[str, Any]:
+    """Set each recording's start time on a shared clock, from a manual offset.
+
+    Args:
+        session (M3Session): The session of the workflow.
+        method (str): Synchronization method. Only 'manual_offset' is currently
+            supported; other values raise ValueError.
+        offset_seconds (float | Mapping[str, float]): Offset applied to each modality,
+            relative to 'reference_modality'. Also accepts a mapping of {modality:
+            offset_seconds} for per-modality offsets.
+        reference_modality (str | None): Modality whose offset is held at zero; others
+            shift relative to it. Defaults to the adapter's own resolution rule when
+            unset.
+
+    Returns:
+        dict[str, Any]: The output ``sync_summary``.
+    """
+
     summary = session.synchronize_raw_modalities(
         method=method,
         offset_seconds=offset_seconds,
@@ -119,7 +103,6 @@ def raw_modalities(
 @register_step(
     "sync.skip",
     reads={"session": "session"},
-    writes=("skipped_recordings",),
     summary="Use the recordings as they are, without synchronizing them.",
     description=(
         "For recordings that really did start at the same moment, e.g. when "
@@ -132,7 +115,6 @@ def raw_modalities(
     session_reads=("session.raw",),
     session_writes=("session.clock",),
     # Nothing to tune: it only records a choice.
-    parameters_reviewed=True,
     input_artifacts=(
         StepArtifact(
             name="session",
@@ -151,13 +133,21 @@ def raw_modalities(
     ),
 )
 def skip(session: M3Session) -> dict[str, Any]:
+    """Use the recordings as they are, without synchronizing them.
+
+    Args:
+        session (M3Session): The session of the workflow.
+
+    Returns:
+        dict[str, Any]: The output ``skipped_recordings``.
+    """
+
     return {"skipped_recordings": session.skip_synchronization()}
 
 
 @register_step(
     "sync.estimate_offset",
     reads={"session": "session"},
-    writes=("estimated_offset_seconds", "offset_estimation"),
     summary="Return a manually supplied EIT-to-Biopac time offset.",
     description=(
         "Return a manually supplied constant time offset. There is no "
@@ -179,26 +169,6 @@ def skip(session: M3Session) -> dict[str, Any]:
             public=False,
         ),
     ),
-    parameters=(
-        StepParameter(
-            name="method",
-            value_type="choice",
-            default="manual",
-            choices=("manual",),
-            description=(
-                "'manual': return manual_offset_seconds unchanged. The only "
-                "supported method - there is no robust general-purpose "
-                "automatic sync."
-            ),
-        ),
-        StepParameter(
-            name="manual_offset_seconds",
-            value_type="number",
-            default=0.0,
-            unit="s",
-            description="The offset to use, supplied manually.",
-        ),
-    ),
     output_artifacts=(
         StepArtifact(
             name="estimated_offset_seconds",
@@ -216,14 +186,24 @@ def skip(session: M3Session) -> dict[str, Any]:
 def estimate_offset(
     session: M3Session,
     *,
-    method: str = "manual",
-    manual_offset_seconds: float = 0.0,
+    method: Literal["manual"] = "manual",
+    manual_offset_seconds: Annotated[float, Setting(unit="s")] = 0.0,
 ) -> dict[str, Any]:
     """Return the manually supplied sync offset and record it for provenance.
 
     Writes two context artifacts: ``estimated_offset_seconds`` (a float, ready to
     bind onto ``sync.raw_modalities``'s ``offset_seconds``) and ``offset_estimation``
     (a JSON-friendly summary, for provenance/QA).
+
+    Args:
+        session (M3Session): The session of the workflow.
+        method (str): 'manual': return manual_offset_seconds unchanged. The only
+            supported method - there is no robust general-purpose automatic sync.
+        manual_offset_seconds (float): The offset to use, supplied manually.
+
+    Returns:
+        dict[str, Any]: The outputs ``estimated_offset_seconds`` and
+            ``offset_estimation``.
     """
 
     result = estimate_sync_offset(
@@ -249,7 +229,6 @@ def estimate_offset(
         "session": "session",
         "offset_seconds": "estimated_offset_seconds",
     },
-    writes=("sync_summary",),
     summary="Apply an estimated EIT-to-source offset to the raw modalities.",
     description=(
         "Put source-clock recordings on the target modality's clock, using "
@@ -279,20 +258,6 @@ def estimate_offset(
             description="Estimated target-clock-t0-on-source-clock offset, as written by 'sync.estimate_offset'.",
         ),
     ),
-    parameters=(
-        StepParameter(
-            name="target_modality",
-            value_type="string",
-            default="eit",
-            description="Modality whose start time is zero; every source modality is placed relative to it.",
-        ),
-        StepParameter(
-            name="source_modalities",
-            value_type="list",
-            default=("emg", VENTILATOR),
-            description="Modalities whose start time is the negative estimated offset. Must not include 'target_modality'.",
-        ),
-    ),
     output_artifacts=(
         StepArtifact(
             name="sync_summary",
@@ -313,6 +278,18 @@ def apply_estimated_offset(
     ``sync.estimate_offset`` reports where target ``t=0`` falls on the source
     clock. Each source recording therefore starts at the negative estimate on
     the target clock, with the target modality starting at zero.
+
+    Args:
+        session (M3Session): The session of the workflow.
+        offset_seconds (float): Estimated target-clock-t0-on-source-clock offset, as
+            written by 'sync.estimate_offset'.
+        target_modality (str): Modality whose start time is zero; every source modality
+            is placed relative to it.
+        source_modalities (tuple[str, ...] | list[str]): Modalities whose start time is
+            the negative estimated offset. Must not include 'target_modality'.
+
+    Returns:
+        dict[str, Any]: The output ``sync_summary``.
     """
 
     target = normalize_modality(target_modality)

@@ -30,6 +30,7 @@ from typing import Any, Literal
 from m3resp.core.exceptions import StepMetadataError, UnknownStepError
 from m3resp.data.categories import normalize_category
 from m3resp.workflows.lifecycle import optional_package_version
+from m3resp.workflows.step_settings import settings_from_function
 
 # A step callable receives bound keyword arguments and returns a mapping of
 # {output_name: value}. ``None`` is treated as "no outputs".
@@ -186,11 +187,6 @@ class StepInfo:
     category: str | None = None
     #: Static (``with:``) parameter descriptions.
     parameters: tuple[StepParameter, ...] = ()
-    #: Whether someone has checked that ``parameters`` is complete, so that
-    #: an empty tuple means "has no static parameter" and not "not looked at
-    #: yet". Set automatically when ``parameters`` is non-empty; otherwise
-    #: set it with ``register_step(..., parameters_reviewed=True)``.
-    parameters_reviewed: bool = False
     #: Descriptions of the ``reads``/``requires`` context keys.
     input_artifacts: tuple[StepArtifact, ...] = ()
     #: Descriptions of the ``writes`` context keys.
@@ -287,13 +283,12 @@ def register_step(
     reads: Mapping[str, str | None] | None = None,
     optional_reads: tuple[str, ...] = (),
     one_of_reads: tuple[tuple[str, ...], ...] = (),
-    writes: tuple[str, ...] = (),
+    writes: tuple[str, ...] | None = None,
     replaces: tuple[str, ...] = (),
     requires: tuple[str, ...] = (),
     summary: str = "",
     description: str = "",
-    parameters: tuple[StepParameter, ...] = (),
-    parameters_reviewed: bool = False,
+    parameters: tuple[StepParameter, ...] | None = None,
     mutually_exclusive_parameters: tuple[tuple[str, ...], ...] = (),
     input_artifacts: tuple[StepArtifact, ...] = (),
     output_artifacts: tuple[StepArtifact, ...] = (),
@@ -321,14 +316,18 @@ def register_step(
         one_of_reads: Groups of names from optional_reads of which at least
             one must be present.
         writes: Output names returned by the step, renameable through ``out:``.
+            None gives the names of output_artifacts.
         replaces: Names from writes whose value replaces the value an earlier
             step wrote under the same context key.
         requires: Additional context keys required before execution.
         summary: Short description; defaults to the function docstring's first line.
         description: Longer description for step discovery.
         parameters: Static parameter descriptions, including units and limits.
-        parameters_reviewed: Whether an empty parameter list is confirmed complete.
-            Set to True automatically when parameter descriptions are supplied.
+            None reads them from the function: every argument that is not in
+            reads and not ``session`` is a setting, with the name, type,
+            default and ``Args:`` docstring entry of the argument and the
+            :class:`~m3resp.workflows.step_settings.Setting` marker on its
+            type.
         mutually_exclusive_parameters: Groups with at most one setting per invocation.
         input_artifacts: Descriptions of values read by the step.
         output_artifacts: Descriptions of values returned by the step.
@@ -401,7 +400,20 @@ def register_step(
                     f"{tuple(group)!r}; a group needs two or more names from "
                     "'optional_reads'."
                 )
-        unknown_replaces = set(replaces) - set(writes)
+        if writes is None:
+            step_writes = tuple(artifact.name for artifact in output_artifacts)
+        else:
+            step_writes = tuple(writes)
+        if parameters is None:
+            step_parameters = tuple(
+                StepParameter(**setting)
+                for setting in settings_from_function(
+                    func, step_name=name, inputs=reads or {}
+                )
+            )
+        else:
+            step_parameters = tuple(parameters)
+        unknown_replaces = set(replaces) - set(step_writes)
         if unknown_replaces:
             msg = (
                 f"Workflow step '{name}' declares replaces "
@@ -418,13 +430,12 @@ def register_step(
             reads=dict(reads or {}),
             optional_reads=tuple(optional_reads),
             one_of_reads=tuple(tuple(group) for group in one_of_reads),
-            writes=tuple(writes),
+            writes=step_writes,
             replaces=tuple(replaces),
             requires=tuple(requires),
             summary=summary or (func.__doc__ or "").strip().split("\n", 1)[0],
             description=description,
-            parameters=tuple(parameters),
-            parameters_reviewed=parameters_reviewed or bool(parameters),
+            parameters=step_parameters,
             mutually_exclusive_parameters=tuple(
                 tuple(group) for group in mutually_exclusive_parameters
             ),

@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 from m3resp.adapters.ventilator_adapter import (
     normalize_ventilator_breaths,
     ventilator_recording_name,
 )
 from m3resp.core.session import M3Session
-from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
+from m3resp.workflows.registry import StepArtifact, register_step
+from m3resp.workflows.step_settings import Setting
 
 from ._shared import (
     _SESSION_ARTIFACT,
@@ -24,7 +25,6 @@ from ._shared import (
         "ventilator_signals": "ventilator_signals",
         "session": "session",
     },
-    writes=("ventilator_breath_events",),
     summary="Normalize detected ventilator breath indices into session events.",
     description="Convert detected ventilator breath peak indices into native BreathEvents, store them on the session as 'ventilator_breaths' and give them as 'ventilator_breath_events'.",
     category="detection",
@@ -43,16 +43,6 @@ from ._shared import (
         ),
         _SESSION_ARTIFACT,
     ),
-    parameters=(
-        StepParameter(
-            name="breath_width_seconds",
-            value_type="number",
-            default=0.5,
-            unit="s",
-            minimum=0,
-            description="Assumed breath width used to derive start/end times around each peak.",
-        ),
-    ),
     output_artifacts=(
         StepArtifact(
             name="ventilator_breath_events",
@@ -66,7 +56,7 @@ def normalize_breaths(
     ventilator_signals: Any,
     session: M3Session,
     *,
-    breath_width_seconds: float = 0.5,
+    breath_width_seconds: Annotated[float, Setting(unit="s", minimum=0)] = 0.5,
 ) -> dict[str, Any]:
     """Store ventilator breath detections as session events.
 
@@ -76,10 +66,8 @@ def normalize_breaths(
         ventilator_signals (Any): Channel bundle supplying fs in Hz and a channel
             array whose length defines the recording duration.
         session (M3Session): Session receiving ventilator_breaths events.
-        breath_width_seconds (float): Total width of the window centered on a
-            sample-index detection. Defaults to 0.5 s. Windows are clipped to the
-            recording's bounds when its duration is available. Existing event
-            boundaries are retained.
+        breath_width_seconds (float): Assumed breath width used to derive start/end
+            times around each peak.
 
     Returns:
         dict[str, Any]: ``ventilator_breath_events``, the breaths stored by

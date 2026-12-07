@@ -50,6 +50,7 @@ Full attribution notice: see top-level NOTICE.md.
 from __future__ import annotations
 
 import re
+from typing import Literal, get_args
 
 import numpy as np
 
@@ -59,7 +60,7 @@ from m3resp.data import PixelMask
 METHOD = "m3resp.eit.roi.geometric_mask"
 
 #: The full names of the 12 regions, in the order of the table above.
-GEOMETRIC_REGIONS = (
+GeometricRegion = Literal[
     "ventral",
     "dorsal",
     "anatomical right",
@@ -72,7 +73,10 @@ GEOMETRIC_REGIONS = (
     "quadrant 2",
     "quadrant 3",
     "quadrant 4",
-)
+]
+
+#: The 12 region names of :data:`GeometricRegion`, as a tuple.
+GEOMETRIC_REGIONS: tuple[str, ...] = get_args(GeometricRegion)
 
 _SHORT_NAMES = {
     "V": "ventral",

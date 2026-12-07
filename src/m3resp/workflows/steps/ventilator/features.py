@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 from m3resp.processing.metrics import respiratory_rate_from_indices
-from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
+from m3resp.workflows.registry import StepArtifact, register_step
+from m3resp.workflows.step_settings import Setting
 
 
 @register_step(
@@ -15,12 +16,10 @@ from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
         "ventilator_breath_indices": "ventilator_breath_indices",
         "ventilator_signals": "ventilator_signals",
     },
-    writes=("ventilator_respiratory_rate",),
     summary="Compute respiratory rate from detected ventilator breaths.",
     description="Compute respiratory rate from the detected ventilator breath peak indices.",
     category="parameters",
     modality="ventilator",
-    parameters_reviewed=True,
     input_artifacts=(
         StepArtifact(
             name="ventilator_breath_indices",
@@ -42,35 +41,31 @@ from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
             description="Ventilator-derived respiratory rate.",
         ),
     ),
-    parameters=(
-        StepParameter(
-            name="outlier_percentile",
-            value_type="number",
-            required=False,
-            default=33.0,
-            minimum=0,
-            maximum=100,
-            description="Percentile of the breath-to-breath rates that sets the outlier limit.",
-            advanced=True,
-        ),
-        StepParameter(
-            name="outlier_factor",
-            value_type="number",
-            required=False,
-            default=3.0,
-            minimum=0,
-            description="A breath-to-breath rate above this factor times the percentile is an outlier and is left out of the median.",
-            advanced=True,
-        ),
-    ),
 )
 def respiratory_rate(
     ventilator_breath_indices: Any,
     ventilator_signals: Any,
     *,
-    outlier_percentile: float = 33.0,
-    outlier_factor: float = 3.0,
+    outlier_percentile: Annotated[
+        float, Setting(minimum=0, maximum=100, advanced=True)
+    ] = 33.0,
+    outlier_factor: Annotated[float, Setting(minimum=0, advanced=True)] = 3.0,
 ) -> dict[str, Any]:
+    """Compute respiratory rate from detected ventilator breaths.
+
+    Args:
+        ventilator_breath_indices (Any): Ventilator breath peak indices from
+            'ventilator.detect_breaths'.
+        ventilator_signals (Any): Ventilator channel bundle supplying 'fs'.
+        outlier_percentile (float): Percentile of the breath-to-breath rates that sets
+            the outlier limit.
+        outlier_factor (float): A breath-to-breath rate above this factor times the
+            percentile is an outlier and is left out of the median.
+
+    Returns:
+        dict[str, Any]: The output ``ventilator_respiratory_rate``.
+    """
+
     fs = float(ventilator_signals["fs"])
     return {
         "ventilator_respiratory_rate": respiratory_rate_from_indices(

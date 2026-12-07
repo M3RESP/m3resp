@@ -54,7 +54,6 @@ def _graph_test_steps():
     @register_step(
         "graph_test.produce",
         writes=("value",),
-        parameters_reviewed=True,
     )
     def _produce() -> dict[str, Any]:
         return {"value": 1}
@@ -63,7 +62,6 @@ def _graph_test_steps():
         "graph_test.consume",
         reads={"value": "value"},
         writes=("doubled",),
-        parameters_reviewed=True,
     )
     def _consume(value: Any) -> dict[str, Any]:
         return {"doubled": value * 2}
@@ -71,7 +69,6 @@ def _graph_test_steps():
     @register_step(
         "graph_test.session_writer",
         session_writes=("session.thing",),
-        parameters_reviewed=True,
     )
     def _session_writer() -> dict[str, Any]:
         return {}
@@ -79,7 +76,6 @@ def _graph_test_steps():
     @register_step(
         "graph_test.session_reader",
         session_reads=("session.thing",),
-        parameters_reviewed=True,
     )
     def _session_reader() -> dict[str, Any]:
         return {}
@@ -179,7 +175,6 @@ def test_spec_to_graph_suppresses_the_session_context_key(_graph_test_steps):
     @register_step(
         "graph_test.takes_session",
         reads={"session": "session"},
-        parameters_reviewed=True,
     )
     def _takes_session(session: Any) -> dict[str, Any]:
         return {}

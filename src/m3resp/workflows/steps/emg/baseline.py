@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 import numpy as np
 
 from m3resp.data import Signal
-from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
+from m3resp.workflows.registry import StepArtifact, register_step
+from m3resp.workflows.step_settings import Setting
 
 from ._shared import (
     _RESURFEMG,
@@ -26,7 +27,6 @@ if TYPE_CHECKING:
 @register_step(
     "emg.moving_baseline",
     reads={"session": "session", "processed_emg": "processed_emg"},
-    writes=("baseline", "baseline_signal"),
     summary="Compute a moving-percentile EMG baseline.",
     description="Compute a moving-percentile baseline of the EMG envelope via ReSurfEMG.moving_baseline.",
     category="baseline",
@@ -40,32 +40,6 @@ if TYPE_CHECKING:
             name="processed_emg",
             artifact_type="emg_processed_bundle",
             description="Processed EMG bundle supplying the envelope and 'fs'.",
-        ),
-    ),
-    parameters=(
-        StepParameter(
-            name="window_seconds",
-            value_type="number",
-            default=7.5,
-            unit="s",
-            minimum=0,
-            description="Moving-percentile window length.",
-        ),
-        StepParameter(
-            name="step_seconds",
-            value_type="number",
-            default=0.2,
-            unit="s",
-            minimum=0,
-            description="Step between successive baseline windows.",
-        ),
-        StepParameter(
-            name="percentile",
-            value_type="number",
-            default=33.0,
-            minimum=0,
-            maximum=100,
-            description="Percentile of the envelope computed within each window.",
         ),
     ),
     output_artifacts=(
@@ -89,10 +63,23 @@ def moving_baseline(
     session: M3Session,
     processed_emg: Any,
     *,
-    window_seconds: float = 7.5,
-    step_seconds: float = 0.2,
-    percentile: float = 33.0,
+    window_seconds: Annotated[float, Setting(unit="s", minimum=0)] = 7.5,
+    step_seconds: Annotated[float, Setting(unit="s", minimum=0)] = 0.2,
+    percentile: Annotated[float, Setting(minimum=0, maximum=100)] = 33.0,
 ) -> dict[str, Any]:
+    """Compute a moving-percentile EMG baseline.
+
+    Args:
+        session (M3Session): The session of the workflow.
+        processed_emg (Any): Processed EMG bundle supplying the envelope and 'fs'.
+        window_seconds (float): Moving-percentile window length.
+        step_seconds (float): Step between successive baseline windows.
+        percentile (float): Percentile of the envelope computed within each window.
+
+    Returns:
+        dict[str, Any]: The outputs ``baseline`` and ``baseline_signal``.
+    """
+
     baseline, baseline_signal, parameters = compute_moving_baseline(
         session,
         processed_emg,
@@ -204,14 +191,6 @@ def compute_moving_baseline(
 @register_step(
     "emg.slopesum_baseline",
     reads={"session": "session", "processed_emg": "processed_emg"},
-    writes=(
-        "baseline",
-        "slopesum_baseline_detail",
-        "baseline_signal",
-        "slopesum_baseline_native_detail",
-        "baseline_running_mean_signal",
-        "baseline_running_std_signal",
-    ),
     summary="Compute a slope-sum EMG baseline.",
     description="Compute a slope-sum baseline of the EMG envelope via ReSurfEMG.slopesum_baseline.",
     category="baseline",
@@ -225,56 +204,6 @@ def compute_moving_baseline(
             name="processed_emg",
             artifact_type="emg_processed_bundle",
             description="Processed EMG bundle supplying the envelope and 'fs'.",
-        ),
-    ),
-    parameters=(
-        StepParameter(
-            name="window_seconds",
-            value_type="number",
-            default=7.5,
-            unit="s",
-            minimum=0,
-            description="Moving-percentile window length.",
-        ),
-        StepParameter(
-            name="step_seconds",
-            value_type="number",
-            default=0.2,
-            unit="s",
-            minimum=0,
-            description="Step between successive baseline windows.",
-        ),
-        StepParameter(
-            name="percentile",
-            value_type="number",
-            default=33.0,
-            minimum=0,
-            maximum=100,
-            description="Percentile used for the primary baseline.",
-        ),
-        StepParameter(
-            name="augmented_percentile",
-            value_type="number",
-            default=25.0,
-            minimum=0,
-            maximum=100,
-            description="Percentile of the envelope plus its slope in each window; 1.2 times this value is the slope-sum baseline.",
-        ),
-        StepParameter(
-            name="moving_average_seconds",
-            value_type="number",
-            default=0.5,
-            unit="s",
-            minimum=0,
-            description="Smoothing window of the envelope slope.",
-        ),
-        StepParameter(
-            name="percentile_window_seconds",
-            value_type="number",
-            default=1.0,
-            unit="s",
-            minimum=0,
-            description="Time between updates of the slope-sum baseline.",
         ),
     ),
     output_artifacts=(
@@ -321,13 +250,33 @@ def slopesum_baseline(
     session: M3Session,
     processed_emg: Any,
     *,
-    window_seconds: float = 7.5,
-    step_seconds: float = 0.2,
-    percentile: float = 33.0,
-    augmented_percentile: float = 25.0,
-    moving_average_seconds: float = 0.5,
-    percentile_window_seconds: float = 1.0,
+    window_seconds: Annotated[float, Setting(unit="s", minimum=0)] = 7.5,
+    step_seconds: Annotated[float, Setting(unit="s", minimum=0)] = 0.2,
+    percentile: Annotated[float, Setting(minimum=0, maximum=100)] = 33.0,
+    augmented_percentile: Annotated[float, Setting(minimum=0, maximum=100)] = 25.0,
+    moving_average_seconds: Annotated[float, Setting(unit="s", minimum=0)] = 0.5,
+    percentile_window_seconds: Annotated[float, Setting(unit="s", minimum=0)] = 1.0,
 ) -> dict[str, Any]:
+    """Compute a slope-sum EMG baseline.
+
+    Args:
+        session (M3Session): The session of the workflow.
+        processed_emg (Any): Processed EMG bundle supplying the envelope and 'fs'.
+        window_seconds (float): Moving-percentile window length.
+        step_seconds (float): Step between successive baseline windows.
+        percentile (float): Percentile used for the primary baseline.
+        augmented_percentile (float): Percentile of the envelope plus its slope in each
+            window; 1.2 times this value is the slope-sum baseline.
+        moving_average_seconds (float): Smoothing window of the envelope slope.
+        percentile_window_seconds (float): Time between updates of the slope-sum
+            baseline.
+
+    Returns:
+        dict[str, Any]: The outputs ``baseline``, ``slopesum_baseline_detail``,
+            ``baseline_signal``, ``slopesum_baseline_native_detail``,
+            ``baseline_running_mean_signal`` and ``baseline_running_std_signal``.
+    """
+
     baseline, signals, detail, effective_samples = compute_slopesum_baseline(
         session,
         processed_emg,

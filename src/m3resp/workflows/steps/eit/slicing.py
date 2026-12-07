@@ -4,16 +4,12 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from m3resp.core.session import M3Session
 from m3resp.processing.slicing import slice_by_time, slice_signal_by_mode
-from m3resp.workflows.registry import (
-    ANY_ARTIFACT_TYPE,
-    StepArtifact,
-    StepParameter,
-    register_step,
-)
+from m3resp.workflows.registry import ANY_ARTIFACT_TYPE, StepArtifact, register_step
+from m3resp.workflows.step_settings import Setting
 
 from ._shared import _SESSION_ARTIFACT
 from .loading import _LOAD_OUTPUTS, _LOAD_WRITES, _loaded_recording_outputs
@@ -23,7 +19,6 @@ from .loading import _LOAD_OUTPUTS, _LOAD_WRITES, _loaded_recording_outputs
     "eit.slice_signal",
     reads={"signal": "raw_eit"},
     aliases=("eit.slice",),
-    writes=("result",),
     summary="Cut one EIT signal to a window, by sample index or time.",
     description="Copy a window of one EIT Signal, by sample index or by time in seconds on its own clock. For Draeger data the clock may be the time of day. In time mode, start_inclusive and end_inclusive set whether the samples next to the window edges are kept. Use eit.slice_recording to cut the loaded recording.",
     category="preprocessing",
@@ -34,39 +29,6 @@ from .loading import _LOAD_OUTPUTS, _LOAD_WRITES, _loaded_recording_outputs
             artifact_type=ANY_ARTIFACT_TYPE,
             default_context_key="raw_eit",
             description="EIT signal to cut, an m3resp Signal.",
-        ),
-    ),
-    parameters=(
-        StepParameter(
-            name="start",
-            value_type="number",
-            required=True,
-            description="Start of the window: a sample index (mode='index') or a time value on the signal's own time axis, in seconds (mode='time').",
-        ),
-        StepParameter(
-            name="end",
-            value_type="number",
-            required=True,
-            description="End of the window, not included: a sample index (mode='index') or a time value on the signal's own time axis, in seconds (mode='time').",
-        ),
-        StepParameter(
-            name="mode",
-            value_type="choice",
-            default="index",
-            choices=("index", "time"),
-            description="Whether 'start'/'end' are sample indices or seconds.",
-        ),
-        StepParameter(
-            name="start_inclusive",
-            value_type="boolean",
-            default=False,
-            description="In time mode, keep the sample before a start that falls between samples. An exact start is kept with either setting.",
-        ),
-        StepParameter(
-            name="end_inclusive",
-            value_type="boolean",
-            default=False,
-            description="In time mode, keep the first sample at or after the end time.",
         ),
     ),
     output_artifacts=(
@@ -90,16 +52,15 @@ def slice_signal(
 
     Args:
         signal (Any): The signal, an m3resp ``Signal``.
-        start (float): Start of the window: a sample index, or a time in
-            seconds on the clock of the signal.
-        end (float): End of the window, not included, in the same form as
-            ``start``.
-        mode (Literal["index", "time"]): Whether ``start`` and ``end`` are
-            sample indices or seconds.
-        start_inclusive (bool): In time mode, keep the sample before a start
-            that falls between samples.
-        end_inclusive (bool): In time mode, keep the first sample at or
-            after the end time.
+        start (float): Start of the window: a sample index (mode='index') or a time
+            value on the signal's own time axis, in seconds (mode='time').
+        end (float): End of the window, not included: a sample index (mode='index') or a
+            time value on the signal's own time axis, in seconds (mode='time').
+        mode (str): Whether 'start'/'end' are sample indices or seconds.
+        start_inclusive (bool): In time mode, keep the sample before a start that falls
+            between samples. An exact start is kept with either setting.
+        end_inclusive (bool): In time mode, keep the first sample at or after the end
+            time.
 
     Returns:
         dict[str, Any]: ``result``, the cut copy of ``signal``.
@@ -130,7 +91,6 @@ def slice_signal(
 @register_step(
     "eit.slice_recording",
     reads={"session": "session"},
-    writes=("eit_slice", *_LOAD_WRITES),
     replaces=_LOAD_WRITES,
     summary="Keep only a time window of the loaded EIT recording.",
     description="Keep a time window of the pixel impedance, waveforms, device marks and breaths. A ventilator recording from the same EIT file is cut at the same frames. The outputs have the same names as eit.load (raw_eit), and the cut raw pixel impedance replaces the full one in session.signals. Run before preprocessing.",
@@ -144,24 +104,6 @@ def slice_signal(
         "session.signals",
     ),
     input_artifacts=(_SESSION_ARTIFACT,),
-    parameters=(
-        StepParameter(
-            name="start_seconds",
-            value_type="number",
-            required=True,
-            unit="s",
-            minimum=0,
-            description="Start of the part to keep, in seconds from the first frame of the recording as it is now (not the time of day stored in the file).",
-        ),
-        StepParameter(
-            name="end_seconds",
-            value_type="number",
-            required=False,
-            default=None,
-            unit="s",
-            description="End of the part to keep, in seconds. Leave empty to keep everything up to the end.",
-        ),
-    ),
     output_artifacts=(
         StepArtifact(
             name="eit_slice",
@@ -174,10 +116,18 @@ def slice_signal(
 def slice_recording(
     session: M3Session,
     *,
-    start_seconds: float,
-    end_seconds: float | None = None,
+    start_seconds: Annotated[float, Setting(unit="s", minimum=0)],
+    end_seconds: Annotated[float | None, Setting(unit="s")] = None,
 ) -> dict[str, Any]:
     """Cut the loaded EIT recording to a window.
+
+    Args:
+        session (M3Session): The session of the workflow.
+        start_seconds (float): Start of the part to keep, in seconds from the first
+            frame of the recording as it is now (not the time of day stored in the
+            file).
+        end_seconds (float | None): End of the part to keep, in seconds. Leave empty to
+            keep everything up to the end.
 
     Returns:
         dict[str, Any]: ``eit_slice`` (the kept window, see

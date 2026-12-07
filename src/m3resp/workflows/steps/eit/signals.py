@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 import numpy as np
 
@@ -12,7 +12,6 @@ from m3resp.data import PixelMask
 from m3resp.data.breaths import as_breath_events, breaths_to_interval_data
 from m3resp.eit import processing as eit_processing
 from m3resp.eit.processing import (
-    TIV_METHODS,
     BreathDetectionSettings,
     end_expiratory_lung_impedance,
     find_breaths,
@@ -26,12 +25,8 @@ from m3resp.eit.processing.impedance import (
 )
 from m3resp.eit.processing.tidal_impedance_variation import METHOD as TIV_FUNCTION
 from m3resp.eit.processing.tidal_impedance_variation import TivMethod
-from m3resp.workflows.registry import (
-    ANY_ARTIFACT_TYPE,
-    StepArtifact,
-    StepParameter,
-    register_step,
-)
+from m3resp.workflows.registry import ANY_ARTIFACT_TYPE, StepArtifact, register_step
+from m3resp.workflows.step_settings import Setting
 
 from ._shared import (
     _BREATHS_ARTIFACT,
@@ -45,12 +40,10 @@ from ._shared import (
 @register_step(
     "eit.global_impedance",
     reads={"signal": "filtered_eit"},
-    writes=("global_impedance",),
     summary="Compute and store the global impedance (sum of all pixels) of an EIT signal.",
     description="Sum the pixel impedance of each image into the global impedance waveform used for breath detection.",
     category="preprocessing",
     modality="eit",
-    parameters_reviewed=True,
     input_artifacts=(
         StepArtifact(
             name="signal",
@@ -196,13 +189,11 @@ _PIXEL_SIGNAL_TO_SUM = StepArtifact(
         "mask": None,
         "session": "session",
     },
-    writes=("regional_impedance",),
     summary="Sum pixel impedance inside a mask into a regional impedance waveform.",
     description="Multiply each pixel by its mask value and sum the pixels per frame, giving the regional impedance waveform of any region (a layer, a quadrant, the lung space).",
     category="preprocessing",
     modality="eit",
     session_writes=("session.signals",),
-    parameters_reviewed=True,
     input_artifacts=(
         _PIXEL_SIGNAL_TO_SUM,
         StepArtifact(
@@ -267,13 +258,11 @@ def regional_impedance(
         "mask": "tiv_lungspace_result",
         "session": "session",
     },
-    writes=("functional_impedance",),
     summary="Sum pixel impedance inside the functional lung space (functional impedance).",
     description="Regional impedance of the functional (ventilated) lung space: each pixel is multiplied by its lung-space mask value and the pixels are summed per frame.",
     category="preprocessing",
     modality="eit",
     session_writes=("session.signals",),
-    parameters_reviewed=True,
     input_artifacts=(
         _PIXEL_SIGNAL_TO_SUM,
         StepArtifact(
@@ -333,7 +322,6 @@ def functional_impedance(
 @register_step(
     "eit.detect_breaths",
     reads={"signal": "detection_signal"},
-    writes=("breath_intervals", "breath_detector"),
     summary="Detect breaths on a continuous EIT impedance signal.",
     description="Detect the breaths (start, peak, end) of an impedance waveform (global, or regional from an ROI) from its peaks and valleys (m3resp.eit.processing.find_breaths).",
     category="detection",
@@ -345,65 +333,6 @@ def functional_impedance(
             quantity="impedance",
             default_context_key="detection_signal",
             description="Impedance waveform (typically the detection-window slice) to detect breaths on.",
-        ),
-    ),
-    parameters=(
-        StepParameter(
-            name="min_duration_s",
-            value_type="number",
-            default=2 / 3,
-            unit="s",
-            minimum=0,
-            description="Minimum breath duration accepted by the detector.",
-        ),
-        StepParameter(
-            name="averaging_window_seconds",
-            value_type="number",
-            required=False,
-            default=15.0,
-            unit="s",
-            minimum=0,
-            description="Length of the moving average (Blackman window) that the peaks and valleys are compared with.",
-            advanced=True,
-        ),
-        StepParameter(
-            name="amplitude_cutoff_fraction",
-            value_type="number",
-            required=False,
-            default=0.25,
-            minimum=0,
-            maximum=1,
-            description="Breaths with an amplitude below this fraction of the median amplitude are removed. 0 keeps all breaths.",
-            advanced=True,
-        ),
-        StepParameter(
-            name="invalid_data_removal_window_seconds",
-            value_type="number",
-            required=False,
-            default=0.5,
-            unit="s",
-            minimum=0,
-            description="Breaths that start or end within this time of invalid data are removed.",
-            advanced=True,
-        ),
-        StepParameter(
-            name="invalid_data_removal_percentile",
-            value_type="integer",
-            required=False,
-            default=5,
-            minimum=0,
-            maximum=100,
-            description="Percentile n for the limits of valid data.",
-            advanced=True,
-        ),
-        StepParameter(
-            name="invalid_data_removal_multiplier",
-            value_type="integer",
-            required=False,
-            default=4,
-            minimum=0,
-            description="Multiplier m for the limits of valid data.",
-            advanced=True,
         ),
     ),
     output_artifacts=(
@@ -423,28 +352,39 @@ def functional_impedance(
 def detect_breaths(
     signal: Any,
     *,
-    min_duration_s: float = 2 / 3,
-    averaging_window_seconds: float = 15.0,
-    amplitude_cutoff_fraction: float = 0.25,
-    invalid_data_removal_window_seconds: float = 0.5,
-    invalid_data_removal_percentile: int = 5,
-    invalid_data_removal_multiplier: int = 4,
+    min_duration_s: Annotated[float, Setting(unit="s", minimum=0)] = 2 / 3,
+    averaging_window_seconds: Annotated[
+        float, Setting(unit="s", minimum=0, advanced=True)
+    ] = 15.0,
+    amplitude_cutoff_fraction: Annotated[
+        float, Setting(minimum=0, maximum=1, advanced=True)
+    ] = 0.25,
+    invalid_data_removal_window_seconds: Annotated[
+        float, Setting(unit="s", minimum=0, advanced=True)
+    ] = 0.5,
+    invalid_data_removal_percentile: Annotated[
+        int, Setting(minimum=0, maximum=100, advanced=True)
+    ] = 5,
+    invalid_data_removal_multiplier: Annotated[
+        int, Setting(minimum=0, advanced=True)
+    ] = 4,
 ) -> dict[str, Any]:
     """Detect the breaths of an impedance waveform.
 
     Args:
         signal: Global or regional impedance waveform as a ``Signal``,
             times in seconds.
-        min_duration_s: Shortest expected breath, in seconds.
-        averaging_window_seconds: Length of the moving average, in seconds.
-        amplitude_cutoff_fraction: Breaths below this fraction of the median
-            amplitude are removed; 0 keeps all breaths.
-        invalid_data_removal_window_seconds: Breaths that start or end
-            within this time of invalid data are removed, in seconds.
-        invalid_data_removal_percentile: Percentile n for the limits of
-            valid data.
-        invalid_data_removal_multiplier: Multiplier m for the limits of
-            valid data.
+        min_duration_s (float): Minimum breath duration accepted by the detector.
+        averaging_window_seconds (float): Length of the moving average (Blackman window)
+            that the peaks and valleys are compared with.
+        amplitude_cutoff_fraction (float): Breaths with an amplitude below this fraction
+            of the median amplitude are removed. 0 keeps all breaths.
+        invalid_data_removal_window_seconds (float): Breaths that start or end within
+            this time of invalid data are removed.
+        invalid_data_removal_percentile (int): Percentile n for the limits of valid
+            data.
+        invalid_data_removal_multiplier (int): Multiplier m for the limits of valid
+            data.
 
     Returns:
         dict[str, Any]: ``breath_intervals``, an ``IntervalData`` whose
@@ -483,7 +423,6 @@ def detect_breaths(
     description="Store the breaths from 'eit.detect_breaths' as BreathEvents on the session under 'eit_breaths'.",
     category="detection",
     modality="eit",
-    parameters_reviewed=True,
     session_writes=("session.events.eit_breaths",),
     input_artifacts=(
         StepArtifact(
@@ -532,12 +471,10 @@ def normalize_breaths(
     },
     optional_reads=("breath_detector", "breaths"),
     one_of_reads=(("breaths", "breath_detector"),),
-    writes=("continuous_tiv_result",),
     summary="Compute continuous tidal impedance variation (TIV).",
     description="Compute the tidal impedance variation of each breath of an impedance waveform (global, or regional from an ROI), with m3resp.eit.processing.tidal_impedance_variation. The breaths are found on the waveform with the settings of 'eit.detect_breaths', or come from the input 'breaths' (any modality).",
     category="parameters",
     modality="eit",
-    parameters_reviewed=True,
     session_writes=("session.interval_data",),
     input_artifacts=(
         StepArtifact(
@@ -556,15 +493,6 @@ def normalize_breaths(
         ),
         _BREATHS_ARTIFACT,
         _SESSION_ARTIFACT,
-    ),
-    parameters=(
-        StepParameter(
-            name="tiv_method",
-            value_type="string",
-            default="inspiratory",
-            choices=TIV_METHODS,
-            description="Part of the breath: 'inspiratory' (end of inspiration minus start), 'expiratory' (end of inspiration minus end) or 'mean' (end of inspiration minus the mean of start and end).",
-        ),
     ),
     output_artifacts=(
         StepArtifact(
@@ -599,7 +527,9 @@ def continuous_tiv(
             ``IntervalData`` of breaths), each on the clock of its modality.
             They are moved to the EIT clock with the start times of the
             session.
-        tiv_method: ``"inspiratory"``, ``"expiratory"`` or ``"mean"``.
+        tiv_method (TivMethod): Part of the breath: 'inspiratory' (end of inspiration
+            minus start), 'expiratory' (end of inspiration minus end) or 'mean' (end of
+            inspiration minus the mean of start and end).
 
     Returns:
         dict[str, Any]: ``continuous_tiv_result``, an ``IntervalData`` with
@@ -642,7 +572,6 @@ def continuous_tiv(
     },
     optional_reads=("breath_detector", "breaths"),
     one_of_reads=(("breaths", "breath_detector"),),
-    writes=("eeli_result",),
     summary="Compute end-expiratory lung impedance (EELI).",
     description="Compute the end-expiratory lung impedance of each breath of an impedance waveform (global, or regional from an ROI), with m3resp.eit.processing.end_expiratory_lung_impedance. The breaths are found on the waveform with the settings of 'eit.detect_breaths', or come from the input 'breaths' (any modality).",
     category="parameters",
@@ -666,15 +595,6 @@ def continuous_tiv(
         _BREATHS_ARTIFACT,
         _SESSION_ARTIFACT,
     ),
-    parameters=(
-        StepParameter(
-            name="result_label",
-            value_type="string",
-            default="continuous_eelis",
-            description="Name of the result.",
-            advanced=True,
-        ),
-    ),
     output_artifacts=(
         StepArtifact(
             name="eeli_result",
@@ -690,7 +610,7 @@ def eeli(
     session: M3Session,
     breath_detector: Any = None,
     breaths: Any = None,
-    result_label: str = "continuous_eelis",
+    result_label: Annotated[str, Setting(advanced=True)] = "continuous_eelis",
 ) -> dict[str, Any]:
     """Compute the end-expiratory lung impedance (EELI) of each breath.
 
@@ -708,7 +628,7 @@ def eeli(
             ``IntervalData`` of breaths), each on the clock of its modality.
             They are moved to the EIT clock with the start times of the
             session.
-        result_label: Name of the result.
+        result_label (str): Name of the result.
 
     Returns:
         dict[str, Any]: ``eeli_result``, an ``IntervalData`` with one EELI

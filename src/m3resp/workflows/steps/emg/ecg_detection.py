@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 import numpy as np
 
 from m3resp.core.session import M3Session
 from m3resp.data import ParameterResult
 from m3resp.data.events import Event
-from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
+from m3resp.workflows.registry import StepArtifact, register_step
+from m3resp.workflows.step_settings import Setting
 
 from ._shared import (
     _RESURFEMG,
@@ -67,7 +68,6 @@ def _select_ecg_source(
 @register_step(
     "emg.ecg_detect_peaks",
     reads={"session": "session", "processed_emg": "processed_emg"},
-    writes=("ecg_peak_indices", "ecg_peak_events", "ecg_peak_count_result"),
     summary="Detect ECG peak sample indices in an EMG/ECG channel.",
     description="Detect ECG (R-wave-like) peaks in a raw channel or a processed_emg key, via ReSurfEMG.detect_ecg_peaks. Prerequisite for emg.ecg_gating/emg.ecg_wavelet_denoising.",
     category="preprocessing",
@@ -81,81 +81,6 @@ def _select_ecg_source(
             name="processed_emg",
             artifact_type="emg_processed_bundle",
             description="Processed EMG bundle, used when 'ecg_channel' is unset.",
-        ),
-    ),
-    parameters=(
-        StepParameter(
-            name="ecg_channel",
-            value_type="integer",
-            required=False,
-            default=None,
-            minimum=0,
-            description="Raw channel-major index carrying ECG. Takes priority over 'source' when set.",
-        ),
-        StepParameter(
-            name="source",
-            value_type="string",
-            default="raw_channel",
-            description="Key into processed_emg to detect ECG on, when 'ecg_channel' is unset.",
-        ),
-        StepParameter(
-            name="peak_fraction",
-            value_type="number",
-            default=0.4,
-            minimum=0,
-            maximum=1,
-            description="Detection threshold as a fraction of signal amplitude.",
-        ),
-        StepParameter(
-            name="peak_width_seconds",
-            value_type="number",
-            required=False,
-            default=None,
-            unit="s",
-            description="Minimum peak width. Defaults to the detector's own choice when unset.",
-        ),
-        StepParameter(
-            name="peak_distance_seconds",
-            value_type="number",
-            required=False,
-            default=None,
-            unit="s",
-            description="Minimum distance between peaks. Defaults to the detector's own choice when unset.",
-        ),
-        StepParameter(
-            name="bandpass_filter",
-            value_type="boolean",
-            default=True,
-            description="Bandpass-filter the source before peak detection.",
-        ),
-        StepParameter(
-            name="bandpass_high_pass_hz",
-            value_type="number",
-            required=False,
-            default=1.0,
-            unit="Hz",
-            minimum=0,
-            description="Lower cutoff of the band-pass filter before peak detection.",
-            advanced=True,
-        ),
-        StepParameter(
-            name="bandpass_low_pass_hz",
-            value_type="number",
-            required=False,
-            default=None,
-            unit="Hz",
-            minimum=0,
-            description="Upper cutoff of the band-pass filter before peak detection. Left unset: 500 Hz, or 95 % of the Nyquist frequency if that is lower.",
-            advanced=True,
-        ),
-        StepParameter(
-            name="bandpass_order",
-            value_type="integer",
-            required=False,
-            default=3,
-            minimum=1,
-            description="Order of the Butterworth band-pass filter before peak detection.",
-            advanced=True,
         ),
     ),
     output_artifacts=(
@@ -181,16 +106,48 @@ def ecg_detect_peaks(
     session: M3Session,
     processed_emg: Any,
     *,
-    ecg_channel: int | None = None,
+    ecg_channel: Annotated[int | None, Setting(minimum=0)] = None,
     source: str = "raw_channel",
-    peak_fraction: float = 0.4,
-    peak_width_seconds: float | None = None,
-    peak_distance_seconds: float | None = 0.33,
+    peak_fraction: Annotated[float, Setting(minimum=0, maximum=1)] = 0.4,
+    peak_width_seconds: Annotated[float | None, Setting(unit="s")] = None,
+    peak_distance_seconds: Annotated[float | None, Setting(unit="s")] = None,
     bandpass_filter: bool = True,
-    bandpass_high_pass_hz: float = 1.0,
-    bandpass_low_pass_hz: float | None = None,
-    bandpass_order: int = 3,
+    bandpass_high_pass_hz: Annotated[
+        float, Setting(unit="Hz", minimum=0, advanced=True)
+    ] = 1.0,
+    bandpass_low_pass_hz: Annotated[
+        float | None, Setting(unit="Hz", minimum=0, advanced=True)
+    ] = None,
+    bandpass_order: Annotated[int, Setting(minimum=1, advanced=True)] = 3,
 ) -> dict[str, Any]:
+    """Detect ECG peak sample indices in an EMG/ECG channel.
+
+    Args:
+        session (M3Session): The session of the workflow.
+        processed_emg (Any): Processed EMG bundle, used when 'ecg_channel' is unset.
+        ecg_channel (int | None): Raw channel-major index carrying ECG. Takes priority
+            over 'source' when set.
+        source (str): Key into processed_emg to detect ECG on, when 'ecg_channel' is
+            unset.
+        peak_fraction (float): Detection threshold as a fraction of signal amplitude.
+        peak_width_seconds (float | None): Minimum peak width. Defaults to the
+            detector's own choice when unset.
+        peak_distance_seconds (float | None): Minimum distance between peaks. Defaults
+            to the detector's own choice when unset.
+        bandpass_filter (bool): Bandpass-filter the source before peak detection.
+        bandpass_high_pass_hz (float): Lower cutoff of the band-pass filter before peak
+            detection.
+        bandpass_low_pass_hz (float | None): Upper cutoff of the band-pass filter before
+            peak detection. Left unset: 500 Hz, or 95 % of the Nyquist frequency if that
+            is lower.
+        bandpass_order (int): Order of the Butterworth band-pass filter before peak
+            detection.
+
+    Returns:
+        dict[str, Any]: The outputs ``ecg_peak_indices``, ``ecg_peak_events`` and
+            ``ecg_peak_count_result``.
+    """
+
     array, fs, source_label = _select_ecg_source(
         session, processed_emg, ecg_channel=ecg_channel, source=source
     )
