@@ -25,12 +25,6 @@ from m3resp.adapters.ventilator_adapter import (
 from m3resp.data import Signal
 from m3resp.eit.io import EITFileData
 from m3resp.synchronization.raw_traces import raw_synchronization_traces
-from m3resp.synchronization.start_times import (
-    on_clock_of,
-    on_shared_clock,
-    own_first_time,
-    shared_clock_shift,
-)
 
 FS = 50.0
 N_SAMPLES = 1500
@@ -120,10 +114,10 @@ def test_the_breaths_have_the_times_of_their_samples(load_with, times) -> None:
 
 def test_the_own_first_time_is_the_first_time_of_the_reader(load_with, times):
     session = load_with(_reader(times))
-    session.start_times["ventilator"] = 25.0
+    session.clock.start_times["ventilator"] = 25.0
 
-    assert own_first_time(session, "ventilator") == FIRST_TIME
-    assert shared_clock_shift(session, "ventilator") == 25.0 - FIRST_TIME
+    assert session.clock.own_first_time("ventilator") == FIRST_TIME
+    assert session.clock.shared_clock_shift("ventilator") == 25.0 - FIRST_TIME
 
 
 def test_the_synchronization_trace_has_the_times_of_the_reader(load_with, times):
@@ -137,14 +131,14 @@ def test_the_synchronization_trace_has_the_times_of_the_reader(load_with, times)
 
 def test_slicing_keeps_the_times_and_the_clock_shift(load_with, times) -> None:
     session = load_with(_reader(times))
-    shift_before = shared_clock_shift(session, "ventilator")
+    shift_before = session.clock.shared_clock_shift("ventilator")
 
     session.slice_ventilator(2.0, 5.0)
 
     kept = session.ventilator.data["metadata"]["time"]
     assert kept[0] == pytest.approx(FIRST_TIME + 2.0)
     assert len(kept) == 150
-    assert shared_clock_shift(session, "ventilator") == pytest.approx(shift_before)
+    assert session.clock.shared_clock_shift("ventilator") == pytest.approx(shift_before)
 
 
 def test_a_wrong_number_of_times_raises(load_with, times) -> None:
@@ -236,13 +230,13 @@ def test_ventilator_data_from_an_eit_file_has_the_eit_frame_times() -> None:
 
 def test_ventilator_data_from_an_eit_file_has_the_eit_clock_shift() -> None:
     session = _eit_session()
-    session.start_times["eit"] = 12.0
+    session.clock.start_times["eit"] = 12.0
 
-    assert own_first_time(session, "ventilator") == FIRST_TIME
-    assert shared_clock_shift(session, "ventilator") == shared_clock_shift(
-        session, "eit"
-    )
-    assert shared_clock_shift(session, "eit") == 12.0 - FIRST_TIME
+    assert session.clock.own_first_time("ventilator") == FIRST_TIME
+    assert session.clock.shared_clock_shift(
+        "ventilator"
+    ) == session.clock.shared_clock_shift("eit")
+    assert session.clock.shared_clock_shift("eit") == 12.0 - FIRST_TIME
 
 
 # Breaths of a named recording
@@ -267,16 +261,16 @@ def test_breaths_of_a_named_recording_use_the_clock_of_that_recording(
     session = _eit_session()
     register_ventilator_loader(EXTENSION, _reader_without_times())
     session.load_ventilator(f"servo{EXTENSION}", name="servo")
-    session.start_times["ventilator"] = 3.0
+    session.clock.start_times["ventilator"] = 3.0
     session.preprocess_ventilator(name="servo")
 
     breaths = session.detect_ventilator_breaths(variant="servo")
 
     assert {breath.metadata["recording"] for breath in breaths} == {"servo"}
-    assert shared_clock_shift(session, "ventilator") == -FIRST_TIME
-    assert shared_clock_shift(session, "ventilator", "servo") == 3.0
-    on_eit_clock = on_clock_of(session, breaths, "eit")
-    shared = on_shared_clock(session, breaths)
+    assert session.clock.shared_clock_shift("ventilator") == -FIRST_TIME
+    assert session.clock.shared_clock_shift("ventilator", "servo") == 3.0
+    on_eit_clock = session.clock.on_clock_of(breaths, "eit")
+    shared = session.clock.on_shared_clock(breaths)
     for breath, moved, on_shared in zip(breaths, on_eit_clock, shared, strict=True):
         assert moved.start_time == pytest.approx(breath.start_time + 3.0 + FIRST_TIME)
         assert on_shared.start_time == pytest.approx(breath.start_time + 3.0)
@@ -337,13 +331,13 @@ def test_breaths_without_the_reader_times_count_from_zero_on_the_shared_clock():
     time only."""
 
     session = _eit_session()
-    session.start_times["eit"] = 12.0
+    session.clock.start_times["eit"] = 12.0
 
     breaths = normalize_ventilator_breaths([50, 100], fs=FS, width_seconds=0.4)
 
     assert [breath.metadata["times_from_zero"] for breath in breaths] == [True, True]
-    shared = on_shared_clock(session, breaths)
-    on_eit_clock = on_clock_of(session, breaths, "eit")
+    shared = session.clock.on_shared_clock(breaths)
+    on_eit_clock = session.clock.on_clock_of(breaths, "eit")
     for breath, on_shared, moved in zip(breaths, shared, on_eit_clock, strict=True):
         assert on_shared.extremum_time == pytest.approx(breath.extremum_time + 12.0)
         assert moved.extremum_time == pytest.approx(breath.extremum_time + FIRST_TIME)

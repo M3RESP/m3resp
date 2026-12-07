@@ -982,8 +982,8 @@ def test_tiv_lungspace_step_takes_breaths_of_another_modality():
     session = M3Session()
     pixels, waveform = _lungspace_pixels()
     breaths = find_breaths(waveform, settings=BreathDetectionSettings())
-    session.start_times["eit"] = 0.0
-    session.start_times["ventilator"] = 1.0
+    session.clock.start_times["eit"] = 0.0
+    session.clock.start_times["ventilator"] = 1.0
     ventilator = [
         dataclasses.replace(
             breath,

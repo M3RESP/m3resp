@@ -11,8 +11,6 @@ from m3resp.core.session import M3Session
 from m3resp.data import ParameterResult, QualityFlag
 from m3resp.modalities.names import VENTILATOR
 from m3resp.modalities.ventilator import ventilator_recordings
-from m3resp.synchronization.start_times import recording_start_time
-from m3resp.synchronization.sync_methods import warn_if_not_synchronized
 from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
 from m3resp.workflows.steps._per_breath import _per_breath_flags, _per_breath_results
 
@@ -187,7 +185,7 @@ def evaluate_bell_curve_error(
     category="quality",
     modality="emg",
     optional_packages=_RESURFEMG,
-    session_reads=("session.start_times", "session.sync_methods"),
+    session_reads=("session.clock",),
     session_writes=("session.quality", "session.parameter_results"),
     parameters_reviewed=True,
     input_artifacts=(
@@ -258,12 +256,12 @@ def evaluate_event_timing(
     # the recording's start time puts both on the shared clock. For airway
     # pressure recorded in the EMG file the two shifts are equal.
     if ventilator_recordings(session):
-        warn_if_not_synchronized(
-            session, ["emg", VENTILATOR], action="emg.evaluate_event_timing"
+        session.clock.warn_if_not_synchronized(
+            ["emg", VENTILATOR], action="emg.evaluate_event_timing"
         )
-    emg_shift = recording_start_time(session, "emg")
-    ventilator_shift = recording_start_time(
-        session, VENTILATOR, ventilator_recording_name(ventilator_signals)
+    emg_shift = session.clock.recording_start_time("emg")
+    ventilator_shift = session.clock.recording_start_time(
+        VENTILATOR, ventilator_recording_name(ventilator_signals)
     )
     result = session.emg_adapter.evaluate_event_timing(
         paired_emg_peaks / fs + emg_shift,

@@ -23,7 +23,6 @@ import numpy as np
 from m3resp.core.session import M3Session
 from m3resp.data.breaths import as_breath_events
 from m3resp.data.pixel_maps import PixelMap
-from m3resp.synchronization.start_times import on_clock_of
 
 
 def save_eit_figures(
@@ -165,7 +164,7 @@ def _figure_global_impedance(
         eeli_breaths = (
             eeli.intervals
             if session is None
-            else on_clock_of(session, eeli.intervals, "eit")
+            else session.clock.on_clock_of(eeli.intervals, "eit")
         )
         eeli_t = np.array([b.end_time for b in eeli_breaths], dtype=float) - t0
         eeli_v = np.asarray(eeli.values, dtype=float)

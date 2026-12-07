@@ -34,6 +34,22 @@ def raw_synchronization_traces(session: M3Session, modality: str) -> dict[str, A
     return {}
 
 
+def shift_trace(trace: dict[str, Any], shift: float) -> dict[str, Any]:
+    """Return a copy of a plot trace (``{"time": [...], ...}``) moved by `shift` seconds.
+
+    Args:
+        trace (dict[str, Any]): A trace with a ``"time"`` list in seconds.
+        shift (float): The seconds to add to each time.
+
+    Returns:
+        dict[str, Any]: A copy of `trace` with the moved times.
+    """
+
+    moved = dict(trace)
+    moved["time"] = (np.asarray(trace["time"], dtype=float) + shift).tolist()
+    return moved
+
+
 def _emg_raw_trace(recording: EMGRecording) -> dict[str, Any] | None:
     data = recording.data if isinstance(recording.data, dict) else None
     metadata = data.get("metadata", {}) if isinstance(data, dict) else {}

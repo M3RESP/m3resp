@@ -38,8 +38,8 @@ M3Resp reads EIT files, sums global and regional impedance, slices EIT data, fin
 | `session.pixel_masks` | `preprocess_eit` with `lung_space`, and the EIT lung region workflow steps | {doc}`Pixel masks <pixel-maps>` |
 | `session.quality` | `preprocess_eit`, `postprocess_emg` | {doc}`Quality flags <quality>` |
 | `session.linked_breaths` | `link_breaths` | {doc}`Linked breaths <synchronization>` |
-| `session.start_times` | `synchronize_raw_modalities`, the `slice_*` methods | The {term}`start time` of each recording on the shared clock, in seconds |
-| `session.sync_methods` | `synchronize_raw_modalities`, `synchronize_multimodal_breaths`, `skip_synchronization` | How each recording was synchronized: `"manual"` or `"none"` |
+| `session.clock.start_times` | `synchronize_raw_modalities`, the `slice_*` methods | The {term}`start time` of each recording on the shared clock, in seconds |
+| `session.clock.sync_methods` | `synchronize_raw_modalities`, `synchronize_multimodal_breaths`, `skip_synchronization` | How each recording was synchronized: `"manual"` or `"none"` |
 | `session.provenance` | Each session method | A log of the method calls (see {doc}`provenance`) |
 | `session.processing_history` | Each workflow step | The processing steps of a workflow run (see {doc}`provenance`) |
 | `session.datamodel` | You, with `session.datamodel = DataModelRecorder(session)` | The stored data model (see {doc}`provenance`) |

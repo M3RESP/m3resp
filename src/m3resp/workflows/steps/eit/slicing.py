@@ -140,7 +140,7 @@ def slice_signal(
     session_writes=(
         "session.raw.eit",
         "session.raw.ventilator",
-        "session.start_times",
+        "session.clock",
         "session.signals",
     ),
     input_artifacts=(_SESSION_ARTIFACT,),

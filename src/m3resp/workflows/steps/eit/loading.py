@@ -27,8 +27,7 @@ _LOAD_SESSION_WRITES = (
     "session.raw.eit",
     "session.signals",
     # A new recording is not synchronized: its start time is cleared.
-    "session.start_times",
-    "session.sync_methods",
+    "session.clock",
 )
 
 _LOAD_OUTPUTS = (

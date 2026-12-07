@@ -9,7 +9,6 @@ import pytest
 from m3resp import M3Session
 from m3resp.core.exceptions import MissingModalityDataError
 from m3resp.emg import ReSurfEMG
-from m3resp.synchronization.start_times import shared_clock_shift
 from m3resp.workflows.steps.ventilator.loading import load
 from m3resp.workflows.steps.ventilator.slicing import slice_recording
 
@@ -82,13 +81,13 @@ def test_the_ventilator_stays_lined_up_with_the_other_recordings():
     session.synchronize_raw_modalities(
         offset_seconds={"ventilator": 1.0}, reference_modality="eit"
     )
-    shift_before = shared_clock_shift(session, "ventilator")
+    shift_before = session.clock.shared_clock_shift("ventilator")
 
     session.slice_ventilator(2.0)
 
-    assert session.start_times["ventilator:default"] == pytest.approx(3.0)
-    assert session.start_times["ventilator"] == pytest.approx(1.0)
-    assert shared_clock_shift(session, "ventilator") == pytest.approx(
+    assert session.clock.start_times["ventilator:default"] == pytest.approx(3.0)
+    assert session.clock.start_times["ventilator"] == pytest.approx(1.0)
+    assert session.clock.shared_clock_shift("ventilator") == pytest.approx(
         shift_before + 2.0
     )
 
@@ -114,8 +113,8 @@ def test_a_name_cuts_only_that_recording():
     assert session.ventilators["monitor"].data["array"].shape == (3, 30)
     assert session.ventilators["default"].data["array"].shape == (3, 100)
     # Only the cut recording's start time moves.
-    assert session.start_times == {"ventilator:monitor": pytest.approx(2.0)}
-    assert shared_clock_shift(session, "ventilator", "default") == 0.0
+    assert session.clock.start_times == {"ventilator:monitor": pytest.approx(2.0)}
+    assert session.clock.shared_clock_shift("ventilator", "default") == 0.0
 
 
 def test_each_cut_recording_keeps_its_own_start_time():
@@ -128,8 +127,8 @@ def test_each_cut_recording_keeps_its_own_start_time():
 
     session.slice_ventilator(2.0)
 
-    assert session.start_times["ventilator:default"] == pytest.approx(3.0)
-    assert session.start_times["ventilator:monitor"] == pytest.approx(6.0)
+    assert session.clock.start_times["ventilator:default"] == pytest.approx(3.0)
+    assert session.clock.start_times["ventilator:monitor"] == pytest.approx(6.0)
 
 
 def test_an_unknown_name_is_refused():

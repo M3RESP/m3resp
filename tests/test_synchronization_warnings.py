@@ -1,6 +1,6 @@
 """Warning when recordings that were never synchronized are compared (#115).
 
-`session.sync_methods` records, per recording, how it was placed on the
+`session.clock.sync_methods` records, per recording, how it was placed on the
 shared clock. Steps that compare recordings on different clocks warn
 (`UnsynchronizedDataWarning`) when one of them has no record.
 """
@@ -87,14 +87,14 @@ class TestLinkBreaths:
         session.synchronize_raw_modalities(offset_seconds={"emg": 0.0})
 
         assert _link_warnings(session) == []
-        assert session.sync_methods == {"eit": "manual", "emg": "manual"}
+        assert session.clock.sync_methods == {"eit": "manual", "emg": "manual"}
 
     def test_no_warning_after_synchronize_multimodal_breaths(self):
         session = _with_breaths(_session(), "eit", "emg")
         session.synchronize_multimodal_breaths(offset_seconds={"emg": 0.0})
 
         assert _link_warnings(session) == []
-        assert session.sync_methods == {"eit": "manual", "emg": "manual"}
+        assert session.clock.sync_methods == {"eit": "manual", "emg": "manual"}
 
     def test_no_warning_after_skip_synchronization(self):
         session = _with_breaths(_session(), "eit", "emg")
@@ -102,7 +102,7 @@ class TestLinkBreaths:
         skipped = session.skip_synchronization()
 
         assert skipped == ["eit", "emg"]
-        assert session.sync_methods == {"eit": "none", "emg": "none"}
+        assert session.clock.sync_methods == {"eit": "none", "emg": "none"}
         assert _link_warnings(session) == []
         assert session.provenance[-2].action == "skip_synchronization"
 
@@ -142,14 +142,17 @@ class TestSkipSynchronization:
         skipped = session.skip_synchronization()
 
         assert skipped == ["ventilator:default"]
-        assert session.sync_methods == {"emg": "manual", "ventilator:default": "none"}
+        assert session.clock.sync_methods == {
+            "emg": "manual",
+            "ventilator:default": "none",
+        }
 
     def test_the_workflow_step_calls_the_session_method(self):
         session = _session()
         session.load_emg("emg.txt")
 
         assert skip(session) == {"skipped_recordings": ["emg"]}
-        assert session.sync_methods == {"emg": "none"}
+        assert session.clock.sync_methods == {"emg": "none"}
 
 
 class TestLoadingClearsTheRecord:
@@ -165,9 +168,9 @@ class TestLoadingClearsTheRecord:
 
         session.load_emg("emg.txt")
 
-        assert "emg" not in session.start_times
-        assert "emg" not in session.sync_methods
-        assert session.start_times["eit"] == 0.0
+        assert "emg" not in session.clock.start_times
+        assert "emg" not in session.clock.sync_methods
+        assert session.clock.start_times["eit"] == 0.0
 
     def test_reloading_a_standalone_ventilator_clears_only_its_own_record(self):
         session = _session()
@@ -179,9 +182,9 @@ class TestLoadingClearsTheRecord:
 
         session.load_ventilator("ventilator.txt", source="ventilator")
 
-        assert "ventilator:default" not in session.start_times
-        assert "ventilator:default" not in session.sync_methods
-        assert session.sync_methods["emg"] == "manual"
+        assert "ventilator:default" not in session.clock.start_times
+        assert "ventilator:default" not in session.clock.sync_methods
+        assert session.clock.sync_methods["emg"] == "manual"
 
 
 class TestEvaluateEventTimingUsesTheSharedClock:

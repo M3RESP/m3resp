@@ -23,6 +23,7 @@ from m3resp.core.exceptions import (
     OutsideDataWarning,
 )
 from m3resp.data.breaths import check_breaths
+from m3resp.data.categories import is_category
 from m3resp.data.event_data import IntervalData
 from m3resp.data.events import BreathEvent, Interval
 from m3resp.data.pixel_breaths import PixelBreaths
@@ -33,18 +34,14 @@ from m3resp.eit.io.join import GAP_TOLERANCE_FRAMES
 #: Index used for a breath time that has no sample.
 NO_SAMPLE = -1
 
-#: Categories of data that TIV and EELI accept.
-IMPEDANCE_CATEGORIES = frozenset(
-    ("impedance", "absolute impedance", "relative impedance", "impedance difference")
-)
-
 
 def check_impedance_waveform(signal: Signal, *, function: str) -> np.ndarray:
     """Return the values of an impedance waveform, after the checks.
 
     Args:
         signal (Signal): One value per sample. Its ``category`` must be
-            None or an impedance category (``IMPEDANCE_CATEGORIES``).
+            None, ``"impedance"`` or a category under it (for example
+            ``"relative_impedance"``).
         function (str): Name of the calling function, for the messages.
 
     Returns:
@@ -70,8 +67,8 @@ def check_pixel_impedance(signal: Signal, *, function: str) -> np.ndarray:
 
     Args:
         signal (Signal): Pixel impedance, values with shape (time, row, column).
-            Its ``category`` must be None or an impedance category
-            (``IMPEDANCE_CATEGORIES``).
+            Its ``category`` must be None, ``"impedance"`` or a category
+            under it.
         function (str): Name of the calling function, for the messages.
 
     Returns:
@@ -96,8 +93,8 @@ def _check_impedance(signal: Signal, *, function: str) -> np.ndarray:
     """Return the values of ``signal`` after the type and category checks.
 
     Args:
-        signal (Signal): The impedance data. Its ``category`` must be None or
-            an impedance category (``IMPEDANCE_CATEGORIES``).
+        signal (Signal): The impedance data. Its ``category`` must be None,
+            ``"impedance"`` or a category under it.
         function (str): Name of the calling function, for the messages.
 
     Returns:
@@ -110,7 +107,7 @@ def _check_impedance(signal: Signal, *, function: str) -> np.ndarray:
 
     if not isinstance(signal, Signal):
         raise TypeError(f"{function} needs a Signal, got {type(signal).__name__}.")
-    if signal.category is not None and signal.category not in IMPEDANCE_CATEGORIES:
+    if signal.category is not None and not is_category(signal.category, "impedance"):
         raise ValueError(
             f"{function} works on impedance data only; {signal.name!r} has the "
             f"category {signal.category!r}."

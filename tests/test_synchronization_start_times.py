@@ -19,7 +19,6 @@ from m3resp.data.signals import Signal
 from m3resp.emg import ReSurfEMG
 from m3resp.modalities.eit import EITRecording
 from m3resp.modalities.emg import EMGRecording
-from m3resp.synchronization.start_times import own_first_time, shared_clock_shift
 
 
 def _emg(n_samples: int = 100, fs: float = 10.0) -> EMGRecording:
@@ -88,7 +87,7 @@ class TestSynchronizeRawModalitiesKeepsEverySample:
 
         assert session.emg.data["array"].shape == (1, 100)
         assert session.ventilator.data["array"].shape == (3, 100)
-        assert session.start_times == {"eit": 0.0, "emg": -2.0, "ventilator": 1.0}
+        assert session.clock.start_times == {"eit": 0.0, "emg": -2.0, "ventilator": 1.0}
         assert summary == {
             "emg": {"start_time_seconds": -2.0},
             "ventilator": {"start_time_seconds": 1.0},
@@ -123,7 +122,7 @@ class TestSynchronizeRawModalitiesKeepsEverySample:
         session.synchronize_raw_modalities(offset_seconds={"emg": 5.0})
         session.synchronize_raw_modalities(offset_seconds={"emg": 1.0})
 
-        assert session.start_times["emg"] == 1.0
+        assert session.clock.start_times["emg"] == 1.0
 
     def test_the_after_trace_is_moved_not_cut(self):
         session = M3Session()
@@ -178,7 +177,7 @@ class TestStartTimesMoveBreathsWhenLinking:
         session.add_events("emg_breaths", [_breath("emg", 2.0)])
         session.skip_synchronization()
 
-        assert own_first_time(session, "eit") == 36528.5
+        assert session.clock.own_first_time("eit") == 36528.5
         assert _linked_modalities(session) == [{"eit", "emg"}]
 
     def test_a_ventilator_inside_the_emg_file_uses_the_emg_start_time(self):
@@ -191,7 +190,7 @@ class TestStartTimesMoveBreathsWhenLinking:
             offset_seconds={"emg": -2.0, "ventilator": 7.0}, reference_modality="eit"
         )
 
-        assert shared_clock_shift(session, "ventilator") == -2.0
+        assert session.clock.shared_clock_shift("ventilator") == -2.0
 
     def test_a_breath_offset_adds_to_the_start_time(self):
         session = M3Session()
@@ -222,7 +221,7 @@ class TestSliceEmgKeepsTheEmgInLine:
 
         session.slice_emg(1.0)
 
-        assert session.start_times["emg"] == pytest.approx(-1.0)
+        assert session.clock.start_times["emg"] == pytest.approx(-1.0)
         # A breath at 3.0 s in the original EMG is at 2.0 s after slicing,
         # and still lines up with the EIT breath at 1.0 s.
         session.add_events("eit_breaths", [_breath("eit", 1.0)])
@@ -248,8 +247,8 @@ class TestStandaloneVentilatorRecordingsCanStartAtDifferentTimes:
             reference_modality="eit",
         )
 
-        assert shared_clock_shift(session, "ventilator", "default") == 1.0
-        assert shared_clock_shift(session, "ventilator", "Monitor") == 12.5
+        assert session.clock.shared_clock_shift("ventilator", "default") == 1.0
+        assert session.clock.shared_clock_shift("ventilator", "Monitor") == 12.5
         assert summary["ventilator:Monitor"] == {"start_time_seconds": 12.5}
 
     def test_a_recording_without_its_own_entry_uses_the_shared_one(self):
@@ -259,7 +258,7 @@ class TestStandaloneVentilatorRecordingsCanStartAtDifferentTimes:
             offset_seconds={"ventilator": 3.0}, reference_modality="eit"
         )
 
-        assert shared_clock_shift(session, "ventilator", "Monitor") == 3.0
+        assert session.clock.shared_clock_shift("ventilator", "Monitor") == 3.0
 
     def test_the_old_spelling_and_the_names_case_are_kept(self):
         session = self._session()
@@ -268,7 +267,7 @@ class TestStandaloneVentilatorRecordingsCanStartAtDifferentTimes:
             offset_seconds={"vent:Monitor": 2.0}, reference_modality="eit"
         )
 
-        assert session.start_times["ventilator:Monitor"] == 2.0
+        assert session.clock.start_times["ventilator:Monitor"] == 2.0
 
     def test_a_named_recording_can_be_the_reference(self):
         session = self._session()
@@ -278,8 +277,8 @@ class TestStandaloneVentilatorRecordingsCanStartAtDifferentTimes:
             reference_modality="ventilator:Monitor",
         )
 
-        assert session.start_times["ventilator:Monitor"] == 0.0
-        assert session.start_times["ventilator"] == -3.0
+        assert session.clock.start_times["ventilator:Monitor"] == 0.0
+        assert session.clock.start_times["ventilator"] == -3.0
 
     def test_a_name_that_is_not_loaded_is_refused(self):
         session = self._session()
@@ -308,7 +307,7 @@ def test_the_emg_first_time_is_0_when_the_reader_gives_times():
         },
         path=Path("synthetic_emg.npy"),
     )
-    session.start_times["emg"] = 5.0
+    session.clock.start_times["emg"] = 5.0
 
-    assert own_first_time(session, "emg") == 0.0
-    assert shared_clock_shift(session, "emg") == 5.0
+    assert session.clock.own_first_time("emg") == 0.0
+    assert session.clock.shared_clock_shift("emg") == 5.0

@@ -41,6 +41,16 @@
 
 ## Unreleased
 
+### One clock object in the session
+
+The start times of the recordings and their synchronization records are in one object, `session.clock` (`SessionClock` in `m3resp.synchronization.clock`).
+
+- `session.start_times` and `session.sync_methods` are `session.clock.start_times` and `session.clock.sync_methods`.
+- The functions of `m3resp.synchronization.start_times` and `m3resp.synchronization.sync_methods` are methods of the clock, without the session argument: for example `session.clock.shared_clock_shift("eit")`, `session.clock.on_clock_of(breaths, "eit")` and `session.clock.warn_if_not_synchronized(...)`. The two modules are removed.
+- `session.clock.move_start(modality, seconds)` moves the start time of a recording. `slice_emg`, `slice_eit` and `slice_ventilator` use it.
+- The steps name the shared session data `session.clock` in place of `session.start_times` and `session.sync_methods`.
+- The exported session summary keeps the keys `start_times` and `sync_methods`.
+
 ### Category tree
 
 The categories of signals, parameter results, pixel maps and quality flags form a tree, in `m3resp/data/category_tree.yaml`. For example, `airway_pressure`, `esophageal_pressure`, `gastric_pressure` and `transpulmonary_pressure` are in the group `pressure`, and `airflow` is in the group `flow`.

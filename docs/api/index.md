@@ -93,6 +93,7 @@ These objects and functions hold breaths, events and values per breath, and put 
    m3resp.event_to_dict
    m3resp.compute_offsets_from_timestamps
    m3resp.link_breaths_by_time
+   m3resp.synchronization.clock.SessionClock
 ```
 
 ## Data model

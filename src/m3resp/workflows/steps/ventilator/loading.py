@@ -27,8 +27,7 @@ from ._shared import _RESURFEMG, _SESSION_ARTIFACT
         "session.raw.ventilator",
         # A new standalone recording is not synchronized: its start time is
         # cleared.
-        "session.start_times",
-        "session.sync_methods",
+        "session.clock",
     ),
     input_artifacts=(_SESSION_ARTIFACT,),
     parameters=(

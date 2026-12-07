@@ -87,23 +87,9 @@ from m3resp.synchronization.breath_timing_parameters import (
     compute_breath_timing_parameters,
     is_breath_timing_result,
 )
+from m3resp.synchronization.clock import MANUAL, NONE, SessionClock
 from m3resp.synchronization.linking import link_breaths_by_time
-from m3resp.synchronization.raw_traces import raw_synchronization_traces
-from m3resp.synchronization.start_times import (
-    loaded_modalities,
-    on_shared_clock,
-    recording_start_time,
-    shared_clock_shift,
-    shared_clock_shifts,
-    shift_trace,
-)
-from m3resp.synchronization.sync_methods import (
-    MANUAL,
-    NONE,
-    clock_key,
-    recording_keys,
-    warn_if_not_synchronized,
-)
+from m3resp.synchronization.raw_traces import raw_synchronization_traces, shift_trace
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -239,16 +225,9 @@ class M3Session:
         # primary one, so code that only ever loads one is unaffected.
         self.ventilators: dict[str, VentilatorRecording] = {}
         self.raw: dict[str, Any] = {}
-        # Where each recording's first sample sits on the shared clock, in
-        # seconds, set by `synchronize_raw_modalities`. Empty means every
-        # recording is taken to have started at the same moment. See
-        # `m3resp.synchronization.start_times`.
-        self.start_times: dict[str, float] = {}
-        # How each recording was placed on the shared clock ("manual",
-        # "none", ...), keyed like `start_times`. A recording missing here was
-        # never synchronized, and steps that compare it with a recording on
-        # another clock warn. See `m3resp.synchronization.sync_methods`.
-        self.sync_methods: dict[str, str] = {}
+        # The start time of each recording on the shared clock, and how it was
+        # found. See `m3resp.synchronization.clock`.
+        self.clock = SessionClock(self)
         self.processed: dict[str, Any] = {}
         # Named alternate preprocessing results, e.g. for algorithms that
         # need the same raw recording preprocessed differently (see
@@ -390,7 +369,7 @@ class M3Session:
         )
         self.eit = recording
         self.raw["eit"] = recording
-        self._forget_synchronization("eit")
+        self.clock.forget("eit")
         recorded_path: str | list[str] = (
             [str(item) for item in recording.paths]
             if not isinstance(path, str | Path)
@@ -420,7 +399,7 @@ class M3Session:
         recording = load_emg_recording(path, adapter=self.emg_adapter, **kwargs)
         self.emg = recording
         self.raw["emg"] = recording
-        self._forget_synchronization("emg")
+        self.clock.forget("emg")
         self._record("load_emg", "emg", path=str(path))
         return recording.data
 
@@ -477,7 +456,7 @@ class M3Session:
             self.ventilator = recording
             set_ventilator_raw(self.raw, recording)
         if ventilator_clock(recording) == VENTILATOR:
-            self._forget_synchronization(ventilator_start_key(key))
+            self.clock.forget(ventilator_start_key(key))
         self._record("load_ventilator", VENTILATOR, path=str(path), name=key)
         return recording.data
 
@@ -785,12 +764,12 @@ class M3Session:
         """Set when each loaded recording started, on one shared clock.
 
         No samples are removed: every recording keeps its full length. The
-        start times are stored in `session.start_times` and are added to
+        start times are stored in `session.clock.start_times` and are added to
         breath times only when modalities are compared
         (`synchronize_multimodal_breaths`, `link_breaths`), so each
         modality's own results stay on its own clock. Calling this again
         replaces the start times rather than adding to them. See
-        `m3resp.synchronization.start_times`.
+        `m3resp.synchronization.clock`.
 
         Args:
             method (str): How the start times are found. Only
@@ -825,18 +804,19 @@ class M3Session:
         self._check_ventilator_start_keys(configured_offsets)
         resolved_reference = raw_reference_modality(self, reference_modality)
         offsets = offsets_relative_to_reference(configured_offsets, resolved_reference)
-        self.start_times = {
+        clock = self.clock
+        clock.start_times = {
             modality: float(offset) for modality, offset in offsets.items()
         }
         for key in self._synchronizable_keys():
-            self.sync_methods[key] = MANUAL
+            clock.sync_methods[key] = MANUAL
 
         synchronized: dict[str, Any] = {}
         traces: dict[str, Any] = {}
-        for modality in loaded_modalities(self):
-            start_time = recording_start_time(self, modality)
+        for modality in clock.loaded_modalities():
+            start_time = clock.recording_start_time(modality)
             synchronized[modality] = {"start_time_seconds": start_time}
-            shift = shared_clock_shift(self, modality)
+            shift = clock.shared_clock_shift(modality)
             for trace_name, before in raw_synchronization_traces(
                 self, modality
             ).items():
@@ -845,9 +825,9 @@ class M3Session:
                     "after": shift_trace(before, shift),
                     "start_time_seconds": start_time,
                 }
-        for key in self.start_times:
+        for key in clock.start_times:
             if key.startswith(ventilator_start_key("")):
-                synchronized[key] = {"start_time_seconds": self.start_times[key]}
+                synchronized[key] = {"start_time_seconds": clock.start_times[key]}
 
         self.processed["raw_synchronization"] = traces
         self.parameters["raw_alignment"] = {
@@ -856,7 +836,7 @@ class M3Session:
             "requested_reference_modality": reference_modality,
             "offset_seconds": offsets,
             "configured_offset_seconds": configured_offsets,
-            "start_time_seconds": dict(self.start_times),
+            "start_time_seconds": dict(clock.start_times),
             "synchronized_modalities": sorted(synchronized),
         }
         self._record(
@@ -866,7 +846,7 @@ class M3Session:
                 "reference_modality": resolved_reference,
                 "offset_seconds": offsets,
                 "configured_offset_seconds": configured_offsets,
-                "start_time_seconds": dict(self.start_times),
+                "start_time_seconds": dict(clock.start_times),
             },
         )
         return synchronized
@@ -881,7 +861,7 @@ class M3Session:
         to the end. Ventilator channels recorded in the same file (for
         example airway pressure on a Biopac export) are cut the same way, so
         they stay lined up with the EMG. After slicing, EMG times count from
-        the new start, and the EMG start time in `session.start_times` moves
+        the new start, and the EMG start time in `session.clock.start_times` moves
         later by `start_seconds`, so the EMG stays lined up with the other
         modalities.
 
@@ -922,9 +902,7 @@ class M3Session:
         for item in ventilator_recordings(self):
             if ventilator_clock(item) == "emg":
                 cut_seconds_off_ends(item, window.shift_seconds, removed_end_seconds)
-        self.start_times["emg"] = (
-            self.start_times.get("emg", 0.0) + window.shift_seconds
-        )
+        self.clock.move_start("emg", window.shift_seconds)
         summary = {
             "start_seconds": window.start_seconds,
             "end_seconds": window.end_seconds,
@@ -950,7 +928,7 @@ class M3Session:
         m3resp cuts the pixel impedance, waveforms, device marks and breaths
         together. A ventilator recording from the same EIT file is cut at
         those frames too, so it stays lined up with the EIT. EIT frame times keep their original values; the EIT
-        start time in `session.start_times` moves later by the part cut off
+        start time in `session.clock.start_times` moves later by the part cut off
         the front, so the EIT stays lined up with the other recordings.
 
         Run this before `preprocess_eit`. The removed frames are gone from
@@ -1007,9 +985,7 @@ class M3Session:
         for item in on_eit_clock:
             keep_ventilator_samples(item, window.start_index, window.end_index)
 
-        self.start_times["eit"] = (
-            self.start_times.get("eit", 0.0) + window.shift_seconds
-        )
+        self.clock.move_start("eit", window.shift_seconds)
         summary = {
             "start_seconds": window.start_seconds,
             "end_seconds": window.end_seconds,
@@ -1046,7 +1022,7 @@ class M3Session:
         recording with reader times keeps them, so they start at the time of
         the first kept sample. Its start time moves later by `start_seconds`:
         it is stored under its own ``"ventilator:<name>"`` entry in
-        `session.start_times`, so the recording stays lined up with the
+        `session.clock.start_times`, so the recording stays lined up with the
         other modalities and no other recording moves.
 
         Run this before `preprocess_ventilator`. The removed samples are
@@ -1115,15 +1091,10 @@ class M3Session:
             for key, recording in standalone.items()
         }
         for key, window in windows.items():
-            # Read the start time before storing anything, so a recording that
-            # still used the shared "ventilator" entry keeps its value.
-            new_start = (
-                recording_start_time(self, VENTILATOR, key) + window.shift_seconds
-            )
             keep_ventilator_samples(
                 standalone[key], window.start_index, window.end_index
             )
-            self.start_times[ventilator_start_key(key)] = new_start
+            self.clock.move_start(VENTILATOR, window.shift_seconds, key)
         summary = {
             "start_seconds": float(start_seconds),
             "end_seconds": None if end_seconds is None else float(end_seconds),
@@ -1603,7 +1574,7 @@ class M3Session:
         # put (offset 0) and every other modality move by its offset *relative
         # to* the reference.
         offsets = offsets_relative_to_reference(configured_offsets, resolved_reference)
-        start_time_shifts = shared_clock_shifts(self)
+        start_time_shifts = self.clock.shared_clock_shifts()
         synchronized: dict[str, Any] = {}
         aligned_event_lists: list[str] = []
         missing_event_lists: list[str] = []
@@ -1614,11 +1585,11 @@ class M3Session:
                 continue
             if not isinstance(events, list):
                 continue
-            synchronized[name] = on_shared_clock(self, events, offsets)
+            synchronized[name] = self.clock.on_shared_clock(events, offsets)
             aligned_event_lists.append(name)
         for modality, name in ALIGNMENT_EVENT_LISTS.items():
             if name in aligned_event_lists:
-                self.sync_methods[clock_key(self, modality)] = MANUAL
+                self.clock.sync_methods[self.clock.clock_key(modality)] = MANUAL
 
         self.processed["synchronized"] = synchronized
         self.parameters["alignment"] = {
@@ -1672,7 +1643,7 @@ class M3Session:
         For recordings that really did start at the same moment - for
         example when one trigger started every device. Each loaded recording
         that has not been synchronized is recorded as ``"none"`` in
-        `session.sync_methods`, so steps that compare recordings skip their
+        `session.clock.sync_methods`, so steps that compare recordings skip their
         missing-synchronization warning, while the choice stays visible in
         the provenance log and the exported summary. Recordings already synchronized keep their record.
         Breath lists added directly with `add_events`, without a loaded
@@ -1683,10 +1654,12 @@ class M3Session:
         """
 
         skipped = [
-            key for key in self._synchronizable_keys() if key not in self.sync_methods
+            key
+            for key in self._synchronizable_keys()
+            if key not in self.clock.sync_methods
         ]
         for key in skipped:
-            self.sync_methods[key] = NONE
+            self.clock.sync_methods[key] = NONE
         self._record("skip_synchronization", parameters={"recordings": skipped})
         return skipped
 
@@ -1718,8 +1691,7 @@ class M3Session:
         synchronized = self.processed.get("synchronized")
         if not isinstance(synchronized, dict):
             synchronized = {}
-        warn_if_not_synchronized(
-            self,
+        self.clock.warn_if_not_synchronized(
             [
                 modality
                 for modality, name in ALIGNMENT_EVENT_LISTS.items()
@@ -1736,7 +1708,7 @@ class M3Session:
             if not isinstance(stored, list):
                 return stored
             breaths: list[BreathEvent] = stored
-            return on_shared_clock(self, breaths)
+            return self.clock.on_shared_clock(breaths)
 
         self.linked_breaths = link_breaths_by_time(
             {
@@ -1874,21 +1846,13 @@ class M3Session:
         added without a loaded recording (e.g. through `add_events`).
         """
 
-        keys = recording_keys(self)
+        keys = self.clock.recording_keys()
         for modality, name in ALIGNMENT_EVENT_LISTS.items():
             if self.events.get(name):
-                key = clock_key(self, modality)
+                key = self.clock.clock_key(modality)
                 if key not in keys:
                     keys.append(key)
         return keys
-
-    def _forget_synchronization(self, key: str) -> None:
-        """Clear a recording's start time and synchronization record, for a
-        recording that was just (re)loaded.
-        """
-
-        self.start_times.pop(key, None)
-        self.sync_methods.pop(key, None)
 
     def _require_raw(self, modality: str) -> Any:
         if modality not in self.raw:
