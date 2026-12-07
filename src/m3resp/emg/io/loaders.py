@@ -9,7 +9,11 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from m3resp.core.exceptions import OptionalDependencyError
+from m3resp.core.exceptions import (
+    DeviceFileWarning,
+    M3RespWarning,
+    OptionalDependencyError,
+)
 
 
 class _LoaderMixin:
@@ -341,8 +345,10 @@ def _load_adicht(
             - metadata (dict): Metadata of the loaded data, including sampling rate,
                 channel indexes, labels, units, and record ID.
 
-    Raises:
-        UserWarning: If multiple sampling rates are detected and no
+    Warns:
+        M3RespWarning: If the computer does not run Windows. The result is
+            then empty.
+        DeviceFileWarning: If multiple sampling rates are detected and no
             channel_indexes are provided.
 
     """
@@ -351,7 +357,7 @@ def _load_adicht(
             "AdichtReader is only available on Windows. "
             "Please use a Windows machine to load .adicht files."
         )
-        warnings.warn(msg, UserWarning, stacklevel=2)
+        warnings.warn(msg, M3RespWarning, stacklevel=2)
         return {}
     from .vendors.adinstruments import AdichtReader
 
@@ -373,7 +379,7 @@ def _load_adicht(
             "of channels with the same sampling rate or resample channels "
             "with the resample_channels argument."
         )
-        warnings.warn(msg, UserWarning, stacklevel=2)
+        warnings.warn(msg, DeviceFileWarning, stacklevel=2)
 
         max_fs = max(fs_sel)
         channel_indexes = [

@@ -50,7 +50,12 @@ from typing import Any
 
 import numpy as np
 
-from m3resp.core.exceptions import MutuallyExclusiveArgsError, OptionalDependencyError
+from m3resp.core.exceptions import (
+    BreathWarning,
+    MissingValueWarning,
+    MutuallyExclusiveArgsError,
+    OptionalDependencyError,
+)
 from m3resp.processing.captures import capture_value
 from m3resp.processing.validation import (
     _require_sampling_frequency,
@@ -263,7 +268,7 @@ def detect_ventilator_breath_peaks(
         warnings.warn(
             "No ventilator breath peaks detected in the specified window. "
             "Returning an empty array.",
-            UserWarning,
+            BreathWarning,
             stacklevel=2,
         )
         return np.array([], dtype=int)
@@ -443,7 +448,7 @@ def detect_pressure_dip_breaths(
         warnings.warn(
             f"{int(missing.sum())} airway pressure samples are missing (NaN); "
             "they are bridged for smoothing and no breath is placed on them.",
-            UserWarning,
+            MissingValueWarning,
             stacklevel=2,
         )
         positions = np.arange(values.size)

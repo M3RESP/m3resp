@@ -9,11 +9,13 @@ from __future__ import annotations
 import ast
 import csv
 import json
+import warnings
 
 import numpy as np
 import pytest
 
 from m3resp import M3Session
+from m3resp.core.exceptions import MissingValueWarning
 from m3resp.data import (
     IntervalData,
     ParameterResult,
@@ -427,10 +429,12 @@ def test_names_that_clean_up_to_the_same_key_do_not_overwrite_each_other():
     assert sorted(archive) == ["pixel_tiv_0", "pixel_tiv_1"]
     np.testing.assert_array_equal(archive["pixel_tiv_1"], np.ones((2, 1, 1)))
 
-    masks = [
-        PixelMask(name="lung-space", values=[[1.0]]),
-        PixelMask(name="lung space", values=[[np.nan]], suppress_all_nan_warning=True),
-    ]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", MissingValueWarning)
+        masks = [
+            PixelMask(name="lung-space", values=[[1.0]]),
+            PixelMask(name="lung space", values=[[np.nan]]),
+        ]
     _, mask_archive = pixel_masks_to_rows_and_archive(masks)
     assert sorted(mask_archive) == ["lung_space_0", "lung_space_1"]
 

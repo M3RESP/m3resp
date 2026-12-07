@@ -102,7 +102,7 @@ def remove_invalid_breaths(
     Checks are matched by turning-point sample position. For each check and
     sample, the latest flag in session.quality is used. A breath is removed
     if any selected check failed; breaths a check did not assess are kept.
-    Reading older ``peak_sample_index`` metadata emits a UserWarning.
+    Reading older ``peak_sample_index`` metadata gives an ``OldNameWarning``.
     Records the selection settings in the session's processing history.
 
     Args:
@@ -194,7 +194,7 @@ def _failed_flags_per_breath(
     """Return the selected failed check names for each breath in input order.
 
     Match EMG flags by ``extremum_sample_index``, reading the older
-    ``peak_sample_index`` with a UserWarning when needed. The latest flag for
+    ``peak_sample_index`` with an ``OldNameWarning`` when needed. The latest flag for
     each check and sample is used. Breaths missing a check's flag are kept.
     Raises ValueError if a selected check is missing or has a flag without
     a turning-point sample.

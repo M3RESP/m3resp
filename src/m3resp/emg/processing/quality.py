@@ -38,6 +38,7 @@ import numpy as np
 from scipy.integrate import trapezoid
 from scipy.optimize import curve_fit
 
+from m3resp.core.exceptions import BreathWarning, MissingValueWarning
 from m3resp.processing.metrics import area_under_baseline, window_integral
 
 from .shared import (
@@ -496,7 +497,7 @@ def evaluate_bell_curve_error(
                 "NaNs or Infs detected in x_data or y_data for peak "
                 f"{peak_number}. Skipping this peak."
             )
-            warnings.warn(msg)
+            warnings.warn(msg, MissingValueWarning)
             bell_error[peak_number] = np.nan
             continue
 
@@ -516,7 +517,7 @@ def evaluate_bell_curve_error(
                 f"Curve fitting failed for peak {peak_number} with error: {e}."
                 "Skipping this peak."
             )
-            warnings.warn(msg)
+            warnings.warn(msg, BreathWarning)
             bell_error[peak_number] = np.nan
             popt = np.array([np.nan, np.nan, np.nan])
             continue

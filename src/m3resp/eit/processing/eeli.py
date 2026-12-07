@@ -103,10 +103,11 @@ def end_expiratory_lung_impedance(
             values do not have one axis.
 
     Warns:
-        UserWarning: When breaths lie partly outside the data or in a gap
-            of the time axis. Also when breaths have the same start and end
-            time, as the breaths of the default EMG breath detection: their
-            EELI is the impedance at that one time point.
+        OutsideDataWarning: When breaths lie partly outside the data or in a
+            gap of the time axis.
+        BreathWarning: When breaths have the same start and end time, as the
+            breaths of the default EMG breath detection: their EELI is the
+            impedance at that one time point.
     """
 
     function = "end_expiratory_lung_impedance"
@@ -173,11 +174,11 @@ def pixel_end_expiratory_lung_impedance(
             ``PixelBreaths`` differs from the grid of ``pixels``.
 
     Warns:
-        UserWarning: When breaths lie partly outside the data or in a gap
-            of the time axis. Also when global breaths have the same start
-            and end time, as the breaths of the default EMG breath
-            detection: their pixel EELI is the impedance at that one time
-            point.
+        OutsideDataWarning: When breaths lie partly outside the data or in a
+            gap of the time axis.
+        BreathWarning: When global breaths have the same start and end time,
+            as the breaths of the default EMG breath detection: their pixel
+            EELI is the impedance at that one time point.
     """
 
     function = "pixel_end_expiratory_lung_impedance"

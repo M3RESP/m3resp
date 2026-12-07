@@ -6,6 +6,7 @@ import warnings
 from pathlib import Path
 from typing import Any
 
+from m3resp.core.exceptions import OldNameWarning
 from m3resp.core.session import M3Session
 from m3resp.workflows.context import (
     RESOLVED_OUTPUT_DIR_KEY,
@@ -90,7 +91,7 @@ def run_spec(
             f"Workflow outputs.mode was not set; inferred {mode!r} from the "
             "presence/absence of an 'export.*' step. This becomes required "
             "once 'schema_version' is set.",
-            FutureWarning,
+            OldNameWarning,
             stacklevel=2,
         )
 

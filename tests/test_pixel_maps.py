@@ -7,6 +7,7 @@ import warnings
 import numpy as np
 import pytest
 
+from m3resp.core.exceptions import MissingValueWarning, PixelMapWarning
 from m3resp.data import (
     BreathEvent,
     IntervalData,
@@ -85,14 +86,11 @@ class TestPixelMask:
 
         np.testing.assert_array_equal(mask.values, [[np.nan, 1.0]])
 
-    def test_zero_conversion_warning_can_be_switched_off(self):
+    def test_a_filter_on_pixel_map_warning_turns_off_the_zero_warning(self):
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            mask = PixelMask(
-                name="lungspace",
-                values=[[0.0, 1.0]],
-                suppress_zero_conversion_warning=True,
-            )
+            warnings.filterwarnings("ignore", category=PixelMapWarning)
+            mask = PixelMask(name="lungspace", values=[[0.0, 1.0]])
 
         np.testing.assert_array_equal(mask.values, [[np.nan, 1.0]])
 
@@ -118,24 +116,19 @@ class TestPixelMask:
             PixelMask(name="lungspace", values=[[bad, 1.0]])
 
     def test_range_check_can_be_switched_off(self):
-        mask = PixelMask(
-            name="lungspace", values=[[1.5, 1.0]], suppress_value_range_error=True
-        )
+        mask = PixelMask(name="lungspace", values=[[1.5, 1.0]], allow_out_of_range=True)
 
         np.testing.assert_array_equal(mask.values, [[1.5, 1.0]])
 
     def test_all_nan_grid_gives_a_warning(self):
-        with pytest.warns(UserWarning, match="NaN everywhere"):
+        with pytest.warns(MissingValueWarning, match="NaN everywhere"):
             PixelMask(name="lungspace", values=[[np.nan, np.nan]])
 
-    def test_all_nan_warning_can_be_switched_off(self):
+    def test_a_filter_on_missing_value_warning_turns_off_the_all_nan_warning(self):
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            PixelMask(
-                name="lungspace",
-                values=[[np.nan, np.nan]],
-                suppress_all_nan_warning=True,
-            )
+            warnings.filterwarnings("ignore", category=MissingValueWarning)
+            PixelMask(name="lungspace", values=[[np.nan, np.nan]])
 
     def test_anything_but_a_2d_grid_is_refused(self):
         with pytest.raises(ValueError, match="2D grid"):

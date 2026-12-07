@@ -15,6 +15,7 @@ from typing import Any
 
 import numpy as np
 
+from m3resp.core.exceptions import FilterSettingWarning
 from m3resp.data.signals import Signal
 from m3resp.data.time_axis import warn_for_uneven_time_axis
 from m3resp.processing.captures import capture_value
@@ -40,7 +41,7 @@ def check_eit_butterworth_order(order: int) -> None:
         ValueError: If ``order`` is below 1.
 
     Warns:
-        UserWarning: If ``order`` is above 10.
+        FilterSettingWarning: If ``order`` is above 10.
     """
 
     if order < 1:
@@ -54,7 +55,7 @@ def check_eit_butterworth_order(order: int) -> None:
             f"The filter runs forwards and backwards, so the effective order is "
             f"{2 * order}, which can give unstable results. Check the filtered "
             "data.",
-            UserWarning,
+            FilterSettingWarning,
             stacklevel=3,
         )
 
@@ -176,8 +177,9 @@ def butterworth_filter_pixels(
             otherwise present samples, or if the cutoffs are invalid.
 
     Warns:
-        UserWarning: If the order is above 10, or if the time axis has gaps
-            or uneven steps (``warn_for_uneven_time_axis``).
+        FilterSettingWarning: If the order is above 10.
+        TimeAxisWarning: If the time axis has gaps or uneven steps
+            (``warn_for_uneven_time_axis``).
     """
 
     check_eit_butterworth_order(order)

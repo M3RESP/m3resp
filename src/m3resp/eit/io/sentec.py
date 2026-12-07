@@ -61,6 +61,7 @@ from pathlib import Path
 import numpy as np
 from numpy.typing import NDArray
 
+from m3resp.core.exceptions import DeviceFileWarning
 from m3resp.data.signals import Signal
 from m3resp.data.time_axis import (
     STEP_TOLERANCE,
@@ -111,8 +112,8 @@ def read_sentec(
         OSError: If the size of an image does not match its width and height.
 
     Warns:
-        RuntimeWarning: If fewer than ``max_n_frames`` frames are read.
-        UserWarning: If the time stamps have gaps, or steps that differ from
+        DeviceFileWarning: If fewer than ``max_n_frames`` frames are read.
+        TimeAxisWarning: If the time stamps have gaps, or steps that differ from
             the median step by more than 0.1 %.
     """
     path = Path(path)
@@ -170,7 +171,7 @@ def read_sentec(
             f"the first frame selected ({first_frame}, total frames: "
             f"{index}).\n {n_frames} frames were loaded."
         )
-        warnings.warn(msg, RuntimeWarning, stacklevel=2)
+        warnings.warn(msg, DeviceFileWarning, stacklevel=2)
 
     time_array = np.unwrap(np.array(time), period=np.iinfo(np.uint32).max) / 1_000_000
 

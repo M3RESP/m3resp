@@ -15,7 +15,11 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 import numpy as np
 
 import m3resp.processing.intervals
-from m3resp.core.exceptions import UnsupportedWorkflowError
+from m3resp.core.exceptions import (
+    FilterSettingWarning,
+    ProcessingWarning,
+    UnsupportedWorkflowError,
+)
 from m3resp.processing.filters import (
     bandpass_filter,
     harmonic_notch_filter,
@@ -108,7 +112,7 @@ def notch_max_frequency_hz(
             f"Notch filter max_frequency ({max_frequency} Hz) is above the "
             f"Nyquist frequency ({nyquist} Hz for a sampling rate of "
             f"{sample_frequency} Hz); harmonics are removed up to {nyquist} Hz.",
-            UserWarning,
+            FilterSettingWarning,
             stacklevel=3,
         )
         return nyquist
@@ -526,7 +530,7 @@ def _detect_breaths_default(
             "zero. Run `emg.moving_baseline` or `emg.slopesum_baseline` "
             "before `emg.detect_breaths` so the detection threshold "
             "follows the drifting quiet level.",
-            UserWarning,
+            ProcessingWarning,
             stacklevel=2,
         )
 

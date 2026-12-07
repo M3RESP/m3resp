@@ -75,6 +75,7 @@ from typing import Any, Literal, cast, get_args
 import numpy as np
 from scipy import signal
 
+from m3resp.core.exceptions import RateRangeEdgeWarning, ShortDataWarning
 from m3resp.data.signals import Signal
 from m3resp.data.time_axis import warn_for_uneven_time_axis
 from m3resp.processing.captures import capture_value
@@ -187,8 +188,6 @@ def detect_rates(
     *,
     settings: RateDetectionSettings,
     captures: dict[str, Any] | None = None,
-    suppress_length_warnings: bool = False,
-    suppress_edge_case_warning: bool = False,
 ) -> tuple[float, float]:
     """Return the breathing rate and the heart rate of the pixel impedance, in Hz.
 
@@ -206,10 +205,6 @@ def detect_rates(
             ``"normalized_total_power"``, ``"average_normalized_pixel_power"``,
             ``"diff_total_averaged_power"``, ``"estimated_respiratory_rate"``
             and ``"estimated_heart_rate"`` (Hz). None stores nothing.
-        suppress_length_warnings (bool): If True, give no warning when the
-            data is shorter than the Welch window.
-        suppress_edge_case_warning (bool): If True, give no warning when the
-            highest point of a spectrum is at the edge of the rate range.
 
     Returns:
         tuple[float, float]: The breathing rate and the heart rate in Hz.
@@ -220,11 +215,12 @@ def detect_rates(
             spectrum lies inside a rate range.
 
     Warns:
-        UserWarning: When the data is shorter than the Welch window. The
-            window is then the whole data. Also when the time axis has gaps
-            or uneven steps (``warn_for_uneven_time_axis``).
-        RuntimeWarning: When the highest point of a spectrum is at the edge
-            of the rate range. The rate is then not refined.
+        ShortDataWarning: When the data is shorter than the Welch window.
+            The window is then the whole data.
+        TimeAxisWarning: When the time axis has gaps or uneven steps
+            (``warn_for_uneven_time_axis``).
+        RateRangeEdgeWarning: When the highest point of a spectrum is at the
+            edge of the rate range. The rate is then not refined.
     """
 
     _check_eit_pixels(pixel_impedance)
@@ -235,13 +231,12 @@ def detect_rates(
 
     segment_length = int(settings.welch_window * sample_frequency)
     if len(summed_impedance) < segment_length:
-        if not suppress_length_warnings:
-            warnings.warn(
-                "The Welch window is longer than the data. The window is "
-                "shortened to the length of the data.",
-                UserWarning,
-                stacklevel=2,
-            )
+        warnings.warn(
+            "The Welch window is longer than the data. The window is "
+            "shortened to the length of the data.",
+            ShortDataWarning,
+            stacklevel=2,
+        )
         segment_length = len(summed_impedance)
     overlap_length = int(segment_length * settings.welch_overlap)
     hann_window: Any = signal.windows.hann(segment_length, sym=False)
@@ -279,7 +274,6 @@ def detect_rates(
         cast(float, settings.min_respiratory_rate),
         cast(float, settings.max_respiratory_rate),
         refine=settings.refine_estimated_frequency,
-        suppress_edge_case_warning=suppress_edge_case_warning,
         what="breathing",
     )
     heart_rate = _peak_frequency(
@@ -288,7 +282,6 @@ def detect_rates(
         cast(float, settings.min_heart_rate),
         cast(float, settings.max_heart_rate),
         refine=settings.refine_estimated_frequency,
-        suppress_edge_case_warning=suppress_edge_case_warning,
         what="heart",
     )
 
@@ -334,7 +327,6 @@ def _peak_frequency(
     max_rate: float,
     *,
     refine: bool,
-    suppress_edge_case_warning: bool,
     what: str,
 ) -> float:
     """Return the frequency with the most power inside a rate range.
@@ -346,8 +338,6 @@ def _peak_frequency(
         max_rate (float): Highest rate in Hz.
         refine (bool): If True, move the result to the top of a parabola
             through the highest point and its two neighbours.
-        suppress_edge_case_warning (bool): If True, give no warning when the
-            highest point is at the edge of the range.
         what (str): ``"breathing"`` or ``"heart"``, for the messages.
 
     Returns:
@@ -369,13 +359,13 @@ def _peak_frequency(
     index_max_power = int(np.argmax(power_range))
 
     at_edge = index_max_power in (0, len(power_range) - 1)
-    if at_edge and not suppress_edge_case_warning:
+    if at_edge:
         warnings.warn(
             f"The highest power of the {what}-rate spectrum is at the edge of "
             f"the range ({min_rate * MINUTE:g} to {max_rate * MINUTE:g} per "
             "minute), so the rate is probably wrong. Check the data or the "
             "range. A rate at the edge is not refined.",
-            RuntimeWarning,
+            RateRangeEdgeWarning,
             stacklevel=3,
         )
     if not refine or at_edge:

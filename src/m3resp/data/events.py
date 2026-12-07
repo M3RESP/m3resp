@@ -10,6 +10,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import KW_ONLY, asdict, dataclass, field, is_dataclass
 from typing import TYPE_CHECKING, Any, NoReturn, cast
 
+from m3resp.core.exceptions import OldNameWarning
 from m3resp.data import _display
 
 if TYPE_CHECKING:
@@ -311,7 +312,7 @@ def coerce_breath_event(
     then from the older ``peak_time`` and ``peak_index``, then from
     ``middle_time``. The first pair with a value is used, and
     both time and index come from that pair. Reading ``peak_time`` or
-    ``peak_index`` gives a ``UserWarning`` naming the current fields.
+    ``peak_index`` gives an ``OldNameWarning`` naming the current fields.
 
     Args:
         value: A ``BreathEvent``, a dictionary or object with ``start_time``
@@ -528,7 +529,7 @@ def _turning_point(value: Any, *, warn: bool = False) -> tuple[Any, Any, str | N
     value is non-None; both values come from that pair. The returned key is
     the time key when its value is present, otherwise the index key.
     Returns ``(None, None, None)`` when all values are None. With ``warn=True``,
-    selecting the older ``peak_*`` fields emits a UserWarning.
+    selecting the older ``peak_*`` fields gives an ``OldNameWarning``.
     """
 
     for time_key, index_key in _TURNING_POINT_KEYS:
@@ -540,7 +541,7 @@ def _turning_point(value: Any, *, warn: bool = False) -> tuple[Any, Any, str | N
             warnings.warn(
                 "Breath turning point given as 'peak_time'/'peak_index'; these "
                 "are now called 'extremum_time'/'extremum_index'.",
-                UserWarning,
+                OldNameWarning,
                 stacklevel=3,
             )
         return time, index, time_key if time is not None else index_key

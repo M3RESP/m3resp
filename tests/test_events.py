@@ -231,6 +231,8 @@ def test_old_core_events_path_is_gone():
 def test_data_package_does_not_import_from_core():
     # `m3resp.data` holds the plain data types; `m3resp.core` holds the
     # session, which uses them. The data types must not depend on the session.
+    # They may use the warning classes of `m3resp.core.exceptions`, a module
+    # that imports nothing from m3resp.
     data_folder = os.path.dirname(m3resp.data.__file__)
     offending = []
     for file_name in sorted(os.listdir(data_folder)):
@@ -249,7 +251,8 @@ def test_data_package_does_not_import_from_core():
             offending += [
                 f"{file_name}: {name}"
                 for name in names
-                if name == "m3resp.core" or name.startswith("m3resp.core.")
+                if (name == "m3resp.core" or name.startswith("m3resp.core."))
+                and name != "m3resp.core.exceptions"
             ]
     assert offending == []
 

@@ -204,8 +204,7 @@ def _as_m3resp_pixel_mask(mask: Any) -> PixelMask:
             name=str(getattr(mask, "label", None) or "mask"),
             values=np.asarray(mask.mask, dtype=float),
             keep_zeros=True,
-            suppress_value_range_error=True,
-            suppress_all_nan_warning=True,
+            allow_out_of_range=True,
         )
     if not isinstance(mask, (np.ndarray, list, tuple)):
         raise UnsupportedWorkflowError(
@@ -488,8 +487,6 @@ class EITProcessingAdapter:
             as_signal(signal),
             settings=settings,
             captures=captures if capture else None,
-            suppress_length_warnings=capture,
-            suppress_edge_case_warning=capture,
         )
         return {
             "respiratory_rate_hz": respiratory_rate_hz,

@@ -59,10 +59,8 @@ def m3resp_object(kind, values):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         if kind == MASK:
-            return PixelMask(name="mask", values=values, suppress_all_nan_warning=True)
-        return PixelMap(
-            name="map", values=values, kind=kind, suppress_negative_warning=True
-        )
+            return PixelMask(name="mask", values=values)
+        return PixelMap(name="map", values=values, kind=kind)
 
 
 def _draw(draw):

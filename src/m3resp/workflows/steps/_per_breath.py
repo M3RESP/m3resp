@@ -17,6 +17,7 @@ from typing import Any
 
 import numpy as np
 
+from m3resp.core.exceptions import OldNameWarning
 from m3resp.data import ParameterResult, QualityFlag
 from m3resp.data.quality import Severity
 
@@ -55,7 +56,7 @@ def extremum_sample_index(metadata: Mapping[str, Any]) -> int | None:
     Args:
         metadata: Result or quality-flag metadata. ``extremum_sample_index``
             takes precedence when its value is non-None. Otherwise the older
-            ``peak_sample_index`` is read with a UserWarning naming the
+            ``peak_sample_index`` is read with an ``OldNameWarning`` naming the
             current key.
 
     Returns:
@@ -72,7 +73,7 @@ def extremum_sample_index(metadata: Mapping[str, Any]) -> int | None:
         warnings.warn(
             f"Metadata key {_OLD_EXTREMUM_SAMPLE_INDEX!r} is now called "
             f"{EXTREMUM_SAMPLE_INDEX!r}; please rename it.",
-            UserWarning,
+            OldNameWarning,
             stacklevel=2,
         )
         value = metadata[_OLD_EXTREMUM_SAMPLE_INDEX]

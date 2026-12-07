@@ -125,10 +125,11 @@ def tidal_impedance_variation(
             one axis.
 
     Warns:
-        UserWarning: When breaths lie partly outside the data or in a gap
-            of the time axis, or have no ``extremum_time``. Also when
-            breaths have the same start and end time, as the breaths of the
-            default EMG breath detection: their TIV is 0.
+        OutsideDataWarning: When breaths lie partly outside the data or in a
+            gap of the time axis.
+        MissingValueWarning: When breaths have no ``extremum_time``.
+        BreathWarning: When breaths have the same start and end time, as the
+            breaths of the default EMG breath detection: their TIV is 0.
     """
 
     function = "tidal_impedance_variation"
@@ -205,10 +206,12 @@ def pixel_tidal_impedance_variation(
             differs from the grid of ``pixels``.
 
     Warns:
-        UserWarning: When breaths lie partly outside the data or in a gap
-            of the time axis, or have no ``extremum_time``. Also when
-            global breaths have the same start and end time, as the breaths
-            of the default EMG breath detection: their pixel TIV is 0.
+        OutsideDataWarning: When breaths lie partly outside the data or in a
+            gap of the time axis.
+        MissingValueWarning: When breaths have no ``extremum_time``.
+        BreathWarning: When global breaths have the same start and end time,
+            as the breaths of the default EMG breath detection: their pixel
+            TIV is 0.
     """
 
     function = "pixel_tidal_impedance_variation"

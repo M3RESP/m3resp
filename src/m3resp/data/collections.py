@@ -352,7 +352,7 @@ class PixelMaskCollection:
         The result runs the checks of :class:`PixelMask` again with the
         default settings, also for a collection of one
         mask. So a weight of 0 becomes NaN (with a warning), and a mask made
-        with ``suppress_value_range_error=True`` and values outside 0 to 1
+        with ``allow_out_of_range=True`` and values outside 0 to 1
         raises ValueError.
 
         Args:
@@ -369,8 +369,8 @@ class PixelMaskCollection:
                 outside 0 to 1.
 
         Warns:
-            UserWarning: If the result holds a 0 (it becomes NaN) or is NaN
-                everywhere.
+            PixelMapWarning: If the result holds a 0 (it becomes NaN).
+            MissingValueWarning: If the result is NaN everywhere.
         """
 
         if not self.items:

@@ -48,7 +48,7 @@ print(np.nanmean(tiv_map))  # 1.0
 
 M3Resp raises `ValueError` for values that are not a grid of rows and columns, and `TypeError` for values that are not numbers. NumPy functions use the grid of a `PixelMap`, as in the example.
 
-A map of kind `"amplitude"`, `"perfusion"` or `"pendelluft"` with a negative value gives a warning, unless `suppress_negative_warning=True`. A map of kind `"integer"`, for example the region numbers of the watershed method, holds whole numbers only; NaN gives `TypeError`.
+A map of kind `"amplitude"`, `"perfusion"` or `"pendelluft"` with a negative value gives a `PixelMapWarning` (see {doc}`warnings`). A map of kind `"integer"`, for example the region numbers of the watershed method, holds whole numbers only; NaN gives `TypeError`.
 
 A `PixelMap` has these methods:
 
@@ -81,10 +81,10 @@ M3Resp checks the values:
 
 | Input | Result |
 |---|---|
-| 0 in a grid of numbers | Becomes NaN, with a warning. With `keep_zeros=True`, it stays a weight of 0: inside the region, but it adds nothing to a sum. `suppress_zero_conversion_warning=True` stops the warning. |
+| 0 in a grid of numbers | Becomes NaN, with a `PixelMapWarning`. With `keep_zeros=True`, it stays a weight of 0: inside the region, but it adds nothing to a sum. |
 | A grid of `True` and `False` | `True` becomes 1. `False` becomes NaN, or 0 with `keep_zeros=True`. |
-| A number below 0 or above 1 | `ValueError`, unless `suppress_value_range_error=True` |
-| A grid with only NaN | A warning, unless `suppress_all_nan_warning=True` |
+| A number below 0 or above 1 | `ValueError`, unless `allow_out_of_range=True` |
+| A grid with only NaN | A `MissingValueWarning` |
 
 ```python
 weighted = PixelMask(name="ventral_weights", values=grid, keep_zeros=True)

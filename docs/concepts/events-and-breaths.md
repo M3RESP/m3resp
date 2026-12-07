@@ -74,7 +74,7 @@ interval = coerce_interval((10.0, 12.5), name="occlusion", modality="ventilator"
 - An input with the name `"breath"`, or with an extremum, becomes a `BreathEvent`.
 - An input with an extremum and another name raises `ValueError`, because an `Interval` has no extremum.
 - `coerce_breath_event` raises `ValueError` for an input with another name than `"breath"`. So an occlusion or a noisy period never becomes a breath by mistake.
-- `coerce_breath_event` reads the extremum from `extremum_time` and `extremum_index`, then from the older names `peak_time` and `peak_index` (with a `UserWarning`), then from `middle_time`.
+- `coerce_breath_event` reads the extremum from `extremum_time` and `extremum_index`, then from the older names `peak_time` and `peak_index` (with an `OldNameWarning`), then from `middle_time`.
 
 ## Values per interval or event
 

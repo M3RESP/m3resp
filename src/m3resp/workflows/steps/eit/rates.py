@@ -201,8 +201,7 @@ def detect_rates(
             the default of ``subject_type``.
         max_heart_rate_hz (float | None): Highest heart rate in Hz. None
             gives the default of ``subject_type``.
-        capture (bool): If True, also return the spectra for the rate figure
-            and give no warning about data shorter than the Welch window.
+        capture (bool): If True, also return the spectra for the rate figure.
 
     Returns:
         dict[str, Any]: ``respiratory_rate_hz`` and ``heart_rate_hz`` in Hz,
@@ -232,7 +231,6 @@ def detect_rates(
         _as_signal(signal, name="signal", step="eit.detect_rates"),
         settings=settings,
         captures=captures if capture else None,
-        suppress_length_warnings=capture,
     )
     for name, value in (
         ("respiratory_rate_hz", respiratory_rate_hz),

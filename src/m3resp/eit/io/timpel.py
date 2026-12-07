@@ -58,6 +58,7 @@ from pathlib import Path
 import numpy as np
 from numpy.typing import NDArray
 
+from m3resp.core.exceptions import DeviceFileWarning
 from m3resp.data.event_data import EventData
 from m3resp.data.events import Event
 from m3resp.data.signals import Signal
@@ -106,7 +107,7 @@ def read_timpel(
         ValueError: If no frame is left after ``first_frame``.
 
     Warns:
-        RuntimeWarning: If fewer than ``max_n_frames`` frames are left after
+        DeviceFileWarning: If fewer than ``max_n_frames`` frames are left after
             ``first_frame``.
     """
     path = Path(path)
@@ -152,7 +153,7 @@ def read_timpel(
                 f"than the available number ({data.shape[0]}) of frames after "
                 f"the first frame selected ({first_frame}).\n"
                 f"{data.shape[0]} frames have been loaded.",
-                RuntimeWarning,
+                DeviceFileWarning,
                 stacklevel=2,
             )
         nframes = data.shape[0]

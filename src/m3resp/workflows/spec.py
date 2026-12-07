@@ -25,7 +25,7 @@ from pydantic import (
     model_validator,
 )
 
-from m3resp.core.exceptions import WorkflowSpecError
+from m3resp.core.exceptions import OldNameWarning, WorkflowSpecError
 from m3resp.core.path_helper import resolve_optional_path
 
 #: Supported integer workflow format versions.
@@ -542,7 +542,7 @@ def _legacy_bool(value: Any, default: bool, *, field_name: str) -> bool:
         f"Workflow outputs field {field_name!r} got non-boolean value "
         f"{value!r}; coercing via bool() is deprecated for unversioned specs "
         "and is a hard error once 'schema_version' is set.",
-        FutureWarning,
+        OldNameWarning,
         stacklevel=3,
     )
     return bool(value)

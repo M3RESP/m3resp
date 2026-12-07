@@ -282,3 +282,31 @@ These classes and functions make synthetic EIT, EMG and ventilator recordings fo
    m3resp.synthetic.generate_realistic_eit_signal
    m3resp.synthetic.load_synthetic_generator_config
 ```
+
+## Warnings
+
+The warning classes of M3Resp. {doc}`../concepts/warnings` says what each one means and how to turn it off.
+
+```{eval-rst}
+.. autosummary::
+   :toctree: generated
+   :nosignatures:
+
+   m3resp.core.exceptions.M3RespWarning
+   m3resp.core.exceptions.DataWarning
+   m3resp.core.exceptions.DeviceFileWarning
+   m3resp.core.exceptions.TimingErrorWarning
+   m3resp.core.exceptions.TimeAxisWarning
+   m3resp.core.exceptions.MissingValueWarning
+   m3resp.core.exceptions.OutsideDataWarning
+   m3resp.core.exceptions.UnsynchronizedDataWarning
+   m3resp.core.exceptions.ProcessingWarning
+   m3resp.core.exceptions.FilterSettingWarning
+   m3resp.core.exceptions.ShortDataWarning
+   m3resp.core.exceptions.RateRangeWarning
+   m3resp.core.exceptions.RateRangeEdgeWarning
+   m3resp.core.exceptions.BreathWarning
+   m3resp.core.exceptions.PixelMapWarning
+   m3resp.core.exceptions.UnfinishedMethodWarning
+   m3resp.core.exceptions.OldNameWarning
+```
