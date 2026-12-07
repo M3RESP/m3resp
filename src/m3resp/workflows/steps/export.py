@@ -3,19 +3,19 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 from m3resp.core.session import M3Session
 from m3resp.export.session_export import export_session_summary
 from m3resp.workflows.context import RESOLVED_OUTPUT_DIR_KEY
-from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
+from m3resp.workflows.registry import StepArtifact, register_step
+from m3resp.workflows.step_settings import Setting
 from m3resp.workflows.utils import write_json
 
 
 @register_step(
     "export.scalar_file",
     reads={"value": "value"},
-    writes=("result_path",),
     summary="Write a single scalar value to a text file.",
     description="Write a single scalar value to a plain text file, formatted to a fixed decimal precision.",
     category="export",
@@ -26,22 +26,6 @@ from m3resp.workflows.utils import write_json
             description="Scalar value to write.",
         ),
     ),
-    parameters=(
-        StepParameter(
-            name="path",
-            value_type="path",
-            required=True,
-            path_kind="file",
-            description="Output file path.",
-        ),
-        StepParameter(
-            name="precision",
-            value_type="integer",
-            default=8,
-            minimum=0,
-            description="Number of decimal places written.",
-        ),
-    ),
     output_artifacts=(
         StepArtifact(
             name="result_path",
@@ -50,7 +34,23 @@ from m3resp.workflows.utils import write_json
         ),
     ),
 )
-def scalar_file(value: float, *, path: str, precision: int = 8) -> dict[str, Any]:
+def scalar_file(
+    value: float,
+    *,
+    path: Annotated[str, Setting(path="file")],
+    precision: Annotated[int, Setting(minimum=0)] = 8,
+) -> dict[str, Any]:
+    """Write a single scalar value to a text file.
+
+    Args:
+        value (float): Scalar value to write.
+        path (str): Output file path.
+        precision (int): Number of decimal places written.
+
+    Returns:
+        dict[str, Any]: The output ``result_path``.
+    """
+
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(f"{float(value):.{precision}f}", encoding="utf-8")
@@ -60,7 +60,6 @@ def scalar_file(value: float, *, path: str, precision: int = 8) -> dict[str, Any
 @register_step(
     "export.json_file",
     reads={"payload": "summary"},
-    writes=("json_path",),
     summary="Write a mapping payload to a JSON file.",
     description="Write a JSON-safe mapping payload to disk as a formatted JSON file.",
     category="export",
@@ -71,15 +70,6 @@ def scalar_file(value: float, *, path: str, precision: int = 8) -> dict[str, Any
             description="JSON-safe mapping to write.",
         ),
     ),
-    parameters=(
-        StepParameter(
-            name="path",
-            value_type="path",
-            required=True,
-            path_kind="file",
-            description="Output file path.",
-        ),
-    ),
     output_artifacts=(
         StepArtifact(
             name="json_path",
@@ -88,7 +78,19 @@ def scalar_file(value: float, *, path: str, precision: int = 8) -> dict[str, Any
         ),
     ),
 )
-def json_file(payload: dict[str, Any], *, path: str) -> dict[str, Any]:
+def json_file(
+    payload: dict[str, Any], *, path: Annotated[str, Setting(path="file")]
+) -> dict[str, Any]:
+    """Write a mapping payload to a JSON file.
+
+    Args:
+        payload (dict[str, Any]): JSON-safe mapping to write.
+        path (str): Output file path.
+
+    Returns:
+        dict[str, Any]: The output ``json_path``.
+    """
+
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     write_json(target, payload)
@@ -98,7 +100,6 @@ def json_file(payload: dict[str, Any], *, path: str) -> dict[str, Any]:
 @register_step(
     "export.session_summary",
     reads={"session": "session"},
-    writes=("output_dir",),
     summary="Export the session summary (JSON, event CSVs, parameters) to disk.",
     description=(
         "Export the full session summary to a directory: JSON summary, event "
@@ -124,45 +125,6 @@ def json_file(payload: dict[str, Any], *, path: str) -> dict[str, Any]:
             public=False,
         ),
     ),
-    parameters=(
-        StepParameter(
-            name="output_dir",
-            value_type="path",
-            required=True,
-            path_kind="directory",
-            description="Directory the summary is written into (created if missing).",
-        ),
-        StepParameter(
-            name="summary_json",
-            value_type="boolean",
-            default=True,
-            description="Write a JSON session summary.",
-        ),
-        StepParameter(
-            name="event_csvs",
-            value_type="boolean",
-            default=True,
-            description="Write one CSV per event collection.",
-        ),
-        StepParameter(
-            name="parameters_csv",
-            value_type="boolean",
-            default=True,
-            description="Write a CSV of scalar derived parameters.",
-        ),
-        StepParameter(
-            name="postprocessing",
-            value_type="boolean",
-            default=True,
-            description="Write postprocessing (figure/report) artifacts.",
-        ),
-        StepParameter(
-            name="structured_export",
-            value_type="boolean",
-            default=True,
-            description="Write the structured scalar-CSV plus array-archive export.",
-        ),
-    ),
     output_artifacts=(
         StepArtifact(
             name="output_dir",
@@ -174,7 +136,7 @@ def json_file(payload: dict[str, Any], *, path: str) -> dict[str, Any]:
 def session_summary(
     session: M3Session,
     *,
-    output_dir: str,
+    output_dir: Annotated[str, Setting(path="directory")],
     summary_json: bool = True,
     event_csvs: bool = True,
     parameters_csv: bool = True,
@@ -185,15 +147,13 @@ def session_summary(
 
     Args:
         session: Session containing the results to export.
-        output_dir: Directory to create and write into. Existing export files
-            with the same names are overwritten.
-        summary_json: Write ``summary.json``.
-        event_csvs: Write a CSV for each populated event list.
-        parameters_csv: Write the parameter-group table.
-        postprocessing: Include EMG postprocessing in the summary and
-            parameter-group table.
-        structured_export: Write the scientific collection tables and their
-            array archives; see ``export_session_summary``.
+        output_dir (str): Directory the summary is written into (created if missing).
+        summary_json (bool): Write a JSON session summary.
+        event_csvs (bool): Write one CSV per event collection.
+        parameters_csv (bool): Write a CSV of scalar derived parameters.
+        postprocessing (bool): Write postprocessing (figure/report) artifacts.
+        structured_export (bool): Write the structured scalar-CSV plus array-archive
+            export.
 
     Returns:
         dict[str, Any]: ``output_dir`` as the path used for the export.
@@ -226,7 +186,6 @@ def session_summary(
         "_resolved_output_dir": RESOLVED_OUTPUT_DIR_KEY,
         "session": "session",
     },
-    writes=("result_path",),
     summary="Write ROTARC breath-duration CV to a named result file and rotarc_summary.json.",
     description=(
         "ROTARC-specific export: derives the output path from the spec's "
@@ -281,15 +240,6 @@ def session_summary(
             public=False,
         ),
     ),
-    parameters=(
-        StepParameter(
-            name="precision",
-            value_type="integer",
-            default=8,
-            minimum=0,
-            description="Number of decimal places written to the result file.",
-        ),
-    ),
     output_artifacts=(
         StepArtifact(
             name="result_path",
@@ -305,7 +255,7 @@ def rotarc_result(
     _resolved_output_dir: Path | None,
     session: M3Session,
     *,
-    precision: int = 8,
+    precision: Annotated[int, Setting(minimum=0)] = 8,
 ) -> dict[str, Any]:
     """Write a ROTARC breath-duration CV and the accompanying session results.
 
@@ -320,7 +270,7 @@ def rotarc_result(
         _resolved_output_dir: Shared run output directory, including its timestamp
             subdirectory when configured.
         session: Session supplying the accompanying summary and result tables.
-        precision: Decimal places used in the scalar text file.
+        precision (int): Number of decimal places written to the result file.
 
     Returns:
         dict[str, Any]: result_path as a string. Also writes rotarc_summary.json

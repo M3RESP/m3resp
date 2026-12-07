@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 from m3resp.core.session import M3Session
-from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
+from m3resp.workflows.registry import StepArtifact, register_step
+from m3resp.workflows.step_settings import Setting
 
 from ._shared import _SESSION_ARTIFACT
 from .loading import _LOAD_OUTPUTS, _LOAD_WRITES, _loaded_recording_outputs
@@ -17,7 +18,6 @@ from .loading import _LOAD_OUTPUTS, _LOAD_WRITES, _loaded_recording_outputs
     # Named `emg.slice` until the slicing steps were renamed:
     # `*.slice_recording` cuts the loaded recording, `*.slice_signal` one signal.
     aliases=("emg.slice",),
-    writes=("emg_slice", *_LOAD_WRITES),
     replaces=_LOAD_WRITES,
     summary="Keep only a time window of the loaded EMG recording.",
     description="Keep only the part of the loaded EMG recording between two times, for example to leave out a stretch where another device disturbed the EMG. Ventilator channels from the same file are cut the same way. The step gives the cut recording under the same names as emg.load (emg_recording, raw_emg_signals), and its raw signals replace the uncut ones in session.signals. Run before emg.preprocess.",
@@ -31,24 +31,6 @@ from .loading import _LOAD_OUTPUTS, _LOAD_WRITES, _loaded_recording_outputs
         "session.signals",
     ),
     input_artifacts=(_SESSION_ARTIFACT,),
-    parameters=(
-        StepParameter(
-            name="start_seconds",
-            value_type="number",
-            required=True,
-            unit="s",
-            minimum=0,
-            description="Start of the part to keep, in seconds from the start of the recording as it is now (after any earlier slicing).",
-        ),
-        StepParameter(
-            name="end_seconds",
-            value_type="number",
-            required=False,
-            default=None,
-            unit="s",
-            description="End of the part to keep, in seconds. Leave empty to keep everything up to the end.",
-        ),
-    ),
     output_artifacts=(
         StepArtifact(
             name="emg_slice",
@@ -61,10 +43,17 @@ from .loading import _LOAD_OUTPUTS, _LOAD_WRITES, _loaded_recording_outputs
 def slice_recording(
     session: M3Session,
     *,
-    start_seconds: float,
-    end_seconds: float | None = None,
+    start_seconds: Annotated[float, Setting(unit="s", minimum=0)],
+    end_seconds: Annotated[float | None, Setting(unit="s")] = None,
 ) -> dict[str, Any]:
     """Cut the loaded EMG recording to a window.
+
+    Args:
+        session (M3Session): The session of the workflow.
+        start_seconds (float): Start of the part to keep, in seconds from the start of
+            the recording as it is now (after any earlier slicing).
+        end_seconds (float | None): End of the part to keep, in seconds. Leave empty to
+            keep everything up to the end.
 
     Returns:
         dict[str, Any]: ``emg_slice`` (the kept window, see

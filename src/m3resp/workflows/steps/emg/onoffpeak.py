@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 import numpy as np
 
@@ -12,7 +12,8 @@ from m3resp.processing.intervals import (
     onoff_from_baseline_crossings,
     onoff_from_slope,
 )
-from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
+from m3resp.workflows.registry import StepArtifact, register_step
+from m3resp.workflows.step_settings import Setting
 from m3resp.workflows.steps._per_breath import _per_breath_flags
 
 from ._shared import (
@@ -31,7 +32,6 @@ from ._shared import (
         "peak_indices": "peak_indices",
         "processed_emg": "processed_emg",
     },
-    writes=("interpeak_dist", "interpeak_dist_result", "interpeak_dist_flag"),
     summary="Check the ECG-to-EMG median interpeak distance ratio (Warnaar et al. 2024).",
     description="Check that the median EMG-to-ECG interpeak distance ratio stays under a threshold, as a proxy for adequate ECG removal (Warnaar et al. 2024).",
     category="quality",
@@ -54,15 +54,6 @@ from ._shared import (
             name="processed_emg",
             artifact_type="emg_processed_bundle",
             description="Processed EMG bundle supplying 'fs'.",
-        ),
-    ),
-    parameters=(
-        StepParameter(
-            name="threshold",
-            value_type="number",
-            default=1.1,
-            minimum=0,
-            description="Maximum acceptable EMG/ECG median interpeak distance ratio.",
         ),
     ),
     output_artifacts=(
@@ -91,11 +82,25 @@ def interpeak_dist(
     peak_indices: Any,
     processed_emg: Any,
     *,
-    threshold: float = 1.1,
+    threshold: Annotated[float, Setting(minimum=0)] = 1.1,
 ) -> dict[str, Any]:
     # Upstream compares distances in raw samples, which is only meaningful
     # if both peak sets share a time base - both are indices into the same
     # processed_emg channel here, so that holds without conversion.
+    """Check the ECG-to-EMG median interpeak distance ratio (Warnaar et al. 2024).
+
+    Args:
+        session (M3Session): The session of the workflow.
+        ecg_peak_indices (Any): ECG peak indices from 'emg.ecg_detect_peaks'.
+        peak_indices (Any): EMG breath peak indices.
+        processed_emg (Any): Processed EMG bundle supplying 'fs'.
+        threshold (float): Maximum acceptable EMG/ECG median interpeak distance ratio.
+
+    Returns:
+        dict[str, Any]: The outputs ``interpeak_dist``, ``interpeak_dist_result`` and
+            ``interpeak_dist_flag``.
+    """
+
     fs = float(processed_emg["fs"])
     valid = session.emg_adapter.interpeak_distance(
         ecg_peak_indices, peak_indices, threshold=threshold
@@ -175,19 +180,12 @@ def interpeak_dist(
         "baseline": "baseline",
         "peak_indices": "peak_indices",
     },
-    writes=(
-        "start_indices",
-        "end_indices",
-        "start_end_validity",
-        "start_end_validity_flags",
-    ),
     session_writes=("session.quality",),
     summary="Find EMG breath on/offset indices by baseline crossing.",
     description="Find each breath's onset/offset sample indices where the envelope crosses the baseline.",
     category="detection",
     modality="emg",
     alternatives=("emg.onoffpeak_slope_extrapolation",),
-    parameters_reviewed=True,
     input_artifacts=(
         _SESSION_ARTIFACT,
         StepArtifact(
@@ -233,6 +231,19 @@ def interpeak_dist(
 def onoffpeak_baseline_crossing(
     session: M3Session, processed_emg: Any, baseline: Any, peak_indices: Any
 ) -> dict[str, Any]:
+    """Find EMG breath on/offset indices by baseline crossing.
+
+    Args:
+        session (M3Session): The session of the workflow.
+        processed_emg (Any): Processed EMG bundle supplying the envelope.
+        baseline (Any): Baseline from 'emg.moving_baseline' or 'emg.slopesum_baseline'.
+        peak_indices (Any): Breath peak indices from 'emg.peak_indices'.
+
+    Returns:
+        dict[str, Any]: The outputs ``start_indices``, ``end_indices``,
+            ``start_end_validity`` and ``start_end_validity_flags``.
+    """
+
     envelope = require_envelope(processed_emg, "emg.onoffpeak_baseline_crossing")
     fs = float(processed_emg["fs"])
     start_indices, end_indices, valid_starts, valid_ends, valid_peaks = (
@@ -272,7 +283,6 @@ def onoffpeak_baseline_crossing(
 @register_step(
     "emg.onoffpeak_slope_extrapolation",
     reads={"processed_emg": "processed_emg", "peak_indices": "peak_indices"},
-    writes=("onoffpeak_slope_result",),
     summary="Find EMG breath on/offset indices by slope extrapolation.",
     description="Find each breath's onset/offset sample indices by extrapolating the steepest envelope slope near each peak.",
     category="detection",
@@ -290,16 +300,6 @@ def onoffpeak_baseline_crossing(
             description="Breath peak indices from 'emg.peak_indices'.",
         ),
     ),
-    parameters=(
-        StepParameter(
-            name="slope_window_seconds",
-            value_type="number",
-            default=0.5,
-            unit="s",
-            minimum=0,
-            description="Window around each peak used to estimate the slope.",
-        ),
-    ),
     output_artifacts=(
         StepArtifact(
             name="onoffpeak_slope_result",
@@ -309,8 +309,22 @@ def onoffpeak_baseline_crossing(
     ),
 )
 def onoffpeak_slope_extrapolation(
-    processed_emg: Any, peak_indices: Any, *, slope_window_seconds: float = 0.5
+    processed_emg: Any,
+    peak_indices: Any,
+    *,
+    slope_window_seconds: Annotated[float, Setting(unit="s", minimum=0)] = 0.5,
 ) -> dict[str, Any]:
+    """Find EMG breath on/offset indices by slope extrapolation.
+
+    Args:
+        processed_emg (Any): Processed EMG bundle supplying the envelope and 'fs'.
+        peak_indices (Any): Breath peak indices from 'emg.peak_indices'.
+        slope_window_seconds (float): Window around each peak used to estimate the
+            slope.
+
+    Returns:
+        dict[str, Any]: The output ``onoffpeak_slope_result``.
+    """
 
     envelope = require_envelope(processed_emg, "emg.onoffpeak_slope_extrapolation")
     fs = float(processed_emg["fs"])

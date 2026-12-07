@@ -16,13 +16,63 @@ from m3resp.workflows import register_step
     writes=("above",),                     # names of the results that it returns
 )
 def my_threshold(signal, *, threshold: float = 0.5) -> dict:
+    """Mark the samples above a threshold.
+
+    Args:
+        signal (Signal): The global impedance.
+        threshold (float): Smallest value of a marked sample.
+    """
     return {"above": signal.values > threshold}
 ```
 
 - The function gets the results as keyword arguments, and returns a dictionary with one entry per name in `writes`.
 - A step with no results returns `{}` or `None`.
-- Keyword arguments with a default value (here `threshold`) are the {term}`settings <setting>` of the step.
-- Import `resurfemg` inside the function, so M3Resp works also without it.
+- Import `resurfemg` inside the function, so M3Resp also works without it.
+
+## Describe the settings
+
+Each argument that is not in `reads` and is not `session` is a {term}`setting` of the step (here `threshold`). M3Resp reads the description of a setting from the function:
+
+| What | Where |
+|---|---|
+| Name, default value | The argument. An argument without a default value is a required setting. |
+| Type | The type of the argument: `bool`, `int`, `float`, `str`, a `Literal` of fixed values, a mapping or a list, each with or without `None`. |
+| Description | The entry of the argument in the `Args:` section of the docstring. |
+| Unit, limits, path | A `Setting` marker on the type. |
+
+The workflow checks each value against the type, the fixed values and the limits before the step runs. A GUI shows the description, the unit and the limits next to the setting.
+
+Put the unit, the limits and the "advanced" flag in a `Setting` marker with `Annotated`:
+
+```python
+from typing import Annotated, Literal
+
+from m3resp.workflows import Setting, register_step
+
+
+@register_step("my.moving_average", reads={"signal": "global_impedance"}, writes=("smoothed",))
+def my_moving_average(
+    signal,
+    *,
+    window_seconds: Annotated[float, Setting(unit="s", minimum=0)] = 1.0,
+    method: Literal["mean", "median"] = "mean",
+    table_path: Annotated[str, Setting(path="file", advanced=True)] = "rates.csv",
+) -> dict:
+    """Smooth the global impedance.
+
+    Args:
+        signal (Signal): The global impedance.
+        window_seconds (float): Length of the moving window.
+        method (str): Mean or median of the window.
+        table_path (str): File with the rates.
+    """
+```
+
+- `Setting(path="file")` or `Setting(path="directory")` marks a path. With the type `str | list[str]`, the setting also takes a list of paths.
+- `advanced=True` marks a setting that most users keep at its default. A GUI can hide it.
+- A setting of any type (`Any`) gives an error, because the workflow cannot check its value. To skip the checks, give `parameters=()` to `register_step`.
+
+With `output_artifacts`, a list of descriptions of the results, you can leave out `writes`: M3Resp takes the names of the results from `output_artifacts`.
 
 ## Use the step
 

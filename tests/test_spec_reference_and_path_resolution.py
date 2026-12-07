@@ -5,6 +5,7 @@ plan (plan/stage2/3_pipeline_structure_implementation_plan.md).
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -79,7 +80,7 @@ def _nested_ref_step():
         "ref_test.echo",
         writes=("value",),
     )
-    def _echo(*, value: Any) -> dict[str, Any]:
+    def _echo(*, value: Mapping[str, Any]) -> dict[str, Any]:
         return {"value": value}
 
     yield
@@ -93,7 +94,7 @@ def test_validate_spec_rejects_unknown_reference_nested_in_with_block(
         {
             "name": "p",
             "steps": [
-                {"uses": "ref_test.echo", "with": {"value": ["@missing"]}},
+                {"uses": "ref_test.echo", "with": {"value": {"x": ["@missing"]}}},
             ],
         }
     )

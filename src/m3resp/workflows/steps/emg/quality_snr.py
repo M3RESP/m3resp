@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 import numpy as np
 
 from m3resp.core.session import M3Session
 from m3resp.data import ParameterResult
-from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
+from m3resp.workflows.registry import StepArtifact, register_step
+from m3resp.workflows.step_settings import Setting
 from m3resp.workflows.steps._per_breath import _per_breath_flags, _per_breath_results
 
 from ._shared import (
@@ -27,7 +28,6 @@ from ._shared import (
         "peak_indices": "peak_indices",
         "baseline": "baseline",
     },
-    writes=("snr_pseudo", "snr_pseudo_results", "snr_pseudo_flags"),
     summary="Compute a pseudo signal-to-noise ratio for detected EMG breaths.",
     description="Compute a pseudo signal-to-noise ratio per breath. A measurement only becomes a pass/fail criterion when 'minimum_snr' is set; otherwise only the measurement is produced.",
     category="quality",
@@ -51,15 +51,6 @@ from ._shared import (
             artifact_type="signal_array",
             quantity="electrical_potential",
             description="Baseline from 'emg.moving_baseline' or 'emg.slopesum_baseline'.",
-        ),
-    ),
-    parameters=(
-        StepParameter(
-            name="minimum_snr",
-            value_type="number",
-            required=False,
-            default=None,
-            description="Minimum acceptable SNR. When unset, only the measurement is produced, with no pass/fail flags.",
         ),
     ),
     output_artifacts=(
@@ -90,6 +81,20 @@ def snr_pseudo(
     *,
     minimum_snr: float | None = None,
 ) -> dict[str, Any]:
+    """Compute a pseudo signal-to-noise ratio for detected EMG breaths.
+
+    Args:
+        session (M3Session): The session of the workflow.
+        processed_emg (Any): Processed EMG bundle supplying the envelope and 'fs'.
+        peak_indices (Any): Breath peak indices.
+        baseline (Any): Baseline from 'emg.moving_baseline' or 'emg.slopesum_baseline'.
+        minimum_snr (float | None): Minimum acceptable SNR. When unset, only the
+            measurement is produced, with no pass/fail flags.
+
+    Returns:
+        dict[str, Any]: The outputs ``snr_pseudo``, ``snr_pseudo_results`` and
+            ``snr_pseudo_flags``.
+    """
 
     envelope = require_envelope(processed_emg, "emg.snr_pseudo")
     fs = float(processed_emg["fs"])
@@ -148,11 +153,6 @@ def snr_pseudo(
         "end_indices": "end_indices",
         "baseline": "baseline",
     },
-    writes=(
-        "percentage_under_baseline",
-        "percentage_under_baseline_results",
-        "percentage_under_baseline_flags",
-    ),
     summary="Compute the percentage of each EMG breath spent under baseline.",
     description="Compute the percentage of each breath's window spent with the envelope under baseline, flagging breaths above 'aub_threshold'.",
     category="quality",
@@ -188,25 +188,6 @@ def snr_pseudo(
             description="Baseline from 'emg.moving_baseline' or 'emg.slopesum_baseline'.",
         ),
     ),
-    parameters=(
-        StepParameter(
-            name="aub_window_seconds",
-            value_type="number",
-            required=False,
-            default=None,
-            unit="s",
-            description="Window searched for under-baseline area. Defaults to the breath's own onset/offset window when unset.",
-        ),
-        StepParameter(
-            name="aub_threshold",
-            value_type="number",
-            default=40.0,
-            minimum=0,
-            maximum=100,
-            unit="%",
-            description="Maximum acceptable percentage under baseline.",
-        ),
-    ),
     output_artifacts=(
         StepArtifact(
             name="percentage_under_baseline",
@@ -236,9 +217,27 @@ def percentage_under_baseline(
     end_indices: Any,
     baseline: Any,
     *,
-    aub_window_seconds: float | None = None,
-    aub_threshold: float = 40.0,
+    aub_window_seconds: Annotated[float | None, Setting(unit="s")] = None,
+    aub_threshold: Annotated[float, Setting(unit="%", minimum=0, maximum=100)] = 40.0,
 ) -> dict[str, Any]:
+    """Compute the percentage of each EMG breath spent under baseline.
+
+    Args:
+        session (M3Session): The session of the workflow.
+        processed_emg (Any): Processed EMG bundle supplying the envelope and 'fs'.
+        peak_indices (Any): Breath peak indices.
+        start_indices (Any): Breath onset indices.
+        end_indices (Any): Breath offset indices.
+        baseline (Any): Baseline from 'emg.moving_baseline' or 'emg.slopesum_baseline'.
+        aub_window_seconds (float | None): Window searched for under-baseline area.
+            Defaults to the breath's own onset/offset window when unset.
+        aub_threshold (float): Maximum acceptable percentage under baseline.
+
+    Returns:
+        dict[str, Any]: The outputs ``percentage_under_baseline``,
+            ``percentage_under_baseline_results`` and
+            ``percentage_under_baseline_flags``.
+    """
 
     envelope = require_envelope(processed_emg, "emg.percentage_under_baseline")
     fs = float(processed_emg["fs"])
@@ -306,11 +305,6 @@ def percentage_under_baseline(
         "area_under_baseline": "area_under_baseline",
         "peak_indices": "peak_indices",
     },
-    writes=(
-        "detect_local_high_aub",
-        "detect_local_high_aub_flags",
-        "detect_local_high_aub_threshold_result",
-    ),
     summary="Flag EMG breaths with locally elevated area-under-baseline.",
     description="Flag breaths whose area-under-baseline exceeds 'threshold_factor' times a local percentile of the recording's own area-under-baseline values.",
     category="quality",
@@ -328,23 +322,6 @@ def percentage_under_baseline(
             name="peak_indices",
             artifact_type="index_array",
             description="Breath peak indices.",
-        ),
-    ),
-    parameters=(
-        StepParameter(
-            name="threshold_percentile",
-            value_type="number",
-            default=75.0,
-            minimum=0,
-            maximum=100,
-            description="Percentile of area-under-baseline used as the local reference.",
-        ),
-        StepParameter(
-            name="threshold_factor",
-            value_type="number",
-            default=4.0,
-            minimum=0,
-            description="Multiplier applied to the reference percentile to get the flagging threshold.",
         ),
     ),
     output_artifacts=(
@@ -371,9 +348,27 @@ def detect_local_high_aub(
     area_under_baseline: Any,
     peak_indices: Any,
     *,
-    threshold_percentile: float = 75.0,
-    threshold_factor: float = 4.0,
+    threshold_percentile: Annotated[float, Setting(minimum=0, maximum=100)] = 75.0,
+    threshold_factor: Annotated[float, Setting(minimum=0)] = 4.0,
 ) -> dict[str, Any]:
+    """Flag EMG breaths with locally elevated area-under-baseline.
+
+    Args:
+        session (M3Session): The session of the workflow.
+        area_under_baseline (Any): Area-under-baseline values from
+            'emg.area_under_baseline'.
+        peak_indices (Any): Breath peak indices.
+        threshold_percentile (float): Percentile of area-under-baseline used as the
+            local reference.
+        threshold_factor (float): Multiplier applied to the reference percentile to get
+            the flagging threshold.
+
+    Returns:
+        dict[str, Any]: The outputs ``detect_local_high_aub``,
+            ``detect_local_high_aub_flags`` and
+            ``detect_local_high_aub_threshold_result``.
+    """
+
     aubs = area_under_baseline[0]
     result = session.emg_adapter.detect_local_high_aub(
         aubs,
@@ -432,11 +427,6 @@ def detect_local_high_aub(
         "time_product": "time_product",
         "peak_indices": "peak_indices",
     },
-    writes=(
-        "detect_extreme_time_products",
-        "detect_extreme_time_products_flags",
-        "detect_extreme_time_products_bounds_result",
-    ),
     summary="Flag EMG breaths with extreme time-products.",
     description="Flag breaths whose time-product falls outside percentile-derived upper/lower bounds of the recording's own time-products.",
     category="quality",
@@ -454,38 +444,6 @@ def detect_local_high_aub(
             name="peak_indices",
             artifact_type="index_array",
             description="Breath peak indices.",
-        ),
-    ),
-    parameters=(
-        StepParameter(
-            name="upper_percentile",
-            value_type="number",
-            default=95.0,
-            minimum=0,
-            maximum=100,
-            description="Percentile of time-products used as the upper reference.",
-        ),
-        StepParameter(
-            name="upper_factor",
-            value_type="number",
-            default=10.0,
-            minimum=0,
-            description="Multiplier applied to the upper reference percentile.",
-        ),
-        StepParameter(
-            name="lower_percentile",
-            value_type="number",
-            default=5.0,
-            minimum=0,
-            maximum=100,
-            description="Percentile of time-products used as the lower reference.",
-        ),
-        StepParameter(
-            name="lower_factor",
-            value_type="number",
-            default=0.1,
-            minimum=0,
-            description="Multiplier applied to the lower reference percentile.",
         ),
     ),
     output_artifacts=(
@@ -512,11 +470,30 @@ def detect_extreme_time_products(
     time_product: Any,
     peak_indices: Any,
     *,
-    upper_percentile: float = 95.0,
-    upper_factor: float = 10.0,
-    lower_percentile: float = 5.0,
-    lower_factor: float = 0.1,
+    upper_percentile: Annotated[float, Setting(minimum=0, maximum=100)] = 95.0,
+    upper_factor: Annotated[float, Setting(minimum=0)] = 10.0,
+    lower_percentile: Annotated[float, Setting(minimum=0, maximum=100)] = 5.0,
+    lower_factor: Annotated[float, Setting(minimum=0)] = 0.1,
 ) -> dict[str, Any]:
+    """Flag EMG breaths with extreme time-products.
+
+    Args:
+        session (M3Session): The session of the workflow.
+        time_product (Any): Time-products from 'emg.time_product'.
+        peak_indices (Any): Breath peak indices.
+        upper_percentile (float): Percentile of time-products used as the upper
+            reference.
+        upper_factor (float): Multiplier applied to the upper reference percentile.
+        lower_percentile (float): Percentile of time-products used as the lower
+            reference.
+        lower_factor (float): Multiplier applied to the lower reference percentile.
+
+    Returns:
+        dict[str, Any]: The outputs ``detect_extreme_time_products``,
+            ``detect_extreme_time_products_flags`` and
+            ``detect_extreme_time_products_bounds_result``.
+    """
+
     result = session.emg_adapter.detect_extreme_time_products(
         time_product,
         upper_percentile=upper_percentile,

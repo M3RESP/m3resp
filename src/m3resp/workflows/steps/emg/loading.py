@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Annotated, Any
 
 import numpy as np
 
 from m3resp.core.session import M3Session
 from m3resp.data import Signal
 from m3resp.emg.processing import peak_indices_from_events
-from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
+from m3resp.workflows.registry import StepArtifact, register_step
+from m3resp.workflows.step_settings import Setting
 
 from ._shared import (
     _RESURFEMG,
@@ -39,7 +40,6 @@ _LOAD_OUTPUTS = (
 @register_step(
     "emg.load",
     reads={"session": "session"},
-    writes=_LOAD_WRITES,
     summary="Load an EMG recording into the session.",
     description="Load an EMG recording file through ReSurfEMG and expose its raw channels as native Signals.",
     category="loading",
@@ -52,32 +52,27 @@ _LOAD_OUTPUTS = (
         "session.clock",
     ),
     input_artifacts=(_SESSION_ARTIFACT,),
-    parameters=(
-        StepParameter(
-            name="file_path",
-            value_type="path",
-            required=True,
-            path_kind="file",
-            description="EMG recording file to load.",
-        ),
-        StepParameter(
-            name="loader_options",
-            value_type="mapping",
-            required=False,
-            default=None,
-            description="Extra keyword arguments forwarded to M3Session.load_emg().",
-            advanced=True,
-        ),
-    ),
     output_artifacts=_LOAD_OUTPUTS,
     record=True,
 )
 def load(
     session: M3Session,
     *,
-    file_path: str,
-    loader_options: Mapping[str, Any] | None = None,
+    file_path: Annotated[str, Setting(path="file")],
+    loader_options: Annotated[Mapping[str, Any] | None, Setting(advanced=True)] = None,
 ) -> dict[str, Any]:
+    """Load an EMG recording into the session.
+
+    Args:
+        session (M3Session): The session of the workflow.
+        file_path (str): EMG recording file to load.
+        loader_options (Mapping[str, Any] | None): Extra keyword arguments forwarded to
+            M3Session.load_emg().
+
+    Returns:
+        dict[str, Any]: The outputs ``emg_recording`` and ``raw_emg_signals``.
+    """
+
     if loader_options is not None and not isinstance(loader_options, Mapping):
         msg = (
             "emg.load 'loader_options' must be a mapping of keyword arguments "
@@ -152,7 +147,6 @@ def _loaded_recording_outputs(
     "emg.detect_breaths",
     reads={"session": "session", "baseline": "baseline"},
     optional_reads=("baseline",),
-    writes=("emg_breath_events",),
     summary="Detect EMG breaths from the envelope.",
     description="Detect EMG breaths as peaks of the processed envelope above the baseline. Other keyword arguments go to `M3Session.detect_emg_breaths`.",
     category="detection",
@@ -170,43 +164,6 @@ def _loaded_recording_outputs(
             description="EMG baseline from 'emg.moving_baseline' or 'emg.slopesum_baseline'. Detection thresholds are set against the envelope above this level; without it they are set against zero.",
         ),
     ),
-    parameters=(
-        StepParameter(
-            name="min_breath_width_seconds",
-            value_type="number",
-            required=False,
-            default=0.2,
-            unit="s",
-            minimum=0,
-            description="Shortest width of an envelope peak that counts as a breath.",
-        ),
-        StepParameter(
-            name="distance_seconds",
-            value_type="number",
-            required=False,
-            default=0.5,
-            unit="s",
-            minimum=0,
-            description="Of two peaks closer than this, only the higher one is kept.",
-        ),
-        StepParameter(
-            name="prominence_factor",
-            value_type="number",
-            required=False,
-            default=0.5,
-            minimum=0,
-            description="Smallest prominence of a peak, as a factor of the difference between the 75th and the 50th percentile of the envelope above the baseline.",
-            advanced=True,
-        ),
-        StepParameter(
-            name="variant",
-            value_type="string",
-            required=False,
-            default=None,
-            description="Detect breaths on a named preprocessing variant instead of the default slot.",
-            advanced=True,
-        ),
-    ),
     output_artifacts=(
         StepArtifact(
             name="emg_breath_events",
@@ -219,9 +176,10 @@ def detect_breaths(
     session: M3Session,
     baseline: Any = None,
     *,
-    min_breath_width_seconds: float = 0.2,
-    distance_seconds: float = 0.5,
-    prominence_factor: float = 0.5,
+    min_breath_width_seconds: Annotated[float, Setting(unit="s", minimum=0)] = 0.2,
+    distance_seconds: Annotated[float, Setting(unit="s", minimum=0)] = 0.5,
+    prominence_factor: Annotated[float, Setting(minimum=0, advanced=True)] = 0.5,
+    variant: Annotated[str | None, Setting(advanced=True)] = None,
     **kwargs: Any,
 ) -> dict[str, Any]:
     """Detect EMG breaths as peaks of the processed envelope.
@@ -230,13 +188,16 @@ def detect_breaths(
         session: Session with the processed EMG envelope.
         baseline: Baseline of the envelope; None sets the thresholds
             against zero.
-        min_breath_width_seconds: Shortest peak width of a breath, in s.
-        distance_seconds: Of two peaks closer than this (in s), only the
-            higher one is kept.
-        prominence_factor: Smallest prominence, as a factor of the 75th
-            minus the 50th percentile of the envelope above the baseline.
-        **kwargs: Other keyword arguments for `M3Session.detect_emg_breaths`,
-            for example ``variant``.
+        min_breath_width_seconds (float): Shortest width of an envelope peak that counts
+            as a breath.
+        distance_seconds (float): Of two peaks closer than this, only the higher one is
+            kept.
+        prominence_factor (float): Smallest prominence of a peak, as a factor of the
+            difference between the 75th and the 50th percentile of the envelope above
+            the baseline.
+        variant (str | None): Detect breaths on a named preprocessing variant instead of
+            the default slot.
+        **kwargs: Other keyword arguments for `M3Session.detect_emg_breaths`.
 
     Returns:
         dict[str, Any]: ``emg_breath_events``, the detected breaths.
@@ -247,6 +208,7 @@ def detect_breaths(
         min_breath_width_seconds=min_breath_width_seconds,
         distance_seconds=distance_seconds,
         prominence_factor=prominence_factor,
+        variant=variant,
         **kwargs,
     )
     return {"emg_breath_events": events}
@@ -255,12 +217,10 @@ def detect_breaths(
 @register_step(
     "emg.peak_indices",
     reads={"events": "emg_breath_events", "processed_emg": "processed_emg"},
-    writes=("peak_indices",),
     summary="Derive EMG breath peak sample indices from detected breath events.",
     description="Convert detected EMG breath events into peak sample indices into the processed envelope.",
     category="detection",
     modality="emg",
-    parameters_reviewed=True,
     input_artifacts=(
         StepArtifact(
             name="events",
@@ -283,6 +243,16 @@ def detect_breaths(
     ),
 )
 def peak_indices(events: Any, processed_emg: Any) -> dict[str, Any]:
+    """Derive EMG breath peak sample indices from detected breath events.
+
+    Args:
+        events (Any): Detected EMG breath events from 'emg.detect_breaths'.
+        processed_emg (Any): Processed EMG bundle supplying 'fs'.
+
+    Returns:
+        dict[str, Any]: The output ``peak_indices``.
+    """
+
     import numpy as np
 
     fs = float(processed_emg["fs"])

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 import numpy as np
 
@@ -11,7 +11,8 @@ from m3resp.core.session import M3Session
 from m3resp.data import ParameterResult, QualityFlag
 from m3resp.modalities.names import VENTILATOR
 from m3resp.modalities.ventilator import ventilator_recordings
-from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
+from m3resp.workflows.registry import StepArtifact, register_step
+from m3resp.workflows.step_settings import Setting
 from m3resp.workflows.steps._per_breath import _per_breath_flags, _per_breath_results
 
 from ._shared import (
@@ -32,18 +33,12 @@ from ._shared import (
         "processed_emg": "processed_emg",
         "time_product": "time_product",
     },
-    writes=(
-        "evaluate_bell_curve_error",
-        "evaluate_bell_curve_error_results",
-        "evaluate_bell_curve_error_flags",
-    ),
     summary="Score how well each EMG breath matches a bell-curve shape.",
     description="Fit a bell curve to each breath's envelope window and score the fit error as a percentage of the time-product.",
     category="quality",
     modality="emg",
     optional_packages=_RESURFEMG,
     session_writes=("session.quality", "session.parameter_results"),
-    parameters_reviewed=True,
     input_artifacts=(
         _SESSION_ARTIFACT,
         StepArtifact(
@@ -70,17 +65,6 @@ from ._shared import (
             name="time_product",
             artifact_type="array",
             description="Time-products from 'emg.time_product', used to normalize the fit error.",
-        ),
-    ),
-    parameters=(
-        StepParameter(
-            name="bell_threshold",
-            value_type="number",
-            required=False,
-            default=40.0,
-            unit="%",
-            minimum=0,
-            description="Largest bell-curve error of a valid breath, as a percentage of its time-product.",
         ),
     ),
     output_artifacts=(
@@ -112,8 +96,27 @@ def evaluate_bell_curve_error(
     processed_emg: Any,
     time_product: Any,
     *,
-    bell_threshold: float = 40.0,
+    bell_threshold: Annotated[float, Setting(unit="%", minimum=0)] = 40.0,
 ) -> dict[str, Any]:
+    """Score how well each EMG breath matches a bell-curve shape.
+
+    Args:
+        session (M3Session): The session of the workflow.
+        peak_indices (Any): Breath peak indices.
+        start_indices (Any): Breath onset indices.
+        end_indices (Any): Breath offset indices.
+        processed_emg (Any): Processed EMG bundle supplying the envelope and 'fs'.
+        time_product (Any): Time-products from 'emg.time_product', used to normalize the
+            fit error.
+        bell_threshold (float): Largest bell-curve error of a valid breath, as a
+            percentage of its time-product.
+
+    Returns:
+        dict[str, Any]: The outputs ``evaluate_bell_curve_error``,
+            ``evaluate_bell_curve_error_results`` and
+            ``evaluate_bell_curve_error_flags``.
+    """
+
     envelope = require_envelope(processed_emg, "emg.evaluate_bell_curve_error")
     fs = float(processed_emg["fs"])
     result = session.emg_adapter.evaluate_bell_curve_error(
@@ -187,12 +190,6 @@ def evaluate_bell_curve_error(
         "ventilator_breath_indices": "ventilator_breath_indices",
         "ventilator_signals": "ventilator_signals",
     },
-    writes=(
-        "evaluate_event_timing",
-        "evaluate_event_timing_results",
-        "evaluate_event_timing_flags",
-        "evaluate_event_timing_unmatched_count",
-    ),
     summary="Score the timing agreement between EMG and ventilator breaths.",
     description="Pair EMG and ventilator breaths index-by-index and score their timing agreement, comparing their times on the shared clock (each recording's start time is added). Any unpaired breaths at the end (from unequal counts) are reported as a separate warning flag, not silently dropped. Warns when a standalone ventilator recording and the EMG were never synchronized.",
     category="quality",
@@ -200,7 +197,6 @@ def evaluate_bell_curve_error(
     optional_packages=_RESURFEMG,
     session_reads=("session.clock",),
     session_writes=("session.quality", "session.parameter_results"),
-    parameters_reviewed=True,
     input_artifacts=(
         _SESSION_ARTIFACT,
         StepArtifact(
@@ -222,24 +218,6 @@ def evaluate_bell_curve_error(
             name="ventilator_signals",
             artifact_type="ventilator_channel_bundle",
             description="Ventilator channel bundle supplying 'fs'.",
-        ),
-    ),
-    parameters=(
-        StepParameter(
-            name="min_delta_seconds",
-            value_type="number",
-            required=False,
-            default=0.0,
-            unit="s",
-            description="Shortest time by which the EMG peak must come before the ventilator peak. A negative value lets the EMG peak come after it.",
-        ),
-        StepParameter(
-            name="max_delta_seconds",
-            value_type="number",
-            required=False,
-            default=None,
-            unit="s",
-            description="Longest time by which the EMG peak may come before the ventilator peak. Left unset: no limit.",
         ),
     ),
     output_artifacts=(
@@ -275,9 +253,28 @@ def evaluate_event_timing(
     ventilator_breath_indices: Any,
     ventilator_signals: Any,
     *,
-    min_delta_seconds: float = 0.0,
-    max_delta_seconds: float | None = None,
+    min_delta_seconds: Annotated[float, Setting(unit="s")] = 0.0,
+    max_delta_seconds: Annotated[float | None, Setting(unit="s")] = None,
 ) -> dict[str, Any]:
+    """Score the timing agreement between EMG and ventilator breaths.
+
+    Args:
+        session (M3Session): The session of the workflow.
+        peak_indices (Any): EMG breath peak indices.
+        processed_emg (Any): Processed EMG bundle supplying 'fs'.
+        ventilator_breath_indices (Any): Ventilator breath peak indices.
+        ventilator_signals (Any): Ventilator channel bundle supplying 'fs'.
+        min_delta_seconds (float): Shortest time by which the EMG peak must come before
+            the ventilator peak. A negative value lets the EMG peak come after it.
+        max_delta_seconds (float | None): Longest time by which the EMG peak may come
+            before the ventilator peak. Left unset: no limit.
+
+    Returns:
+        dict[str, Any]: The outputs ``evaluate_event_timing``,
+            ``evaluate_event_timing_results``, ``evaluate_event_timing_flags`` and
+            ``evaluate_event_timing_unmatched_count``.
+    """
+
     fs = float(processed_emg["fs"])
     vent_fs = float(ventilator_signals["fs"])
     # The raw output keeps only the paired events (the shorter list); the
@@ -379,11 +376,6 @@ def evaluate_event_timing(
         "processed_emg": "processed_emg",
         "ventilator_respiratory_rate": "ventilator_respiratory_rate",
     },
-    writes=(
-        "evaluate_respiratory_rates",
-        "evaluate_respiratory_rates_result",
-        "evaluate_respiratory_rates_flag",
-    ),
     summary="Score agreement between EMG-derived and ventilator-derived respiratory rate.",
     description="Check that the fraction of EMG breaths detected relative to the ventilator-derived respiratory rate exceeds 'minimum_fraction'.",
     category="quality",
@@ -408,16 +400,6 @@ def evaluate_event_timing(
             quantity="respiratory_rate",
             unit="breaths/min",
             description="Ventilator-derived respiratory rate from 'ventilator.respiratory_rate'.",
-        ),
-    ),
-    parameters=(
-        StepParameter(
-            name="minimum_fraction",
-            value_type="number",
-            default=0.1,
-            minimum=0,
-            maximum=1,
-            description="Minimum acceptable fraction of expected EMG breaths detected.",
         ),
     ),
     output_artifacts=(
@@ -446,8 +428,26 @@ def evaluate_respiratory_rates(
     processed_emg: Any,
     ventilator_respiratory_rate: Any,
     *,
-    minimum_fraction: float = 0.1,
+    minimum_fraction: Annotated[float, Setting(minimum=0, maximum=1)] = 0.1,
 ) -> dict[str, Any]:
+    """Score agreement between EMG-derived and ventilator-derived respiratory rate.
+
+    Args:
+        session (M3Session): The session of the workflow.
+        peak_indices (Any): EMG breath peak indices.
+        processed_emg (Any): Processed EMG bundle supplying 'fs' and the envelope's
+            duration.
+        ventilator_respiratory_rate (Any): Ventilator-derived respiratory rate from
+            'ventilator.respiratory_rate'.
+        minimum_fraction (float): Minimum acceptable fraction of expected EMG breaths
+            detected.
+
+    Returns:
+        dict[str, Any]: The outputs ``evaluate_respiratory_rates``,
+            ``evaluate_respiratory_rates_result`` and
+            ``evaluate_respiratory_rates_flag``.
+    """
+
     fs = float(processed_emg["fs"])
     envelope = require_envelope(processed_emg, "emg.evaluate_respiratory_rates")
     rr_vent = ventilator_respiratory_rate[0]
