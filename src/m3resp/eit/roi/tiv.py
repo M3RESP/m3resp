@@ -145,7 +145,6 @@ def mean_map_and_mask(
         category=first.category,
         unit=first.unit,
         kind="tiv" if quantity == "TIV" else "amplitude",
-        suppress_negative_warning=quantity == "TIV",
     )
     capture_value(captures, f"mean {quantity}", mean)
     return mean, mean.create_mask_from_threshold(threshold, fraction_of_max=True)

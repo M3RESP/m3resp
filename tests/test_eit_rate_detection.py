@@ -14,6 +14,7 @@ import numpy as np
 import pytest
 from reference.eitprocessing._sentec import sentec_with_stated_frequency
 
+from m3resp.core.exceptions import RateRangeEdgeWarning, ShortDataWarning
 from m3resp.data import Signal
 from m3resp.eit.io import read_eit_file
 from m3resp.eit.processing.rate_detection import (
@@ -27,6 +28,11 @@ GOLDEN_DIR = os.path.join(REPO_ROOT, "tests", "regression", "golden", "eit")
 with open(os.path.join(GOLDEN_DIR, "manifest.json"), encoding="utf-8") as _handle:
     MANIFEST = json.load(_handle)
 DATASETS = sorted(MANIFEST["inputs"])
+#: The m3resp class of each warning class of the eitprocessing rate detection.
+UPSTREAM_WARNING_CLASSES = {
+    UserWarning: ShortDataWarning,
+    RuntimeWarning: RateRangeEdgeWarning,
+}
 RELATIVE_TOLERANCE = 1e-9
 CAPTURE_KEYS = (
     "frequencies",
@@ -122,15 +128,16 @@ def test_rates_and_captures_match_golden(dataset: str, images: dict) -> None:
     with np.load(golden_path) as golden_file:
         golden = {key: golden_file[key] for key in golden_file.files}
     captures: dict = {}
-    respiratory_rate, heart_rate = detect_rates(
-        images[dataset],
-        settings=RateDetectionSettings(
-            MANIFEST["settings"]["rate_detection"]["subject_type"]
-        ),
-        captures=captures,
-        suppress_length_warnings=True,
-        suppress_edge_case_warning=True,
-    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ShortDataWarning)
+        warnings.simplefilter("ignore", RateRangeEdgeWarning)
+        respiratory_rate, heart_rate = detect_rates(
+            images[dataset],
+            settings=RateDetectionSettings(
+                MANIFEST["settings"]["rate_detection"]["subject_type"]
+            ),
+            captures=captures,
+        )
     actual = {"respiratory_rate_hz": respiratory_rate, "heart_rate_hz": heart_rate}
     actual |= {f"captures/{key}": value for key, value in captures.items()}
     assert set(actual) == set(golden)
@@ -180,7 +187,7 @@ def test_rates_equal_eitprocessing(
     assert actual == expected
     _assert_same(actual_captures, expected_captures)
     assert [w.category for w in actual_warnings] == [
-        w.category for w in expected_warnings
+        UPSTREAM_WARNING_CLASSES[w.category] for w in expected_warnings
     ]
 
 
@@ -221,19 +228,17 @@ def test_data_shorter_than_the_window_warns_as_eitprocessing() -> None:
     signal = _synthetic_pixels(seconds=15.0)
     with pytest.warns(UserWarning, match="longer than the data"):
         expected = _upstream_rates(signal, subject_type="adult", welch_window=30.0)
-    with pytest.warns(UserWarning, match="longer than the data"):
+    with pytest.warns(ShortDataWarning, match="longer than the data"):
         actual = detect_rates(
             signal, settings=RateDetectionSettings("adult", welch_window=30.0)
         )
     assert actual == expected
 
+    # A warning filter on the class turns this warning off.
     with warnings.catch_warnings():
-        warnings.simplefilter("error", UserWarning)
-        detect_rates(
-            signal,
-            settings=RateDetectionSettings("adult", welch_window=30.0),
-            suppress_length_warnings=True,
-        )
+        warnings.simplefilter("error")
+        warnings.filterwarnings("ignore", category=ShortDataWarning)
+        detect_rates(signal, settings=RateDetectionSettings("adult", welch_window=30.0))
 
 
 def test_peak_at_the_edge_of_the_range_warns_as_eitprocessing() -> None:
@@ -242,20 +247,18 @@ def test_peak_at_the_edge_of_the_range_warns_as_eitprocessing() -> None:
     limits = {"min_respiratory_rate": 0.1, "max_respiratory_rate": 0.3}
     with pytest.warns(RuntimeWarning, match="edge"):
         expected = _upstream_rates(signal, subject_type="adult", **limits)
-    with pytest.warns(RuntimeWarning, match="edge of the range"):
+    with pytest.warns(RateRangeEdgeWarning, match="edge of the range"):
         actual = detect_rates(signal, settings=RateDetectionSettings("adult", **limits))
     assert actual == expected
     # Without refinement the rate is a frequency step of the spectrum at an
     # edge of the range (steps of 1/30 Hz for the 30 s window).
     assert actual[0] in (pytest.approx(0.1), pytest.approx(0.3))
 
+    # A warning filter on the class turns this warning off.
     with warnings.catch_warnings():
-        warnings.simplefilter("error", RuntimeWarning)
-        detect_rates(
-            signal,
-            settings=RateDetectionSettings("adult", **limits),
-            suppress_edge_case_warning=True,
-        )
+        warnings.simplefilter("error")
+        warnings.filterwarnings("ignore", category=RateRangeEdgeWarning)
+        detect_rates(signal, settings=RateDetectionSettings("adult", **limits))
 
 
 def test_peak_at_the_edge_of_the_range_warns_also_without_refinement() -> None:
@@ -266,14 +269,16 @@ def test_peak_at_the_edge_of_the_range_warns_also_without_refinement() -> None:
         max_respiratory_rate=0.3,
         refine_estimated_frequency=False,
     )
-    with pytest.warns(RuntimeWarning, match=r"breathing-rate .* edge of the range"):
+    with pytest.warns(
+        RateRangeEdgeWarning, match=r"breathing-rate .* edge of the range"
+    ):
         respiratory_rate, _ = detect_rates(signal, settings=settings)
     assert respiratory_rate in (pytest.approx(0.1), pytest.approx(0.3))
 
 
 def test_rates_inside_the_range_give_no_edge_warning() -> None:
     with warnings.catch_warnings():
-        warnings.simplefilter("error", RuntimeWarning)
+        warnings.simplefilter("error", RateRangeEdgeWarning)
         for refine in (True, False):
             detect_rates(
                 _synthetic_pixels(),
@@ -360,7 +365,9 @@ def test_preprocess_passes_the_rate_limits_and_shows_the_edge_warning() -> None:
     images = _synthetic_pixels()
     recording = SimpleNamespace(pixel_impedance=images, raw_global_impedance=None)
     # The breathing rate (0.25 Hz) lies below the given breathing range.
-    with pytest.warns(RuntimeWarning, match="breathing-rate .* edge of the range"):
+    with pytest.warns(
+        RateRangeEdgeWarning, match="breathing-rate .* edge of the range"
+    ):
         result = preprocess_eit_recording(
             recording,
             subject_type=None,
@@ -381,6 +388,33 @@ def test_preprocess_passes_the_rate_limits_and_shows_the_edge_warning() -> None:
     assert (settings.min_heart_rate, settings.max_heart_rate) == (0.9, 1.5)
     assert result["respiratory_rate_hz"] == pytest.approx(0.3)
     assert result["heart_rate_hz"] == pytest.approx(1.2, abs=1 / 60)
+
+
+def test_preprocess_and_the_rate_step_warn_for_data_shorter_than_the_window() -> None:
+    from types import SimpleNamespace
+
+    from m3resp import M3Session
+    from m3resp.eit.processing import preprocess_eit_recording
+    from m3resp.workflows.steps.eit.rates import detect_rates as detect_rates_step
+
+    images = _synthetic_pixels(seconds=15.0)
+    recording = SimpleNamespace(pixel_impedance=images, raw_global_impedance=None)
+    with pytest.warns(ShortDataWarning, match="longer than the data"):
+        preprocess_eit_recording(
+            recording,
+            welch_window_seconds=30.0,
+            filter_mode="none",
+            detect_breaths=False,
+            compute_continuous_tiv=False,
+            compute_eeli=False,
+            compute_pixel_tiv=False,
+            include_global_impedance=False,
+        )
+    for capture in (False, True):
+        with pytest.warns(ShortDataWarning, match="longer than the data"):
+            detect_rates_step(
+                images, session=M3Session(), welch_window_seconds=30.0, capture=capture
+            )
 
 
 def test_a_limit_of_zero_is_kept() -> None:
@@ -444,12 +478,9 @@ def test_rate_figure_draws_the_picture_of_eitprocessing(subject_type: str) -> No
     settings = RateDetectionSettings(subject_type, welch_window=20.0)
     captures: dict = {}
     # The synthetic breathing rate (15 /min) is at the lowest neonate rate.
-    detect_rates(
-        _synthetic_pixels(),
-        settings=settings,
-        captures=captures,
-        suppress_edge_case_warning=True,
-    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RateRangeEdgeWarning)
+        detect_rates(_synthetic_pixels(), settings=settings, captures=captures)
 
     def pixels(figure) -> np.ndarray:
         figure.canvas.draw()

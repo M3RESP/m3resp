@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 
 import m3resp.workflows.steps  # noqa: F401 - registers the steps
-from m3resp.core.exceptions import UnsynchronizedDataWarning
+from m3resp.core.exceptions import BreathWarning, UnsynchronizedDataWarning
 from m3resp.core.session import M3Session
 from m3resp.data import BreathEvent, IntervalData, Signal
 from m3resp.data.breaths import breaths_to_interval_data
@@ -215,7 +215,7 @@ def test_breaths_with_one_time_point_give_one_warning(function, shape, consequen
         warnings.simplefilter("always")
         function(_impedance(shape), breaths=breaths)
 
-    messages = [str(w.message) for w in caught if w.category is UserWarning]
+    messages = [str(w.message) for w in caught if w.category is BreathWarning]
     expected = (
         f"{function.__name__}: 2 of 5 breaths have the same start and end time, "
         f"so {consequence}. These breaths have no measured start and end "

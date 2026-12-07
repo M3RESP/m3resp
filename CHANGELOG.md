@@ -41,6 +41,16 @@
 
 ## Unreleased
 
+### Warning classes
+
+Every m3resp warning has a class under `M3RespWarning` in `m3resp.core.exceptions`. `DataWarning` holds the warnings about the input data (`DeviceFileWarning`, `TimingErrorWarning`, `TimeAxisWarning`, `MissingValueWarning`, `OutsideDataWarning`, `UnsynchronizedDataWarning`), `ProcessingWarning` the warnings about a method and its result (`FilterSettingWarning`, `ShortDataWarning`, `RateRangeWarning`, `RateRangeEdgeWarning`, `BreathWarning`, `PixelMapWarning`, `UnfinishedMethodWarning`), and `OldNameWarning` (also a `FutureWarning`) the warnings for old names. The page "Warnings" in the concepts lists them.
+
+- Turn a warning off with `warnings.filterwarnings("ignore", category=...)`. The switches `suppress_length_warnings` and `suppress_edge_case_warning` of `detect_rates`, `suppress_negative_warning` of `PixelMap`, and `suppress_zero_conversion_warning` and `suppress_all_nan_warning` of `PixelMask` are removed; a call that gives one of them raises a `TypeError`.
+- `suppress_value_range_error` of `PixelMask` is called `allow_out_of_range`.
+- `preprocess_eit_recording` and the step `eit.detect_rates` (also with `capture=True`) give the warning for data shorter than the Welch window.
+- The warnings of the Draeger, Sentec and Timpel readers, of `find_pixel_breaths` and of the edge of the rate range were `RuntimeWarning`s. They are `DeviceFileWarning`, `TimingErrorWarning`, `BreathWarning` and `RateRangeEdgeWarning`, all `UserWarning`s.
+- A workflow run keeps every warning of a step in its step record and sends it as a `step_warning` event, also a warning that a filter turns off.
+
 ### Named arguments in the EIT functions
 
 The EIT functions take their data as the first argument and every other argument by name, for example `tiv_lungspace(pixels, breaths=breaths)` and `find_breaths(waveform, settings=settings)`. A call that gives these arguments by position raises a `TypeError`. The functions:

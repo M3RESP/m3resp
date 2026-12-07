@@ -51,6 +51,7 @@ from typing import Any
 import numpy as np
 from scipy.integrate import trapezoid
 
+from m3resp.core.exceptions import ProcessingWarning, ShortDataWarning
 from m3resp.processing.windows import running_smoother
 
 
@@ -299,7 +300,7 @@ def respiratory_rate_from_indices(
         warnings.warn(
             f"Respiratory rate needs at least two breaths; got {breath_indices.size}. "
             "Returning NaN.",
-            UserWarning,
+            ShortDataWarning,
             stacklevel=2,
         )
         return float("nan"), np.array([], dtype=float)
@@ -377,9 +378,8 @@ def _breath_time(breath: Any, name: str) -> float:
 def _warn_if_crosses_baseline(delta: np.ndarray, peak_index: int) -> None:
     if not np.all(np.sign(delta[1:]) >= 0) and not np.all(np.sign(delta[1:]) <= 0):
         warnings.warn(
-            "Warning: Curve for peak idx"
-            + str(peak_index)
-            + " not entirely above or below baseline. The calculated integrals "
-            + "will cancel out.",
+            f"The curve of peak index {peak_index} is partly above and partly "
+            "below the baseline, so parts of its integral cancel out.",
+            ProcessingWarning,
             stacklevel=2,
         )

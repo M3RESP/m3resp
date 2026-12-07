@@ -36,7 +36,11 @@ from typing import Any
 
 import numpy as np
 
-from m3resp.core.exceptions import UnresolvedChannelError
+from m3resp.core.exceptions import (
+    DeviceFileWarning,
+    OldNameWarning,
+    UnresolvedChannelError,
+)
 from m3resp.data.categories import normalize_category
 from m3resp.data.time_axis import check_loaded_time_axis
 
@@ -178,7 +182,7 @@ def resolve_channel_name(label: Any) -> str | None:
 def _current_channel_name(alias: str, channel: str) -> str:
     """Return the channel name, reading the former name "pressure" as "airway_pressure".
 
-    Reading "pressure" gives a UserWarning naming the current channel.
+    Reading "pressure" gives an ``OldNameWarning`` naming the current channel.
     """
 
     if channel == "pressure":
@@ -186,7 +190,7 @@ def _current_channel_name(alias: str, channel: str) -> str:
             f"Channel alias {alias!r} points to 'pressure'. The airway "
             "pressure channel is now called 'airway_pressure'; the alias is "
             "registered for 'airway_pressure'.",
-            UserWarning,
+            OldNameWarning,
             stacklevel=3,
         )
         return "airway_pressure"
@@ -214,8 +218,8 @@ def register_channel_alias(
     `save_channel_aliases` saves label mappings. Custom category and unit settings
     must be supplied again when reloading those mappings.
 
-    The former channel name "pressure" is read as "airway_pressure", with a
-    UserWarning.
+    The former channel name "pressure" is read as "airway_pressure", with an
+    ``OldNameWarning``.
     """
 
     channel = _current_channel_name(alias, channel)
@@ -297,7 +301,7 @@ def load_channel_aliases(path: str | Path, *, replace: bool = False) -> dict[str
         dict[str, str]: Copy of the active normalized-label-to-channel mapping.
 
     An alias pointing to the former channel name "pressure" is registered for
-    "airway_pressure", with a UserWarning.
+    "airway_pressure", with an ``OldNameWarning``.
 
     Raises:
         TypeError: If the file's contents are a value other than a mapping.
@@ -363,7 +367,7 @@ def resolve_channels(
     Explicit positions take priority over label matches. Default column positions
     are used when fallback_positions is True and all labels are unrecognized or
     absent. A recognized label for any channel disables that fallback. Using
-    positions with unrecognized nonempty labels emits a UserWarning.
+    positions with unrecognized nonempty labels gives a ``DeviceFileWarning``.
 
     Args:
         labels (Sequence[Any]): Vendor labels in column order.
@@ -452,7 +456,7 @@ def resolve_channels(
             "names a known ventilator channel, so these channels are read by "
             f"column position: {by_position}. Register the labels with "
             "`register_channel_alias` to read them by name instead.",
-            UserWarning,
+            DeviceFileWarning,
             stacklevel=2,
         )
     return specs
@@ -587,7 +591,7 @@ def split_channels(
         IndexError: If a resolved index exceeds the available channels.
 
     Warns:
-        UserWarning: If metadata time has gaps, or steps that differ from the
+        TimeAxisWarning: If metadata time has gaps, or steps that differ from the
             median step by more than 0.1 %.
     """
 

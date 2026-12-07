@@ -43,9 +43,13 @@ Portions of this module are derived from eitprocessing.
 Modified for M3RESP:
     - The checks of `PixelMask.__init__` (2D grid, true/false grids, values
       from 0 to 1, zeros turned into NaN, all-NaN warning) and their four
-      switches (`keep_zeros`, `suppress_value_range_error`,
-      `suppress_zero_conversion_warning`, `suppress_all_nan_warning`) run in
-      `PixelMask.__post_init__`.
+      switches (`keep_zeros`, and `suppress_value_range_error` with the
+      name `allow_out_of_range`) run in `PixelMask.__post_init__`.
+    - The warnings have the classes `PixelMapWarning` and
+      `MissingValueWarning` of `m3resp.core.exceptions`, and a warning filter
+      turns them off. The switches `suppress_negative_warning`,
+      `suppress_zero_conversion_warning` and `suppress_all_nan_warning` are
+      removed.
     - The mask has the fields `name`, `values`, `modality`, `method` and
       `metadata`, the same as `PixelMap`. The plot settings are in
       `m3resp.visualization.pixel_map_style`.
@@ -59,9 +63,6 @@ Modified for M3RESP:
     - A map of kind "integer" holds whole numbers, stored as floats; NaN or
       infinity raises TypeError.
     - A `PixelMap` that is NaN everywhere gives no warning.
-    - A map keeps its `suppress_negative_warning` choice in its copies
-      (`with_values`, `dataclasses.replace`, `normalize`, `convert_to`,
-      `+ - * /` with a number or a grid, `PixelMask.apply`).
     - Warnings point to the line of the user's code that made the map or
       the mask.
     - `normalize(mode="reference")`, `create_mask_from_threshold` and
@@ -99,6 +100,7 @@ from typing import Any, Literal, overload
 
 import numpy as np
 
+from m3resp.core.exceptions import MissingValueWarning, PixelMapWarning
 from m3resp.data import _display
 from m3resp.data.categories import normalize_category
 from m3resp.data.event_data import IntervalData
@@ -164,10 +166,7 @@ class PixelMap:
     - ``None``: a plain map.
 
     A map of kind ``"amplitude"``, ``"perfusion"`` or ``"pendelluft"`` with
-    a negative value gives a warning, unless
-    ``suppress_negative_warning=True``. Copies of the map (``with_values``,
-    ``dataclasses.replace``, ``normalize``, ``+ - * /`` with a number or a
-    grid, ``PixelMask.apply``) keep this choice.
+    a negative value gives a ``PixelMapWarning``.
 
     A map of kind ``"integer"`` keeps its kind in ``+ - * /`` with a number
     or a grid, so a result that is not whole (``regions / 2``) or that holds
@@ -185,9 +184,6 @@ class PixelMap:
         method: Name of the method that produced the values.
         metadata: Optional extra information.
         kind: One of :data:`PIXEL_MAP_KINDS`, or None for a plain map.
-        suppress_negative_warning: True skips the warning for negative
-            values of the kinds ``"amplitude"``, ``"perfusion"`` and
-            ``"pendelluft"``.
 
     Raises:
         ValueError: If ``values`` is not a 2D grid, or ``kind`` is unknown.
@@ -204,7 +200,6 @@ class PixelMap:
     method: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
     kind: str | None = None
-    suppress_negative_warning: bool = field(default=False, kw_only=True, repr=False)
 
     #: A NumPy number or array on the left of ``+ - * /`` gives the
     #: calculation to the map, so the result is a ``PixelMap``.
@@ -241,15 +236,12 @@ class PixelMap:
                 "number in every pixel (no NaN or infinity). Use "
                 "convert_to(None) first to calculate with a plain map."
             )
-        if (
-            self.kind in _NON_NEGATIVE_KINDS
-            and not self.suppress_negative_warning
-            and np.any(self.values < 0)
-        ):
+        if self.kind in _NON_NEGATIVE_KINDS and np.any(self.values < 0):
             _warn(
                 f"PixelMap '{self.name}' of kind '{self.kind}' holds negative "
-                "values; values of this kind are normally 0 or more. Pass "
-                "suppress_negative_warning=True to skip this warning."
+                "values; values of this kind are normally 0 or more. "
+                f"{_FILTER_HINT}",
+                PixelMapWarning,
             )
 
     @property
@@ -312,9 +304,8 @@ class PixelMap:
             **changes: Other fields to change, e.g. ``name`` or ``kind``.
 
         Returns:
-            PixelMap: The copy, with a copy of the metadata and the same
-                ``suppress_negative_warning``. The checks of the kind run
-                again.
+            PixelMap: The copy, with a copy of the metadata. The checks of
+                the kind run again.
         """
 
         fields: dict[str, Any] = {"values": values, "metadata": dict(self.metadata)}
@@ -411,8 +402,8 @@ class PixelMap:
             ZeroDivisionError: If the number to divide by is 0.
 
         Warns:
-            UserWarning: If the number to divide by is negative; this turns
-                the sign of the values around.
+            PixelMapWarning: If the number to divide by is negative; this
+                turns the sign of the values around.
         """
 
         if self.kind == "integer":
@@ -647,7 +638,7 @@ class PixelMap:
         """Divide pixel by pixel; a pixel divided by 0 or by NaN is NaN.
 
         Warns:
-            UserWarning: If the divisor holds a 0.
+            PixelMapWarning: If the divisor holds a 0.
         """
 
         other_values = self._other_values(other)
@@ -659,7 +650,7 @@ class PixelMap:
         """Divide a number or a grid by this map; the kind stays.
 
         Warns:
-            UserWarning: If this map holds a 0.
+            PixelMapWarning: If this map holds a 0.
         """
 
         other_values = self._other_values(other)
@@ -679,16 +670,14 @@ class PixelMask:
 
     The checks:
 
-    - A 0 becomes NaN, with a warning. Pass ``keep_zeros=True`` to keep it as
-      weight 0, or ``suppress_zero_conversion_warning=True`` to skip the
-      warning.
+    - A 0 becomes NaN, with a ``PixelMapWarning``. Pass ``keep_zeros=True``
+      to keep it as weight 0.
     - A grid of true/false values is accepted: true becomes 1 and false
       becomes 0, which then becomes NaN without a warning (or stays 0 with
       ``keep_zeros=True``).
     - A number below 0 or above 1 raises ``ValueError``, unless
-      ``suppress_value_range_error=True``.
-    - A grid that is NaN everywhere gives a warning, unless
-      ``suppress_all_nan_warning=True``.
+      ``allow_out_of_range=True``.
+    - A grid that is NaN everywhere gives a ``MissingValueWarning``.
 
     Masks of the same shape combine pixel by pixel:
 
@@ -729,7 +718,7 @@ class PixelMask:
 
     Raises:
         ValueError: If ``values`` is not a 2D grid, or holds a number below 0
-            or above 1 while ``suppress_value_range_error`` is False.
+            or above 1 while ``allow_out_of_range`` is False.
         TypeError: If ``values`` cannot be stored as floats without changing
             them.
     """
@@ -740,9 +729,7 @@ class PixelMask:
     method: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
     keep_zeros: InitVar[bool] = field(default=False, kw_only=True)
-    suppress_value_range_error: InitVar[bool] = field(default=False, kw_only=True)
-    suppress_zero_conversion_warning: InitVar[bool] = field(default=False, kw_only=True)
-    suppress_all_nan_warning: InitVar[bool] = field(default=False, kw_only=True)
+    allow_out_of_range: InitVar[bool] = field(default=False, kw_only=True)
 
     def __repr__(self) -> str:
         """One line: the name, the grid size, the number of pixels and the weights."""
@@ -758,9 +745,7 @@ class PixelMask:
     def __post_init__(
         self,
         keep_zeros: bool,
-        suppress_value_range_error: bool,
-        suppress_zero_conversion_warning: bool,
-        suppress_all_nan_warning: bool,
+        allow_out_of_range: bool,
     ) -> None:
         """Check the grid, then turn zeros into NaN unless they are kept."""
 
@@ -778,29 +763,30 @@ class PixelMask:
             grid = _as_float_grid(raw, owner="PixelMask")
 
         all_nan = bool(np.all(np.isnan(grid)))
-        if all_nan and not suppress_all_nan_warning:
+        if all_nan:
             _warn(
                 f"PixelMask '{self.name}' is NaN everywhere, so applying it "
-                "gives NaN for every pixel."
+                "gives NaN for every pixel.",
+                MissingValueWarning,
             )
         if (
             not all_nan
-            and not suppress_value_range_error
+            and not allow_out_of_range
             and (np.nanmin(grid) < 0 or np.nanmax(grid) > 1)
         ):
             msg = (
                 "PixelMask.values must be NaN, or a number from 0 to 1 "
                 f"(found values from {np.nanmin(grid)} to {np.nanmax(grid)}). "
-                "Pass suppress_value_range_error=True to allow other values."
+                "Pass allow_out_of_range=True to allow other values."
             )
             raise ValueError(msg)
         if not keep_zeros and np.any(grid == 0):
-            if not is_boolean_mask and not suppress_zero_conversion_warning:
+            if not is_boolean_mask:
                 _warn(
                     f"PixelMask '{self.name}' holds 0 values, which are turned "
                     "into NaN (outside the region). Pass keep_zeros=True to "
-                    "keep them as weight 0, or "
-                    "suppress_zero_conversion_warning=True to skip this warning."
+                    f"keep them as weight 0. {_FILTER_HINT}",
+                    PixelMapWarning,
                 )
             grid = np.where(grid == 0, np.nan, grid)
         self.values = grid
@@ -872,12 +858,15 @@ class PixelMask:
         values = (
             np.nan_to_num(self.values, nan=0) - np.nan_to_num(other.values, nan=0)
         ).clip(min=0)
-        return PixelMask(
-            name=f"{self.name} without {other.name}",
-            values=values,
-            modality=self.modality,
-            suppress_zero_conversion_warning=True,
-        )
+        # A pixel that ends at 0 is outside the result: it becomes NaN with no
+        # warning.
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", PixelMapWarning)
+            return PixelMask(
+                name=f"{self.name} without {other.name}",
+                values=values,
+                modality=self.modality,
+            )
 
     def union(self, other: PixelMask) -> PixelMask:
         """Return the pixels in this mask, in ``other`` or in both, named ``"a or b"``.
@@ -1209,12 +1198,13 @@ def _check_normalization_reference(divisor: float) -> None:
     if divisor < 0:
         _warn(
             f"PixelMap.normalize divides by a negative number ({divisor}), so "
-            "the sign of the values turns around."
+            "the sign of the values turns around.",
+            PixelMapWarning,
         )
 
 
 def _warn_division_by_zero() -> None:
-    _warn("Dividing by 0 gives NaN for those pixels.")
+    _warn("Dividing by 0 gives NaN for those pixels.", PixelMapWarning)
 
 
 def _is_number(value: Any) -> bool:
@@ -1225,13 +1215,19 @@ def _is_number(value: Any) -> bool:
     )
 
 
+#: Last sentence of the negative-value and zero warnings: how to turn them off.
+_FILTER_HINT = (
+    "Turn off this warning with warnings.filterwarnings('ignore', "
+    "category=m3resp.core.exceptions.PixelMapWarning)."
+)
+
 #: Folder of the m3resp package; warnings point to the first line outside it.
 _PACKAGE_FOLDER = Path(__file__).resolve().parent.parent
 _DATACLASSES_FILE = Path(dataclasses.__file__).resolve()
 
 
-def _warn(message: str) -> None:
-    """Give a UserWarning that points to the line that called m3resp.
+def _warn(message: str, category: type[Warning]) -> None:
+    """Give a warning that points to the line that called m3resp.
 
     The warning shows the first line outside the m3resp package and the
     Python ``dataclasses`` code. So the warning of a copy such as ``m * 2``
@@ -1240,6 +1236,8 @@ def _warn(message: str) -> None:
 
     Args:
         message (str): The text of the warning.
+        category (type[Warning]): The warning class, from
+            ``m3resp.core.exceptions``.
     """
 
     frame: FrameType | None = sys._getframe(1)
@@ -1247,7 +1245,7 @@ def _warn(message: str) -> None:
     while frame is not None and _is_package_code(frame.f_code):
         frame = frame.f_back
         stacklevel += 1
-    warnings.warn(message, UserWarning, stacklevel=stacklevel)
+    warnings.warn(message, category, stacklevel=stacklevel)
 
 
 def _is_package_code(code: CodeType) -> bool:

@@ -170,8 +170,10 @@ def preprocess_eit_recording(
             outside 0 to 1.
 
     Warns:
-        RuntimeWarning: When a rate is at the edge of its range. Such a rate
-            is usually wrong.
+        RateRangeEdgeWarning: When a rate is at the edge of its range. Such a
+            rate is usually wrong.
+        ShortDataWarning: When the data is shorter than the Welch window of
+            the rate detection.
     """
 
     lung_space = lung_space.lower()
@@ -221,7 +223,6 @@ def preprocess_eit_recording(
             raw_eit,
             settings=rate_detector,
             captures=rate_captures,
-            suppress_length_warnings=True,
         )
 
     filtered_eit, filter_captures = _filter_pixels(

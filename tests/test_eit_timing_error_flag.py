@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from m3resp import M3Session
+from m3resp.core.exceptions import TimingErrorWarning
 from m3resp.data import Event, EventData
 from m3resp.eit.io.draeger import TIMING_ERRORS_KEY
 from m3resp.eit.processing import timing_error_flag
@@ -96,7 +97,7 @@ class TestSession:
     def test_a_draeger_file_with_timing_errors_fails(self, tmp_path):
         path = _draeger_file_with_timing_errors(tmp_path / "errors.bin", [100, 700])
 
-        with pytest.warns(RuntimeWarning, match="2 frames in errors.bin have"):
+        with pytest.warns(TimingErrorWarning, match="2 frames in errors.bin have"):
             session = self._preprocess(path, "draeger")
 
         flags = [f for f in session.quality if f.name == "no_timing_errors"]
@@ -107,7 +108,7 @@ class TestSession:
 
     def test_each_preprocessing_run_keeps_one_flag(self, tmp_path):
         path = _draeger_file_with_timing_errors(tmp_path / "errors.bin", [100])
-        with pytest.warns(RuntimeWarning, match="timing error"):
+        with pytest.warns(TimingErrorWarning, match="timing error"):
             session = self._preprocess(path, "draeger")
 
         session.preprocess_eit(
@@ -124,7 +125,7 @@ class TestSession:
     def test_cutting_the_recording_keeps_the_timing_errors_inside(self, tmp_path):
         path = _draeger_file_with_timing_errors(tmp_path / "errors.bin", [100, 700])
         session = M3Session()
-        with pytest.warns(RuntimeWarning, match="timing error"):
+        with pytest.warns(TimingErrorWarning, match="timing error"):
             session.load_eit(path, vendor="draeger")
 
         session.slice_eit(20.0, 50.0)

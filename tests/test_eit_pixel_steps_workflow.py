@@ -25,6 +25,7 @@ from reference.eitprocessing import (
 )
 
 import m3resp.workflows.steps  # noqa: F401 - registers the steps
+from m3resp.core.exceptions import BreathWarning
 from m3resp.core.session import M3Session
 from m3resp.data import PixelBreaths
 from m3resp.eit.processing import (
@@ -103,6 +104,7 @@ def test_the_pixel_timing_uses_the_pixel_breaths_of_an_earlier_step() -> None:
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
+        warnings.simplefilter("ignore", BreathWarning)
         result = run_workflow(spec, session=M3Session())
 
     assert result.status == "succeeded"
@@ -183,6 +185,7 @@ def test_pixel_timing_in_a_workflow_gives_the_values_of_eitprocessing() -> None:
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
+        warnings.simplefilter("ignore", BreathWarning)
         result = run_workflow(spec, session=M3Session())
 
     assert result.status == "succeeded"
@@ -209,6 +212,7 @@ def test_pixel_timing_in_a_workflow_gives_the_values_of_eitprocessing() -> None:
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
+        warnings.simplefilter("ignore", BreathWarning)
         upstream = TIV(
             breath_detection=BreathDetection(minimum_duration=EIT_FULL_MINIMUM_DURATION)
         ).compute_pixel_parameter(

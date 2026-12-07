@@ -17,6 +17,11 @@ from typing import Any
 
 import numpy as np
 
+from m3resp.core.exceptions import (
+    BreathWarning,
+    MissingValueWarning,
+    OutsideDataWarning,
+)
 from m3resp.data.breaths import check_breaths
 from m3resp.data.event_data import IntervalData
 from m3resp.data.events import BreathEvent, Interval
@@ -128,7 +133,7 @@ def warn_for_breaths_without_duration(
             message, for example ``"their TIV is 0"``.
 
     Warns:
-        UserWarning: If one or more breaths have the same start and end
+        BreathWarning: If one or more breaths have the same start and end
             time. The message gives their number and, when they carry
             ``metadata["boundaries_measured"] = False``, says so.
     """
@@ -147,7 +152,7 @@ def warn_for_breaths_without_duration(
             " These breaths have no measured start and end "
             '(metadata["boundaries_measured"] is False).'
         )
-    warnings.warn(message, UserWarning, stacklevel=3)
+    warnings.warn(message, BreathWarning, stacklevel=3)
 
 
 def check_pixel_breaths(
@@ -272,9 +277,10 @@ def breath_samples(
             breath (NaN times) is ``NO_SAMPLE``.
 
     Warns:
-        UserWarning: Once when breaths lie partly outside the data or in a
-            gap of the time axis, and once when breaths have no
-            ``extremum_time``. Each warning gives the number of breaths.
+        OutsideDataWarning: Once when breaths lie partly outside the data or
+            in a gap of the time axis, with the number of breaths.
+        MissingValueWarning: Once when breaths have no ``extremum_time``,
+            with the number of breaths.
             A pixel with no breath gives no warning.
     """
 
@@ -302,14 +308,14 @@ def breath_samples(
             f"{function}: {int(outside.sum())} of {len(breaths)} breaths lie "
             f"partly outside the data of {signal.name!r} or in a gap of its "
             "time axis; their value is NaN.",
-            UserWarning,
+            OutsideDataWarning,
             stacklevel=3,
         )
     if no_extremum.any():
         warnings.warn(
             f"{function}: {int(no_extremum.sum())} of {len(breaths)} breaths "
             "have no extremum_time; their value is NaN.",
-            UserWarning,
+            MissingValueWarning,
             stacklevel=3,
         )
     for indices in samples.values():
@@ -341,7 +347,7 @@ def _pixel_breath_samples(
             point outside the data or in a gap of the time axis.
 
     Warns:
-        UserWarning: Once when pixel breaths lie partly outside the data or
+        OutsideDataWarning: Once when pixel breaths lie partly outside the data or
             in a gap of the time axis, with the number of pixel breaths.
     """
 
@@ -359,7 +365,7 @@ def _pixel_breath_samples(
             f"{function}: {int(outside.sum())} of {int(breaths.has_breath.sum())} "
             f"pixel breaths lie partly outside the data of {signal.name!r} or in "
             "a gap of its time axis; their value is NaN.",
-            UserWarning,
+            OutsideDataWarning,
             stacklevel=4,
         )
     for indices in samples.values():

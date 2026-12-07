@@ -7,6 +7,7 @@ import os
 import numpy as np
 import pytest
 
+from m3resp.core.exceptions import DeviceFileWarning
 from m3resp.data import EventData, Signal
 from m3resp.data.events import Event
 from m3resp.eit.io.timpel import read_timpel
@@ -272,7 +273,7 @@ class TestSameAsEitprocessing:
     def test_too_many_frames_warns(self, tmp_path):
         path = _write_txt(tmp_path)
 
-        with pytest.warns(RuntimeWarning, match="70 frames have been loaded"):
+        with pytest.warns(DeviceFileWarning, match="70 frames have been loaded"):
             ours = read_timpel(path, first_frame=10, max_n_frames=100)
 
         assert ours.pixel_impedance.n_samples == 70

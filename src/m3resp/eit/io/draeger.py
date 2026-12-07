@@ -74,6 +74,7 @@ from typing import Any, NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
+from m3resp.core.exceptions import DeviceFileWarning, TimingErrorWarning
 from m3resp.data.event_data import EventData
 from m3resp.data.events import Event
 from m3resp.data.signals import Signal
@@ -124,10 +125,11 @@ def read_draeger(
             only one frame is read, which gives no sample frequency.
 
     Warns:
-        RuntimeWarning: If ``max_n_frames`` is more than the frames left after
-            ``first_frame``, one or more frames have a timing error, or a
-            frame has a breath flag other than -1, 0 or 1.
-        UserWarning: If the time axis has gaps, or steps that differ from the
+        DeviceFileWarning: If ``max_n_frames`` is more than the frames left
+            after ``first_frame``, or a frame has a breath flag other than
+            -1, 0 or 1.
+        TimingErrorWarning: If one or more frames have a timing error.
+        TimeAxisWarning: If the time axis has gaps, or steps that differ from the
             median step by more than 0.1 % (``check_loaded_time_axis``).
     """
     path = Path(path)
@@ -174,7 +176,7 @@ def read_draeger(
             f"the first frame selected ({first_frame}, total frames: "
             f"{total_frames}).\n {n_frames} frames will be loaded."
         )
-        warnings.warn(msg, RuntimeWarning, stacklevel=2)
+        warnings.warn(msg, DeviceFileWarning, stacklevel=2)
 
     # The frame before the first frame is read too, only to see whether the
     # first frame starts a new event marker. Its data is not kept.
@@ -439,7 +441,7 @@ def _warn_unknown_phase_flags(phases: list[tuple[int, int]], path: Path) -> None
         path (Path): The file, for the warning text.
 
     Warns:
-        RuntimeWarning: If a flag is not -1, 0 or 1. The warning names each
+        DeviceFileWarning: If a flag is not -1, 0 or 1. The warning names each
             such value and its number of frames.
     """
     unknown = Counter(flag for _, flag in phases if flag not in (-1, 1))
@@ -454,7 +456,7 @@ def _warn_unknown_phase_flags(phases: list[tuple[int, int]], path: Path) -> None
         "The known values are -1 (minimum), 0 (none) and 1 (maximum). "
         "These frames get no minimum or maximum event."
     )
-    warnings.warn(msg, RuntimeWarning, stacklevel=3)
+    warnings.warn(msg, DeviceFileWarning, stacklevel=3)
 
 
 def _warn_timing_errors(timing_errors: list[int], path: Path) -> None:
@@ -466,7 +468,7 @@ def _warn_timing_errors(timing_errors: list[int], path: Path) -> None:
         path (Path): The file, for the warning text.
 
     Warns:
-        RuntimeWarning: If ``timing_errors`` is not empty. The warning gives
+        TimingErrorWarning: If ``timing_errors`` is not empty. The warning gives
             the number of frames.
     """
     if not timing_errors:
@@ -477,7 +479,7 @@ def _warn_timing_errors(timing_errors: list[int], path: Path) -> None:
         f"{'have' if count > 1 else 'has'} a timing error. Their times are in "
         f"the events {TIMING_ERRORS_KEY!r}."
     )
-    warnings.warn(msg, RuntimeWarning, stacklevel=3)
+    warnings.warn(msg, TimingErrorWarning, stacklevel=3)
 
 
 class _MedibusField(NamedTuple):

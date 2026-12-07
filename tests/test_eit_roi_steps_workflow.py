@@ -17,6 +17,7 @@ import numpy as np
 import pytest
 
 import m3resp.workflows.steps  # noqa: F401 - registers the steps
+from m3resp.core.exceptions import BreathWarning
 from m3resp.core.session import M3Session
 from m3resp.eit.roi import tiv_lungspace
 from m3resp.synchronization.start_times import on_clock_of
@@ -52,6 +53,7 @@ def _spec_with(path: str, *steps: StepSpec):
 def _run(spec):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
+        warnings.simplefilter("ignore", BreathWarning)
         return run_workflow(spec, session=M3Session())
 
 

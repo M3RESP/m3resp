@@ -28,7 +28,7 @@ The treatment of pixels with a NaN mean amplitude in step 3 is unfinished and
 can change. m3resp leaves these pixels out of the watershed regions. Near
 these pixels the regions, and at a low ``threshold_fraction`` also the mask,
 can change in a later version. ``watershed_lungspace`` gives
-a ``UserWarning`` when a pixel has a NaN mean amplitude. See
+an ``UnfinishedMethodWarning`` when a pixel has a NaN mean amplitude. See
 https://github.com/EIT-ALIVE/eitprocessing/issues/483.
 
 ---------------------------------------------------------------------------
@@ -84,6 +84,7 @@ import numpy as np
 from scipy import ndimage
 from skimage import feature, segmentation
 
+from m3resp.core.exceptions import UnfinishedMethodWarning
 from m3resp.data import BreathEvent, PixelMap, PixelMask, Signal
 from m3resp.eit.processing import pixel_tidal_impedance_variation
 from m3resp.eit.roi._shared import (
@@ -151,11 +152,12 @@ def watershed_lungspace(
             (time, row, column)) are raised as they are.
 
     Warns:
-        UserWarning: If the mean amplitude of a pixel over the shared
-            breaths is negative, or if a pixel has a NaN mean amplitude (the
+        PixelMapWarning: If the mean amplitude of a pixel over the shared
+            breaths is negative.
+        UnfinishedMethodWarning: If a pixel has a NaN mean amplitude (the
             treatment of these pixels is unfinished; see the module
             docstring).
-        RuntimeWarning: The warnings of the pixel breath search.
+        BreathWarning: The warnings of the pixel breath search.
     """
 
     check_fraction(
@@ -188,7 +190,6 @@ def watershed_lungspace(
         np.nanmean,
         name="mean TIV of shared breaths",
         kind="tiv",
-        suppress_negative_warning=True,
         **fields,
     )
     tiv_threshold: dict[str, Any] = {}
@@ -228,7 +229,7 @@ def watershed_lungspace(
             "Near these pixels the regions can change in a later version, and "
             "at a low threshold_fraction the mask can change too. See "
             "https://github.com/EIT-ALIVE/eitprocessing/issues/483.",
-            UserWarning,
+            UnfinishedMethodWarning,
             stacklevel=2,
         )
     image = mean_amplitude.to_non_nan_array()

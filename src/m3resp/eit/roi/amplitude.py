@@ -101,8 +101,8 @@ def amplitude_lungspace(
             :func:`~m3resp.eit.processing.find_pixel_breaths`.
 
     Warns:
-        UserWarning: If a mean amplitude is negative.
-        RuntimeWarning: The warnings of the pixel breath search.
+        PixelMapWarning: If a mean amplitude is negative.
+        BreathWarning: The warnings of the pixel breath search.
     """
 
     check_fraction(threshold, name="threshold", function="amplitude_lungspace")

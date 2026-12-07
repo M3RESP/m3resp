@@ -24,6 +24,7 @@ import numpy as np
 import pytest
 from reference.eitprocessing._breath_detection import use_edge_valley_loop
 
+from m3resp.core.exceptions import BreathWarning
 from m3resp.data import BreathEvent, PixelBreaths, Signal
 from m3resp.eit.processing import (
     BreathDetectionSettings,
@@ -198,6 +199,7 @@ def _assert_equals_upstream(
     assert [(b.start_time, b.end_time) for b in breaths] == intervals
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
+        warnings.simplefilter("ignore", BreathWarning)
         result = find_pixel_breaths(
             pixels, signal=waveform, breaths=breaths, phase_correction_mode=mode
         )
@@ -270,6 +272,7 @@ def test_random_pixels_cover_every_kind_of_pixel() -> None:
         breaths = _breaths(waveform)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
+            warnings.simplefilter("ignore", BreathWarning)
             for mode in ("negative amplitude", "phase shift", "none"):
                 result = find_pixel_breaths(
                     pixels, signal=waveform, breaths=breaths, phase_correction_mode=mode
@@ -353,7 +356,7 @@ def test_warnings_come_once_per_kind_with_the_pixel_positions() -> None:
             phase_correction_mode="phase shift",
         )
 
-    messages = [str(w.message) for w in caught if w.category is RuntimeWarning]
+    messages = [str(w.message) for w in caught if w.category is BreathWarning]
     assert len(messages) == 2
     no_peak = result.metadata["skipped_pixels"][NO_CORRELATION_PEAK]
     assert f"{len(no_peak)} pixel(s) have no cross-correlation peak" in messages[0]
@@ -448,7 +451,7 @@ def test_a_pixel_with_every_breath_left_out_is_listed_with_a_warning() -> None:
     values[100, 1, 1] = 5.0
     spike = _signal(values, pixels.time, name="pixels")
 
-    with pytest.warns(RuntimeWarning, match=r"1 pixel\(s\) have more than 25%"):
+    with pytest.warns(BreathWarning, match=r"1 pixel\(s\) have more than 25%"):
         result = find_pixel_breaths(spike, signal=waveform, breaths=_breaths(waveform))
 
     assert result.metadata["skipped_pixels"][TOO_MANY_BREATHS_SKIPPED] == [[1, 1]]
@@ -459,7 +462,7 @@ def test_a_pixel_with_every_breath_left_out_is_listed_with_a_warning() -> None:
 def test_no_pixel_breaths_give_a_warning_with_the_reasons() -> None:
     pixels, waveform = _breathing_pixels(30.0)
 
-    with pytest.warns(RuntimeWarning, match="no pixel has a breath") as caught:
+    with pytest.warns(BreathWarning, match="no pixel has a breath") as caught:
         result = find_pixel_breaths(
             pixels, signal=waveform, breaths=_breaths(waveform), sign_breaths=[]
         )

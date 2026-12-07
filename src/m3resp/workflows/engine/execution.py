@@ -7,7 +7,7 @@ import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from m3resp.core.exceptions import WorkflowSpecError
+from m3resp.core.exceptions import M3RespWarning, WorkflowSpecError
 from m3resp.core.session import M3Session
 from m3resp.workflows.context import (
     RESOLVED_OUTPUT_DIR_KEY,
@@ -176,7 +176,7 @@ def run_workflow(
                         f"'{PROVENANCE_KEY}' details, but it is registered "
                         "without record=True, so the details are not saved "
                         "in the session's provenance.",
-                        UserWarning,
+                        M3RespWarning,
                         stacklevel=2,
                     )
         except Exception as exc:

@@ -86,6 +86,7 @@ from typing import Any, Literal, get_args
 import numpy as np
 from scipy import signal as scipy_signal
 
+from m3resp.core.exceptions import BreathWarning
 from m3resp.data.breaths import check_breath_modality, check_breaths
 from m3resp.data.events import BreathEvent
 from m3resp.data.pixel_breaths import PixelBreaths
@@ -228,11 +229,11 @@ def find_pixel_breaths(
             ``extremum_time``.
 
     Warns:
-        RuntimeWarning: Once when pixels have no cross-correlation peak, and
+        BreathWarning: Once when pixels have no cross-correlation peak, and
             once when more than 25 % of the breaths of pixels are left out,
             with the number of pixels and their positions. Once when no
             pixel has a breath, with the number of pixels for each reason.
-        UserWarning: When breaths of ``sign_breaths`` (or ``breaths``) lie
+        OutsideDataWarning: When breaths of ``sign_breaths`` (or ``breaths``) lie
             partly outside the data.
     """
 
@@ -595,7 +596,7 @@ def _warn_for_skipped_pixels(
         function (str): Name of the calling function, for the message.
 
     Warns:
-        RuntimeWarning: Once for each of these two reasons that has pixels.
+        BreathWarning: Once for each of these two reasons that has pixels.
     """
 
     messages = {
@@ -614,7 +615,7 @@ def _warn_for_skipped_pixels(
             listed = ", ".join(f"({row}, {column})" for row, column in positions)
             warnings.warn(
                 f"{function}: {len(positions)} pixel(s) {message}: {listed}.",
-                RuntimeWarning,
+                BreathWarning,
                 stacklevel=3,
             )
 
@@ -630,7 +631,7 @@ def _warn_for_no_pixel_breaths(
         function (str): Name of the calling function, for the message.
 
     Warns:
-        RuntimeWarning: Always.
+        BreathWarning: Always.
     """
 
     reasons = {
@@ -649,6 +650,6 @@ def _warn_for_no_pixel_breaths(
     warnings.warn(
         f"{function}: no pixel has a breath, so every time of the result is "
         f"NaN. {counts}.",
-        RuntimeWarning,
+        BreathWarning,
         stacklevel=3,
     )

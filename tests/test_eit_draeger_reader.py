@@ -9,6 +9,7 @@ import warnings
 import numpy as np
 import pytest
 
+from m3resp.core.exceptions import DeviceFileWarning, TimingErrorWarning
 from m3resp.eit.io.draeger import TIMING_ERRORS_KEY, read_draeger
 from m3resp.eit.processing import breaths_from_device_marks, global_impedance
 
@@ -312,7 +313,7 @@ class TestChecks:
     def test_too_many_frames_warns(self, tmp_path):
         path = _regular_file(tmp_path, n_frames=4)
 
-        with pytest.warns(RuntimeWarning, match="4 frames will be loaded"):
+        with pytest.warns(DeviceFileWarning, match="4 frames will be loaded"):
             ours = read_draeger(path, max_n_frames=10)
 
         assert ours.pixel_impedance.n_samples == 4
@@ -325,7 +326,7 @@ class TestChecks:
         ]
         path = _write(tmp_path / "timing.bin", frames)
 
-        with pytest.warns(RuntimeWarning) as record:
+        with pytest.warns(TimingErrorWarning) as record:
             ours = read_draeger(path)
 
         messages = [str(w.message) for w in record]
@@ -348,7 +349,7 @@ class TestChecks:
         ]
         path = _write(tmp_path / "one.bin", frames)
 
-        with pytest.warns(RuntimeWarning, match="^1 frame in one.bin has a timing"):
+        with pytest.warns(TimingErrorWarning, match="^1 frame in one.bin has a timing"):
             ours = read_draeger(path)
 
         assert len(ours.events[TIMING_ERRORS_KEY].events) == 1
@@ -370,7 +371,7 @@ class TestChecks:
         ]
         path = _write(tmp_path / "flags.bin", frames)
 
-        with pytest.warns(RuntimeWarning) as record:
+        with pytest.warns(DeviceFileWarning) as record:
             ours = read_draeger(path)
 
         messages = [str(w.message) for w in record]

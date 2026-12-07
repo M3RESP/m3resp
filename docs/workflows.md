@@ -445,7 +445,7 @@ uv run m3resp run examples/eit_full_preprocessing/eit-full.workflow.yaml
 
 - `event_sink` is a function that M3Resp calls at each event of the run: `workflow_started`, `step_started`, `step_completed`, `step_failed`, `step_warning`, `workflow_completed`, `workflow_failed` and `workflow_cancelled`. Use it, for example, for a progress bar.
 - A `CancellationToken` stops the run: after `token.cancel()`, the current step finishes and the next step does not start. The status is then `"cancelled"`, and the finished results and the manifest stay. Ctrl-C in `m3resp run` does the same. A step that hangs does not stop with Ctrl-C. Stop it with Ctrl-\ or `kill`.
-- M3Resp collects the Python warnings of each step in its step record and in `WorkflowResult.warnings`.
+- M3Resp collects the Python warnings of each step in its step record and in `WorkflowResult.warnings`, also the warnings that a warning filter turns off. {doc}`concepts/warnings` lists the warning classes.
 - If a step fails, M3Resp raises `WorkflowExecutionError`. It has the step (`step_id`, `position`, `operation_id`), the run (`run_id`, `started_at`), the step records up to the error, and the original error as its cause.
 
 ## The run manifest

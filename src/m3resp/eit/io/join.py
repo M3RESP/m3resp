@@ -53,6 +53,7 @@ from typing import Any
 
 import numpy as np
 
+from m3resp.core.exceptions import TimeAxisWarning
 from m3resp.data.event_data import EventData, IntervalData
 from m3resp.data.signals import Signal
 from m3resp.data.time_axis import STEP_TOLERANCE
@@ -80,7 +81,7 @@ def join_eit_file_data(files: Sequence[EITFileData]) -> EITFileData:
             it ends, or two files hold different kinds of data.
 
     Warns:
-        UserWarning: If there is a pause between two files.
+        TimeAxisWarning: If there is a pause between two files.
     """
     if not files:
         raise ValueError("Give at least one EIT file to join.")
@@ -110,7 +111,7 @@ def check_file_order(files: Sequence[EITFileData]) -> None:
             it (files out of order, or overlapping).
 
     Warns:
-        UserWarning: If the pause between two files is longer than half a
+        TimeAxisWarning: If the pause between two files is longer than half a
             frame interval.
     """
     for before, after in itertools.pairwise(files):
@@ -134,7 +135,7 @@ def check_file_order(files: Sequence[EITFileData]) -> None:
                 f"There is a gap of {gap:.3f} s between EIT files "
                 f"{before_path!r} and {after_path!r}. The time axis keeps the "
                 "gap; filters and breath detection run across it.",
-                UserWarning,
+                TimeAxisWarning,
                 stacklevel=3,
             )
 

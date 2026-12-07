@@ -21,6 +21,7 @@ import warnings
 import numpy as np
 from numpy.typing import ArrayLike
 
+from m3resp.core.exceptions import OutsideDataWarning
 from m3resp.data.timeseries import TimeSeries
 
 
@@ -85,6 +86,7 @@ def interpolate_to_time[SignalT: TimeSeries](
             f"{outside_count} of {new_time.size} time points lie outside the "
             f"signal's recording ({old_time[0]} s to {old_time[-1]} s); their "
             "values are NaN.",
+            OutsideDataWarning,
             stacklevel=2,
         )
 

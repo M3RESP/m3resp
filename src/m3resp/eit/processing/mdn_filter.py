@@ -63,6 +63,7 @@ from typing import Any
 import numpy as np
 from scipy import signal as scipy_signal
 
+from m3resp.core.exceptions import MissingValueWarning, RateRangeWarning
 from m3resp.data.signals import Signal
 from m3resp.data.time_axis import warn_for_uneven_time_axis
 from m3resp.processing.captures import capture_value
@@ -139,10 +140,11 @@ def mdn_filter(
             above half the sample frequency (from SciPy).
 
     Warns:
-        UserWarning: When the breathing rate is above 85 per minute or the
-            heart rate is above 210 per minute (a sign that the rate is per
-            minute, while the filter needs Hz), when a pixel has NaN at some
-            samples only, and when the time axis has gaps or uneven steps
+        RateRangeWarning: When the breathing rate is above 85 per minute or
+            the heart rate is above 210 per minute (a sign that the rate is
+            per minute, while the filter needs Hz).
+        MissingValueWarning: When a pixel has NaN at some samples only.
+        TimeAxisWarning: When the time axis has gaps or uneven steps
             (``warn_for_uneven_time_axis``).
     """
 
@@ -231,7 +233,7 @@ def _check_rates(respiratory_rate: float, heart_rate: float) -> None:
             breathing rate is equal to or higher than the heart rate.
 
     Warns:
-        UserWarning: When a rate is above its upper limit.
+        RateRangeWarning: When a rate is above its upper limit.
     """
 
     for rate_name, rate in (
@@ -246,7 +248,7 @@ def _check_rates(respiratory_rate: float, heart_rate: float) -> None:
             f"{UPPER_RESPIRATORY_RATE_LIMIT * MINUTE:g} per minute "
             f"({UPPER_RESPIRATORY_RATE_LIMIT:.2f} Hz). Make sure the rate is "
             "in Hz, not per minute.",
-            UserWarning,
+            RateRangeWarning,
             stacklevel=3,
         )
     if respiratory_rate <= 0:
@@ -259,7 +261,7 @@ def _check_rates(respiratory_rate: float, heart_rate: float) -> None:
             f"{UPPER_HEART_RATE_LIMIT * MINUTE:g} per minute "
             f"({UPPER_HEART_RATE_LIMIT:.2f} Hz). Make sure this is correct "
             "and that the rate is in Hz.",
-            UserWarning,
+            RateRangeWarning,
             stacklevel=3,
         )
     if heart_rate <= 0:
@@ -300,6 +302,6 @@ def _warn_partly_missing(values: np.ndarray, name: str | None) -> None:
     warnings.warn(
         f"In {name!r}, {where}. The MDN filter gives NaN at every sample of "
         "these pixels.",
-        UserWarning,
+        MissingValueWarning,
         stacklevel=3,
     )
