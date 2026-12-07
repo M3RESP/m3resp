@@ -4,6 +4,7 @@ plan/*
 .venv/*
 .venv*/*
 .conda/*
+*.code-workspace
 *.lock
 **/__pycache__
 .*

@@ -95,9 +95,9 @@ class TestLoadVentilator:
 
 class TestAdapterInjection:
     def test_defaults_to_a_dedicated_ventilator_adapter(self):
-        from m3resp.adapters import VentilatorAdapter
+        from m3resp.adapters import Ventilator
 
-        assert isinstance(_session().ventilator_adapter, VentilatorAdapter)
+        assert isinstance(_session().ventilator_adapter, Ventilator)
 
     def test_loading_still_flows_through_the_emg_adapter(self):
         # Ventilator channels usually arrive in the same multi-channel file as

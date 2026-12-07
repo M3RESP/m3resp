@@ -13,10 +13,11 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from m3resp.adapters.ventilator_adapter import (
+from m3resp.core.exceptions import UnresolvedChannelError
+from m3resp.ventilator import (
     CHANNEL_CATEGORIES,
     DEFAULT_CHANNEL_UNITS,
-    VentilatorAdapter,
+    Ventilator,
     channel_aliases,
     normalize_channel_label,
     primary_channel,
@@ -26,7 +27,6 @@ from m3resp.adapters.ventilator_adapter import (
     resolve_channels,
     split_channels,
 )
-from m3resp.core.exceptions import UnresolvedChannelError
 
 FS = 100.0
 N = 600
@@ -111,7 +111,7 @@ class TestAliasRegistry:
         assert "pressure" not in CHANNEL_CATEGORIES
 
     def test_an_old_alias_file_is_read_with_a_warning(self, tmp_path):
-        from m3resp.adapters.ventilator_adapter import load_channel_aliases
+        from m3resp.ventilator import load_channel_aliases
 
         path = tmp_path / "old_channels.yaml"
         path.write_text("a label: flow\nptrach: pressure\nz label: volume\n")
@@ -177,7 +177,7 @@ class TestAliasRegistry:
         assert bundle["labels"]["airway_pressure"] == "Ptrach"
 
     def test_aliases_can_be_round_tripped_through_a_file(self, tmp_path):
-        from m3resp.adapters.ventilator_adapter import (
+        from m3resp.ventilator import (
             load_channel_aliases,
             save_channel_aliases,
         )
@@ -392,7 +392,7 @@ class TestPreprocessingCarriesEveryChannel:
     LABELS = ("airway pressure", "flow", "volume", "esophageal pressure (pod)")
 
     def _bundle(self, **kwargs):
-        return VentilatorAdapter().preprocess(
+        return Ventilator().preprocess(
             _payload(self.LABELS, units=["mbar", "L/min", "mL", "mbar"]),
             channels=("airway_pressure", "flow", "volume", "esophageal_pressure"),
             **kwargs,
@@ -412,7 +412,7 @@ class TestPreprocessingCarriesEveryChannel:
         assert set(processed["raw"]) == set(processed["filtered"])
 
     def test_signals_are_emitted_for_every_channel(self):
-        signals = VentilatorAdapter().to_signals(self._bundle())
+        signals = Ventilator().to_signals(self._bundle())
         assert {signal.channel for signal in signals} == {
             "airway_pressure",
             "flow",
@@ -421,13 +421,13 @@ class TestPreprocessingCarriesEveryChannel:
         }
 
     def test_the_esophageal_signal_is_not_labelled_airway(self):
-        signals = VentilatorAdapter().to_signals(self._bundle())
+        signals = Ventilator().to_signals(self._bundle())
         esophageal = [s for s in signals if s.channel == "esophageal_pressure"]
         assert esophageal
         assert {s.category for s in esophageal} == {"esophageal_pressure"}
 
     def test_breath_detection_uses_the_primary_volume_channel(self):
-        adapter = VentilatorAdapter()
+        adapter = Ventilator()
         breaths = adapter.detect_breaths(self._bundle())
         assert breaths
 
@@ -436,7 +436,7 @@ class TestTwoAirwayPressuresReachTheSignalCollection:
     LABELS = ("airway pressure", "flow", "volume", "airway pressure (pod)")
 
     def test_both_are_emitted_as_signals(self):
-        adapter = VentilatorAdapter()
+        adapter = Ventilator()
         processed = adapter.preprocess(_payload(self.LABELS))
         signals = adapter.to_signals(processed)
         channels = {signal.channel for signal in signals}
@@ -445,7 +445,7 @@ class TestTwoAirwayPressuresReachTheSignalCollection:
     def test_a_category_query_returns_both(self):
         from m3resp.data.collections import SignalCollection
 
-        adapter = VentilatorAdapter()
+        adapter = Ventilator()
         collection = SignalCollection()
         for signal in adapter.to_signals(adapter.preprocess(_payload(self.LABELS))):
             collection.add(signal)
@@ -459,7 +459,7 @@ class TestTwoAirwayPressuresReachTheSignalCollection:
         assert len(airway) == 2
 
     def test_the_pod_pressure_records_where_it_came_from(self):
-        adapter = VentilatorAdapter()
+        adapter = Ventilator()
         signals = adapter.to_signals(adapter.preprocess(_payload(self.LABELS)))
         pod = [s for s in signals if s.channel == "airway_pressure__pod"]
         assert {s.source for s in pod} == {"pod"}

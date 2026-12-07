@@ -6,9 +6,9 @@ import numpy as np
 import pytest
 
 from m3resp import M3Session
-from m3resp.adapters.ventilator_adapter import VentilatorAdapter
 from m3resp.core.exceptions import MissingModalityDataError
 from m3resp.emg import ReSurfEMG
+from m3resp.ventilator import Ventilator
 from m3resp.workflows.steps.emg.slicing import slice_recording
 
 FS = 100.0
@@ -90,7 +90,7 @@ def test_ventilator_data_at_its_own_rate_is_cut_at_the_same_times():
     }
     session = M3Session(
         emg_adapter=ReSurfEMG(loader=lambda *args, **kwargs: _recording()),
-        ventilator_adapter=VentilatorAdapter(loader=lambda *args, **kwargs: payload),
+        ventilator_adapter=Ventilator(loader=lambda *args, **kwargs: payload),
     )
     session.load_emg("study.txt")
     session.load_ventilator("study.txt")  # on the EMG clock

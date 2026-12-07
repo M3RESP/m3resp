@@ -7,8 +7,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from m3resp.adapters.ventilator_adapter import DEFAULT_CHANNELS, split_channels
 from m3resp.data.events import BreathEvent
+from m3resp.ventilator import DEFAULT_CHANNELS, split_channels
 
 
 def ventilator_signals(
