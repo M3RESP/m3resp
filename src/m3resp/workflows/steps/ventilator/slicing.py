@@ -21,7 +21,7 @@ from ._shared import _SESSION_ARTIFACT
     category="preprocessing",
     modality="ventilator",
     session_reads=("session.raw.ventilator",),
-    session_writes=("session.raw.ventilator", "session.start_times"),
+    session_writes=("session.raw.ventilator", "session.clock"),
     input_artifacts=(_SESSION_ARTIFACT,),
     parameters=(
         StepParameter(

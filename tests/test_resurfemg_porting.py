@@ -364,7 +364,7 @@ def test_synchronization_comparison_uses_raw_sync_snapshots_when_available():
 
     session = M3Session()
     # EMG starts 2 ms earlier on the shared clock.
-    session.start_times["emg"] = -0.002
+    session.clock.start_times["emg"] = -0.002
     session.processed["raw_synchronization"] = {
         # "after" = "before" shifted by -0.002 s and cropped to the overlap.
         "emg": _snapshot(

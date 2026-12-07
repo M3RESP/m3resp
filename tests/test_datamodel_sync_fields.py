@@ -1,5 +1,5 @@
 """The data model's `SignalStream.sync_method` and `time_offset_ms` follow the
-session's synchronization (`session.sync_methods`, `session.start_times`)."""
+session's synchronization (`session.clock.sync_methods`, `session.clock.start_times`)."""
 
 from __future__ import annotations
 

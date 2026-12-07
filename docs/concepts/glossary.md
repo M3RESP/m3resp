@@ -81,7 +81,7 @@ signal
   One series of values over time, with a {term}`sampling rate` and a unit. Examples are the global impedance of an EIT recording and the envelope of one EMG channel. A signal also tells its modality, its channel and its processing state: `"raw"`, `"intermediate"`, `"processed"` or `"derived"`. In code, a signal is a `Signal`.
 
 start time
-  The time in seconds at which a {term}`recording` starts on the shared clock. Each recording has one start time in `session.start_times`. When you do not synchronize the recordings, each start time is 0 s.
+  The time in seconds at which a {term}`recording` starts on the shared clock. Each recording has one start time in `session.clock.start_times`. When you do not synchronize the recordings, each start time is 0 s.
 
 step
   One operation in a {term}`workflow`, for example `emg.preprocess` or `eit.detect_breaths`. In a workflow file, the step name is under `uses:`. To see all steps, run `m3resp steps`.

@@ -12,7 +12,7 @@ session.synchronize_raw_modalities(
     offset_seconds={"eit": 0.0, "emg": -2.0},
     reference_modality="eit",
 )
-print(session.start_times)  # {'eit': 0.0, 'emg': -2.0, 'ventilator': 0.0}
+print(session.clock.start_times)  # {'eit': 0.0, 'emg': -2.0, 'ventilator': 0.0}
 ```
 
 You give the {term}`offset`. M3Resp does not measure it from the signals. For example, you can find it when you compare filtered signals of both recordings.
@@ -48,10 +48,10 @@ When you slice a recording with `slice_eit`, `slice_emg` or `slice_ventilator`, 
 
 ## Was each recording synchronized?
 
-`session.sync_methods` records how each recording was put on the shared clock:
+`session.clock.sync_methods` records how each recording was put on the shared clock:
 
 ```python
-print(session.sync_methods)  # {'eit': 'manual', 'emg': 'manual'}
+print(session.clock.sync_methods)  # {'eit': 'manual', 'emg': 'manual'}
 ```
 
 | Key | Recording |
@@ -64,11 +64,11 @@ print(session.sync_methods)  # {'eit': 'manual', 'emg': 'manual'}
 | `"manual"` | `synchronize_raw_modalities`, `synchronize_multimodal_breaths` | An offset that you gave |
 | `"none"` | `skip_synchronization()` | No offset: the recording started together with the others |
 
-`link_breaths` (and so the breath timing parameters) and `emg.evaluate_event_timing` compare recordings. If one of the recordings has no record in `session.sync_methods`, they give an `UnsynchronizedDataWarning` and compare the recordings as if all started at the same time. Data from one clock gives no warning, for example EMG with the airway pressure in the same file.
+`link_breaths` (and so the breath timing parameters) and `emg.evaluate_event_timing` compare recordings. If one of the recordings has no record in `session.clock.sync_methods`, they give an `UnsynchronizedDataWarning` and compare the recordings as if all started at the same time. Data from one clock gives no warning, for example EMG with the airway pressure in the same file.
 
 If one trigger started all devices, call `session.skip_synchronization()` (or the step `sync.skip`). The warnings then stop. The provenance log and the `"synchronization"` part of `summary.json` show this choice, next to the start times.
 
-If you load a file again, M3Resp removes its start time and its record in `session.sync_methods`.
+If you load a file again, M3Resp removes its start time and its record in `session.clock.sync_methods`.
 
 With a data model recorder (`session.datamodel`), each `SignalStream` has the same information: `sync_method` (`"manual"`, `"none"`, or empty) and `time_offset_ms` (the start time, in milliseconds). M3Resp updates them after each session action.
 

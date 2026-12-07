@@ -15,7 +15,6 @@ from m3resp.core.exceptions import MissingModalityDataError
 from m3resp.data import Signal
 from m3resp.eit.io import EITFileData
 from m3resp.synchronization.raw_traces import raw_synchronization_traces
-from m3resp.synchronization.start_times import shared_clock_shift
 from m3resp.workflows.steps.eit.slicing import slice_recording
 
 FS = 20.0
@@ -112,12 +111,12 @@ def test_the_eit_stays_lined_up_with_the_other_recordings():
     # later by the part cut off, so an EIT breath lands on the same place on
     # the shared clock before and after slicing.
     session = _session()
-    shift_before = shared_clock_shift(session, "eit")
+    shift_before = session.clock.shared_clock_shift("eit")
 
     session.slice_eit(2.0, 5.0)
 
-    assert session.start_times["eit"] == pytest.approx(2.0)
-    assert shared_clock_shift(session, "eit") == pytest.approx(shift_before)
+    assert session.clock.start_times["eit"] == pytest.approx(2.0)
+    assert session.clock.shared_clock_shift("eit") == pytest.approx(shift_before)
 
 
 def test_a_ventilator_from_the_same_eit_file_is_cut_at_the_same_frames():

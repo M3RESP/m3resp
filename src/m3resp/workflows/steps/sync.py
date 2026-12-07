@@ -48,8 +48,7 @@ from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
     category="synchronization",
     session_reads=("session.raw",),
     session_writes=(
-        "session.start_times",
-        "session.sync_methods",
+        "session.clock",
         "session.parameters.raw_alignment",
     ),
     input_artifacts=(
@@ -131,7 +130,7 @@ def raw_modalities(
     ),
     category="synchronization",
     session_reads=("session.raw",),
-    session_writes=("session.sync_methods",),
+    session_writes=("session.clock",),
     # Nothing to tune: it only records a choice.
     parameters_reviewed=True,
     input_artifacts=(
@@ -261,8 +260,7 @@ def estimate_offset(
     category="synchronization",
     session_reads=("session.raw",),
     session_writes=(
-        "session.start_times",
-        "session.sync_methods",
+        "session.clock",
         "session.parameters.raw_alignment",
     ),
     input_artifacts=(

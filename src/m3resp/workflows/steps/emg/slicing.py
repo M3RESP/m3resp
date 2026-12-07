@@ -27,7 +27,7 @@ from .loading import _LOAD_OUTPUTS, _LOAD_WRITES, _loaded_recording_outputs
     session_writes=(
         "session.raw.emg",
         "session.raw.ventilator",
-        "session.start_times",
+        "session.clock",
         "session.signals",
     ),
     input_artifacts=(_SESSION_ARTIFACT,),

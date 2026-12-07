@@ -102,6 +102,6 @@ Slice the global impedance for a breath detection window, and keep the recording
 | Pixel impedance, waveforms, device marks and breaths | `src/m3resp/eit/processing/slicing.py` (`slice_file_data`) |
 | The slice of one signal | `src/m3resp/processing/slicing.py` (`slice_by_index`, `slice_by_time`) |
 | The workflow steps | `src/m3resp/workflows/steps/emg/slicing.py`, `eit/slicing.py`, `ventilator/slicing.py` |
-| Start times | `src/m3resp/synchronization/start_times.py` |
+| Start times | `src/m3resp/synchronization/clock.py` (`SessionClock.move_start`) |
 
 Continue with {doc}`provenance`.

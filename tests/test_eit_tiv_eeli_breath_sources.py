@@ -33,8 +33,6 @@ from m3resp.eit.processing import (
     tidal_impedance_variation,
 )
 from m3resp.eit.processing.breath_detection import METHOD as BREATH_DETECTION_METHOD
-from m3resp.synchronization.start_times import on_clock_of, shared_clock_shift
-from m3resp.synchronization.sync_methods import clock_key
 from m3resp.workflows import run_workflow
 from m3resp.workflows.compiler import validate_workflow
 from m3resp.workflows.spec import StepSpec, load_spec
@@ -64,9 +62,9 @@ def _eit_session() -> M3Session:
 def _synchronize(session: M3Session, start_times: dict[str, float]) -> None:
     """Set start times and mark each recording as synchronized."""
 
-    session.start_times.update(start_times)
+    session.clock.start_times.update(start_times)
     for modality in start_times:
-        session.sync_methods[clock_key(session, modality)] = "manual_offset"
+        session.clock.sync_methods[session.clock.clock_key(modality)] = "manual_offset"
 
 
 # EIT breaths
@@ -324,7 +322,7 @@ def test_on_clock_of_moves_each_modality_by_its_start_time() -> None:
     ventilator = BreathEvent("vent", 1.0, 3.0, extremum_time=2.0)
     eit = BreathEvent("eit", first_time + 1.0, first_time + 2.0)
 
-    moved_ventilator, moved_eit = on_clock_of(session, [ventilator, eit], "eit")
+    moved_ventilator, moved_eit = session.clock.on_clock_of([ventilator, eit], "eit")
 
     shift = 3.0 + first_time
     assert moved_ventilator.start_time == pytest.approx(1.0 + shift)
@@ -481,10 +479,10 @@ def test_the_workflow_computes_eeli_and_tiv_on_ventilator_and_emg_breaths() -> N
     )
     assert all(a is b for a, b in zip(emg_tiv.intervals, emg_breaths, strict=True))
 
-    eit_shift = shared_clock_shift(session, "eit")
+    eit_shift = session.clock.shared_clock_shift("eit")
 
     def on_eit_clock(time: float, modality: str) -> float:
-        return time + shared_clock_shift(session, modality) - eit_shift
+        return time + session.clock.shared_clock_shift(modality) - eit_shift
 
     time = np.asarray(waveform.time)
     half_sample = 0.5 / waveform.sample_frequency

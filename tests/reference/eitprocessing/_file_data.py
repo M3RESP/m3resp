@@ -23,7 +23,7 @@ import numpy as np
 from m3resp.data.event_data import EventData, IntervalData
 from m3resp.data.events import BreathEvent, Event, Interval
 from m3resp.data.signals import Signal
-from m3resp.eit.io.draeger import TIMING_ERRORS_KEY
+from m3resp.eit.io.draeger import MEDIBUS_CATEGORIES, TIMING_ERRORS_KEY
 from m3resp.eit.io.file_data import EITFileData
 from m3resp.eit.io.read_file import read_eit_file
 from m3resp.eit.processing import breaths_from_device_marks
@@ -89,7 +89,7 @@ def sequence_to_file_data(sequence: Any) -> EITFileData | None:
             name=data.name,
             metadata={"description": description} if description else {},
             modality="eit" if is_global_impedance else "ventilator",
-            category=data.category,
+            category=_m3resp_category(vendor, key, data.category),
             channel="global_impedance" if is_global_impedance else None,
             source=vendor,
         )
@@ -206,6 +206,34 @@ def load_eit_file_as_sequence(
     return file_data_to_sequence(
         file_data, label=label, name=name, description=description
     )
+
+
+#: The m3resp category of each Timpel waveform, by label, where it differs from
+#: the eitprocessing category. The Draeger Medibus waveforms use
+#: `MEDIBUS_CATEGORIES`.
+_TIMPEL_M3RESP_CATEGORIES = {
+    "airway_pressure_(timpel)": "airway_pressure",
+    "flow_(timpel)": "airflow",
+}
+
+
+def _m3resp_category(vendor: str, key: str, upstream: str) -> str:
+    """Return the category that the m3resp reader gives a waveform.
+
+    Args:
+        vendor (str): ``"draeger"``, ``"timpel"`` or ``"sentec"``.
+        key (str): The label of the waveform.
+        upstream (str): The eitprocessing category of the waveform.
+
+    Returns:
+        str: The m3resp category name.
+    """
+
+    if vendor == "timpel":
+        return _TIMPEL_M3RESP_CATEGORIES.get(key, upstream)
+    if vendor == "draeger":
+        return MEDIBUS_CATEGORIES.get(upstream, upstream)
+    return upstream
 
 
 #: The eitprocessing category of each waveform, by vendor and label, where it

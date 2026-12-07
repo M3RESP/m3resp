@@ -49,8 +49,7 @@ _LOAD_OUTPUTS = (
         "session.raw.emg",
         "session.signals",
         # A new recording is not synchronized: its start time is cleared.
-        "session.start_times",
-        "session.sync_methods",
+        "session.clock",
     ),
     input_artifacts=(_SESSION_ARTIFACT,),
     parameters=(

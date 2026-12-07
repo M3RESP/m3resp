@@ -11,7 +11,6 @@ import numpy as np
 from m3resp.core.session import M3Session
 from m3resp.data.event_data import IntervalData
 from m3resp.data.events import BreathEvent
-from m3resp.synchronization.start_times import on_clock_of, on_shared_clock
 from m3resp.visualization import _plotly_figures
 from m3resp.visualization._plotly_figures import EventOverlay, LinePanel
 
@@ -433,7 +432,7 @@ def _after_synchronization_events(
     if synchronized:
         return synchronized
     return {
-        name: on_shared_clock(session, events)
+        name: session.clock.on_shared_clock(events)
         for name, events in session.events.items()
         if isinstance(events, list)
     }
@@ -750,7 +749,7 @@ def _breath_values(result: Any, point: str, session: M3Session) -> Any:
 
     if not isinstance(result, IntervalData):
         return result
-    breaths = on_clock_of(session, result.intervals, "eit")
+    breaths = session.clock.on_clock_of(result.intervals, "eit")
     times = [getattr(breath, point, None) for breath in breaths]
     return _BreathValues(
         time=np.array([np.nan if t is None else t for t in times], dtype=float),

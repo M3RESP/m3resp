@@ -13,8 +13,6 @@ from m3resp.data.breaths import as_breath_events
 from m3resp.data.events import Interval, reuse_matching_breaths
 from m3resp.eit.processing import BreathDetectionSettings, find_breaths
 from m3resp.modalities.names import normalize_modality
-from m3resp.synchronization.start_times import on_clock_of
-from m3resp.synchronization.sync_methods import warn_if_not_synchronized
 from m3resp.workflows.registry import BREATHS_ARTIFACT_TYPE, StepArtifact
 
 _SESSION_ARTIFACT = StepArtifact(
@@ -189,7 +187,7 @@ def _on_eit_clock(
 
     Returns:
         list[BreathEvent]: One copy per breath, with start, extremum and end
-            in seconds on the EIT clock (see ``on_clock_of``).
+            in seconds on the EIT clock (see ``SessionClock.on_clock_of``).
 
     Warns:
         UnsynchronizedDataWarning: When breaths of another modality are used
@@ -198,8 +196,8 @@ def _on_eit_clock(
 
     modalities = sorted({normalize_modality(breath.modality) for breath in breaths})
     if any(modality != "eit" for modality in modalities):
-        warn_if_not_synchronized(session, ["eit", *modalities], action=action)
-    return on_clock_of(session, breaths, "eit")
+        session.clock.warn_if_not_synchronized(["eit", *modalities], action=action)
+    return session.clock.on_clock_of(breaths, "eit")
 
 
 def _per_breath_values(

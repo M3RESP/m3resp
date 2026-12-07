@@ -32,7 +32,6 @@ from m3resp.eit.processing import (
     pixel_end_expiratory_lung_impedance,
     pixel_tidal_impedance_variation,
 )
-from m3resp.synchronization.start_times import on_clock_of
 from m3resp.workflows import WorkflowExecutionError, run_workflow
 from m3resp.workflows.compiler import compile_workflow, validate_workflow
 from m3resp.workflows.spec import StepSpec, load_spec
@@ -260,7 +259,7 @@ def test_continuous_timing_takes_breaths_of_another_modality() -> None:
     with pytest.warns(UserWarning, match="1 of 13 breaths lie partly outside"):
         expected = pixel_end_expiratory_lung_impedance(
             as_signal(result.value("filtered_eit")),
-            breaths=on_clock_of(session, ventilator_breaths, "eit"),
+            breaths=session.clock.on_clock_of(ventilator_breaths, "eit"),
         )
     np.testing.assert_array_equal(_maps(pixel_eeli), _maps(expected))
     assert np.isfinite(_maps(pixel_eeli)).any()

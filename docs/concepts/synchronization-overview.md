@@ -13,7 +13,7 @@ All methods use an {term}`offset` that you give. M3Resp does not measure the off
 | `sync.estimate_offset`, then `sync.apply_estimated_offset` | The same two names | The first step gives the offset that you entered. The second step gives it to `synchronize_raw_modalities`. | `"manual"` |
 | `skip_synchronization()` | `sync.skip` | Records that the recordings started together. It shifts nothing. | `"none"` |
 
-M3Resp stores the "Recorded as" value of each recording in `session.sync_methods`.
+M3Resp stores the "Recorded as" value of each recording in `session.clock.sync_methods`.
 
 You can also call these functions yourself. They record nothing in the session:
 
@@ -28,7 +28,7 @@ You can also call these functions yourself. They record nothing in the session:
 | Step | What happens |
 |---|---|
 | 1. Load | Each recording keeps its own clock and all its samples. |
-| 2. Synchronize | Each recording gets a start time in `session.start_times` and a record in `session.sync_methods`. With a data model recorder, its `SignalStream` objects get `sync_method` and `time_offset_ms`. |
+| 2. Synchronize | Each recording gets a start time in `session.clock.start_times` and a record in `session.clock.sync_methods`. With a data model recorder, its `SignalStream` objects get `sync_method` and `time_offset_ms`. |
 | 3. Process | The breaths and signals of each modality stay on the clock of their recording. |
 | 4. Compare | M3Resp adds the start times only when it compares modalities: in `synchronize_multimodal_breaths`, `link_breaths`, `emg.evaluate_event_timing` and the synchronization plot. |
 | 5. Check | If you compare recordings and one of them has no synchronization record, M3Resp gives an `UnsynchronizedDataWarning`. The step still runs. |
@@ -65,8 +65,7 @@ time on the shared clock = own time - own first time + start time
 | What | File |
 |---|---|
 | The session methods | `src/m3resp/core/session.py` |
-| Start times and the shift to the shared clock | `src/m3resp/synchronization/start_times.py` |
-| The synchronization record and the warning | `src/m3resp/synchronization/sync_methods.py` |
+| Start times, the shift to the shared clock, the synchronization record and the warning | `src/m3resp/synchronization/clock.py` (`SessionClock`) |
 | Offsets, the shift of events and the reference recording | `src/m3resp/synchronization/alignment.py` |
 | The clock of a ventilator recording | `src/m3resp/modalities/ventilator.py` (`ventilator_clock`, `ventilator_recording`) |
 | Synchronization in the data model | `src/m3resp/datamodel/recorder.py` (`record_synchronization`) |
