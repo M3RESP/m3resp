@@ -37,7 +37,9 @@ class _Adapter:
     def load(self, path, **kwargs):
         return _payload()
 
-    def evaluate_event_timing(self, first_event_times, second_event_times):
+    def evaluate_event_timing(
+        self, first_event_times, second_event_times, min_delta=0.0, max_delta=None
+    ):
         self.first, self.second = first_event_times, second_event_times
         delta = second_event_times - first_event_times
         return np.ones(len(delta), dtype=bool), delta

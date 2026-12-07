@@ -13,5 +13,6 @@ compare-breath-timing
 export-results
 write-a-workflow
 check-a-workflow
+change-default-settings
 add-a-step
 ```

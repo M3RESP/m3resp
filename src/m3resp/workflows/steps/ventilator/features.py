@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from m3resp.processing.metrics import respiratory_rate_from_indices
-from m3resp.workflows.registry import StepArtifact, register_step
+from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
 
 
 @register_step(
@@ -42,13 +42,41 @@ from m3resp.workflows.registry import StepArtifact, register_step
             description="Ventilator-derived respiratory rate.",
         ),
     ),
+    parameters=(
+        StepParameter(
+            name="outlier_percentile",
+            value_type="number",
+            required=False,
+            default=33.0,
+            minimum=0,
+            maximum=100,
+            description="Percentile of the breath-to-breath rates that sets the outlier limit.",
+            advanced=True,
+        ),
+        StepParameter(
+            name="outlier_factor",
+            value_type="number",
+            required=False,
+            default=3.0,
+            minimum=0,
+            description="A breath-to-breath rate above this factor times the percentile is an outlier and is left out of the median.",
+            advanced=True,
+        ),
+    ),
 )
 def respiratory_rate(
-    ventilator_breath_indices: Any, ventilator_signals: Any
+    ventilator_breath_indices: Any,
+    ventilator_signals: Any,
+    *,
+    outlier_percentile: float = 33.0,
+    outlier_factor: float = 3.0,
 ) -> dict[str, Any]:
     fs = float(ventilator_signals["fs"])
     return {
         "ventilator_respiratory_rate": respiratory_rate_from_indices(
-            ventilator_breath_indices, fs
+            ventilator_breath_indices,
+            fs,
+            outlier_percentile=outlier_percentile,
+            outlier_factor=outlier_factor,
         )
     }

@@ -154,7 +154,7 @@ def _loaded_recording_outputs(
     optional_reads=("baseline",),
     writes=("emg_breath_events",),
     summary="Detect EMG breaths from the envelope.",
-    description="Detect EMG breaths from the processed envelope via ReSurfEMG.detect_breaths. Accepts arbitrary adapter keyword arguments beyond 'variant'.",
+    description="Detect EMG breaths as peaks of the processed envelope above the baseline. Other keyword arguments go to `M3Session.detect_emg_breaths`.",
     category="detection",
     modality="emg",
     optional_packages=_RESURFEMG,
@@ -171,6 +171,33 @@ def _loaded_recording_outputs(
         ),
     ),
     parameters=(
+        StepParameter(
+            name="min_breath_width_seconds",
+            value_type="number",
+            required=False,
+            default=0.2,
+            unit="s",
+            minimum=0,
+            description="Shortest width of an envelope peak that counts as a breath.",
+        ),
+        StepParameter(
+            name="distance_seconds",
+            value_type="number",
+            required=False,
+            default=0.5,
+            unit="s",
+            minimum=0,
+            description="Of two peaks closer than this, only the higher one is kept.",
+        ),
+        StepParameter(
+            name="prominence_factor",
+            value_type="number",
+            required=False,
+            default=0.5,
+            minimum=0,
+            description="Smallest prominence of a peak, as a factor of the difference between the 75th and the 50th percentile of the envelope above the baseline.",
+            advanced=True,
+        ),
         StepParameter(
             name="variant",
             value_type="string",
@@ -189,9 +216,39 @@ def _loaded_recording_outputs(
     ),
 )
 def detect_breaths(
-    session: M3Session, baseline: Any = None, **kwargs: Any
+    session: M3Session,
+    baseline: Any = None,
+    *,
+    min_breath_width_seconds: float = 0.2,
+    distance_seconds: float = 0.5,
+    prominence_factor: float = 0.5,
+    **kwargs: Any,
 ) -> dict[str, Any]:
-    events = session.detect_emg_breaths(baseline=baseline, **kwargs)
+    """Detect EMG breaths as peaks of the processed envelope.
+
+    Args:
+        session: Session with the processed EMG envelope.
+        baseline: Baseline of the envelope; None sets the thresholds
+            against zero.
+        min_breath_width_seconds: Shortest peak width of a breath, in s.
+        distance_seconds: Of two peaks closer than this (in s), only the
+            higher one is kept.
+        prominence_factor: Smallest prominence, as a factor of the 75th
+            minus the 50th percentile of the envelope above the baseline.
+        **kwargs: Other keyword arguments for `M3Session.detect_emg_breaths`,
+            for example ``variant``.
+
+    Returns:
+        dict[str, Any]: ``emg_breath_events``, the detected breaths.
+    """
+
+    events = session.detect_emg_breaths(
+        baseline=baseline,
+        min_breath_width_seconds=min_breath_width_seconds,
+        distance_seconds=distance_seconds,
+        prominence_factor=prominence_factor,
+        **kwargs,
+    )
     return {"emg_breath_events": events}
 
 

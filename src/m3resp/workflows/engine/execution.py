@@ -103,13 +103,17 @@ def run_workflow(
         ctx.set(key, value)
 
     available = set(extra_context or ())
-    diagnostics = tuple(collect_diagnostics(parsed, available=available))
+    # The changed defaults of the session have the lowest priority.
+    session_defaults = ctx.session.defaults
+    diagnostics = tuple(
+        collect_diagnostics(parsed, available=available, defaults=session_defaults)
+    )
 
     # Deferred import: compiler.py imports collect_diagnostics from this
     # module, so importing it at module scope here would be circular.
     from m3resp.workflows.compiler import compile_workflow
 
-    compiled = compile_workflow(parsed, available=available)
+    compiled = compile_workflow(parsed, available=available, defaults=session_defaults)
 
     run_id = run_id or new_run_id()
     run_timestamp = utc_now_iso()

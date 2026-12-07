@@ -6,7 +6,7 @@ See the {doc}`../concepts/index` for what the objects mean.
 
 ## Sessions and workflows
 
-An `M3Session` holds the recordings and the results of one analysis. The presets and the workflow functions run the processing steps.
+An `M3Session` holds the recordings and the results of one analysis. The presets and the workflow functions run the processing steps. The defaults functions read and write the changed default settings of the steps (see {doc}`../how-to/change-default-settings`).
 
 ```{eval-rst}
 .. autosummary::
@@ -36,6 +36,9 @@ An `M3Session` holds the recordings and the results of one analysis. The presets
    m3resp.workflows.compile_workflow
    m3resp.workflows.validate_workflow
    m3resp.workflows.validate_spec
+   m3resp.workflows.read_step_defaults
+   m3resp.workflows.builtin_step_defaults
+   m3resp.workflows.format_step_defaults
 ```
 
 ## Signals, results and quality

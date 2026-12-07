@@ -12,6 +12,11 @@ from m3resp.workflows.compiler import (
     validate_workflow,
 )
 from m3resp.workflows.context import RESOLVED_OUTPUT_DIR_KEY, WorkflowContext
+from m3resp.workflows.defaults import (
+    builtin_step_defaults,
+    format_step_defaults,
+    read_step_defaults,
+)
 from m3resp.workflows.diagnostics import Diagnostic
 from m3resp.workflows.engine import (
     WorkflowResult,
@@ -58,10 +63,13 @@ __all__ = [
     "WorkflowService",
     "WorkflowSpec",
     "available_steps",
+    "builtin_step_defaults",
     "collect_diagnostics",
     "compile_workflow",
+    "format_step_defaults",
     "get_step",
     "load_spec",
+    "read_step_defaults",
     "register_step",
     "run_spec",
     "run_workflow",

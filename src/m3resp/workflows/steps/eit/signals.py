@@ -356,6 +356,55 @@ def functional_impedance(
             minimum=0,
             description="Minimum breath duration accepted by the detector.",
         ),
+        StepParameter(
+            name="averaging_window_seconds",
+            value_type="number",
+            required=False,
+            default=15.0,
+            unit="s",
+            minimum=0,
+            description="Length of the moving average (Blackman window) that the peaks and valleys are compared with.",
+            advanced=True,
+        ),
+        StepParameter(
+            name="amplitude_cutoff_fraction",
+            value_type="number",
+            required=False,
+            default=0.25,
+            minimum=0,
+            maximum=1,
+            description="Breaths with an amplitude below this fraction of the median amplitude are removed. 0 keeps all breaths.",
+            advanced=True,
+        ),
+        StepParameter(
+            name="invalid_data_removal_window_seconds",
+            value_type="number",
+            required=False,
+            default=0.5,
+            unit="s",
+            minimum=0,
+            description="Breaths that start or end within this time of invalid data are removed.",
+            advanced=True,
+        ),
+        StepParameter(
+            name="invalid_data_removal_percentile",
+            value_type="integer",
+            required=False,
+            default=5,
+            minimum=0,
+            maximum=100,
+            description="Percentile n for the limits of valid data.",
+            advanced=True,
+        ),
+        StepParameter(
+            name="invalid_data_removal_multiplier",
+            value_type="integer",
+            required=False,
+            default=4,
+            minimum=0,
+            description="Multiplier m for the limits of valid data.",
+            advanced=True,
+        ),
     ),
     output_artifacts=(
         StepArtifact(
@@ -371,13 +420,31 @@ def functional_impedance(
         ),
     ),
 )
-def detect_breaths(signal: Any, *, min_duration_s: float = 2 / 3) -> dict[str, Any]:
+def detect_breaths(
+    signal: Any,
+    *,
+    min_duration_s: float = 2 / 3,
+    averaging_window_seconds: float = 15.0,
+    amplitude_cutoff_fraction: float = 0.25,
+    invalid_data_removal_window_seconds: float = 0.5,
+    invalid_data_removal_percentile: int = 5,
+    invalid_data_removal_multiplier: int = 4,
+) -> dict[str, Any]:
     """Detect the breaths of an impedance waveform.
 
     Args:
         signal: Global or regional impedance waveform as a ``Signal``,
             times in seconds.
         min_duration_s: Shortest expected breath, in seconds.
+        averaging_window_seconds: Length of the moving average, in seconds.
+        amplitude_cutoff_fraction: Breaths below this fraction of the median
+            amplitude are removed; 0 keeps all breaths.
+        invalid_data_removal_window_seconds: Breaths that start or end
+            within this time of invalid data are removed, in seconds.
+        invalid_data_removal_percentile: Percentile n for the limits of
+            valid data.
+        invalid_data_removal_multiplier: Multiplier m for the limits of
+            valid data.
 
     Returns:
         dict[str, Any]: ``breath_intervals``, an ``IntervalData`` whose
@@ -387,7 +454,14 @@ def detect_breaths(signal: Any, *, min_duration_s: float = 2 / 3) -> dict[str, A
             steps.
     """
 
-    settings = BreathDetectionSettings(minimum_duration=min_duration_s)
+    settings = BreathDetectionSettings(
+        minimum_duration=min_duration_s,
+        averaging_window_duration=averaging_window_seconds,
+        amplitude_cutoff_fraction=amplitude_cutoff_fraction,
+        invalid_data_removal_window_length=invalid_data_removal_window_seconds,
+        invalid_data_removal_percentile=invalid_data_removal_percentile,
+        invalid_data_removal_multiplier=invalid_data_removal_multiplier,
+    )
     return {
         "breath_intervals": breaths_to_interval_data(
             find_breaths(

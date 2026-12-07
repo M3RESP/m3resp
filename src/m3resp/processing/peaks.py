@@ -213,6 +213,10 @@ def detect_ventilator_breath_peaks(
     threshold_refined: float | None = None,
     prominence_refined: float | None = None,
     distance_samples: int | None = None,
+    threshold_fraction: float = 0.25,
+    prominence_fraction: float = 0.10,
+    threshold_refined_fraction: float = 0.5,
+    prominence_refined_fraction: float = 0.5,
     **kwargs,
 ) -> np.ndarray:
     """Identify breaths in ventilator volume data.
@@ -238,6 +242,15 @@ def detect_ventilator_breath_peaks(
         prominence_refined (int | None, optional): Refined prominence for peak
             detection. Defaults to None.
         distance_samples (int | None, optional): Minimum interpeak distance in samples.
+        threshold_fraction (float): When `threshold` is None, it is this
+            fraction of the 90th percentile of the volume.
+        prominence_fraction (float): When `prominence` is None, it is this
+            fraction of the 90th percentile of the volume.
+        threshold_refined_fraction (float): When `threshold_refined` is None,
+            it is this fraction of the 90th percentile of the volume at the
+            peaks of the first detection.
+        prominence_refined_fraction (float): When `prominence_refined` is
+            None, it is this fraction of the 90th percentile of the volume.
         kwargs (Any): ReSurfEMG backwards-compatible alternative keyword arguments for
             `threshold_refined` and `prominence_refined`:
             - `threshold_new` (int | None, optional): Refined threshold for peak
@@ -254,9 +267,9 @@ def detect_ventilator_breath_peaks(
     end_index = end_index or len(volume) - 1
     volume_slice = np.asarray(volume)[int(start_index) : int(end_index)]
     if threshold is None:
-        threshold = 0.25 * np.percentile(volume_slice, 90)
+        threshold = threshold_fraction * np.percentile(volume_slice, 90)
     if prominence is None:
-        prominence = 0.10 * np.percentile(volume_slice, 90)
+        prominence = prominence_fraction * np.percentile(volume_slice, 90)
 
     first_pass = detect_peaks(
         volume_slice,
@@ -280,14 +293,15 @@ def detect_ventilator_breath_peaks(
         arg_name1="threshold_refined",
         arg_value1=threshold_refined,
         arg_name2="threshold_new",
-        default_value=0.5 * np.percentile(volume_slice[first_pass], 90),
+        default_value=threshold_refined_fraction
+        * np.percentile(volume_slice[first_pass], 90),
         **kwargs,
     )
     prominence_refined = _validate_incompatible_kwargs(
         arg_name1="prominence_refined",
         arg_value1=prominence_refined,
         arg_name2="prominence_new",
-        default_value=0.5 * np.percentile(volume_slice, 90),
+        default_value=prominence_refined_fraction * np.percentile(volume_slice, 90),
         **kwargs,
     )
     peaks = detect_peaks(
