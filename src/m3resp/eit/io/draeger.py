@@ -405,21 +405,23 @@ def _convert_medibus_data(
         for func, value in NAN_VALUE_INDICATORS:
             data[func(data, value)] = np.nan
         if field_info.continuous:
-            signals[field_info.signal_name] = Signal(
-                values=data,
-                time=time,
-                sample_frequency=sample_frequency,
-                unit=field_info.unit,
-                name=field_info.signal_name,
-                metadata={
-                    "description": (
-                        f"Continuous {field_info.signal_name} data loaded from file"
-                    )
-                },
-                modality="ventilator",
-                category=field_info.signal_name,
-                source=VENDOR,
-            )
+            signal_name = field_info.signal_name
+        else:
+            signal_name = f"{field_info.signal_name} (stream)"
+
+        signals[signal_name] = Signal(
+            values=data,
+            time=time,
+            sample_frequency=sample_frequency,
+            unit=field_info.unit,
+            name=signal_name,
+            metadata={
+                "description": (f"Continuous {signal_name} data loaded from file")
+            },
+            modality="ventilator",
+            category=field_info.signal_name,
+            source=VENDOR,
+        )
 
     return signals
 
