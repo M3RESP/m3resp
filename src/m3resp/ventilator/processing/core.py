@@ -155,9 +155,24 @@ def _sample_frequency(processed: Any) -> float | None:
 class _CoreMixin:
     """Core ventilator adapter methods, shared by the default and custom adapters."""
 
-    load = staticmethod(load)
+    # load = staticmethod(load)
     preprocess = staticmethod(preprocess)
     detect_breaths = staticmethod(detect_breaths)
     to_signals = staticmethod(to_signals)
     to_parameters = staticmethod(to_parameters)
     to_quality_flags = staticmethod(to_quality_flags)
+
+    def load(self, path: str, **kwargs: Any) -> Any:
+        """Load a ventilator recording with this adapter's readers.
+
+        A ``loader=``/``eit_loader=`` passed here wins over the ones the
+        adapter was built with. See `m3resp.ventilator.io.loaders.load` for how
+        the reader is chosen.
+        """
+        injected_loader = getattr(self, "_loader", None)
+        injected_eit_loader = getattr(self, "_eit_loader", None)
+        if injected_loader is not None:
+            kwargs.setdefault("loader", injected_loader)
+        if injected_eit_loader is not None:
+            kwargs.setdefault("eit_loader", injected_eit_loader)
+        return load(path, **kwargs)

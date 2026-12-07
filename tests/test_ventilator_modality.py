@@ -95,7 +95,7 @@ class TestLoadVentilator:
 
 class TestAdapterInjection:
     def test_defaults_to_a_dedicated_ventilator_adapter(self):
-        from m3resp.adapters import Ventilator
+        from m3resp.ventilator import Ventilator
 
         assert isinstance(_session().ventilator_adapter, Ventilator)
 
