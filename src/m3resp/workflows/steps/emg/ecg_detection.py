@@ -9,6 +9,7 @@ import numpy as np
 from m3resp.core.session import M3Session
 from m3resp.data import ParameterResult
 from m3resp.data.events import Event
+from m3resp.modalities.emg import first_sample_time
 from m3resp.workflows.registry import StepArtifact, register_step
 from m3resp.workflows.step_settings import Setting
 
@@ -188,7 +189,7 @@ def ecg_detect_peaks(
         Event(
             name="ecg_peak",
             modality="emg",
-            time=float(index) / fs,
+            time=first_sample_time(processed_emg) + float(index) / fs,
             sample_index=int(index),
             signal_name=source_label,
             sample_frequency=fs,

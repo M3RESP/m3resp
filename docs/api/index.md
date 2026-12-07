@@ -65,7 +65,7 @@ These objects hold the processed signals, the calculated parameters, the quality
 
 ## Events and synchronization
 
-These objects and functions hold breaths, events and values per breath, and put the recordings on one clock. `m3resp.data.breaths` changes the breaths of any modality between a list of `BreathEvent`s and an `IntervalData`, checks their type and modality, and makes breaths from sample numbers.
+These objects and functions hold breaths, events and values per breath, and put the recordings on one clock. A `RecordingSequence` is a named time window of the recordings on the shared clock, with their start times; `read_sequence`, `read_sequences` and `save_sequences` read and write sequence files (see {doc}`../how-to/cut-into-sequences`). `m3resp.data.breaths` changes the breaths of any modality between a list of `BreathEvent`s and an `IntervalData`, checks their type and modality, and makes breaths from sample numbers.
 
 ```{eval-rst}
 .. autosummary::
@@ -98,6 +98,10 @@ These objects and functions hold breaths, events and values per breath, and put 
    m3resp.compute_offsets_from_timestamps
    m3resp.link_breaths_by_time
    m3resp.synchronization.clock.SessionClock
+   m3resp.RecordingSequence
+   m3resp.read_sequence
+   m3resp.synchronization.read_sequences
+   m3resp.synchronization.save_sequences
 ```
 
 ## Data model
@@ -216,6 +220,9 @@ The filters take a numpy array or a `Signal` and give the same type. An array ne
    m3resp.eit.processing.slicing.slice_file_data
    m3resp.processing.slicing.slice_by_index
    m3resp.processing.slicing.slice_by_time
+   m3resp.processing.slicing.slice_interval_list
+   m3resp.processing.slicing.slice_intervals
+   m3resp.processing.slicing.interval_indices
    m3resp.processing.slicing.time_slice_indices
 ```
 

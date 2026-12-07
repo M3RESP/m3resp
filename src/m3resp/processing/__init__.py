@@ -49,6 +49,8 @@ from m3resp.processing.quality import (
 from m3resp.processing.slicing import (
     slice_by_index,
     slice_by_time,
+    slice_interval_list,
+    slice_intervals,
     slice_signal_by_mode,
 )
 from m3resp.processing.ventilator import estimate_peep
@@ -108,6 +110,8 @@ __all__ = [
     "skipped_quality_flag",
     "slice_by_index",
     "slice_by_time",
+    "slice_interval_list",
+    "slice_intervals",
     "slice_signal_by_mode",
     "threshold_flag",
     "tidal_variation",

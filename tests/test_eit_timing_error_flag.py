@@ -128,7 +128,7 @@ class TestSession:
         with pytest.warns(TimingErrorWarning, match="timing error"):
             session.load_eit(path, vendor="draeger")
 
-        session.slice_eit(20.0, 50.0)
+        session.slice_eit(start_time=20.0, end_time=50.0)
 
         times = [e.time for e in session.eit.events[TIMING_ERRORS_KEY].events]
         assert times == [pytest.approx(35.0)]

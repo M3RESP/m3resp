@@ -335,11 +335,20 @@ def paw_offset(
 
 
 def eit_spec(
-    eit_path: str, window: tuple[float, float], eit_offset: float
+    eit_path: str,
+    window: tuple[float, float],
+    eit_offset: float,
+    eit_first_frame_time: float,
 ) -> dict[str, Any]:
     """Workflow for the EIT part: cut to the window, rates, MDN filter,
-    global impedance, breaths."""
+    global impedance, breaths.
 
+    The window is on the Biopac clock; the EIT file's first frame is at
+    ``eit_offset`` on that clock and at ``eit_first_frame_time`` on the clock
+    of the EIT file.
+    """
+
+    shift = eit_first_frame_time - eit_offset
     return {
         "name": "real_data_eit",
         "inputs": {"eit_file": eit_path},
@@ -348,8 +357,8 @@ def eit_spec(
             {
                 "uses": "eit.slice_recording",
                 "with": {
-                    "start_seconds": window[0] - eit_offset,
-                    "end_seconds": window[1] - eit_offset,
+                    "start_time": window[0] + shift,
+                    "end_time": window[1] + shift,
                 },
             },
             {"uses": "eit.detect_rates", "in": {"signal": "raw_eit"}, "with": {"subject_type": "adult"}},
@@ -385,7 +394,7 @@ def emg_spec(
         )
     steps: list[dict[str, Any]] = [
         {"uses": "emg.load", "with": {"file_path": "@emg_file"}},
-        {"uses": "emg.slice_recording", "with": {"start_seconds": window[0], "end_seconds": window[1]}},
+        {"uses": "emg.slice_recording", "with": {"start_time": window[0], "end_time": window[1]}},
         {"uses": "emg.preprocess", "with": preprocess, "out": {"processed_emg": "filtered_emg"}},
         {
             "uses": "emg.ecg_detect_peaks",
@@ -593,6 +602,7 @@ def run_dataset(name: str, paths: dict[str, str]) -> dict[str, Any]:
             paths["eit"],
             dataset["windows"][eit_window],
             sync[eit_window]["eit"]["offset"],
+            eit_pressure["first_frame_time"],
         )
     )
     emg = {

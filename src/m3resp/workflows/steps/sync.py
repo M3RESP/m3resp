@@ -20,6 +20,9 @@ result as ``manual_offset_seconds`` here.
 
 Run ``sync.estimate_offset`` *after* the ``*.load`` steps but *before*
 ``sync.raw_modalities``.
+
+``sync.read_sequence`` reads a sequence file (`m3resp.synchronization.sequences`)
+for the ``sequence`` input of the load steps.
 """
 
 from __future__ import annotations
@@ -30,8 +33,11 @@ from typing import Annotated, Any, Literal
 from m3resp.core.session import M3Session
 from m3resp.modalities.names import VENTILATOR, normalize_modality
 from m3resp.synchronization.offset_estimation import estimate_sync_offset
+from m3resp.synchronization.sequences import read_sequence as read_sequence_file
 from m3resp.workflows.registry import StepArtifact, register_step
 from m3resp.workflows.step_settings import Setting
+
+from ._sequence import SEQUENCE_ARTIFACT_TYPE
 
 
 @register_step(
@@ -314,3 +320,42 @@ def apply_estimated_offset(
         "target_t0_on_source_clock"
     )
     return {"sync_summary": summary}
+
+
+@register_step(
+    "sync.read_sequence",
+    summary="Read a sequence: named time windows of the recordings.",
+    description=(
+        "Read a sequence from a YAML or JSON file: its name, time window, "
+        "modalities, and the start times and synchronization methods of the "
+        "recordings. Pass it to the 'sequence' input of eit.load, emg.load "
+        "and ventilator.load: each recording takes its start time from the "
+        "sequence and keeps only the window."
+    ),
+    category="synchronization",
+    output_artifacts=(
+        StepArtifact(
+            name="sequence",
+            artifact_type=SEQUENCE_ARTIFACT_TYPE,
+            description="The sequence, a RecordingSequence.",
+        ),
+    ),
+)
+def read_sequence(
+    *,
+    file_path: Annotated[str, Setting(path="file")],
+    name: str | None = None,
+) -> dict[str, Any]:
+    """Read a sequence from a YAML or JSON file.
+
+    Args:
+        file_path (str): The sequence file, written by
+            RecordingSequence.save or save_sequences.
+        name (str | None): The name of the sequence to read. Leave empty for
+            a file with one sequence.
+
+    Returns:
+        dict[str, Any]: The output ``sequence``.
+    """
+
+    return {"sequence": read_sequence_file(file_path, name)}

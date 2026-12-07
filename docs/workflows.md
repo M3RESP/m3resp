@@ -204,7 +204,7 @@ Run `m3resp steps` for the list of all steps. The groups are:
 | `eit.*` | Load and slice EIT data, filter, find the rates and the breaths, calculate TIV, EELI, pixel breaths, pixel TIV, pixel EELI and lung regions |
 | `emg.*` | Load and slice EMG data, filter, remove the ECG, find the baseline and the breaths, calculate the parameters and the quality checks |
 | `ventilator.*` | Load and slice ventilator data, select the channels, find the breaths and the occlusions (Pocc) |
-| `sync.*` | Put the recordings on the shared clock: `sync.raw_modalities`, `sync.skip`, `sync.estimate_offset`, `sync.apply_estimated_offset` (see {doc}`concepts/synchronization-overview`) |
+| `sync.*` | Put the recordings on the shared clock: `sync.raw_modalities`, `sync.skip`, `sync.estimate_offset`, `sync.apply_estimated_offset` (see {doc}`concepts/synchronization-overview`), and read a sequence: `sync.read_sequence` |
 | `metric.*` | Calculations on lists, for example the coefficient of variation of the breath durations |
 | `export.*` | Write results to files: values, JSON, the session summary and the ROTARC result |
 
@@ -212,9 +212,10 @@ The steps that slice data (see {doc}`concepts/slicing`):
 
 | Step | What it slices |
 |---|---|
-| `emg.slice_recording`, `eit.slice_recording` | The loaded recording, with all data in the same file. The start time of the recording moves, so it stays in line with the other recordings. Times in seconds from the first sample. |
+| `emg.slice_recording`, `eit.slice_recording` | The loaded recording, with all data in the same file. The start time of the recording moves, so it stays in line with the other recordings. `start_time` and `end_time` are on the clock of the recording (`clock: own`) or on the shared clock (`clock: shared`). |
 | `ventilator.slice_recording` | Each separate ventilator recording (loaded with `source: ventilator`) |
-| `eit.slice_signal` | One signal in the workflow. The loaded recording does not change. |
+| `eit.slice_signal` | One signal in the workflow. The loaded recording stays as it is. |
+| `sync.read_sequence` with the `sequence` input of `eit.load`, `emg.load` and `ventilator.load` | Each loaded recording, cut to the window of a {term}`sequence` with the start times of the sequence (see {doc}`how-to/cut-into-sequences`) |
 
 The older names `emg.slice` and `eit.slice` still work.
 
@@ -236,6 +237,8 @@ result = run_workflow("my-workflow.yaml", eit_loader=my_loader)
 ```
 
 Without a loader, `eit.load_custom` stops with an error.
+
+Both steps, and `emg.load` and `ventilator.load`, also take an optional `sequence` input from `sync.read_sequence`. The loaded recording then takes the start time of the {term}`sequence` and keeps only its window.
 
 A device can split one recording into several files. The `file_path` of both steps also takes a list of these files, in the order of the recording:
 
@@ -268,9 +271,9 @@ Each step also writes its result in the form that `resurfemg` gives, beside the 
 
 | Step | Reads (besides the session) | Main settings | M3Resp results | Calculation |
 |---|---|---|---|---|
-| `emg.load` | | `file_path`, `loader_options` | `raw_emg_signals` (one signal per channel) | resurfemg |
-| `emg.slice_recording` | | `start_seconds`, `end_seconds` (default: to the end) | `emg_slice` | M3Resp. Also slices the ventilator channels from the same file. |
-| `ventilator.slice_recording` | | `start_seconds`, `end_seconds` (default: to the end) | `ventilator_slice` | M3Resp. Refuses ventilator data from the EIT or EMG file. |
+| `emg.load` | `sequence` (optional) | `file_path`, `loader_options` | `raw_emg_signals` (one signal per channel) | resurfemg |
+| `emg.slice_recording` | | `start_time`, `end_time` (default: the whole recording), `clock` (`own`), `end_inclusive` (`false`) | `emg_slice` | M3Resp. Also slices the ventilator channels from the same file. |
+| `ventilator.slice_recording` | | `start_time`, `end_time` (default: the whole recording), `clock` (`own`), `end_inclusive` (`false`), `name` | `ventilator_slice` | M3Resp. Refuses ventilator data from the EIT or EMG file. |
 | `emg.preprocess` | | `channel`, `high_pass_hz` (20), `low_pass_hz` (500, at most 95% of the Nyquist frequency), `notch_base_frequency`, `notch_max_frequency`, `notch_quality_factor`, `notch_before_bandpass` (`false`) | `processed_emg`, without an envelope | `emg.select_channel`, `emg.notch_filter` and `emg.bandpass_filter` in one step |
 | `emg.select_channel` | | `channel` | `processed_emg` with the selected channel | M3Resp |
 | `emg.notch_filter` | `processed_emg` | `base_frequency` (Hz, required), `max_frequency` (the Nyquist frequency), `quality_factor` (30) | `notch_filtered_signal` | M3Resp |

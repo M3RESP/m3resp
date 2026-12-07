@@ -277,6 +277,7 @@ _AUDITED_SESSION_STEPS = frozenset(
         "eit.roi_tiv_lungspace",
         "eit.roi_watershed",
         "eit.slice_recording",
+        "eit.slice_signal",
         "emg.detect_breaths",
         "emg.detect_extreme_time_products",
         "emg.detect_local_high_aub",

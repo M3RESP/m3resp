@@ -1113,6 +1113,19 @@
           "required": true,
           "shape_hint": null,
           "unit": null
+        },
+        {
+          "artifact_type": "sequence_bundle",
+          "axes": null,
+          "compatibility_only": false,
+          "default_context_key": null,
+          "description": "A sequence from 'sync.read_sequence'. The loaded recording takes the start time of the sequence and keeps only its time window.",
+          "name": "sequence",
+          "public": true,
+          "quantity": null,
+          "required": false,
+          "shape_hint": null,
+          "unit": null
         }
       ],
       "modality": "eit",
@@ -1120,7 +1133,9 @@
       "name": "eit.load",
       "one_of_reads": [],
       "optional_packages": [],
-      "optional_reads": [],
+      "optional_reads": [
+        "sequence"
+      ],
       "output_artifacts": [
         {
           "artifact_type": "eit_pixel_signal",
@@ -1199,6 +1214,7 @@
         }
       ],
       "reads": {
+        "sequence": "sequence",
         "session": "session"
       },
       "record": true,
@@ -1237,6 +1253,19 @@
           "required": true,
           "shape_hint": null,
           "unit": null
+        },
+        {
+          "artifact_type": "sequence_bundle",
+          "axes": null,
+          "compatibility_only": false,
+          "default_context_key": null,
+          "description": "A sequence from 'sync.read_sequence'. The loaded recording takes the start time of the sequence and keeps only its time window.",
+          "name": "sequence",
+          "public": true,
+          "quantity": null,
+          "required": false,
+          "shape_hint": null,
+          "unit": null
         }
       ],
       "modality": "eit",
@@ -1244,7 +1273,9 @@
       "name": "eit.load_custom",
       "one_of_reads": [],
       "optional_packages": [],
-      "optional_reads": [],
+      "optional_reads": [
+        "sequence"
+      ],
       "output_artifacts": [
         {
           "artifact_type": "eit_pixel_signal",
@@ -1291,6 +1322,7 @@
         }
       ],
       "reads": {
+        "sequence": "sequence",
         "session": "session"
       },
       "record": true,
@@ -2684,7 +2716,7 @@
       "alternatives": [],
       "category": "preprocessing",
       "deprecated_since": null,
-      "description": "Keep a time window of the pixel impedance, waveforms, device marks and breaths. A ventilator recording from the same EIT file is cut at the same frames. The outputs have the same names as eit.load (raw_eit), and the cut raw pixel impedance replaces the full one in session.signals. Run before preprocessing.",
+      "description": "Keep a time window of the pixel impedance, waveforms, device marks and breaths. The times are on the clock of the EIT file (often the time of day) or on the shared clock of the session. A ventilator recording from the same EIT file is cut at the same frames. The outputs have the same names as eit.load (raw_eit), and the cut raw pixel impedance replaces the full one in session.signals. Run before preprocessing.",
       "input_artifacts": [
         {
           "artifact_type": "m3session",
@@ -2740,12 +2772,12 @@
           "allow_list": false,
           "choices": null,
           "default": null,
-          "description": "Start of the part to keep, in seconds from the first frame of the recording as it is now (not the time of day stored in the file).",
+          "description": "Start of the part to keep, in seconds on the clock named by clock. Leave empty to keep everything from the first frame.",
           "maximum": null,
-          "minimum": 0,
-          "name": "start_seconds",
+          "minimum": null,
+          "name": "start_time",
           "path_kind": null,
-          "required": true,
+          "required": false,
           "unit": "s",
           "value_type": "number"
         },
@@ -2754,14 +2786,63 @@
           "allow_list": false,
           "choices": null,
           "default": null,
-          "description": "End of the part to keep, in seconds. Leave empty to keep everything up to the end.",
+          "description": "End of the part to keep, in seconds on the clock named by clock. Leave empty to keep everything up to the last frame.",
           "maximum": null,
           "minimum": null,
-          "name": "end_seconds",
+          "name": "end_time",
           "path_kind": null,
           "required": false,
           "unit": "s",
           "value_type": "number"
+        },
+        {
+          "advanced": false,
+          "allow_list": false,
+          "choices": [
+            "own",
+            "shared"
+          ],
+          "default": "own",
+          "description": "\"own\" when the times are on the clock of the recording (the time values of its samples), \"shared\" when they are on the shared clock of the session after the synchronization.",
+          "maximum": null,
+          "minimum": null,
+          "name": "clock",
+          "path_kind": null,
+          "required": false,
+          "unit": null,
+          "value_type": "choice"
+        },
+        {
+          "advanced": false,
+          "allow_list": false,
+          "choices": null,
+          "default": false,
+          "description": "Also keep a frame at end_time.",
+          "maximum": null,
+          "minimum": null,
+          "name": "end_inclusive",
+          "path_kind": null,
+          "required": false,
+          "unit": null,
+          "value_type": "boolean"
+        },
+        {
+          "advanced": false,
+          "allow_list": false,
+          "choices": [
+            "drop",
+            "keep",
+            "cut"
+          ],
+          "default": null,
+          "description": "What happens to a breath partly inside the window: \"drop\" leaves it out, \"keep\" keeps all of it, \"cut\" keeps the part inside. Leave empty to use the choice stored with the breaths, and \"drop\" when there is none.",
+          "maximum": null,
+          "minimum": null,
+          "name": "partial",
+          "path_kind": null,
+          "required": false,
+          "unit": null,
+          "value_type": "choice"
         }
       ],
       "reads": {
@@ -2793,7 +2874,7 @@
       "alternatives": [],
       "category": "preprocessing",
       "deprecated_since": null,
-      "description": "Copy a window of one EIT Signal, by sample index or by time in seconds on its own clock. For Draeger data the clock may be the time of day. In time mode, start_inclusive and end_inclusive set whether the samples next to the window edges are kept. Use eit.slice_recording to cut the loaded recording.",
+      "description": "Copy a window of one EIT Signal, by sample index or by time in seconds. In time mode the times are on the clock of the recording (for Draeger data often the time of day) or on the shared clock of the session; the window keeps the samples from start up to end, and end_inclusive also keeps a sample at end. Use eit.slice_recording to cut the loaded recording.",
       "input_artifacts": [
         {
           "artifact_type": "any",
@@ -2803,6 +2884,19 @@
           "description": "EIT signal to cut, an m3resp Signal.",
           "name": "signal",
           "public": true,
+          "quantity": null,
+          "required": true,
+          "shape_hint": null,
+          "unit": null
+        },
+        {
+          "artifact_type": "m3session",
+          "axes": null,
+          "compatibility_only": false,
+          "default_context_key": "session",
+          "description": "Backing M3Session the step reads from and/or records provenance onto.",
+          "name": "session",
+          "public": false,
           "quantity": null,
           "required": true,
           "shape_hint": null,
@@ -2836,7 +2930,7 @@
           "allow_list": false,
           "choices": null,
           "default": null,
-          "description": "Start of the window: a sample index (mode='index') or a time value on the signal's own time axis, in seconds (mode='time').",
+          "description": "Start of the window: a sample index (mode='index') or a time in seconds on the clock named by clock (mode='time').",
           "maximum": null,
           "minimum": null,
           "name": "start",
@@ -2850,7 +2944,7 @@
           "allow_list": false,
           "choices": null,
           "default": null,
-          "description": "End of the window, not included: a sample index (mode='index') or a time value on the signal's own time axis, in seconds (mode='time').",
+          "description": "End of the window: a sample index (mode='index') or a time in seconds on the clock named by clock (mode='time'). The sample at the end is left out, unless end_inclusive is True.",
           "maximum": null,
           "minimum": null,
           "name": "end",
@@ -2879,23 +2973,26 @@
         {
           "advanced": false,
           "allow_list": false,
-          "choices": null,
-          "default": false,
-          "description": "In time mode, keep the sample before a start that falls between samples. An exact start is kept with either setting.",
+          "choices": [
+            "own",
+            "shared"
+          ],
+          "default": "own",
+          "description": "In time mode, \"own\" when the times are on the clock of the recording (the time values of the signal), \"shared\" when they are on the shared clock of the session after the synchronization.",
           "maximum": null,
           "minimum": null,
-          "name": "start_inclusive",
+          "name": "clock",
           "path_kind": null,
           "required": false,
           "unit": null,
-          "value_type": "boolean"
+          "value_type": "choice"
         },
         {
           "advanced": false,
           "allow_list": false,
           "choices": null,
           "default": false,
-          "description": "In time mode, keep the first sample at or after the end time.",
+          "description": "In time mode, also keep a sample at the end time.",
           "maximum": null,
           "minimum": null,
           "name": "end_inclusive",
@@ -2906,13 +3003,16 @@
         }
       ],
       "reads": {
+        "session": "session",
         "signal": "raw_eit"
       },
       "record": false,
       "replaces": [],
       "requires": [],
       "resource_profile": null,
-      "session_reads": [],
+      "session_reads": [
+        "session.clock"
+      ],
       "session_writes": [],
       "summary": "Cut one EIT signal to a window, by sample index or time.",
       "version": null,
@@ -5215,6 +5315,19 @@
           "required": true,
           "shape_hint": null,
           "unit": null
+        },
+        {
+          "artifact_type": "sequence_bundle",
+          "axes": null,
+          "compatibility_only": false,
+          "default_context_key": null,
+          "description": "A sequence from 'sync.read_sequence'. The loaded recording takes the start time of the sequence and keeps only its time window.",
+          "name": "sequence",
+          "public": true,
+          "quantity": null,
+          "required": false,
+          "shape_hint": null,
+          "unit": null
         }
       ],
       "modality": "emg",
@@ -5224,7 +5337,9 @@
       "optional_packages": [
         "resurfemg"
       ],
-      "optional_reads": [],
+      "optional_reads": [
+        "sequence"
+      ],
       "output_artifacts": [
         {
           "artifact_type": "emg_recording",
@@ -5284,6 +5399,7 @@
         }
       ],
       "reads": {
+        "sequence": "sequence",
         "session": "session"
       },
       "record": true,
@@ -6715,7 +6831,7 @@
       "alternatives": [],
       "category": "preprocessing",
       "deprecated_since": null,
-      "description": "Keep only the part of the loaded EMG recording between two times, for example to leave out a stretch where another device disturbed the EMG. Ventilator channels from the same file are cut the same way. The step gives the cut recording under the same names as emg.load (emg_recording, raw_emg_signals), and its raw signals replace the uncut ones in session.signals. Run before emg.preprocess.",
+      "description": "Keep only the part of the loaded EMG recording between two times on the clock of the EMG file or on the shared clock of the session, for example to leave out a stretch where another device disturbed the EMG. Ventilator channels from the same file are cut the same way. The step gives the cut recording under the same names as emg.load (emg_recording, raw_emg_signals), and its raw signals replace the uncut ones in session.signals. Run before emg.preprocess.",
       "input_artifacts": [
         {
           "artifact_type": "m3session",
@@ -6784,12 +6900,12 @@
           "allow_list": false,
           "choices": null,
           "default": null,
-          "description": "Start of the part to keep, in seconds from the start of the recording as it is now (after any earlier slicing).",
+          "description": "Start of the part to keep, in seconds on the clock named by clock. Leave empty to keep everything from the first sample.",
           "maximum": null,
-          "minimum": 0,
-          "name": "start_seconds",
+          "minimum": null,
+          "name": "start_time",
           "path_kind": null,
-          "required": true,
+          "required": false,
           "unit": "s",
           "value_type": "number"
         },
@@ -6798,14 +6914,45 @@
           "allow_list": false,
           "choices": null,
           "default": null,
-          "description": "End of the part to keep, in seconds. Leave empty to keep everything up to the end.",
+          "description": "End of the part to keep, in seconds on the clock named by clock. Leave empty to keep everything up to the last sample.",
           "maximum": null,
           "minimum": null,
-          "name": "end_seconds",
+          "name": "end_time",
           "path_kind": null,
           "required": false,
           "unit": "s",
           "value_type": "number"
+        },
+        {
+          "advanced": false,
+          "allow_list": false,
+          "choices": [
+            "own",
+            "shared"
+          ],
+          "default": "own",
+          "description": "\"own\" when the times are on the clock of the recording (the time values of its samples), \"shared\" when they are on the shared clock of the session after the synchronization.",
+          "maximum": null,
+          "minimum": null,
+          "name": "clock",
+          "path_kind": null,
+          "required": false,
+          "unit": null,
+          "value_type": "choice"
+        },
+        {
+          "advanced": false,
+          "allow_list": false,
+          "choices": null,
+          "default": false,
+          "description": "Also keep a sample at end_time.",
+          "maximum": null,
+          "minimum": null,
+          "name": "end_inclusive",
+          "path_kind": null,
+          "required": false,
+          "unit": null,
+          "value_type": "boolean"
         }
       ],
       "reads": {
@@ -8330,6 +8477,76 @@
         "sync_summary"
       ]
     },
+    "sync.read_sequence": {
+      "alternatives": [],
+      "category": "synchronization",
+      "deprecated_since": null,
+      "description": "Read a sequence from a YAML or JSON file: its name, time window, modalities, and the start times and synchronization methods of the recordings. Pass it to the 'sequence' input of eit.load, emg.load and ventilator.load: each recording takes its start time from the sequence and keeps only the window.",
+      "input_artifacts": [],
+      "modality": null,
+      "mutually_exclusive_parameters": [],
+      "name": "sync.read_sequence",
+      "one_of_reads": [],
+      "optional_packages": [],
+      "optional_reads": [],
+      "output_artifacts": [
+        {
+          "artifact_type": "sequence_bundle",
+          "axes": null,
+          "compatibility_only": false,
+          "default_context_key": null,
+          "description": "The sequence, a RecordingSequence.",
+          "name": "sequence",
+          "public": true,
+          "quantity": null,
+          "required": true,
+          "shape_hint": null,
+          "unit": null
+        }
+      ],
+      "parameters": [
+        {
+          "advanced": false,
+          "allow_list": false,
+          "choices": null,
+          "default": null,
+          "description": "The sequence file, written by RecordingSequence.save or save_sequences.",
+          "maximum": null,
+          "minimum": null,
+          "name": "file_path",
+          "path_kind": "file",
+          "required": true,
+          "unit": null,
+          "value_type": "path"
+        },
+        {
+          "advanced": false,
+          "allow_list": false,
+          "choices": null,
+          "default": null,
+          "description": "The name of the sequence to read. Leave empty for a file with one sequence.",
+          "maximum": null,
+          "minimum": null,
+          "name": "name",
+          "path_kind": null,
+          "required": false,
+          "unit": null,
+          "value_type": "string"
+        }
+      ],
+      "reads": {},
+      "record": false,
+      "replaces": [],
+      "requires": [],
+      "resource_profile": null,
+      "session_reads": [],
+      "session_writes": [],
+      "summary": "Read a sequence: named time windows of the recordings.",
+      "version": null,
+      "writes": [
+        "sequence"
+      ]
+    },
     "sync.skip": {
       "alternatives": [],
       "category": "synchronization",
@@ -8986,6 +9203,19 @@
           "required": true,
           "shape_hint": null,
           "unit": null
+        },
+        {
+          "artifact_type": "sequence_bundle",
+          "axes": null,
+          "compatibility_only": false,
+          "default_context_key": null,
+          "description": "A sequence from 'sync.read_sequence'. The loaded recording takes the start time of the sequence and keeps only its time window.",
+          "name": "sequence",
+          "public": true,
+          "quantity": null,
+          "required": false,
+          "shape_hint": null,
+          "unit": null
         }
       ],
       "modality": "ventilator",
@@ -8995,7 +9225,9 @@
       "optional_packages": [
         "resurfemg"
       ],
-      "optional_reads": [],
+      "optional_reads": [
+        "sequence"
+      ],
       "output_artifacts": [
         {
           "artifact_type": "ventilator_recording",
@@ -9060,6 +9292,7 @@
         }
       ],
       "reads": {
+        "sequence": "sequence",
         "session": "session"
       },
       "record": false,
@@ -9847,7 +10080,7 @@
       "alternatives": [],
       "category": "preprocessing",
       "deprecated_since": null,
-      "description": "Keep only the part of the standalone ventilator recordings (loaded with source 'ventilator') between two times: the one named, or all of them. Each cut recording's start time moves later so it stays lined up. Ventilator data from the EIT or EMG file is cut with its host by eit.slice_recording or emg.slice_recording instead. Run before the ventilator preprocessing steps.",
+      "description": "Keep only the part of the standalone ventilator recordings (loaded with source 'ventilator') between two times on the clock of each recording or on the shared clock of the session: the one named, or all of them. Each cut recording's start time moves later so it stays lined up. Ventilator data from the EIT or EMG file is cut with its host by eit.slice_recording or emg.slice_recording instead. Run before the ventilator preprocessing steps.",
       "input_artifacts": [
         {
           "artifact_type": "m3session",
@@ -9890,12 +10123,12 @@
           "allow_list": false,
           "choices": null,
           "default": null,
-          "description": "Start of the part to keep, in seconds from the start of the recording as it is now (after any earlier slicing).",
+          "description": "Start of the part to keep, in seconds on the clock named by clock. Leave empty to keep everything from the first sample.",
           "maximum": null,
-          "minimum": 0,
-          "name": "start_seconds",
+          "minimum": null,
+          "name": "start_time",
           "path_kind": null,
-          "required": true,
+          "required": false,
           "unit": "s",
           "value_type": "number"
         },
@@ -9904,14 +10137,45 @@
           "allow_list": false,
           "choices": null,
           "default": null,
-          "description": "End of the part to keep, in seconds. Leave empty to keep everything up to the end.",
+          "description": "End of the part to keep, in seconds on the clock named by clock. Leave empty to keep everything up to the last sample.",
           "maximum": null,
           "minimum": null,
-          "name": "end_seconds",
+          "name": "end_time",
           "path_kind": null,
           "required": false,
           "unit": "s",
           "value_type": "number"
+        },
+        {
+          "advanced": false,
+          "allow_list": false,
+          "choices": [
+            "own",
+            "shared"
+          ],
+          "default": "own",
+          "description": "\"own\" when the times are on the clock of the recording (the time values of its samples), \"shared\" when they are on the shared clock of the session after the synchronization.",
+          "maximum": null,
+          "minimum": null,
+          "name": "clock",
+          "path_kind": null,
+          "required": false,
+          "unit": null,
+          "value_type": "choice"
+        },
+        {
+          "advanced": false,
+          "allow_list": false,
+          "choices": null,
+          "default": false,
+          "description": "Also keep a sample at end_time.",
+          "maximum": null,
+          "minimum": null,
+          "name": "end_inclusive",
+          "path_kind": null,
+          "required": false,
+          "unit": null,
+          "value_type": "boolean"
         },
         {
           "advanced": true,

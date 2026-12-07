@@ -8,6 +8,7 @@ import numpy as np
 
 from m3resp.core.session import M3Session
 from m3resp.data import ParameterResult
+from m3resp.modalities.emg import first_sample_time
 from m3resp.workflows.registry import StepArtifact, register_step
 from m3resp.workflows.step_settings import Setting
 from m3resp.workflows.steps._per_breath import _per_breath_flags, _per_breath_results
@@ -109,6 +110,7 @@ def snr_pseudo(
         extremum_indices=peak_indices,
         method="resurfemg.snr_pseudo",
         fs=fs,
+        first_time=first_sample_time(processed_emg),
     )
     # A measurement only becomes a criterion when a threshold is actually
     # configured - no invented pass/fail otherwise (see
@@ -120,6 +122,7 @@ def snr_pseudo(
             modality="emg",
             extremum_indices=peak_indices,
             fs=fs,
+            first_time=first_sample_time(processed_emg),
             threshold=minimum_snr,
         )
         if minimum_snr is not None
@@ -264,6 +267,7 @@ def percentage_under_baseline(
         unit="%",
         method="resurfemg.percentage_under_baseline",
         fs=fs,
+        first_time=first_sample_time(processed_emg),
         extra_metadata_per_item=[
             {"reference_value": float(reference)} for reference in reference_values
         ],
@@ -274,6 +278,7 @@ def percentage_under_baseline(
         modality="emg",
         extremum_indices=peak_indices,
         fs=fs,
+        first_time=first_sample_time(processed_emg),
         threshold=aub_threshold,
     )
 

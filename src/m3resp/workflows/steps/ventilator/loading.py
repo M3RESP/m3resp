@@ -8,16 +8,20 @@ from typing import Annotated, Any, Literal
 from m3resp.adapters.ventilator_adapter import DEFAULT_CHANNELS
 from m3resp.core.session import M3Session
 from m3resp.emg.processing.signals import ventilator_signals
+from m3resp.modalities.ventilator import DEFAULT_VENTILATOR_NAME
+from m3resp.synchronization.sequences import RecordingSequence
 from m3resp.workflows.registry import StepArtifact, register_step
 from m3resp.workflows.step_settings import Setting
 
+from .._sequence import SEQUENCE_INPUT, cut_to_sequence
 from ._shared import _RESURFEMG, _SESSION_ARTIFACT
 
 
 @register_step(
     "ventilator.load",
     aliases=("emg.load_ventilator",),
-    reads={"session": "session"},
+    reads={"session": "session", "sequence": "sequence"},
+    optional_reads=("sequence",),
     summary="Load a ventilator recording into the session.",
     description="Load a ventilator recording file through ReSurfEMG.",
     category="loading",
@@ -29,7 +33,7 @@ from ._shared import _RESURFEMG, _SESSION_ARTIFACT
         # cleared.
         "session.clock",
     ),
-    input_artifacts=(_SESSION_ARTIFACT,),
+    input_artifacts=(_SESSION_ARTIFACT, SEQUENCE_INPUT),
     output_artifacts=(
         StepArtifact(
             name="ventilator_raw",
@@ -41,6 +45,7 @@ from ._shared import _RESURFEMG, _SESSION_ARTIFACT
 )
 def load(
     session: M3Session,
+    sequence: RecordingSequence | None = None,
     *,
     file_path: Annotated[str, Setting(path="file")],
     source: Literal["ventilator", "emg", "eit"] | None = None,
@@ -54,6 +59,11 @@ def load(
 
     Args:
         session (M3Session): The session of the workflow.
+        sequence (RecordingSequence | None): A sequence from
+            'sync.read_sequence'. The recording takes the start time of the
+            sequence and keeps only its time window. Ventilator data from the
+            EIT or EMG file is cut on the clock of that file, so load that
+            recording first.
         file_path (str): Ventilator recording file to load.
         source (str | None): Which device's file this is, which decides its clock.
             'ventilator': a standalone ventilator or monitor export with its own clock.
@@ -72,6 +82,9 @@ def load(
     if source is not None:
         options["source"] = source
     session.load_ventilator(file_path, name=name, **options)
+    cut_to_sequence(
+        session, sequence, "ventilator", name=name or DEFAULT_VENTILATOR_NAME
+    )
     recording = session.get_ventilator(name)
     return {"ventilator_raw": recording.data}
 

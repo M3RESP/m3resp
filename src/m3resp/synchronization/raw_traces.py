@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from m3resp.modalities.eit import EITRecording
-from m3resp.modalities.emg import EMGRecording
+from m3resp.modalities.emg import EMGRecording, first_sample_time, sample_times
 from m3resp.modalities.names import VENTILATOR
 from m3resp.modalities.ventilator import ventilator_payload, ventilator_raw
 
@@ -87,7 +87,7 @@ def _recording_dict_trace(
     time = (
         np.asarray(reader_time, dtype=float)
         if reader_time is not None and len(reader_time) == len(values)
-        else np.arange(len(values), dtype=float) / float(fs)
+        else sample_times(len(values), fs, first_sample_time(recording))
     )
     return {
         "title": title,

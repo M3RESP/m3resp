@@ -10,7 +10,7 @@ import numpy as np
 
 from m3resp.data import _display
 from m3resp.modalities.names import VENTILATOR, normalize_modality
-from m3resp.modalities.time_window import TimeWindow
+from m3resp.modalities.time_window import TimeWindow, window_on_time_axis
 
 if TYPE_CHECKING:
     from m3resp.core.session import M3Session
@@ -216,53 +216,74 @@ def ventilator_recording(
     return recordings.get(name), name
 
 
+def own_times(payload: dict[str, Any]) -> np.ndarray:
+    """Return the time of each sample of a ventilator recording, on its own
+    clock.
+
+    The times come from the reader (``metadata["time"]``) when it gave one
+    time per sample, for example the EIT frame times of ventilator data from
+    an EIT file. Otherwise the samples are counted from 0 s at the sample
+    frequency.
+
+    Args:
+        payload (dict[str, Any]): The sample array and metadata of the
+            recording.
+
+    Returns:
+        numpy.ndarray: One time per sample, in seconds.
+    """
+
+    fs = float(payload["metadata"]["fs"])
+    n_samples = np.asarray(payload["array"]).shape[-1]
+    reader_time = payload["metadata"].get("time")
+    if reader_time is not None and len(reader_time) == n_samples:
+        return np.asarray(reader_time, dtype=float)
+    return np.arange(n_samples, dtype=float) / fs
+
+
 def sample_window(
-    recording: Any, start_seconds: float, end_seconds: float | None, *, name: str
+    recording: Any,
+    start_time: float | None,
+    end_time: float | None,
+    *,
+    name: str,
+    end_inclusive: bool = False,
 ) -> TimeWindow:
     """The samples of a ventilator recording between two times.
 
-    Times are in seconds from the recording's first sample; ``end_seconds``
-    None means up to the end. `name` is the recording's name, used in error
-    messages. Raises ValueError when the recording holds no samples or the
-    window does not lie inside it.
+    Times are on the clock of the recording, in seconds (see `own_times`).
+    The window keeps the samples with ``start <= t < end``, or
+    ``start <= t <= end`` with ``end_inclusive`` (see
+    `m3resp.processing.slicing.time_slice_indices`).
+
+    Args:
+        recording (Any): The ventilator recording.
+        start_time (float | None): Start of the window, in seconds. None
+            starts at the first sample.
+        end_time (float | None): End of the window, in seconds. None ends at
+            the last sample.
+        name (str): The name of the recording, used in error messages.
+        end_inclusive (bool): Keep a sample at ``end_time``.
+
+    Returns:
+        TimeWindow: The kept samples.
+
+    Raises:
+        ValueError: If the recording holds no samples, or if the window holds
+            no sample.
     """
 
     payload = ventilator_payload(recording)
     if payload is None:
         msg = f"slice_ventilator: ventilator recording {name!r} holds no sample array."
         raise ValueError(msg)
-    fs = float(payload["metadata"]["fs"])
-    n_samples = np.asarray(payload["array"]).shape[-1]
-    reader_time = payload["metadata"].get("time")
-    # Seconds from the first sample: from the reader's times when it gave
-    # them, else from the sample frequency.
-    since_first = (
-        np.asarray(reader_time, dtype=float) - float(reader_time[0])
-        if reader_time is not None and len(reader_time) == n_samples
-        else np.arange(n_samples, dtype=float) / fs
-    )
-    duration = float(since_first[-1]) + 1.0 / fs if n_samples else 0.0
-    end = duration if end_seconds is None else float(end_seconds)
-    start = float(start_seconds)
-    if not 0.0 <= start < end <= duration:
-        msg = (
-            f"slice_ventilator: need 0 <= start < end <= {duration:.3f} s "
-            f"(the length of ventilator recording {name!r}); got "
-            f"start={start_seconds!r}, end={end_seconds!r}."
-        )
-        raise ValueError(msg)
-    start_index = int(np.abs(since_first - start).argmin())
-    end_index = (
-        n_samples if end >= duration else int(np.abs(since_first - end).argmin())
-    )
-    return TimeWindow(
-        start_seconds=start,
-        end_seconds=end,
-        start_index=start_index,
-        end_index=end_index,
-        n_samples=n_samples,
-        shift_seconds=float(since_first[start_index]),
-        sample_frequency=fs,
+    return window_on_time_axis(
+        own_times(payload),
+        start_time,
+        end_time,
+        end_inclusive=end_inclusive,
+        what=f"ventilator recording {name!r}",
+        sample_frequency=float(payload["metadata"]["fs"]),
     )
 
 
@@ -272,17 +293,26 @@ def keep_samples(recording: Any, start_index: int, end_index: int) -> None:
 
     The samples are the last axis of the array (channels by samples); a list
     stays a list. The payload dict is changed rather than replaced, so both
-    `session.raw` keys (which point at the same object) see the cut. A time
-    axis stored in the metadata is cut too.
+    `session.raw` keys (which point at the same object) see the cut. The kept
+    samples keep their times: a time axis stored in the metadata is cut too,
+    and a recording counted from 0 s gets the times of its kept samples in
+    ``metadata["time"]`` when its first samples are cut off.
+
+    Args:
+        recording (Any): The ventilator recording. It changes in place.
+        start_index (int): Index of the first sample to keep.
+        end_index (int): Index after the last sample to keep.
     """
 
     payload = ventilator_payload(recording)
     if payload is None:
         return
     array = payload["array"]
+    metadata = payload.get("metadata") or {}
+    if metadata.get("time") is None and start_index > 0 and metadata.get("fs"):
+        metadata["time"] = own_times(payload)
     kept = np.asarray(array)[..., start_index:end_index]
     payload["array"] = kept.tolist() if isinstance(array, list) else kept
-    metadata = payload.get("metadata") or {}
     if metadata.get("time") is not None:
         metadata["time"] = np.asarray(metadata["time"])[start_index:end_index]
     data = getattr(recording, "data", None)
@@ -291,32 +321,52 @@ def keep_samples(recording: Any, start_index: int, end_index: int) -> None:
         recording.metadata = data.get("metadata")
 
 
-def cut_seconds_off_ends(
-    recording: Any, front_seconds: float, back_seconds: float
-) -> None:
-    """Remove `front_seconds` from the start and `back_seconds` from the end
-    of a ventilator recording, in place, counted at its own sampling rate.
+def window_indices(
+    recording: Any,
+    start_time: float | None,
+    end_time: float | None,
+    *,
+    end_inclusive: bool = False,
+) -> tuple[int, int] | None:
+    """Return the samples of a ventilator recording inside a time window.
 
-    Used for ventilator data that came inside the EMG file when the EMG is
-    cut: it may be sampled at another rate, so the same times are converted
-    to its own sample numbers. A recording without a sampling rate is left
-    as it is.
+    Used for ventilator data that came inside the EIT or EMG file. It is on
+    the clock of that file but may be sampled at another rate, so it keeps
+    its own samples in the same window: ``start <= t < end``, or
+    ``start <= t <= end`` with ``end_inclusive``.
+
+    Args:
+        recording (Any): The ventilator recording.
+        start_time (float | None): Start of the window, in seconds on the
+            clock of the recording. None starts at the first sample.
+        end_time (float | None): End of the window, in seconds. None ends at
+            the last sample.
+        end_inclusive (bool): Keep a sample at ``end_time``.
+
+    Returns:
+        tuple[int, int] | None: The index of the first kept sample and the
+            index after the last kept sample. None for a recording without
+            samples or without a sampling rate; it stays as it is.
+
+    Raises:
+        ValueError: If no sample of the recording lies in the window.
     """
 
+    from m3resp.processing.slicing import time_slice_indices
+
     payload = ventilator_payload(recording)
-    if payload is None:
-        return
-    fs = (payload.get("metadata") or {}).get("fs")
-    if fs is None:
-        return
-    n_samples = np.asarray(payload["array"]).shape[-1]
-    start_index = round(front_seconds * float(fs))
-    end_index = n_samples - round(back_seconds * float(fs))
+    if payload is None or (payload.get("metadata") or {}).get("fs") is None:
+        return None
+    start_index, end_index = time_slice_indices(
+        own_times(payload),
+        start_time=start_time,
+        end_time=end_time,
+        end_inclusive=end_inclusive,
+    )
     if end_index <= start_index:
         msg = (
-            "Cutting would remove every sample of a ventilator recording: "
-            f"{front_seconds!r} s off the start and {back_seconds!r} s off the "
-            f"end of {n_samples} samples at {fs!r} Hz."
+            "Cutting would remove every sample of a ventilator recording: no "
+            f"sample lies between {start_time!r} s and {end_time!r} s."
         )
         raise ValueError(msg)
-    keep_samples(recording, start_index, end_index)
+    return start_index, end_index

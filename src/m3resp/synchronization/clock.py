@@ -20,8 +20,10 @@ The "own first time" is the time of the first sample of the recording on its
 own clock. EIT files carry the time of day (a Draeger file can start at
 36528.6 s), and so does ventilator data from an EIT file, which has the EIT
 frame times. A ventilator reader can give the times of its recording in
-``metadata["time"]``. Without such times the samples are counted from 0 s,
-and EMG samples are always counted from 0 s.
+``metadata["time"]``. Without such times the samples are counted from 0 s.
+EMG samples are counted from the time of the first sample of the EMG
+recording (``metadata["first_time"]``), which is 0 s for a loaded file.
+A cut keeps the times of the kept samples, so these first times move later.
 
 The keys of ``start_times`` and ``sync_methods`` are:
 
@@ -61,6 +63,7 @@ import numpy as np
 from m3resp.adapters.ventilator_adapter import RECORDING_KEY, TIMES_FROM_ZERO_KEY
 from m3resp.core.exceptions import UnsynchronizedDataWarning
 from m3resp.data.events import Event, Interval
+from m3resp.modalities.emg import first_sample_time
 from m3resp.modalities.names import VENTILATOR, normalize_modality
 from m3resp.modalities.ventilator import (
     DEFAULT_VENTILATOR_NAME,
@@ -192,11 +195,13 @@ class SessionClock:
         """Return the time of the first sample of a recording, on its own clock.
 
         For EIT, the first value of the loaded time axis, which is often the
-        time of day. For ventilator data, the first value of the time axis
-        that the reader gave in ``metadata["time"]``, for example the EIT
-        frame times of ventilator data from an EIT file; without such times
-        the samples are counted from 0, so the first time is 0.0. For EMG,
-        0.0: the EMG signals and breaths use index / fs.
+        time of day. For EMG, ``metadata["first_time"]`` of the recording: 0 s
+        for a loaded file, later after a cut (`M3Session.slice_emg`). For a
+        standalone ventilator recording, the first value of the time axis
+        that the reader gave in ``metadata["time"]``; without such times the
+        samples are counted from 0 s, so the first time is 0.0. Ventilator
+        data that came inside the EIT or EMG file is on the clock of that
+        file, so it uses the first time of that recording.
 
         Args:
             modality (str): ``"eit"``, ``"emg"`` or ``"ventilator"``.
@@ -217,9 +222,12 @@ class SessionClock:
                 if first is not None:
                     return first
             return 0.0
-        if modality != VENTILATOR:
-            return 0.0
+        if modality == "emg":
+            return first_sample_time(getattr(session.emg, "data", None))
         recording, _ = ventilator_recording(session, name)
+        clock = ventilator_clock(recording) if recording is not None else VENTILATOR
+        if clock != VENTILATOR:
+            return self.own_first_time(clock)
         payload = ventilator_payload(recording) if recording is not None else None
         metadata = (payload or {}).get("metadata") or {}
         first = _first_time(metadata.get("time"))
@@ -246,6 +254,41 @@ class SessionClock:
 
         start = self.recording_start_time(modality, name)
         return start - self.own_first_time(modality, name)
+
+    def signal_clock_shift(self, signal: Any) -> float:
+        """Return the seconds to add to the times of a signal to put them on the shared clock.
+
+        The shift is `shared_clock_shift` of the recording the signal came
+        from: its modality, and for a ventilator signal the recording named in
+        its metadata under ``"recording"``.
+
+        Args:
+            signal (Signal): A signal with its times on the clock of its own
+                recording.
+
+        Returns:
+            float: The shift in seconds.
+
+        Raises:
+            ValueError: If the modality of the signal is not EIT, EMG or
+                ventilator.
+        """
+
+        modality = normalize_modality(getattr(signal, "modality", None) or "")
+        if modality not in MODALITIES:
+            msg = (
+                f"The signal {getattr(signal, 'name', None)!r} has modality "
+                f"{getattr(signal, 'modality', None)!r}, so its clock is unknown; "
+                "only EIT, EMG and ventilator signals can be put on the shared "
+                "clock."
+            )
+            raise ValueError(msg)
+        name = None
+        if modality == VENTILATOR:
+            name = (getattr(signal, "metadata", None) or {}).get(RECORDING_KEY)
+            if name not in (getattr(self._session, "ventilators", {}) or {}):
+                name = None
+        return self.shared_clock_shift(modality, name)
 
     def shared_clock_shifts(self) -> dict[str, float]:
         """Return `shared_clock_shift` for every modality.

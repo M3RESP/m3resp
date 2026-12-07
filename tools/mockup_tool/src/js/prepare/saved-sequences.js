@@ -89,7 +89,7 @@ document.getElementById('saveSequenceBtn').addEventListener('click', ()=>{
   ).join(' &nbsp;·&nbsp; ');
   summary.innerHTML = `
     <div class="ok-pill">✓ Saved as <b>${name}</b></div>
-    <div><b>${sorted.length}</b> segment${sorted.length===1?'':'s'}, <b>${fmtDuration(total)}</b> combined${cutCount?` — after cutting out <b>${cutCount}</b> removed span${cutCount===1?'':'s'}`:''} — concatenated in time order via <code>Sequence.concatenate()</code>. Now listed under <b>Available data</b> on <b>2 · Design</b>, alongside any other sequences you save:</div>
+    <div><b>${sorted.length}</b> segment${sorted.length===1?'':'s'}, <b>${fmtDuration(total)}</b> combined${cutCount?` — after cutting out <b>${cutCount}</b> removed span${cutCount===1?'':'s'}`:''} — saved as a <code>RecordingSequence</code> with the start times of the session; M3Resp cuts one segment per sequence (<code>session.cut_sequence</code>). Now listed under <b>Available data</b> on <b>2 · Design</b>, alongside any other sequences you save:</div>
     <div style="margin-top:8px;">${rows}</div>`;
   summary.classList.remove('hidden');
   nameInput.value = defaultSequenceName();

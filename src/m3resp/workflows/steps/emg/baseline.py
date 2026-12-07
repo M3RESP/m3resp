@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Annotated, Any
 import numpy as np
 
 from m3resp.data import Signal
+from m3resp.modalities.emg import first_sample_time, sample_times
 from m3resp.workflows.registry import StepArtifact, register_step
 from m3resp.workflows.step_settings import Setting
 
@@ -172,7 +173,7 @@ def compute_moving_baseline(
         metadata["variant"] = variant
     baseline_signal = Signal(
         values=baseline,
-        time=np.arange(len(envelope), dtype=float) / fs,
+        time=sample_times(len(envelope), fs, first_sample_time(processed_emg)),
         sample_frequency=fs,
         unit=unit,
         name=name,
@@ -388,7 +389,7 @@ def compute_slopesum_baseline(
     )
 
     label, unit = _processed_channel_label_and_unit(processed_emg)
-    time = np.arange(len(envelope), dtype=float) / fs
+    time = sample_times(len(envelope), fs, first_sample_time(processed_emg))
     effective_samples = {
         "requested_window_seconds": window_seconds,
         "requested_step_seconds": step_seconds,

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 
@@ -15,7 +15,10 @@ from m3resp.data.signals import Signal
 from m3resp.eit.io.file_data import EITFileData
 from m3resp.eit.io.join import join_eit_file_data
 from m3resp.eit.io.read_file import read_eit_file
-from m3resp.modalities.time_window import TimeWindow
+from m3resp.modalities.time_window import TimeWindow, window_on_time_axis
+
+if TYPE_CHECKING:
+    from m3resp.processing.slicing import PartialInterval
 
 #: A custom EIT loader: called as ``loader(path, vendor=..., **options)``,
 #: it returns the data of the recording as an ``EITFileData``.
@@ -274,71 +277,68 @@ def load(
 
 
 def frame_window(
-    recording: EITRecording, start_seconds: float, end_seconds: float | None
+    recording: EITRecording,
+    start_time: float | None,
+    end_time: float | None,
+    *,
+    end_inclusive: bool = False,
 ) -> TimeWindow:
     """The frames of an EIT recording between two times.
 
-    Times are in seconds from the recording's first frame, not the time of
-    day stored in the file; ``end_seconds`` None means up to the end. The
-    window runs from the first frame at or after the start up to, but not
-    including, the first frame at or after the end. Frames are chosen by
-    their time stamps, which in Draeger files are not perfectly even. Raises
-    ValueError when the window does not lie inside the recording or holds
-    no frame.
+    Times are the frame times of the recording, in seconds: for a Draeger
+    file often the time of day. The window keeps the frames with
+    ``start <= t < end``, or ``start <= t <= end`` with ``end_inclusive``
+    (see `m3resp.processing.slicing.time_slice_indices`).
+
+    Args:
+        recording (EITRecording): The loaded EIT recording.
+        start_time (float | None): Start of the window, in seconds. None
+            starts at the first frame.
+        end_time (float | None): End of the window, in seconds. None ends at
+            the last frame.
+        end_inclusive (bool): Keep a frame at ``end_time``.
+
+    Returns:
+        TimeWindow: The kept frames.
+
+    Raises:
+        ValueError: If the frame times are not finite or not in increasing
+            order, or if the window holds no frame.
     """
 
     time = np.asarray(recording.pixel_impedance.time, dtype=float)
-    from m3resp.processing.slicing import time_slice_indices
-
-    # Raises a ValueError when the frame times are not finite or not in
-    # increasing order.
-    time_slice_indices(time)
-    if time.size < 2:
-        msg = "slice_eit needs an EIT recording with at least two frames."
-        raise ValueError(msg)
-    frame_interval = float(np.median(np.diff(time)))
-    duration = float(time[-1] - time[0]) + frame_interval
-    end = duration if end_seconds is None else float(end_seconds)
-    start = float(start_seconds)
-    if not 0.0 <= start < end <= duration:
-        msg = (
-            f"slice_eit: need 0 <= start < end <= {duration:.3f} s (the "
-            f"recording's length); got start={start_seconds!r}, "
-            f"end={end_seconds!r}."
-        )
-        raise ValueError(msg)
-
-    start_index = int(np.searchsorted(time, time[0] + start, side="left"))
-    end_index = (
-        time.size
-        if end_seconds is None
-        else int(np.searchsorted(time, time[0] + end, side="left"))
-    )
-    if end_index <= start_index:
-        msg = f"slice_eit: no EIT frame lies between {start} s and {end} s."
-        raise ValueError(msg)
-    return TimeWindow(
-        start_seconds=start,
-        end_seconds=end,
-        start_index=start_index,
-        end_index=end_index,
-        n_samples=time.size,
-        shift_seconds=float(time[start_index] - time[0]),
+    return window_on_time_axis(
+        time,
+        start_time,
+        end_time,
+        end_inclusive=end_inclusive,
+        what="the EIT recording",
     )
 
 
-def keep_frames(recording: EITRecording, start_index: int, end_index: int) -> None:
+def keep_frames(
+    recording: EITRecording,
+    start_index: int,
+    end_index: int,
+    *,
+    partial: PartialInterval | None = None,
+) -> None:
     """Keep frames `start_index` up to (not including) `end_index` of an EIT
     recording, in place.
 
     The pixel impedance and the waveforms are cut by frame index. Device marks
-    and breaths are selected by the times of the kept frames. Original times and
+    and breaths are selected by the times of the kept frames (see
+    `m3resp.eit.processing.slicing.slice_file_data`). Original times and
     collection keys are kept.
 
     Args:
         recording (EITRecording): The recording to cut. It changes in place.
         start_index (int): Index of the first frame to keep.
         end_index (int): Index after the last frame to keep.
+        partial (str | None): ``"drop"``, ``"keep"`` or ``"cut"`` for the
+            breaths and other intervals partly inside. None uses the choice
+            stored with each list of intervals, and ``"drop"`` when there is
+            none.
 
     Raises:
         ValueError: If no frame is kept.
@@ -347,5 +347,7 @@ def keep_frames(recording: EITRecording, start_index: int, end_index: int) -> No
     from m3resp.eit.processing.slicing import slice_file_data
 
     recording.set_file_data(
-        slice_file_data(recording.to_file_data(), start_index, end_index)
+        slice_file_data(
+            recording.to_file_data(), start_index, end_index, partial=partial
+        )
     )

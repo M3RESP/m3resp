@@ -104,9 +104,11 @@ Use `source="ventilator"` for a ventilator file with its own clock. Ventilator d
 | `load_eit(path, vendor=...)` | Loads an EIT recording |
 | `load_emg(path)` | Loads an EMG recording |
 | `load_ventilator(path, source=..., name=...)` | Loads a ventilator recording |
-| `slice_eit(start_seconds, end_seconds=None)` | Keeps only a time window of the EIT recording. Run it before `preprocess_eit` (see {doc}`slicing`). |
-| `slice_emg(start_seconds, end_seconds=None)` | Keeps only a time window of the EMG recording. Run it before `preprocess_emg`. |
-| `slice_ventilator(start_seconds, end_seconds=None)` | Keeps only a time window of each separate ventilator recording. Run it before `preprocess_ventilator`. |
+| `slice_eit(start_time=, end_time=, clock="own", ...)` | Keeps only a time window of the EIT recording. Run it before `preprocess_eit` (see {doc}`slicing`). |
+| `slice_emg(start_time=, end_time=, clock="own", ...)` | Keeps only a time window of the EMG recording. Run it before `preprocess_emg`. |
+| `slice_ventilator(start_time=, end_time=, clock="own", ...)` | Keeps only a time window of each separate ventilator recording. Run it before `preprocess_ventilator`. |
+| `cut_sequence(sequence)` | Gives a new session with the recordings cut to the window of a {term}`sequence`. The session itself stays whole (see {doc}`../how-to/cut-into-sequences`). |
+| `apply_sequence(sequence, modality)` | Gives a loaded recording the start time of a sequence and cuts it to the window. The load steps of a workflow use it. |
 | `preprocess_eit(variant=None, ...)` | Filters the EIT data and calculates rates, TIV and EELI |
 | `preprocess_emg(variant=None, ...)` | Filters the EMG channel and calculates the {term}`envelope` |
 | `preprocess_ventilator(variant=None, ...)` | Takes the airway pressure, flow and volume channels |

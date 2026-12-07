@@ -49,6 +49,7 @@ class TestOnlyTheNewNamesAreListed:
             "sync.apply_estimated_offset",
             "sync.estimate_offset",
             "sync.raw_modalities",
+            "sync.read_sequence",
             "sync.skip",
         }
 

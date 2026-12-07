@@ -12,7 +12,11 @@ from m3resp.data import ParameterResult, QualityFlag, Signal
 from m3resp.data.events import BreathEvent
 from m3resp.data.signals import ProcessingState
 
-from ._breaths import normalize_ventilator_breaths, ventilator_recording_name
+from ._breaths import (
+    RECORDING_KEY,
+    normalize_ventilator_breaths,
+    ventilator_recording_name,
+)
 from ._channels import CHANNEL_CATEGORIES
 from ._eit_source import DEFAULT_EIT_CHANNELS, ventilator_payload_from_eit
 from ._loaders import registered_ventilator_loader
@@ -226,6 +230,10 @@ class _CoreMixin:
         )
 
         specs = processed_ventilator.get("specs") or {}
+        # The name of the recording lets `SessionClock.signal_clock_shift` put
+        # the signal on the shared clock.
+        recording = ventilator_recording_name(processed_ventilator)
+        signal_metadata = {} if recording is None else {RECORDING_KEY: recording}
         # Every channel the recording actually yielded, not a fixed three, so
         # an esophageal or a second airway pressure reaches `session.signals`.
         keys = list(processed_ventilator.get("channels") or raw or filtered)
@@ -264,6 +272,7 @@ class _CoreMixin:
                         source=(spec.origin if spec is not None else None) or "m3resp",
                         processing_state=processing_state,
                         method=method if processing_state == "processed" else None,
+                        metadata=dict(signal_metadata),
                     )
                 )
         return signals

@@ -181,13 +181,13 @@ def test_describe_steps_prefix_filter_separates_ventilator_from_emg():
     assert not names & set(_EMG_STEP_NAMES)
 
 
-def test_all_seventy_four_built_in_steps_still_describe_without_error():
-    """All 72 built-in steps describe themselves with some metadata."""
+def test_all_seventy_five_built_in_steps_still_describe_without_error():
+    """All 75 built-in steps describe themselves with some metadata."""
     descriptions = describe_steps()
-    assert len(descriptions) == 74
+    assert len(descriptions) == 75
     with_metadata = [
         d
         for d in descriptions
         if d.parameters or d.output_artifacts or d.input_artifacts
     ]
-    assert len(with_metadata) == 74
+    assert len(with_metadata) == 75

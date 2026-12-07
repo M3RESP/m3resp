@@ -415,6 +415,15 @@ def pocc_intervals(
         pressure, baseline, peaks
     )
 
+    # Sample times on the time axis of the recording: the reader's times when
+    # it gave them, else index / fs from 0 s.
+    reader_time = ventilator_signals.get("time")
+    time = (
+        np.asarray(reader_time, dtype=float)
+        if reader_time is not None and len(reader_time) == len(pressure)
+        else np.arange(len(pressure), dtype=float) / fs
+    )
+
     # An occluded breath is an effort to breathe in against a closed airway.
     # Its turning point is the deepest pressure, at `extremum_index`.
     events: list[BreathEvent] = []
@@ -422,9 +431,9 @@ def pocc_intervals(
         events.append(
             BreathEvent(
                 modality="ventilator",
-                start_time=float(starts[index]) / fs,
-                end_time=float(ends[index]) / fs,
-                extremum_time=float(peak) / fs,
+                start_time=float(time[starts[index]]),
+                end_time=float(time[ends[index]]),
+                extremum_time=float(time[peak]),
                 start_index=int(starts[index]),
                 extremum_index=int(peak),
                 end_index=int(ends[index]),

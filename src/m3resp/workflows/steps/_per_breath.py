@@ -36,17 +36,20 @@ def _require_equal_length(**named_arrays: Any) -> None:
         raise ValueError(msg)
 
 
-def _breath_metadata(extremum_index: Any, *, fs: float | None = None) -> dict[str, Any]:
+def _breath_metadata(
+    extremum_index: Any, *, fs: float | None = None, first_time: float = 0.0
+) -> dict[str, Any]:
     """Return turning-point metadata for one breath.
 
     Store extremum_index as an integer under ``extremum_sample_index``.
-    When fs is supplied in Hz, also store ``extremum_time`` in seconds from
-    recording start as extremum_index/fs.
+    When fs is supplied in Hz, also store ``extremum_time``, the time of the
+    turning point in seconds on the clock of the recording:
+    first_time + extremum_index / fs.
     """
 
     metadata: dict[str, Any] = {EXTREMUM_SAMPLE_INDEX: int(extremum_index)}
     if fs is not None:
-        metadata["extremum_time"] = float(extremum_index) / fs
+        metadata["extremum_time"] = first_time + float(extremum_index) / fs
     return metadata
 
 
@@ -90,6 +93,7 @@ def _per_breath_results(
     unit: str | None = None,
     method: str | None = None,
     fs: float | None = None,
+    first_time: float = 0.0,
     extra_metadata_per_item: list[dict[str, Any]] | None = None,
 ) -> list[ParameterResult]:
     """Build one `ParameterResult` per breath in input order.
@@ -103,13 +107,15 @@ def _per_breath_results(
         unit: Optional measurement unit shared by all results.
         method: Optional method name shared by all results.
         fs: Optional signal sampling rate in Hz.
+        first_time: Time of the first sample of the signal, in seconds on the
+            clock of the recording.
         extra_metadata_per_item: Optional metadata dictionaries in breath order,
             one per value. Their entries override generated metadata.
 
     Returns:
         list[ParameterResult]: Results with ``breath_id=str(position)`` using
             zero-based input positions. Metadata records ``extremum_sample_index``
-            and, when fs is supplied, ``extremum_time`` in seconds from recording
+            and, when fs is supplied, ``extremum_time`` in seconds on the clock of the recording, from
             start. Scalars become floats; array values are retained.
 
     Raises:
@@ -120,7 +126,7 @@ def _per_breath_results(
     _require_equal_length(values=values, extremum_indices=extremum_indices)
     results = []
     for position, (value, extremum_index) in enumerate(zip(values, extremum_indices)):
-        metadata = _breath_metadata(extremum_index, fs=fs)
+        metadata = _breath_metadata(extremum_index, fs=fs, first_time=first_time)
         if extra_metadata_per_item is not None:
             metadata.update(extra_metadata_per_item[position])
         results.append(
@@ -147,6 +153,7 @@ def _per_breath_flags(
     extremum_indices: Any,
     severity: Severity = "info",
     fs: float | None = None,
+    first_time: float = 0.0,
     threshold: float | None = None,
     extra_metadata: dict[str, Any] | None = None,
 ) -> list[QualityFlag]:
@@ -160,7 +167,9 @@ def _per_breath_flags(
         extremum_indices (Any): Zero-based samples of each breath's turning point.
         severity (Severity): Severity of a failed check. Defaults to "info".
         fs (float | None): Sampling rate in Hz. When supplied, metadata also
-            records extremum_time in seconds from the recording's first sample.
+            records extremum_time in seconds on the clock of the recording.
+        first_time (float): Time of the first sample of the signal, in seconds
+            on the clock of the recording.
         threshold (float | None): Threshold used by the quality check.
         extra_metadata (dict[str, Any] | None): Fields added to every flag.
             These values override matching extremum metadata keys.
@@ -176,7 +185,7 @@ def _per_breath_flags(
     _require_equal_length(valid=valid, extremum_indices=extremum_indices)
     flags = []
     for position, (is_valid, extremum_index) in enumerate(zip(valid, extremum_indices)):
-        metadata = _breath_metadata(extremum_index, fs=fs)
+        metadata = _breath_metadata(extremum_index, fs=fs, first_time=first_time)
         if extra_metadata:
             metadata.update(extra_metadata)
         flags.append(

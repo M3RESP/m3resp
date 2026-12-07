@@ -20,6 +20,7 @@ from m3resp.core.exceptions import (
     ProcessingWarning,
     UnsupportedWorkflowError,
 )
+from m3resp.modalities.emg import first_sample_time
 from m3resp.processing.filters import (
     bandpass_filter,
     harmonic_notch_filter,
@@ -557,7 +558,7 @@ def _detect_breaths_default(
 
     events = []
     for peak_index in peak_indices:
-        peak_time = int(peak_index) / fs
+        peak_time = first_sample_time(processed_emg) + int(peak_index) / fs
         events.append(
             {
                 "start_time": peak_time,
@@ -1221,7 +1222,13 @@ def _postprocess_default(
     context: _PostprocessingContext = _build_context(
         envelope=processed_emg["envelope"],
         fs=processed_emg["fs"],
-        peak_indices=np.asarray(peak_indices_from_events(events, processed_emg["fs"])),
+        peak_indices=np.asarray(
+            peak_indices_from_events(
+                events,
+                processed_emg["fs"],
+                first_time=first_sample_time(processed_emg),
+            )
+        ),
         **kwargs,
     )
     _normalize_selected_postprocessing(context.selected_functions)

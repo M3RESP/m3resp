@@ -8,7 +8,7 @@ function nodeParams(n){
   return (STEP_INFO[n.op] && STEP_INFO[n.op].params) || [];
 }
 function nodeSummary(n){
-  if(n.op==='prepare.sequence') return 'A sequence saved in 1 · Prepare: the selected time windows of all modalities, put one after the other. A load step reads its own modality from it.';
+  if(n.op==='prepare.sequence') return 'A sequence saved in 1 · Prepare: a named time window of the recordings on the shared clock, with their start times. A load step takes the start time of its modality from it and keeps only the window.';
   return (STEP_INFO[n.op] && STEP_INFO[n.op].summary) || '';
 }
 function paramValue(n, p){

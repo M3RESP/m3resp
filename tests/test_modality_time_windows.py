@@ -40,13 +40,43 @@ class TestEmgSampleWindow:
     def test_without_an_end_the_window_runs_to_the_end(self):
         window = emg.sample_window(_emg(), 1.0, None)
 
-        assert window.end_seconds == 10.0
+        assert window.end_time is None
         assert window.end_index == 100
 
-    @pytest.mark.parametrize(("start", "end"), [(-1.0, 5.0), (5.0, 5.0), (0.0, 11.0)])
-    def test_a_window_outside_the_recording_is_refused(self, start, end):
-        with pytest.raises(ValueError, match="start < end"):
+    @pytest.mark.parametrize(
+        ("start", "end", "message"),
+        [
+            (5.0, 5.0, "must be before"),
+            (6.0, 5.0, "must be before"),
+            (20.0, 30.0, "no sample lies between"),
+        ],
+    )
+    def test_a_window_without_samples_is_refused(self, start, end, message):
+        with pytest.raises(ValueError, match=message):
             emg.sample_window(_emg(), start, end)
+
+    def test_a_window_partly_outside_keeps_the_samples_inside(self):
+        window = emg.sample_window(_emg(), -1.0, 11.0)
+
+        assert (window.start_index, window.end_index) == (0, 100)
+
+    def test_a_start_between_samples_keeps_the_next_sample(self):
+        # Samples every 0.1 s: 1.04 s lies between samples 10 and 11.
+        window = emg.sample_window(_emg(), 1.04, 5.06)
+
+        assert (window.start_index, window.end_index) == (11, 51)
+        assert window.shift_seconds == pytest.approx(1.1)
+
+    def test_end_inclusive_keeps_the_sample_at_the_end(self):
+        window = emg.sample_window(_emg(), 1.0, 5.0, end_inclusive=True)
+
+        assert (window.start_index, window.end_index) == (10, 51)
+
+    def test_neighbouring_windows_share_no_sample_and_miss_none(self):
+        first = emg.sample_window(_emg(), 0.0, 3.33)
+        second = emg.sample_window(_emg(), 3.33, None)
+
+        assert first.end_index == second.start_index == 34
 
 
 class TestEmgKeepSamples:
@@ -71,30 +101,28 @@ class TestEmgKeepSamples:
 class TestVentilatorCutting:
     def test_sample_window_names_the_recording_in_errors(self):
         with pytest.raises(ValueError, match="'monitor'"):
-            ventilator.sample_window(_ventilator(), 0.0, 11.0, name="monitor")
+            ventilator.sample_window(_ventilator(), 20.0, 30.0, name="monitor")
 
-    def test_seconds_are_cut_off_both_ends_at_its_own_rate(self):
+    def test_the_window_is_found_at_its_own_rate(self):
         payload = _ventilator(n_samples=200, fs=20.0)
 
-        ventilator.cut_seconds_off_ends(payload, 1.0, 2.0)
+        # 1 s to 8 s at 20 Hz: samples 20 up to, not including, 160.
+        assert ventilator.window_indices(payload, 1.0, 8.0) == (20, 160)
+        assert ventilator.window_indices(payload, 1.0, 8.0, end_inclusive=True) == (
+            20,
+            161,
+        )
+        assert ventilator.window_indices(payload, 1.0, None) == (20, 200)
 
-        # 1 s = 20 samples off the start, 2 s = 40 samples off the end.
-        assert payload["array"].shape == (3, 140)
-        assert payload["array"][0, 0] == 20.0
-
-    def test_cutting_every_sample_is_refused(self):
-        payload = _ventilator()
+    def test_an_empty_window_is_refused(self):
+        payload = _ventilator(n_samples=10, fs=1.0)
 
         with pytest.raises(ValueError, match="remove every sample"):
-            ventilator.cut_seconds_off_ends(payload, 6.0, 5.0)
-        assert payload["array"].shape == (3, 100)
+            ventilator.window_indices(payload, 3.2, 3.8)
+        assert payload["array"].shape == (3, 10)
 
-    def test_a_recording_without_a_sampling_rate_is_left_alone(self):
-        payload = _ventilator(fs=None)
-
-        ventilator.cut_seconds_off_ends(payload, 1.0, 1.0)
-
-        assert payload["array"].shape == (3, 100)
+    def test_a_recording_without_a_sampling_rate_has_no_window(self):
+        assert ventilator.window_indices(_ventilator(fs=None), 1.0, 2.0) is None
 
     def test_a_time_axis_in_the_metadata_is_cut_too(self):
         payload = _ventilator()
