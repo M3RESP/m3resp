@@ -248,7 +248,7 @@ def read_draeger(
         intervals=list(breaths),
         category="breaths",
         metadata={
-            "description": "Breaths (Timpel)",
+            "description": "Breaths (Dräger)",
             "default_partial_inclusion": False,
         },
     )
