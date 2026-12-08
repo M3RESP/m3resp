@@ -25,6 +25,8 @@ function seqRow(seq){
   const row = document.createElement('div');
   row.className = 'seq-row' + (seq.id===lastSavedSeqId ? ' is-new' : '');
   row.title = `${seq.name}: ${seq.windows.length} window${seq.windows.length===1?'':'s'}, ${fmtDuration(seq.total)}`;
+  // a sequence with several windows: each window is processed on its own, then the results are joined
+  if (seq.windows.length > 1) row.title += '. Each window is processed on its own; the breaths and values of all windows are joined.';
   row.innerHTML = `
     <span class="seq-icon">${prepIcon('seq', 14)}</span>
     <div class="seq-text"><div class="seq-name">${seq.name}</div>

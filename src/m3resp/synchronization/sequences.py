@@ -17,8 +17,8 @@ file, and the load steps (``eit.load``, ``emg.load``, ``ventilator.load``)
 take it as their ``sequence`` input.
 
 A window keeps the samples with ``start <= t < end``, so two sequences that
-meet at one time share no sample. A sequence can store several windows; a cut
-takes one window per sequence.
+meet at one time share no sample. A sequence can store several windows:
+`M3Session.cut_windows` gives one new session for each window.
 """
 
 from __future__ import annotations
@@ -181,7 +181,8 @@ class RecordingSequence:
         if len(self.windows) > 1:
             msg = (
                 f"Sequence {self.name!r} has {len(self.windows)} windows. A cut "
-                "takes one window: make one sequence for each window."
+                "takes one window: use M3Session.cut_windows for one session "
+                "for each window."
             )
             raise ValueError(msg)
         return self.windows[0]

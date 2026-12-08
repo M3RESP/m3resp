@@ -84,6 +84,53 @@ The example `examples/peep_trial_sequences/peep_trial_sequences.py` does this fo
    PEEP 2       6   1351.9   10.0    270  27.0      0.34     0.17
 ```
 
+After the trial the synthetic PEEP is 12 cmH2O again for 30 s. The example analyses both PEEP 12 periods as one sequence with two windows (see the next section):
+
+```text
+PEEP 12, in and after the trial: 12 breaths, mean TIV 2147.6 (window 1: 6 breaths, TIV 2147.6, window 2: 6 breaths, TIV 2147.6).
+```
+
+## Join several windows
+
+A sequence can hold several windows, for example two periods with PEEP 12 in one trial, or one period with a cough left out. `session.cut_windows(sequence)` gives one new session for each window. Process each window session on its own, so no filter, moving baseline or breath detection runs across the time between two windows. Then join the results with `join_window_sessions`:
+
+```python
+from m3resp import RecordingSequence
+from m3resp.synchronization import join_window_sessions
+
+peep_12 = RecordingSequence.from_session(
+    session, "PEEP 12", [(120.0, 150.0), (330.0, 360.0)]
+)
+windows = session.cut_windows(peep_12)
+for part in windows:
+    part.preprocess_eit(filter_mode="lowpass")
+joined = join_window_sessions(windows)
+tiv = joined.interval_data.for_name("continuous_tivs")[0]
+print(len(tiv.values), "breaths, mean TIV", tiv.values.mean())
+```
+
+The joined session holds:
+
+| Result | In the joined session |
+|---|---|
+| Breaths and other events, values per breath (`IntervalData`) and values per event (`EventData`) | one list, in window order |
+| A `ParameterResult` with one value per breath (a 1-D array), for example the EMG amplitude per breath | one result with the values of all windows |
+| Other parameter results (for example the respiratory rate), quality flags, linked breaths and pixel masks | one item for each window |
+| Signals | one signal with a gap in the time axis, for plots only |
+
+Each joined item has its window number (1 for the first window) in `metadata["window"]`, and a joined result has the number of values of each window in `metadata["window_lengths"]`. A mean or median of the joined values uses all breaths of all windows. `joined.parameters["windows"]` holds the start time, the end time and the parameters of each window.
+
+The breaths at the edges of each window follow the `partial` rule of a slice (see {doc}`../concepts/slicing`). Make each window long enough for the processing:
+
+| Processing | Shortest useful window |
+|---|---|
+| EMG band-pass filter, gating ECG removal, RMS envelope | no limit; the results differ from those of the whole recording only in the first and last 0.15 s |
+| EMG moving baseline | the baseline window, 7.5 s by default |
+| EMG wavelet ECG removal | 15 s: its noise estimate uses a 15 s window, and the values in the first and last 7.5 s differ from those of the whole recording |
+| EIT MDN filter and low-pass filter | 15 s; in a 10 s window the breath detection can miss breaths, and the rate detection uses a 30 s Welch window |
+| EIT band-pass filter (0.05 Hz high-pass) | 40 s or more; the high-pass filter needs about 20 s to settle. Use the MDN or the low-pass filter for short windows |
+| Ventilator breath detection | one breath |
+
 ## Use a sequence in a workflow
 
 `sync.read_sequence` reads one sequence from a file. The load steps take it as their `sequence` input: each recording takes the start time from the sequence and keeps only its window.
@@ -102,8 +149,10 @@ steps:
 
 The sequence holds the start times, so the workflow needs no synchronization step. A workflow runs one sequence; run it once for each name to analyse all of them. Load the EIT or EMG file before the ventilator data that comes from that file.
 
+For a sequence with several windows, the workflow runs the steps once for each window, from the first step that gets the sequence. Then it joins the outputs of the windows as `join_window_values` does: breaths, values per breath and tables (a `window` column) are joined, signals get a gap in the time axis, and any other output becomes a list with one item for each window. The session of the workflow gets the joined results, and `result.window_sessions` holds the session of each window. Each step record has its window number in `window`. The workflow gives a `ShortDataWarning` for a window shorter than the longest window setting of the steps (a setting whose name ends with `window_seconds`, or the 15 s of the wavelet ECG removal).
+
 ## Limits
 
-- A sequence can store several windows, but a cut takes one window. For a part made of several windows, make one sequence for each window.
+- `cut_sequence` and `apply_sequence` take a sequence with one window. Use `cut_windows`, or a workflow, for a sequence with several windows.
 - The new session holds a copy of each chosen recording while it cuts it. For long EIT recordings, cut the sequences one after the other and keep only the results you need.
 - Ventilator data from the EIT or EMG file is cut with that file, so a sequence with `"ventilator"` also needs `"eit"` or `"emg"` for such data.

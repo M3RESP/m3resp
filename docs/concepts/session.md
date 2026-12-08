@@ -108,6 +108,7 @@ Use `source="ventilator"` for a ventilator file with its own clock. Ventilator d
 | `slice_emg(start_time=, end_time=, clock="own", ...)` | Keeps only a time window of the EMG recording. Run it before `preprocess_emg`. |
 | `slice_ventilator(start_time=, end_time=, clock="own", ...)` | Keeps only a time window of each separate ventilator recording. Run it before `preprocess_ventilator`. |
 | `cut_sequence(sequence)` | Gives a new session with the recordings cut to the window of a {term}`sequence`. The session itself stays whole (see {doc}`../how-to/cut-into-sequences`). |
+| `cut_windows(sequence)` | Gives one new session for each window of a {term}`sequence`. Process each one, then join the results with `join_window_sessions` (see {doc}`../how-to/cut-into-sequences`). |
 | `apply_sequence(sequence, modality)` | Gives a loaded recording the start time of a sequence and cuts it to the window. The load steps of a workflow use it. |
 | `preprocess_eit(variant=None, ...)` | Filters the EIT data and calculates rates, TIV and EELI |
 | `preprocess_emg(variant=None, ...)` | Filters the EMG channel and calculates the {term}`envelope` |

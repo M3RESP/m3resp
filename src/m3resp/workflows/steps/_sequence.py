@@ -2,7 +2,9 @@
 
 ``sync.read_sequence`` reads a sequence file. A load step that gets the
 sequence puts its recording on the shared clock of the sequence and keeps
-only the window of the sequence (`M3Session.apply_sequence`).
+only the window of the sequence (`M3Session.apply_sequence`). For a sequence
+with several windows, the workflow runs the steps once for each window, so
+each load step gets a sequence with one window.
 """
 
 from __future__ import annotations
@@ -26,7 +28,9 @@ SEQUENCE_INPUT = StepArtifact(
     required=False,
     description=(
         "A sequence from 'sync.read_sequence'. The loaded recording takes the "
-        "start time of the sequence and keeps only its time window."
+        "start time of the sequence and keeps only its time window. With "
+        "several windows, the steps from this step on run once for each "
+        "window, and their outputs are joined."
     ),
 )
 

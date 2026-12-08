@@ -72,7 +72,7 @@ sampling rate
   The number of samples per second of a signal, in Hz. In code, the name is `sample_frequency` or `fs`.
 
 sequence
-  A named {term}`time window` of the recordings of one {term}`session` on the shared clock, for example one PEEP step of a PEEP trial. It also stores the {term}`start times <start time>` of the recordings. `session.cut_sequence(sequence)` gives a new session with the recordings cut to the window. In code, a sequence is a `RecordingSequence`. See {doc}`../how-to/cut-into-sequences`.
+  A named {term}`time window` of the recordings of one {term}`session` on the shared clock, for example one PEEP step of a PEEP trial. It also stores the {term}`start times <start time>` of the recordings. `session.cut_sequence(sequence)` gives a new session with the recordings cut to the window. A sequence can hold several windows; `session.cut_windows(sequence)` gives one new session for each window. In code, a sequence is a `RecordingSequence`. See {doc}`../how-to/cut-into-sequences`.
 
 session
   The `M3Session` object of one analysis. It holds the loaded recordings, the signals, the breaths, the parameters, the quality flags and the provenance.

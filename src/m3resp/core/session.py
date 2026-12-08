@@ -1387,6 +1387,52 @@ class M3Session:
         new._record("cut_sequence", parameters={"sequence": sequence.to_dict()})
         return new
 
+    def cut_windows(self, sequence: RecordingSequence) -> list[M3Session]:
+        """Return one new session for each window of a sequence.
+
+        Each window is cut as `cut_sequence` cuts a sequence with one window,
+        so the filters, the baseline and the breath detection run on each
+        window on its own. Run the processing on each new session, then join
+        the per-breath results, with the window number as label.
+
+        A sequence with several windows covers, for example, two periods with
+        the same ventilator setting, or one period with an interference
+        period left out.
+
+        Args:
+            sequence (RecordingSequence): The sequence, with one or more
+                windows.
+
+        Returns:
+            list[M3Session]: One new session for each window, in time order.
+                ``parameters["sequence"]`` holds the sequence with the one
+                window of the session, and ``parameters["sequence_window"]``
+                the name of the sequence, the window number (1 for the first
+                window), the number of windows and the start and end time of
+                the window in seconds.
+
+        Raises:
+            MissingModalityDataError: If a modality of the sequence has no
+                loaded recording.
+            ValueError: If ventilator data from the EIT or EMG file is chosen
+                without that modality, or a recording has no sample in a
+                window.
+        """
+
+        sessions = []
+        for number, (start, end) in enumerate(sequence.windows, start=1):
+            part = dataclasses.replace(sequence, windows=((start, end),))
+            new = self.cut_sequence(part)
+            new.parameters["sequence_window"] = {
+                "sequence": sequence.name,
+                "window": number,
+                "windows": len(sequence.windows),
+                "start_time": start,
+                "end_time": end,
+            }
+            sessions.append(new)
+        return sessions
+
     def apply_sequence(
         self, sequence: RecordingSequence, modality: str, *, name: str | None = None
     ) -> dict[str, Any]:

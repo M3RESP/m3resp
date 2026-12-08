@@ -238,7 +238,7 @@ result = run_workflow("my-workflow.yaml", eit_loader=my_loader)
 
 Without a loader, `eit.load_custom` stops with an error.
 
-Both steps, and `emg.load` and `ventilator.load`, also take an optional `sequence` input from `sync.read_sequence`. The loaded recording then takes the start time of the {term}`sequence` and keeps only its window.
+Both steps, and `emg.load` and `ventilator.load`, also take an optional `sequence` input from `sync.read_sequence`. The loaded recording then takes the start time of the {term}`sequence` and keeps only its window. For a sequence with several windows, the workflow runs the steps once for each window and joins the outputs (see {doc}`how-to/cut-into-sequences`).
 
 A device can split one recording into several files. The `file_path` of both steps also takes a list of these files, in the order of the recording:
 
