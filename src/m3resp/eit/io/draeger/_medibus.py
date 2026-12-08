@@ -76,6 +76,22 @@ def _convert_medibus_data(
 
 _bin_file_formats: dict[str, dict[str, Any]] = {
     "original": {
+
+
+def _get_medibus_info(
+    file_size: int,
+) -> tuple[list[_MedibusField], int]:
+    """Return a list of Medibus fields and the frame size of the bin file.
+
+    The file format is the one whose frame size divides the file size.
+    """
+    for _file_format_data in _bin_file_formats:
+        frame_size = _file_format_data["frame_size"]
+        if file_size % frame_size == 0:
+            return _file_format_data["medibus_fields"], frame_size
+
+    raise ValueError("No BIN file format matching file size '{file_size}' found.")
+
         "frame_size": 4358,
         "medibus_fields": [
             _MedibusField("airway pressure", "mbar", True),

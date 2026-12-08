@@ -66,14 +66,13 @@ from m3resp.data.signals import Signal
 from m3resp.eit.io._shared import _make_breaths
 from m3resp.eit.io.binreader import BinReader
 from m3resp.eit.io.draeger._medibus import (
-    _bin_file_formats,
     _convert_medibus_data,
+    _get_medibus_info,
     _MedibusField,
 )
 from m3resp.eit.io.file_data import EITFileData
 
 VENDOR = "draeger"
-
 
 #: The estimated sample frequency is rounded to this number of digits.
 SAMPLE_FREQUENCY_ESTIMATION_PRECISION = 4
@@ -127,13 +126,9 @@ def read_draeger(
     frame_size: int
     medibus_fields: list[_MedibusField]
 
-    # The file format is the one whose frame size divides the file size.
-    for _file_format_data in _bin_file_formats.values():
-        frame_size = _file_format_data["frame_size"]
-        if file_size % frame_size == 0:
-            medibus_fields = _file_format_data["medibus_fields"]
-            break
-    else:
+    try:
+        medibus_fields, frame_size = _get_medibus_info(file_size)
+    except ValueError as e:
         msg = (
             f"File size {file_size} of file {path!s} does not match the "
             "supported *.bin file formats.\n"
@@ -141,7 +136,8 @@ def read_draeger(
             "esophageal pressure or other non-standard data. "
             "Make sure this is a valid and uncorrupted Dräger data file."
         )
-        raise OSError(msg)
+        raise OSError(msg) from e
+
     total_frames = file_size // frame_size
 
     if (f0 := first_frame) > (fn := total_frames):
