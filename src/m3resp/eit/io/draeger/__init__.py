@@ -269,7 +269,7 @@ def read_draeger(
         ),
     }
 
-    medibus_signals, medibus_events = _convert_medibus_data(
+    medibus_signals, medibus_events, medibus_intervals = _convert_medibus_data(
         medibus_data, medibus_fields, time, sample_frequency, breaths
     )
     signals |= medibus_signals
@@ -282,6 +282,7 @@ def read_draeger(
         pixel_impedance=pixel_signal,
         signals=signals,
         events=eventdata,
+        intervals=medibus_intervals,
     )
 
 
