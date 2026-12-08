@@ -393,6 +393,76 @@ class TestCutSequence:
         assert cut.ventilator.data["array"][0, 0] == pytest.approx(FIRST_TIME + 1.0)
 
 
+class TestCutWindows:
+    @staticmethod
+    def _two_windows() -> RecordingSequence:
+        return RecordingSequence(
+            name="PEEP 12",
+            windows=((10.0, 20.0), (40.0, 45.0)),
+            modalities=("eit", "emg", "ventilator"),
+            start_times=START_TIMES,
+            sync_methods=dict.fromkeys(START_TIMES, "manual"),
+        )
+
+    def test_each_window_gives_the_same_session_as_a_one_window_cut(self):
+        session = _session()
+
+        first, second = session.cut_windows(self._two_windows())
+        by_hand = session.cut_sequence(_sequence(40.0, 45.0, "PEEP 12"))
+
+        assert first.eit.pixel_impedance.values.shape[0] == 200
+        np.testing.assert_array_equal(
+            second.eit.pixel_impedance.values, by_hand.eit.pixel_impedance.values
+        )
+        np.testing.assert_array_equal(
+            second.emg.data["array"], by_hand.emg.data["array"]
+        )
+        np.testing.assert_array_equal(
+            second.ventilator.data["array"], by_hand.ventilator.data["array"]
+        )
+        assert _eit_shared_times(second)[0] == pytest.approx(40.0)
+
+    def test_each_session_records_its_window(self):
+        session = _session()
+
+        cuts = session.cut_windows(self._two_windows())
+
+        assert [cut.parameters["sequence_window"] for cut in cuts] == [
+            {
+                "sequence": "PEEP 12",
+                "window": 1,
+                "windows": 2,
+                "start_time": 10.0,
+                "end_time": 20.0,
+            },
+            {
+                "sequence": "PEEP 12",
+                "window": 2,
+                "windows": 2,
+                "start_time": 40.0,
+                "end_time": 45.0,
+            },
+        ]
+        assert cuts[1].parameters["sequence"]["windows"] == [[40.0, 45.0]]
+
+    def test_a_sequence_with_one_window_gives_one_session(self):
+        session = _session()
+
+        (cut,) = session.cut_windows(_sequence(10.0, 20.0))
+
+        assert cut.parameters["sequence"] == _sequence(10.0, 20.0).to_dict()
+        assert cut.parameters["sequence_window"]["windows"] == 1
+
+    def test_the_session_itself_stays_whole(self):
+        session = _session()
+        n_frames = session.eit.pixel_impedance.values.shape[0]
+
+        session.cut_windows(self._two_windows())
+
+        assert session.eit.pixel_impedance.values.shape[0] == n_frames
+        assert "sequence_window" not in session.parameters
+
+
 class TestApplySequence:
     def test_a_loaded_recording_takes_the_start_time_and_the_window(self):
         session = _new_session()
@@ -483,3 +553,65 @@ class TestWorkflow:
         ).context
 
         assert context.get("raw_eit").values.shape[0] == 1200
+
+    def test_several_windows_run_the_steps_once_for_each_window(self, tmp_path):
+        from m3resp.workflows import load_spec, run_workflow
+
+        RecordingSequence(
+            name="PEEP 12",
+            windows=((10.0, 20.0), (40.0, 45.0)),
+            modalities=("eit", "emg", "ventilator"),
+            start_times=START_TIMES,
+            sync_methods=dict.fromkeys(START_TIMES, "manual"),
+        ).save(tmp_path / "peep12.yaml")
+        for name in ("study.bin", "emg.txt"):
+            (tmp_path / name).write_bytes(b"")
+        spec = {
+            "name": "two_windows",
+            "steps": [
+                {"uses": "sync.read_sequence", "with": {"file_path": "peep12.yaml"}},
+                {"uses": "eit.load_custom", "with": {"file_path": "study.bin"}},
+                {"uses": "emg.load", "with": {"file_path": "emg.txt"}},
+            ],
+        }
+        session = _new_session()
+
+        result = run_workflow(load_spec(spec, root=tmp_path), session=session)
+
+        raw_eit = result.context.get("raw_eit")
+        assert raw_eit.values.shape[0] == 300
+        assert raw_eit.metadata["window_lengths"] == [200, 100]
+        assert raw_eit.time[200] - raw_eit.time[199] == pytest.approx(20.0 + 1 / EIT_FS)
+        assert [(item.operation_id, item.window) for item in result.step_records] == [
+            ("sync.read_sequence", None),
+            ("eit.load_custom", 1),
+            ("emg.load", 1),
+            ("eit.load_custom", 2),
+            ("emg.load", 2),
+        ]
+        _, second = result.window_sessions
+        assert _eit_shared_times(second)[0] == pytest.approx(40.0)
+        assert second.parameters["sequence_window"]["window"] == 2
+        assert len(result.context.get("sequence").windows) == 2
+        assert session.eit is None
+        assert [item["window"] for item in session.parameters["windows"]] == [1, 2]
+
+    def test_a_window_shorter_than_a_step_window_gives_a_warning(self):
+        from types import SimpleNamespace
+
+        from m3resp.core.exceptions import ShortDataWarning
+        from m3resp.workflows.engine.execution import _warn_short_windows
+
+        steps = [
+            SimpleNamespace(id="baseline", parameters={"window_seconds": 7.5}),
+            SimpleNamespace(id="ecg", parameters={"ecg_removal_method": "wavelet"}),
+        ]
+        sequence = RecordingSequence(
+            name="two parts", windows=((0.0, 20.0), (30.0, 40.0)), modalities=("emg",)
+        )
+
+        with pytest.warns(ShortDataWarning, match="window 2 .* 10 s long") as caught:
+            _warn_short_windows(steps, sequence)
+
+        assert len(caught) == 1
+        assert "wavelet ECG removal" in str(caught[0].message)

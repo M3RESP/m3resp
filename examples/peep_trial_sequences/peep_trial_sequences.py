@@ -1,8 +1,8 @@
-"""Cut one PEEP trial into ten sequences and analyse each PEEP step on its own.
+"""Cut one PEEP trial into sequences and analyse each PEEP step on its own.
 
 The recording is a synthetic decremental PEEP trial: ten PEEP steps from 20
 to 2 cmH2O, 30 s each, with a driving pressure of 10 cmH2O and a breath every
-4 s. The EIT file also holds the airway pressure, flow and volume of the
+4 s. After the trial, the PEEP is set back to 12 cmH2O for 30 s. The EIT file also holds the airway pressure, flow and volume of the
 ventilator, as a Draeger file does. In the synthetic lung the ventral pixels
 move less air at a high PEEP (overdistension), and the dorsal pixels open
 only above a PEEP that rises with their depth (collapse).
@@ -17,7 +17,10 @@ The script:
    the tidal volume and the driving pressure from the ventilator data,
 5. prints the respiratory system compliance (tidal volume / driving
    pressure) and the mean pixel compliance of the ventral and dorsal halves
-   of the lung for each PEEP step.
+   of the lung for each PEEP step,
+6. analyses the two periods with PEEP 12 (in the trial and after it) as one
+   sequence with two windows: each window is processed on its own, and the
+   breaths of both windows are joined.
 
 Run it from the root of the repository:
 
@@ -36,9 +39,15 @@ from m3resp import M3Session, RecordingSequence
 from m3resp.data import Signal
 from m3resp.eit.io import EITFileData
 from m3resp.processing.ventilator import estimate_peep
-from m3resp.synchronization import read_sequences, save_sequences
+from m3resp.synchronization import (
+    join_window_sessions,
+    read_sequences,
+    save_sequences,
+)
 
 PEEP_STEPS = (20, 18, 16, 14, 12, 10, 8, 6, 4, 2)  # cmH2O
+#: The PEEP after the trial, in cmH2O.
+FINAL_PEEP = 12
 STEP_SECONDS = 30.0
 SAMPLE_FREQUENCY = 20.0  # Hz
 BREATH_SECONDS = 4.0
@@ -64,8 +73,9 @@ def synthetic_peep_trial(path: str | os.PathLike[str], **options) -> EITFileData
     """
 
     n_step = int(STEP_SECONDS * SAMPLE_FREQUENCY)
-    seconds = np.arange(n_step * len(PEEP_STEPS)) / SAMPLE_FREQUENCY
-    peep = np.repeat(np.asarray(PEEP_STEPS, dtype=float), n_step)[:, None, None]
+    levels = (*PEEP_STEPS, FINAL_PEEP)
+    seconds = np.arange(n_step * len(levels)) / SAMPLE_FREQUENCY
+    peep = np.repeat(np.asarray(levels, dtype=float), n_step)[:, None, None]
     # 0 to 1 during each breath: the part of the tidal volume taken in.
     breath = (1 - np.cos(2 * np.pi * seconds / BREATH_SECONDS)) / 2
 
@@ -165,16 +175,49 @@ def analyse_step(part: M3Session) -> dict[str, float]:
     }
 
 
-def main(output_dir: str | os.PathLike[str] | None = None) -> list[dict[str, float]]:
-    """Cut the PEEP trial into sequences and analyse each step.
+def analyse_windows(session: M3Session, sequence: RecordingSequence) -> dict:
+    """Analyse a sequence with several windows: each window on its own, then joined.
+
+    Args:
+        session (M3Session): The whole session.
+        sequence (RecordingSequence): The sequence, with one or more windows.
+
+    Returns:
+        dict: The name of the sequence, the number of EIT breaths and the
+            mean TIV (AU) over all breaths of all windows, and the number of
+            breaths and the mean TIV of each window.
+    """
+
+    windows = session.cut_windows(sequence)
+    for part in windows:
+        part.preprocess_eit(filter_mode="lowpass")
+    joined = join_window_sessions(windows)
+    tiv = joined.interval_data.for_name("continuous_tivs")[0]
+    per_window = [
+        np.asarray(part.interval_data.for_name("continuous_tivs")[0].values)
+        for part in windows
+    ]
+    return {
+        "sequence": sequence.name,
+        "eit_breaths": len(tiv),
+        "mean_tiv": float(np.nanmean(np.asarray(tiv.values))),
+        "window_breaths": tiv.metadata["window_lengths"],
+        "window_mean_tiv": [float(np.nanmean(values)) for values in per_window],
+    }
+
+
+def main(output_dir: str | os.PathLike[str] | None = None) -> list[dict]:
+    """Cut the PEEP trial into sequences and analyse each sequence.
 
     Args:
         output_dir (str | os.PathLike[str] | None): Folder for the sequence
             file. None uses a new temporary folder.
 
     Returns:
-        list[dict[str, float]]: The results of `analyse_step`, one for each
-            PEEP step, in trial order.
+        list[dict]: One row for each sequence, in the order of the file: the
+            results of `analyse_step` for each PEEP step of the trial, then
+            the results of `analyse_windows` for the sequence with the two
+            PEEP 12 periods.
     """
 
     folder = Path(output_dir or tempfile.mkdtemp(prefix="m3resp_sequences_"))
@@ -188,7 +231,8 @@ def main(output_dir: str | os.PathLike[str] | None = None) -> list[dict[str, flo
     session.skip_synchronization()
 
     # 2. One sequence for each PEEP step, on the shared clock. The EIT start
-    # time is 0 s, so the trial runs from 0 s to 300 s on the shared clock.
+    # time is 0 s, so the trial runs from 0 s to 300 s on the shared clock,
+    # and the PEEP is 12 cmH2O again from 300 s to 330 s.
     sequences = [
         RecordingSequence.from_session(
             session,
@@ -197,19 +241,35 @@ def main(output_dir: str | os.PathLike[str] | None = None) -> list[dict[str, flo
         )
         for index, peep in enumerate(PEEP_STEPS)
     ]
+    # 6. One sequence with both PEEP 12 periods: two windows.
+    trial_step = PEEP_STEPS.index(FINAL_PEEP)
+    after_trial = len(PEEP_STEPS)
+    sequences.append(
+        RecordingSequence.from_session(
+            session,
+            f"PEEP {FINAL_PEEP}, in and after the trial",
+            [
+                (trial_step * STEP_SECONDS, (trial_step + 1) * STEP_SECONDS),
+                (after_trial * STEP_SECONDS, (after_trial + 1) * STEP_SECONDS),
+            ],
+        )
+    )
     path = save_sequences(sequences, folder / "peep_trial.sequences.yaml")
 
     # 3 and 4. A new session for each sequence; the whole session stays as
     # it is.
-    results = []
+    results: list[dict] = []
     for sequence in read_sequences(path).values():
+        if len(sequence.windows) > 1:
+            results.append(analyse_windows(session, sequence))
+            continue
         part = session.cut_sequence(sequence)
         results.append({"sequence": sequence.name, **analyse_step(part)})
     return results
 
 
 if __name__ == "__main__":
-    rows = main()
+    *rows, repeated = main()
     print(
         f"{'sequence':>9} {'breaths':>7} {'TIV':>8} {'Pdrive':>6} {'VT':>6} "
         f"{'C':>5} {'C ventral':>9} {'C dorsal':>8}"
@@ -224,3 +284,14 @@ if __name__ == "__main__":
         )
     best = max(rows, key=lambda row: row["compliance"])
     print(f"Highest compliance at {best['sequence']} cmH2O.")
+    window_text = ", ".join(
+        f"window {number}: {breaths} breaths, TIV {tiv:.1f}"
+        for number, (breaths, tiv) in enumerate(
+            zip(repeated["window_breaths"], repeated["window_mean_tiv"], strict=True),
+            start=1,
+        )
+    )
+    print(
+        f"{repeated['sequence']}: {repeated['eit_breaths']} breaths, "
+        f"mean TIV {repeated['mean_tiv']:.1f} ({window_text})."
+    )

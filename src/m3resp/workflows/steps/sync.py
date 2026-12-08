@@ -330,7 +330,9 @@ def apply_estimated_offset(
         "modalities, and the start times and synchronization methods of the "
         "recordings. Pass it to the 'sequence' input of eit.load, emg.load "
         "and ventilator.load: each recording takes its start time from the "
-        "sequence and keeps only the window."
+        "sequence and keeps only the window. For a sequence with several "
+        "windows, the steps run once for each window and their outputs are "
+        "joined."
     ),
     category="synchronization",
     output_artifacts=(

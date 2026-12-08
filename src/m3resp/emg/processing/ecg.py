@@ -45,6 +45,10 @@ from .shared import (
     _require_integer_valued_sample_frequency,
 )
 
+#: Length of the moving window of the noise estimate of `wavelet_denoise_ecg`,
+#: in seconds.
+WAVELET_NOISE_WINDOW_SECONDS = 15.0
+
 _GATE_FILL_ZEROS = 0
 _GATE_FILL_INTERP = 1
 _GATE_FILL_PRIOR_MEAN = 2
@@ -555,7 +559,7 @@ def wavelet_denoise_ecg(
     coeffs_gated[:, gate_bool_array == 1] = np.nan
 
     # Custom threshold coefficients
-    window_length = 15 * fs
+    window_length = int(WAVELET_NOISE_WINDOW_SECONDS * fs)
     std_estimate = estimate_noise(coeffs_gated[:-1], window_length=window_length)
 
     thresholds = np.zeros_like(swc)

@@ -60,11 +60,21 @@ Every slice of a recording or a signal keeps the samples with `start_time <= t <
 
 A sequence is a named time window of the recordings of one session on the shared clock, for example one PEEP step of a PEEP trial. See the how-to "How to cut a session into sequences". Refs #194.
 
-- New class `RecordingSequence` with the name, the windows, the modalities, the clock, and the start times and synchronization methods of the session. `RecordingSequence.from_session` makes one from a session. `save`, `save_sequences`, `read_sequence` and `read_sequences` write and read YAML and JSON files. A sequence can store several windows; a cut takes one window.
+- New class `RecordingSequence` with the name, the windows, the modalities, the clock, and the start times and synchronization methods of the session. `RecordingSequence.from_session` makes one from a session. `save`, `save_sequences`, `read_sequence` and `read_sequences` write and read YAML and JSON files. A sequence can store several windows.
 - `M3Session.cut_sequence(sequence)` gives a new session with copies of the recordings cut to the window. The session itself stays whole.
 - `M3Session.apply_sequence(sequence, modality)` gives a loaded recording the start time of the sequence and cuts it to the window.
 - New step `sync.read_sequence`. The steps `eit.load`, `eit.load_custom`, `emg.load` and `ventilator.load` take an optional `sequence` input.
 - New example `examples/peep_trial_sequences/peep_trial_sequences.py`: a synthetic PEEP trial cut into ten sequences, with the TIV, the compliance and the pixel compliance of each PEEP step.
+
+### Several windows in one sequence
+
+A sequence with several windows, for example two periods with the same PEEP, is processed window by window, and the results are joined. No filter, moving baseline or breath detection runs across the time between two windows. See the section "Join several windows" of the how-to "How to cut a session into sequences".
+
+- `M3Session.cut_windows(sequence)` gives one new session for each window. `parameters["sequence_window"]` holds the window number and its times.
+- New module `m3resp.synchronization.window_join`: `join_window_sessions` joins the results of the window sessions, and `join_window_values` joins one result. Breaths, values per breath and per-breath parameter results are put one after the other; other parameter results, quality flags, linked breaths and pixel masks are kept once for each window; signals get a gap in the time axis and are for plots only. Each item has its window number in `metadata["window"]`.
+- A workflow whose step gets a sequence with several windows runs the steps from that step on once for each window, then joins the outputs. `WorkflowResult.window_sessions` holds the session of each window, and `StepExecutionRecord.window` the window number. A window shorter than the longest window setting of the steps gives a `ShortDataWarning`.
+- New constant `WAVELET_NOISE_WINDOW_SECONDS` (15 s) in `m3resp.emg.processing.ecg`: the window of the noise estimate of the wavelet ECG removal.
+- The example `examples/peep_trial_sequences/peep_trial_sequences.py` also analyses PEEP 12 at the start and at the end of the trial as one sequence with two windows.
 
 ### Step settings in the step function
 

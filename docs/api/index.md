@@ -65,7 +65,7 @@ These objects hold the processed signals, the calculated parameters, the quality
 
 ## Events and synchronization
 
-These objects and functions hold breaths, events and values per breath, and put the recordings on one clock. A `RecordingSequence` is a named time window of the recordings on the shared clock, with their start times; `read_sequence`, `read_sequences` and `save_sequences` read and write sequence files (see {doc}`../how-to/cut-into-sequences`). `m3resp.data.breaths` changes the breaths of any modality between a list of `BreathEvent`s and an `IntervalData`, checks their type and modality, and makes breaths from sample numbers.
+These objects and functions hold breaths, events and values per breath, and put the recordings on one clock. A `RecordingSequence` is a named time window of the recordings on the shared clock, with their start times; `read_sequence`, `read_sequences` and `save_sequences` read and write sequence files, and `join_window_sessions` and `join_window_values` join the results of the windows of one sequence (see {doc}`../how-to/cut-into-sequences`). `m3resp.data.breaths` changes the breaths of any modality between a list of `BreathEvent`s and an `IntervalData`, checks their type and modality, and makes breaths from sample numbers.
 
 ```{eval-rst}
 .. autosummary::
@@ -102,6 +102,8 @@ These objects and functions hold breaths, events and values per breath, and put 
    m3resp.read_sequence
    m3resp.synchronization.read_sequences
    m3resp.synchronization.save_sequences
+   m3resp.synchronization.join_window_sessions
+   m3resp.synchronization.join_window_values
 ```
 
 ## Data model

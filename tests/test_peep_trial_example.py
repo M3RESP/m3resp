@@ -1,4 +1,4 @@
-"""The example examples/peep_trial_sequences: one PEEP trial cut into ten sequences."""
+"""The example examples/peep_trial_sequences: one PEEP trial cut into sequences."""
 
 from __future__ import annotations
 
@@ -44,7 +44,8 @@ def test_each_peep_step_is_one_sequence(rows):
 def test_each_sequence_holds_the_breaths_of_its_step(rows):
     results, _ = rows
 
-    for row, peep in zip(results, (20, 18, 16, 14, 12, 10, 8, 6, 4, 2), strict=True):
+    steps = results[:10]
+    for row, peep in zip(steps, (20, 18, 16, 14, 12, 10, 8, 6, 4, 2), strict=True):
         assert row["peep"] == peep
         assert row["driving_pressure"] == pytest.approx(10.0, abs=0.1)
         assert row["eit_breaths"] >= 6
@@ -53,17 +54,34 @@ def test_each_sequence_holds_the_breaths_of_its_step(rows):
 def test_the_compliance_is_highest_at_the_middle_peep(rows):
     results, _ = rows
 
-    best = max(results, key=lambda row: row["compliance"])
+    best = max(results[:10], key=lambda row: row["compliance"])
 
     assert best["sequence"] == "PEEP 12"
 
 
 def test_ventral_pixels_lose_compliance_at_high_peep_and_dorsal_at_low_peep(rows):
     results, _ = rows
-    by_name = {row["sequence"]: row for row in results}
+    by_name = {row["sequence"]: row for row in results[:10]}
 
     ventral = {name: row["ventral_pixel_compliance"] for name, row in by_name.items()}
     dorsal = {name: row["dorsal_pixel_compliance"] for name, row in by_name.items()}
 
     assert ventral["PEEP 20"] < ventral["PEEP 10"]
     assert dorsal["PEEP 2"] < dorsal["PEEP 12"]
+
+
+def test_both_peep_12_periods_are_one_sequence_with_two_windows(rows):
+    results, folder = rows
+    sequences = read_sequences(folder / "peep_trial.sequences.yaml")
+
+    repeated = results[-1]
+    in_trial = next(row for row in results if row["sequence"] == "PEEP 12")
+
+    assert sequences[repeated["sequence"]].windows == ((120.0, 150.0), (300.0, 330.0))
+    assert repeated["window_breaths"] == [6, 6]
+    assert repeated["eit_breaths"] == 12
+    # The synthetic lung has the same state at PEEP 12 in and after the trial.
+    assert repeated["window_mean_tiv"][1] == pytest.approx(
+        repeated["window_mean_tiv"][0], rel=1e-6
+    )
+    assert repeated["mean_tiv"] == pytest.approx(in_trial["mean_tiv"], rel=1e-6)

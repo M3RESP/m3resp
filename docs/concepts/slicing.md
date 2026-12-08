@@ -8,7 +8,7 @@ First decide what you want to slice:
 
 - A {term}`recording` is all data from one file: for an EIT `.bin` file, the pixel data, the global impedance, the other channels in the file (airway pressure, flow, CO2, pod pressures), the markers and the breaths. A recording has its own clock and a {term}`start time` in `session.clock.start_times` (see {doc}`synchronization`). The slice removes the samples outside the time window from the loaded recording, and M3Resp moves the start time, so the recording stays in line with the other recordings. To get the removed samples back, load the file again.
 - A {term}`signal` is one quantity over time, for example the global impedance or an EMG envelope. One recording can give many signals. A slice of a signal is a copy of the selected segment, available to the next workflow steps. The signal and the recording stay as they are.
-- A {term}`sequence` is a named time window of several recordings on the shared clock, for example one PEEP step of a PEEP trial. `session.cut_sequence(sequence)` gives a new session with the recordings cut to the window, and the session itself stays whole. So you get one new session for each sequence. See {doc}`../how-to/cut-into-sequences`.
+- A {term}`sequence` is a named time window of several recordings on the shared clock, for example one PEEP step of a PEEP trial. `session.cut_sequence(sequence)` gives a new session with the recordings cut to the window, and the session itself stays whole. So you get one new session for each sequence. A sequence with several windows gives one new session for each window (`session.cut_windows(sequence)`), and `join_window_sessions` joins their results. See {doc}`../how-to/cut-into-sequences`.
 
 The step names show this: `*.slice_recording` slices a recording, `*.slice_signal` slices one signal, and the load steps take a `sequence` input.
 
@@ -140,11 +140,12 @@ Slice the global impedance for a breath detection window, and keep the recording
 
 | What | File |
 |---|---|
-| The session methods `slice_emg`, `slice_eit`, `slice_ventilator`, `cut_sequence` and `apply_sequence` | `src/m3resp/core/session.py` |
+| The session methods `slice_emg`, `slice_eit`, `slice_ventilator`, `cut_sequence`, `cut_windows` and `apply_sequence` | `src/m3resp/core/session.py` |
 | The window rule, `partial` and the clock names | `src/m3resp/processing/slicing.py` (`time_slice_indices`, `slice_by_time`, `slice_by_index`, `slice_intervals`, `slice_interval_list`) |
 | The slice of one recording | `src/m3resp/modalities/emg.py`, `eit.py`, `ventilator.py` (`sample_window`, `frame_window`, `keep_samples`, `keep_frames`), and `TimeWindow` in `modalities/time_window.py` |
 | Pixel impedance, waveforms, device marks and breaths | `src/m3resp/eit/processing/slicing.py` (`slice_file_data`) |
 | Sequences | `src/m3resp/synchronization/sequences.py` (`RecordingSequence`, `read_sequence`, `save_sequences`) |
+| The join of the results of several windows | `src/m3resp/synchronization/window_join.py` (`join_window_sessions`, `join_window_values`), and the window runs of a workflow in `src/m3resp/workflows/engine/execution.py` |
 | The workflow steps | `src/m3resp/workflows/steps/emg/slicing.py`, `eit/slicing.py`, `ventilator/slicing.py`, `sync.py` (`sync.read_sequence`) |
 | Start times | `src/m3resp/synchronization/clock.py` (`SessionClock.move_start`, `shared_clock_shift`) |
 
