@@ -235,7 +235,13 @@ def read_draeger(
         source=VENDOR,
     )
 
-    breaths = _make_breaths(time, min_indices, max_indices, global_impedance)
+    breaths = _make_breaths(
+        time,
+        np.array(min_indices),
+        np.array(max_indices),
+        global_impedance,
+        signal=signals["global_impedance_(raw)"],
+    )
     eventdata["breaths_(draeger)"] = IntervalData(
         name="breaths_(draeger)",
         modality="eit",
@@ -264,7 +270,7 @@ def read_draeger(
     }
 
     medibus_signals = _convert_medibus_data(
-        medibus_data, medibus_fields, time, sample_frequency
+        medibus_data, medibus_fields, time, sample_frequency, breaths
     )
     signals |= medibus_signals
 

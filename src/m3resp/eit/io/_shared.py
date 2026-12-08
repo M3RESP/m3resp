@@ -1,6 +1,9 @@
+from typing import Any
+
 import numpy as np
 
 from m3resp.data.events import BreathEvent
+from m3resp.data.signals import Signal
 
 
 def _make_breaths(
@@ -8,6 +11,7 @@ def _make_breaths(
     min_indices: np.ndarray,
     max_indices: np.ndarray,
     gi: np.ndarray,
+    signal: Signal | None = None,
 ) -> list[BreathEvent]:
     """Make breaths from the minima and maxima found by the device.
 
@@ -94,8 +98,23 @@ def _make_breaths(
             float(time[start]),
             float(time[end]),
             extremum_time=float(time[middle]),
+            **_index_fields(signal, start, end, middle),
         )
         for start, end, middle in zip(
             valley_indices[:-1], valley_indices[1:], peak_indices, strict=True
         )
     ]
+
+
+def _index_fields(
+    signal: Signal | None, start: int, end: int, middle: int
+) -> dict[str, Any]:
+    if signal is None:
+        return {}
+    return {
+        "signal_name": signal.name,
+        "start_index": int(start),
+        "end_index": int(end),
+        "extremum_index": int(middle),
+        "sample_frequency": signal.sample_frequency,
+    }
