@@ -24,6 +24,8 @@ A waveform inside a mask is regional. The regional waveform of the ventilated (f
 
 Each of the three waveforms is a {term}`signal` with the artifact type `eit_impedance_waveform`. The steps for breath detection, TIV, EELI, pixel TIV, pixel breaths and the lung space masks accept each of them as input. The pixel impedance has the artifact type `eit_pixel_signal`.
 
+The usual order of the steps is: filter the pixel impedance, make a mask, then apply the mask to the pixel impedance (`PixelMask.apply`) and use the masked pixel impedance in the next steps. `PixelMask.apply` lists the name of the mask under `metadata["masks"]` of the result. `regional_impedance(masked_pixels)` sums the pixels of masked pixel impedance, and `regional_impedance(pixel_impedance, mask=mask)` applies the mask and sums the pixels in one call. `global_impedance(...)` raises an error for masked pixel impedance, because its sum covers only the region of the mask.
+
 ## Pixel maps
 
 A `PixelMap` holds one number for each pixel, for example the TIV of each pixel in one breath:

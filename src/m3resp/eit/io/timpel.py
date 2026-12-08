@@ -1,20 +1,5 @@
 """Read a Timpel ``.txt`` EIT file.
 
-A Timpel file is text, with one frame per line and 1,030 numbers per line,
-split by commas:
-
-- columns 0 to 1023: the 32 by 32 image; -1000 means "no value" (NaN);
-- column 1024: airway pressure (cmH2O);
-- column 1025: flow (L/s);
-- column 1026: volume (L);
-- column 1027: 1 marks a breath minimum found by the device;
-- column 1028: 1 marks a breath maximum found by the device;
-- column 1029: 1 marks a QRS complex (a heart beat) found by the device.
-
-The file holds no time. The time is the frame number divided by the sample
-frequency (50 Hz). ``breaths_from_device_marks`` in ``m3resp.eit.processing``
-makes breaths from the minima and maxima of the device.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -88,6 +73,21 @@ def read_timpel(
     max_n_frames: int | None = None,
 ) -> EITFileData:
     """Read one Timpel ``.txt`` file.
+
+    A Timpel file is text, with one frame per line and 1,030 numbers per line,
+    split by commas:
+
+    - columns 0 to 1023: the 32 by 32 image; -1000 means "no value" (NaN);
+    - column 1024: airway pressure (cmH2O);
+    - column 1025: flow (L/s);
+    - column 1026: volume (L);
+    - column 1027: 1 marks a breath minimum found by the device;
+    - column 1028: 1 marks a breath maximum found by the device;
+    - column 1029: 1 marks a QRS complex (a heart beat) found by the device.
+
+    The file holds no time. The time is the frame number divided by the sample
+    frequency. ``breaths_from_device_marks`` in ``m3resp.eit.processing`` makes
+    breaths from the minima and maxima of the device.
 
     Args:
         path (str | os.PathLike[str]): The ``.txt`` file.

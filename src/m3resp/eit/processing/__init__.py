@@ -1,22 +1,4 @@
-"""EIT calculations.
-
-``global_impedance`` sums the pixels of each EIT image into one waveform.
-``regional_impedance`` and ``functional_impedance`` sum only the pixels inside
-a ``PixelMask``. ``detect_rates`` finds the breathing rate and the heart rate
-of the pixel impedance, and ``find_breaths`` finds the breaths of an impedance
-waveform. ``breaths_from_device_marks`` makes breaths from the breath minima
-and maxima that a Draeger or Timpel device marks. ``mdn_filter`` removes the heart signal from EIT data.
-``tidal_impedance_variation`` and ``end_expiratory_lung_impedance`` give the
-TIV and the EELI of each breath of an impedance waveform, and
-``pixel_tidal_impedance_variation`` and ``pixel_end_expiratory_lung_impedance``
-give one map of TIV or EELI values per breath, one value for each pixel.
-``find_pixel_breaths`` finds the breaths of each pixel from the global
-breaths. ``mean_breath_image`` gives the mean pixel TIV or pixel amplitude over
-the breaths in a time window, for example the minute image.
-``preprocess_eit_recording`` runs these calculations in one call on a loaded
-recording. ``timing_error_flag`` gives a quality flag for the frames of the
-file with a timing error.
-"""
+"""EIT calculations: impedance waveforms, rates, breaths, filters, TIV and EELI."""
 
 from m3resp.eit.processing.breath_detection import (
     BreathDetectionSettings,

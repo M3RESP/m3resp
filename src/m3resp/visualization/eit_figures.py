@@ -1,16 +1,4 @@
-"""Save static EIT workflow figures from a run's context.
-
-These are the headless, file-writing counterparts of the interactive panels
-in ``tools/visualization_tools/1_annemijn_pipeline_results.py``: the
-rate-detection figure (``plot_rate_detection``), the global-impedance/breaths/TIV/EELI
-overview, and the per-pixel TIV map. Each figure is produced only when the
-context carries the keys it needs, so a workflow that ran only part of the EIT
-chain still writes whatever it can rather than failing.
-
-Wired into the declarative engine by ``outputs.figures: true`` (see
-``m3resp.workflows.engine.spec_runner._apply_outputs``); usable directly with
-a ``WorkflowResult.context.values`` mapping too.
-"""
+"""Save EIT workflow figures as PNG files."""
 
 from __future__ import annotations
 
@@ -33,6 +21,12 @@ def save_eit_figures(
     time_from_zero: bool = False,
 ) -> list[Path]:
     """Save available EIT workflow figures as PNG files.
+
+    The figures are the rate detection figure (``plot_rate_detection``), the
+    global impedance with the breaths, TIV and EELI, and the pixel TIV map. A
+    figure is saved only when its values are there, so a workflow that ran part
+    of the EIT steps still gets the figures it can make. A workflow with
+    ``outputs.figures: true`` calls this function after the run.
 
     Args:
         context_values: Workflow values such as rate_detector/rate_captures,

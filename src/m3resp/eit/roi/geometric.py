@@ -1,25 +1,5 @@
 """Geometric masks: fixed parts of the EIT image, such as the ventral half.
 
-``geometric_mask`` gives a ``PixelMask`` that cuts the image into halves,
-quarter layers or quadrants. Rows go from ventral (top of the image, row 0)
-to dorsal (bottom). The image shows the patient as seen from the feet, so the
-anatomical right of the patient is the left side of the image (the first
-columns), and the anatomical left is the right side.
-
-======================  ==============  ==========================================
-Region                  Short name      Pixels
-======================  ==============  ==========================================
-``"ventral"``           ``"V"``         the first half of the rows
-``"dorsal"``            ``"D"``         the last half of the rows
-``"anatomical right"``  ``"R"``         the first half of the columns
-``"anatomical left"``   ``"L"``         the last half of the columns
-``"layer 1"`` to 4      ``"L1"`` to 4   the first to the last quarter of the rows
-``"quadrant 1"``        ``"Q1"``        ventral and anatomical right
-``"quadrant 2"``        ``"Q2"``        ventral and anatomical left
-``"quadrant 3"``        ``"Q3"``        dorsal and anatomical right
-``"quadrant 4"``        ``"Q4"``        dorsal and anatomical left
-======================  ==============  ==========================================
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -96,6 +76,24 @@ _QUADRANT_HALVES = {
 
 def geometric_mask(region: str, *, shape: tuple[int, int] = (32, 32)) -> PixelMask:
     """Return the mask of a fixed part of the EIT image.
+
+    Rows go from ventral (top of the image, row 0) to dorsal (bottom). The image
+    shows the patient as seen from the feet, so the anatomical right of the
+    patient is the left side of the image (the first columns).
+
+    ======================  ==============  ==========================================
+    Region                  Short name      Pixels
+    ======================  ==============  ==========================================
+    ``"ventral"``           ``"V"``         the first half of the rows
+    ``"dorsal"``            ``"D"``         the last half of the rows
+    ``"anatomical right"``  ``"R"``         the first half of the columns
+    ``"anatomical left"``   ``"L"``         the last half of the columns
+    ``"layer 1"`` to 4      ``"L1"`` to 4   the first to the last quarter of the rows
+    ``"quadrant 1"``        ``"Q1"``        ventral and anatomical right
+    ``"quadrant 2"``        ``"Q2"``        ventral and anatomical left
+    ``"quadrant 3"``        ``"Q3"``        dorsal and anatomical right
+    ``"quadrant 4"``        ``"Q4"``        dorsal and anatomical left
+    ======================  ==============  ==========================================
 
     Args:
         region (str): One of the full names of :data:`GEOMETRIC_REGIONS`, or

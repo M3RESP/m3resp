@@ -1,31 +1,4 @@
-"""Time-offset estimation between simultaneously recorded modalities.
-
-When two devices record the same subject on independent clocks -- for example a
-Draeger EIT device (~50 Hz frame rate) and a Biopac amplifier (2 kHz) carrying
-airway pressure (Paw) plus diaphragm sEMG -- the recordings share no common
-timestamp and must be aligned before analysis. :meth:`M3Session.
-synchronize_raw_modalities` *applies* a known offset (it sets each
-recording's start time on a shared clock), but it does not *find* it. This module supplies the
-missing estimation stage.
-
-There is currently no robust, general-purpose automatic sync method, so the
-only supported method is ``"manual"``: the offset is supplied by the caller,
-typically found interactively with the marimo multimodal viewer
-(``tools/visualization_tools/2_annemijn_multimodal_vis.py``) and its
-protocol-specific estimators
-(``tools/visualization_tools/utils/offset_estimation.py``), then hardcoded
-into the workflow spec. Those estimators are not part of this module because
-they were tuned against one dataset's specific acquisition artifact and are
-not safe to run unattended on arbitrary recordings.
-
-Offset convention
------------------
-Throughout this module an *offset* is the timestamp, **on the reference clock**,
-at which the target recording's ``t = 0`` occurs. Equivalently, a sample at
-target-relative time ``t`` maps to reference time ``offset + t``. For the EIT +
-Biopac case the reference clock is the Biopac timeline and the target is the EIT
-recording, so ``offset`` is "Biopac seconds at EIT t=0".
-"""
+"""The time offset between two recordings made on different clocks."""
 
 from __future__ import annotations
 
@@ -54,12 +27,29 @@ def estimate_sync_offset(
     method: str = "manual",
     manual_offset_seconds: float = 0.0,
 ) -> SyncOffsetResult:
-    """Return a manually supplied sync offset.
+    """Return the time offset between two recordings.
 
-    ``"manual"`` is currently the only supported method: there is no robust,
-    general-purpose automatic sync estimator in the installable package (see
-    the module docstring for where the protocol-specific estimators live
-    instead).
+    Two devices that record the same subject, for example an EIT device and
+    an EMG amplifier, have their own clocks. ``"manual"`` is the only method:
+    you give the offset, and the function returns it with its method.
+    ``M3Session.synchronize_raw_modalities`` then sets the start times.
+    Check the offset with ``plot_synchronization_comparison``, which plots
+    both recordings before and after the synchronization.
+
+    The offset is the time on the reference clock at which ``t = 0`` of the
+    other recording occurs. A sample at time ``t`` of the other recording is
+    at time ``offset + t`` on the reference clock.
+
+    Args:
+        method (str): The method. Only ``"manual"``.
+        manual_offset_seconds (float): The offset in seconds.
+
+    Returns:
+        SyncOffsetResult: The offset in seconds, the method and the source of
+            the value.
+
+    Raises:
+        ValueError: If ``method`` is unknown.
     """
 
     if method not in _METHODS:

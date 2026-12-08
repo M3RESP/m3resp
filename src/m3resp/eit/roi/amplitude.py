@@ -1,18 +1,5 @@
 """Functional lung space from the mean amplitude of each pixel.
 
-``amplitude_lungspace`` finds the breaths of each pixel with the "phase
-shift" mode of :func:`~m3resp.eit.processing.find_pixel_breaths`, so each
-pixel has its own breath times and a positive amplitude. The amplitude of a
-pixel in a breath is its TIV between its own breath start and end of
-inspiration. The first and the last global breath have no pixel breaths, so
-their values are NaN. The mean over the breaths gives one amplitude per
-pixel. A pixel is in the lung space when its mean amplitude is at least
-``threshold`` times the largest mean amplitude (15 % by default).
-
-Warning: this lung space can include reconstruction artefacts, so it is not
-advised on its own. :func:`~m3resp.eit.roi.watershed_lungspace` uses the
-amplitude together with the TIV.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -72,6 +59,19 @@ def amplitude_lungspace(
     captures: dict[str, Any] | None = None,
 ) -> PixelMask:
     """Return the pixels whose mean amplitude is at least a fraction of the largest.
+
+    The breaths of each pixel are found with the "phase shift" mode of
+    :func:`~m3resp.eit.processing.find_pixel_breaths`, so each pixel has its own
+    breath times and a positive amplitude. The amplitude of a pixel in a breath
+    is its TIV between its own breath start and end of inspiration. The first and
+    the last global breath have no pixel breaths, so their values are NaN. The
+    mean over the breaths gives one amplitude per pixel. A pixel is in the lung
+    space when its mean amplitude is at least ``threshold`` times the largest
+    mean amplitude (15 % by default).
+
+    Warning: this lung space can include reconstruction artefacts, so it is not
+    advised on its own. :func:`~m3resp.eit.roi.watershed_lungspace` uses the
+    amplitude together with the TIV.
 
     Args:
         pixels (Signal): Pixel impedance, values with shape (time, row, column),

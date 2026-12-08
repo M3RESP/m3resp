@@ -1,32 +1,4 @@
-"""Join the results of the windows of one sequence.
-
-A sequence can hold several time windows, for example two periods with the
-same PEEP, or one period with a cough left out. `M3Session.cut_windows`
-gives one session for each window, and each window is processed on its own,
-so no filter, baseline or breath detection runs across the time between two
-windows. The functions here join the results of these window sessions:
-
-- breaths and other events, values per breath (``IntervalData``) and values
-  per event (``EventData``) are put one after the other, in window order;
-- a ``ParameterResult`` with one value per breath (a 1-D array) gets the
-  values of all windows; other parameter results, quality flags, linked
-  breaths and pixel masks are kept once for each window;
-- signals are put one after the other with a gap in the time axis. Use them
-  for plots only: a filter or a rate estimate on a joined signal treats the
-  gap as one step in the data;
-- the processing history and the provenance of each window are added in
-  window order, with the window number in the ``parameters`` of each entry.
-
-Every joined item has the number of its window (1 for the first window) in
-``metadata["window"]``. A joined signal or array has the window numbers in
-``metadata["windows"]`` and the number of samples or values of each window in
-``metadata["window_lengths"]``. A mean or median of joined values uses all
-breaths of all windows.
-
-All times stay on the clock they had in the window sessions. The window
-sessions come from one session, so each recording has the same clock in all
-of them.
-"""
+"""Join the results of the windows of one sequence."""
 
 from __future__ import annotations
 
@@ -73,6 +45,28 @@ def join_window_sessions(
     sessions: Sequence[M3Session], *, into: M3Session | None = None
 ) -> M3Session:
     """Join the results of the window sessions of one sequence.
+
+    Each window of a sequence is processed on its own, so no filter, baseline
+    or breath detection runs across the time between two windows. The results
+    are joined in this way:
+
+    - breaths and other events, values per breath (``IntervalData``) and values
+      per event (``EventData``) are put one after the other, in window order;
+    - a ``ParameterResult`` with one value per breath (a 1-D array) gets the
+      values of all windows; other parameter results, quality flags, linked
+      breaths and pixel masks are kept once for each window;
+    - signals are put one after the other with a gap in the time axis. Use them
+      for plots only: a filter or a rate estimate on a joined signal treats the
+      gap as one step in the data;
+    - the processing history and the provenance of each window are added in
+      window order, with the window number in the ``parameters`` of each entry.
+
+    Every joined item has the number of its window (1 for the first window) in
+    ``metadata["window"]``. A joined signal or array has the window numbers in
+    ``metadata["windows"]`` and the number of samples or values of each window
+    in ``metadata["window_lengths"]``. A mean or median of joined values uses all
+    breaths of all windows. All times stay on the clock they had in the window
+    sessions.
 
     Args:
         sessions (Sequence[M3Session]): The processed window sessions, in

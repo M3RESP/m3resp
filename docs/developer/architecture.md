@@ -94,6 +94,10 @@ src/m3resp/
 
 Add a new Layer 1 class only for a result that is not a named value with a unit. For a new method that `eitprocessing` and `resurfemg` do not have, open an issue first.
 
+## Pixel map colours
+
+The PNG figures, the Plotly figures and the GUI draw pixel maps with the same colours. The GUI and the Plotly figures work without matplotlib, so `m3resp.visualization.pixel_map_style` holds a copy of the matplotlib colours: the colour tables in `src/m3resp/visualization/pixel_map_colors.json`, and in `scale_limits(...)` and `pixel_colors(...)` the rules that give a colour to a value. The file stores the matplotlib version that made it (`matplotlib_version`). After a matplotlib update, run `python scripts/make_pixel_map_colors.py` again, then run `tests/test_pixel_map_style.py`, which compares the colours and the scale ends with matplotlib.
+
 {doc}`project-history` describes the stages of the project and the planned changes to this structure.
 
 Continue with {doc}`adapters`.

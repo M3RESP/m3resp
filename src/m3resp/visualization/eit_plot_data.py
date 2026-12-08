@@ -1,28 +1,5 @@
 """Plot data of EIT results for the GUI.
 
-Each function returns a dictionary that holds only numbers, text, lists,
-dictionaries, True/False and None, so ``json.dumps`` writes it as it is and
-the browser draws it:
-
-- :func:`pixel_map_plot_data`: a ``PixelMap`` with its style (colours and
-  colour scale).
-- :func:`pixel_mask_plot_data`: a ``PixelMask``.
-- :func:`eit_image_plot_data`: the EIT image at one time (the dynamic image).
-- :func:`eit_images_plot_data`: the EIT images from one time to another, one
-  per time step, with one shared colour scale (to play them).
-- :func:`lungspace_plot_data`: the mean maps, masks, watershed regions and
-  peaks of a lung-space method of :mod:`m3resp.eit.roi`.
-- :func:`rate_spectrum_plot_data`: the spectra and rates of
-  :func:`~m3resp.eit.processing.detect_rates`.
-
-A grid is a list of rows, each a list of numbers, with None for a NaN pixel.
-Colours are red, green, blue (and alpha) from 0 to 1. Times are in seconds
-and frequencies in Hz. The colours are those of the PNG figures
-(:mod:`m3resp.visualization.pixel_map_style`).
-
-:func:`region_label_positions` gives a point inside each region of a map of
-region numbers, where a label goes.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------

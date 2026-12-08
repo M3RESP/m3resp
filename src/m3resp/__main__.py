@@ -1,30 +1,4 @@
-"""Command-line entry point for M3Resp.
-
-Usage::
-
-    m3resp run <workflow.yaml> [--defaults FILE] [--dry-run] [--debug]
-    m3resp validate <workflow.yaml> [--defaults FILE] [--readiness] [--json] [--debug]
-    m3resp steps [--details] [--json]
-    m3resp describe <operation>
-    m3resp defaults [--steps PREFIX] [--output FILE]
-
-Exit codes:
-
-======  ===================================================================
-Code    Meaning
-======  ===================================================================
-0       Success.
-1       Usage error reported by the command dispatcher.
-2       Invalid/structurally invalid spec (``validate``, or ``run``
-        failing static validation), unreadable spec, or argument-parser error.
-3       Readiness error, such as a missing input file.
-4       Execution failure (``WorkflowExecutionError``) or unexpected error.
-5       Cancelled (a ``cancellation_token`` stopped the run early).
-======  ===================================================================
-
-A traceback is only printed with ``--debug``; otherwise errors print a
-short, researcher-readable message.
-"""
+"""Command line of M3Resp."""
 
 from __future__ import annotations
 
@@ -42,6 +16,16 @@ EXIT_CANCELLED = 5
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Run one command of the M3Resp command line and exit with its code.
+
+    The commands, their options and the exit codes are on the docs page
+    "Workflows", section "The command line". An error prints a short message;
+    ``--debug`` prints the full Python error.
+
+    Args:
+        argv (list[str] | None): The command and its options. None reads them
+            from ``sys.argv``.
+    """
     parser = _build_parser()
     args = parser.parse_args(argv if argv is not None else sys.argv[1:])
 

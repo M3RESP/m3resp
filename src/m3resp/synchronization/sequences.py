@@ -1,25 +1,4 @@
-"""Sequences: named time windows of the recordings of one session.
-
-A sequence is a part of a measurement that is analysed on its own, for
-example one PEEP step of a PEEP trial. It holds:
-
-- a name,
-- its time windows, each a start and an end in seconds,
-- the clock of those times (``"shared"``: the shared clock of the session),
-- the modalities it covers (``"eit"``, ``"emg"``, ``"ventilator"``),
-- the start times and synchronization methods of the session
-  (`m3resp.synchronization.clock.SessionClock`), so a saved sequence puts the
-  recordings on the shared clock when they are loaded again.
-
-`M3Session.cut_sequence` gives a new session with the recordings cut to the
-window of a sequence. In a workflow, ``sync.read_sequence`` reads a sequence
-file, and the load steps (``eit.load``, ``emg.load``, ``ventilator.load``)
-take it as their ``sequence`` input.
-
-A window keeps the samples with ``start <= t < end``, so two sequences that
-meet at one time share no sample. A sequence can store several windows:
-`M3Session.cut_windows` gives one new session for each window.
-"""
+"""Sequences: named time windows of the recordings of one session."""
 
 from __future__ import annotations
 
@@ -50,6 +29,16 @@ _KEYS = ("name", "windows", "modalities", "clock", "start_times", "sync_methods"
 @dataclass(frozen=True)
 class RecordingSequence:
     """Named time windows of the recordings of one session.
+
+    A sequence is a part of a measurement that is analysed on its own, for
+    example one PEEP step of a PEEP trial. The start times and synchronization
+    methods put the recordings on the shared clock when they are loaded again.
+    ``M3Session.cut_sequence`` gives a new session with the recordings cut to
+    the window of a sequence, and ``M3Session.cut_windows`` gives one new session
+    for each window. In a workflow, ``sync.read_sequence`` reads a sequence
+    file, and the load steps (``eit.load``, ``emg.load``, ``ventilator.load``)
+    take it as their ``sequence`` input. Two sequences that meet at one time
+    share no sample.
 
     Args:
         name (str): Name of the sequence, for example ``"PEEP 12"``.

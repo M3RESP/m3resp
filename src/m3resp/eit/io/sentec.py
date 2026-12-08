@@ -1,22 +1,5 @@
 """Read a Sentec ``.zri`` EIT file.
 
-A Sentec file starts with a version number. Then it holds a row of records.
-Each record has a time stamp, a domain number and a number of data fields.
-Each data field has a data number, a size and its content (the payload).
-
-The reader keeps three kinds of data field:
-
-- the time stamp of a frame, in microseconds (domain 16, data 0);
-- the "zero reference" image of a frame (domain 16, data 5). The sign of
-  its values is turned around;
-- the sample frequency that the device states (domain 64, data 1).
-
-It skips all other data fields. The file holds no waveforms and no markers.
-
-The sample frequency comes from the time stamps. The value that the device
-states is rounded (for example 50.86 Hz for 50.8626 Hz), so the reader only
-checks it against the time stamps.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -82,13 +65,26 @@ def read_sentec(
 ) -> EITFileData:
     """Read one Sentec ``.zri`` file.
 
+    A Sentec file starts with a version number. Then it holds a row of records.
+    Each record has a time stamp, a domain number and a number of data fields.
+    Each data field has a data number, a size and its content (the payload).
+    The reader keeps three kinds of data field:
+
+    - the time stamp of a frame, in microseconds (domain 16, data 0);
+    - the "zero reference" image of a frame (domain 16, data 5). The sign of
+      its values is turned around;
+    - the sample frequency that the device states (domain 64, data 1).
+
+    It skips all other data fields. The file holds no waveforms and no markers.
+
     The time stamps count microseconds and start again at 0 after 2**32 - 1.
     The reader adds 2**32 - 1 at each such jump, then turns them into
     seconds.
 
     The sample frequency is 1 / the mean step of the time stamps, rounded to
-    6 significant digits (``estimate_sample_frequency``). The value that the
-    file states must match it within 0.1 %. With one frame, the reader uses
+    6 significant digits (``estimate_sample_frequency``). The file states a
+    rounded value (for example 50.86 Hz for 50.8626 Hz), which must match it
+    within 0.1 %. With one frame, the reader uses
     the value that the file states.
 
     Args:

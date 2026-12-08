@@ -1,38 +1,5 @@
 """Pixel breaths: the start, end of inspiration and end of each breath in each pixel.
 
-Each pixel of an EIT image has its own impedance waveform. Its breaths are
-close in time to the breaths of a global (or regional) impedance waveform,
-but can start and end a little earlier or later. ``find_pixel_breaths``
-finds the breaths of each pixel from the global breaths:
-
-1. The mean TIV of each pixel over the global breaths gives the sign of the
-   pixel. A pixel with a negative mean TIV has an impedance that goes down
-   during inspiration.
-2. The search windows lie between the ends of inspiration
-   (``extremum_time``) of two neighbouring global breaths. The start of a
-   pixel breath is the lowest impedance in a window, the end is the start
-   of the next pixel breath, and the end of inspiration is the highest
-   impedance between start and end.
-3. The phase correction mode sets what happens to pixels that are out of
-   phase with the global waveform:
-
-   - ``"negative amplitude"`` (default): a pixel with a negative mean TIV
-     is turned upside down. Its start is the highest impedance in a window,
-     and its end of inspiration the lowest.
-   - ``"phase shift"``: every pixel keeps a positive TIV. The lag of the
-     peak of the cross-correlation between the pixel and the global
-     waveform that is nearest to zero, within one mean breath duration,
-     moves the search windows.
-   - ``"none"`` or None: no correction. This can give very short or very
-     long pixel breaths.
-
-The first and the last global breath never have pixel breaths, because a
-pixel breath needs the global breath before it and after it. A pixel breath
-is left out when its start is not before its end of inspiration, its end of
-inspiration not before its end, or one of its two search windows falls
-partly outside the data. When more than 25 % of the breaths of a pixel are
-left out, the pixel has no breaths at all.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -183,6 +150,38 @@ def find_pixel_breaths(
 ) -> PixelBreaths:
     """Return the breaths of each pixel of the EIT pixel impedance.
 
+    Each pixel has its own impedance waveform. Its breaths are close in time to
+    the global breaths, but can start and end a little earlier or later. The
+    breaths of each pixel are found from the global breaths:
+
+    1. The mean TIV of each pixel over the global breaths gives the sign of the
+       pixel. A pixel with a negative mean TIV has an impedance that goes down
+       during inspiration.
+    2. The search windows lie between the ends of inspiration
+       (``extremum_time``) of two neighbouring global breaths. The start of a
+       pixel breath is the lowest impedance in a window, the end is the start
+       of the next pixel breath, and the end of inspiration is the highest
+       impedance between start and end.
+    3. The phase correction mode sets what happens to pixels that are out of
+       phase with the global waveform:
+
+       - ``"negative amplitude"`` (default): a pixel with a negative mean TIV
+         is turned upside down. Its start is the highest impedance in a window,
+         and its end of inspiration the lowest.
+       - ``"phase shift"``: every pixel keeps a positive TIV. The lag of the
+         peak of the cross-correlation between the pixel and the global
+         waveform that is nearest to zero, within one mean breath duration,
+         moves the search windows.
+       - ``"none"`` or None: no correction. This can give very short or very
+         long pixel breaths.
+
+    The first and the last global breath never have pixel breaths, because a
+    pixel breath needs the global breath before it and after it. A pixel breath
+    is left out when its start is not before its end of inspiration, its end of
+    inspiration not before its end, or one of its two search windows falls
+    partly outside the data. When more than 25 % of the breaths of a pixel are
+    left out, the pixel has no breaths at all.
+
     Args:
         pixels (Signal): Pixel impedance, values with shape (time, row, column),
             with time in seconds. Its ``category`` must be None or an
@@ -199,8 +198,8 @@ def find_pixel_breaths(
             sample at or after it. An ``extremum_time`` outside the time
             axis of ``pixels`` gives no search window.
         phase_correction_mode (PhaseCorrectionMode): ``"negative
-            amplitude"``, ``"phase shift"``, ``"none"`` or None (see the
-            module text).
+            amplitude"``, ``"phase shift"``, ``"none"`` or None (see
+            above).
         name (str): Name of the result.
         sign_breaths (Sequence[BreathEvent] | None): The breaths for the
             mean TIV that gives the sign of each pixel. None uses

@@ -1,37 +1,5 @@
 """Estimate breathing rate and heart rate from EIT data.
 
-Both rates come from frequency spectra of the EIT data, made with Welch's
-method and a Hann window:
-
-- The breathing rate is the frequency with the most power in the spectrum of
-  the summed pixels, inside the breathing-rate range.
-- For the heart rate, the power spectrum of each pixel is normalized by
-  dividing it by its total power. The power spectrum of the sum of all pixels
-  is also normalized, and it is subtracted from the average normalized pixel
-  spectrum. The heart rate is the frequency with the most power in this
-  difference, inside the heart-rate range.
-
-The heart rate stands out in this difference because the heart signal is
-relatively strong in many pixels with a small breathing signal.
-
-By default, each rate is refined with a parabola through the highest point of
-the spectrum and its two neighbours. This gives a rate between two frequency
-steps of the spectrum.
-
-The pixels are changed to double precision (float64) before the spectra are
-made. The EIT readers give pixels in float64, and for these the sum of the
-pixels is the global impedance of ``m3resp.eit.processing.global_impedance``.
-
-Use at least 30 s of data for reliable rates. The rates are most reliable
-when the end-expiratory impedance is stable, the data is not filtered and
-both rates are steady. When a rate changes during the data, the result is
-usually near the average rate.
-
-Reference: J. J. Wisse, P. Somhorst, J. Behr, A. R. van Nieuw Amerongen,
-D. Gommers and A. H. Jonkman, "Improved filtering methods to suppress
-cardiovascular contamination in electrical impedance tomography recordings",
-Physiol. Meas. 45, 055010 (2024), https://doi.org/10.1088/1361-6579/ad46e3.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -190,9 +158,36 @@ def detect_rates(
 ) -> tuple[float, float]:
     """Return the breathing rate and the heart rate of the pixel impedance, in Hz.
 
-    Multiply by 60 to get breaths or beats per minute. The method is from
-    Wisse et al., Physiol. Meas. 45, 055010 (2024),
-    https://doi.org/10.1088/1361-6579/ad46e3. See the module docstring.
+    Multiply by 60 to get breaths or beats per minute. Both rates come from
+    frequency spectra of the pixel impedance, made with Welch's method and a
+    Hann window:
+
+    - The breathing rate is the frequency with the most power in the
+      spectrum of the summed pixels, inside the breathing-rate range.
+    - For the heart rate, the power spectrum of each pixel is divided by its
+      total power. The power spectrum of the sum of all pixels, divided by
+      its total power, is subtracted from the average of these pixel
+      spectra. The heart rate is the frequency with the most power in this
+      difference, inside the heart-rate range. The heart rate stands out in
+      this difference because the heart signal is relatively strong in many
+      pixels with a small breathing signal.
+
+    By default, each rate is refined with a parabola through the highest
+    point of the spectrum and its two neighbours. This gives a rate between
+    two frequency steps of the spectrum. The spectra are made in double
+    precision (float64), so for the pixels of the EIT readers the sum of the
+    pixels is the global impedance of ``global_impedance``.
+
+    Use at least 30 s of data for reliable rates. The rates are most reliable
+    when the end-expiratory impedance is stable, the data is not filtered
+    and both rates are steady. When a rate changes during the data, the
+    result is usually near the average rate.
+
+    Reference: J. J. Wisse, P. Somhorst, J. Behr, A. R. van Nieuw Amerongen,
+    D. Gommers and A. H. Jonkman, "Improved filtering methods to suppress
+    cardiovascular contamination in electrical impedance tomography
+    recordings", Physiol. Meas. 45, 055010 (2024),
+    https://doi.org/10.1088/1361-6579/ad46e3.
 
     Args:
         pixel_impedance (Signal): Pixel impedance, values with shape (frames,
