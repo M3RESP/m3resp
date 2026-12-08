@@ -237,11 +237,11 @@ def _add_history(target: M3Session, session: M3Session, number: int) -> None:
         entry.parameters = {**entry.parameters, WINDOW_KEY: number}
         target.processing_history.steps.append(entry)
     for provenance in session.provenance:
-        entry = copy.deepcopy(provenance)
-        entry.parameters = {**entry.parameters, WINDOW_KEY: number}
-        target.provenance.append(entry)
+        record = copy.deepcopy(provenance)
+        record.parameters = {**record.parameters, WINDOW_KEY: number}
+        target.provenance.append(record)
         if target.datamodel is not None:
-            target.datamodel.record_provenance(entry)
+            target.datamodel.record_provenance(record)
 
 
 def _labelled_copy(session: M3Session, number: int) -> dict[str, Any]:

@@ -1,7 +1,9 @@
 """Breathing rate and heart rate from EIT images, found by m3resp code.
 
-``detect_rates`` must give the numbers of eitprocessing 1.8.7: the golden
-files ``rates.npz`` and ``RateDetection.apply`` on the same images.
+``detect_rates`` must give the numbers of the golden files ``rates.npz`` and
+of eitprocessing 1.8.7 ``RateDetection.apply`` on the same images. m3resp
+makes the spectra in float64, so ``RateDetection.apply`` runs with its
+float32 step changed to float64 (eitprocessing issue 487).
 """
 
 from __future__ import annotations
@@ -9,14 +11,17 @@ from __future__ import annotations
 import json
 import os
 import warnings
+from unittest import mock
 
 import numpy as np
 import pytest
 from reference.eitprocessing._sentec import sentec_with_stated_frequency
+from scipy import signal
 
 from m3resp.core.exceptions import RateRangeEdgeWarning, ShortDataWarning
 from m3resp.data import Signal
 from m3resp.eit.io import read_eit_file
+from m3resp.eit.processing import global_impedance
 from m3resp.eit.processing.rate_detection import (
     DEFAULT_RATE_LIMITS,
     RateDetectionSettings,
@@ -102,12 +107,26 @@ def _upstream_rates(
     """eitprocessing ``RateDetection.apply`` on the same images."""
 
     pytest.importorskip("eitprocessing")
-    from eitprocessing.features.rate_detection import RateDetection
+    from eitprocessing.features import rate_detection as upstream
     from reference.eitprocessing._signals import as_eitprocessing
 
     subject_type = settings.pop("subject_type")
-    detector = RateDetection(subject_type, **settings)
-    return detector.apply(as_eitprocessing(signal), captures=captures)
+    detector = upstream.RateDetection(subject_type, **settings)
+    with mock.patch.object(upstream, "np", _NumpyInFloat64()):
+        return detector.apply(as_eitprocessing(signal), captures=captures)
+
+
+class _NumpyInFloat64:
+    """numpy, with ``float32`` read as ``float64``.
+
+    ``RateDetection.apply`` changes the pixels to ``np.float32``. With this
+    stand-in for its ``np``, the pixels stay in float64, as in m3resp.
+    """
+
+    float32 = np.float64
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(np, name)
 
 
 def _assert_same(actual: dict, expected: dict) -> None:
@@ -214,6 +233,33 @@ def test_settings_give_the_rates_of_eitprocessing(
         ),
     )
     assert actual == expected
+
+
+def test_spectrum_of_the_summed_pixels_is_the_spectrum_of_the_global_impedance() -> (
+    None
+):
+    """For float64 pixels, the summed pixels are the global impedance."""
+
+    pixels = _synthetic_pixels()
+    settings = RateDetectionSettings("adult", welch_window=20.0)
+    captures: dict = {}
+    detect_rates(pixels, settings=settings, captures=captures)
+
+    summed = global_impedance(pixels).values
+    segment_length = int(settings.welch_window * pixels.sample_frequency)
+    _, expected_power = signal.welch(
+        summed,
+        pixels.sample_frequency,
+        nperseg=segment_length,
+        noverlap=int(segment_length * settings.welch_overlap),
+        detrend="constant",
+        window=signal.windows.hann(segment_length, sym=False),
+    )
+    normalized_total_power = captures["normalized_total_power"]
+    assert normalized_total_power.dtype == np.float64
+    np.testing.assert_array_equal(
+        normalized_total_power, expected_power / np.sum(expected_power)
+    )
 
 
 def test_synthetic_rates_are_found() -> None:

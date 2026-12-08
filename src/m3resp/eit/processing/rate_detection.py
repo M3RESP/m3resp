@@ -18,11 +18,9 @@ By default, each rate is refined with a parabola through the highest point of
 the spectrum and its two neighbours. This gives a rate between two frequency
 steps of the spectrum.
 
-The pixels are converted to single precision (float32) before the spectra
-are made. On the three test files, double precision changes the rates by
-less than 1e-6 of their value. The sum of the pixels can differ a little from the global
-impedance of ``m3resp.eit.processing.global_impedance``, which is summed in
-double precision.
+The pixels are changed to double precision (float64) before the spectra are
+made. The EIT readers give pixels in float64, and for these the sum of the
+pixels is the global impedance of ``m3resp.eit.processing.global_impedance``.
 
 Use at least 30 s of data for reliable rates. The rates are most reliable
 when the end-expiratory impedance is stable, the data is not filtered and
@@ -59,6 +57,7 @@ Modified for M3RESP:
     - A rate at the edge of its range gives a warning also when the rate is
       not refined.
     - The rates are returned as Python floats.
+    - The spectra are made in double precision (float64).
     - Docstrings and warning texts are reworded.
 
 The original copyright and license notices are retained per Apache-2.0 §4.
@@ -226,7 +225,8 @@ def detect_rates(
     _check_eit_pixels(pixel_impedance)
     warn_for_uneven_time_axis(pixel_impedance.time, function="detect_rates")
     sample_frequency = float(cast(float, pixel_impedance.sample_frequency))
-    pixels = np.asarray(pixel_impedance.values).astype(np.float32)
+    # A copy, because the pixels outside the measured area become NaN below.
+    pixels = np.array(pixel_impedance.values, dtype=np.float64)
     summed_impedance = np.nansum(pixels, axis=(1, 2))
 
     segment_length = int(settings.welch_window * sample_frequency)
