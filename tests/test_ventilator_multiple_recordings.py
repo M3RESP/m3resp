@@ -73,7 +73,7 @@ def _eit_recording() -> object:
         )
 
     channels = (
-        waveform("global_impedance_(raw)", _wave(100.0), "a.u."),
+        waveform("global_impedance_raw", _wave(100.0), "a.u."),
         waveform("airway pressure", _wave(10.0), "mbar"),
         waveform("flow", _wave(5.0), "L/min"),
         waveform("volume", _wave(500.0), "mL"),

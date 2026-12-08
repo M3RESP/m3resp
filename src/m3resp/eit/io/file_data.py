@@ -18,7 +18,7 @@ class EITFileData:
     """The data of one EIT file, as read by a vendor reader.
 
     The keys of ``signals``, ``events`` and ``intervals`` are labels such
-    as ``"airway pressure"`` or ``"events_(draeger)"``.
+    as ``"airway pressure"`` or ``"events_draeger"``.
 
     Attributes:
         vendor (str): The device maker: ``"draeger"``, ``"sentec"`` or

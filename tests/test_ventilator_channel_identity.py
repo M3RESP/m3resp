@@ -55,6 +55,9 @@ class TestLabelNormalization:
     def test_vendor_tags_are_stripped(self):
         assert normalize_channel_label("airway_pressure_(timpel)") == "airway pressure"
         assert normalize_channel_label("global_impedance_(raw)") == "global impedance"
+        assert normalize_channel_label("airway_pressure_timpel") == "airway pressure"
+        assert normalize_channel_label("flow_draeger") == "flow"
+        assert normalize_channel_label("timpel") == "timpel"
 
     def test_a_pod_tag_survives(self):
         # `(pod)` marks a physically separate transducer, so it must not be
@@ -380,7 +383,7 @@ class TestOriginDistinguishesDevices:
         )
         timpel = split_channels(
             _payload(
-                ["airway_pressure_(timpel)", "flow_(timpel)", "volume_(timpel)"],
+                ["airway_pressure_timpel", "flow_timpel", "volume_timpel"],
                 units=["cmH2O", "L/s", "L"],
             )
         )

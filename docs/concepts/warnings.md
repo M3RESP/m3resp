@@ -85,7 +85,7 @@ M3RespWarning
 | Class | When | What it means for the result |
 |---|---|---|
 | `DeviceFileWarning` | A device file has fewer frames than requested, unknown marker values, unknown column names, or EMG channels with different sample rates | The reader continues; the message says what it did with these values |
-| `TimingErrorWarning` | Frames of a Draeger file have a timing error | Their times are in the events `timing_errors_(draeger)`; leave these frames out if they matter |
+| `TimingErrorWarning` | Frames of a Draeger file have a timing error | Their times are in the events `timing_errors_draeger`; leave these frames out if they matter |
 | `TimeAxisWarning` | The time axis has gaps or uneven steps, or there is a pause between joined EIT files | Filters and rate estimates treat the samples as evenly spaced, so the result near these places can be wrong; cut the recording around them |
 | `MissingValueWarning` | The input has NaN or Inf values, a breath has no `extremum_time`, or a `PixelMask` is NaN everywhere | The result is NaN where the values are missing |
 | `OutsideDataWarning` | Breaths or time points lie partly outside the data or in a gap of the time axis | Their values are NaN |

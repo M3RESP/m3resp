@@ -35,7 +35,7 @@ class EITRecording:
     value per frame), ``events`` the marks of the device and ``intervals``
     the stretches of time that a custom loader gives (the vendor readers
     give none). The keys are the labels of the
-    file readers, for example ``"events_(draeger)"``.
+    file readers, for example ``"events_draeger"``.
     """
 
     paths: tuple[Path, ...]
@@ -128,15 +128,13 @@ class EITRecording:
         Signal.
 
         Returns:
-            Signal: The waveform, named ``"Global impedance (raw)"``.
+            Signal: The waveform, named ``"global_impedance_raw"``.
         """
 
         if self._image_sum is None or self._image_sum[0] is not self.pixel_impedance:
             from m3resp.eit.processing import global_impedance
 
-            summed = global_impedance(
-                self.pixel_impedance, name="Global impedance (raw)"
-            )
+            summed = global_impedance(self.pixel_impedance, name="global_impedance_raw")
             self._image_sum = (self.pixel_impedance, summed)
         return self._image_sum[1]
 

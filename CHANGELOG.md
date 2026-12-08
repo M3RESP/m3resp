@@ -41,6 +41,15 @@
 
 ## Unreleased
 
+### One naming style for signal names
+
+Signal names and the keys of loaded EIT data use one style: lower case, the words joined by `_`, and the processing label or the device maker at the end. Closes #185.
+
+- `global_impedance(...)` names its result `"global_impedance_<label>"`, for example `"global_impedance_mdn_filtered"`, and `EITRecording.raw_global_impedance` is `"global_impedance_raw"`. Before, the names were `"Global impedance (<label>)"` and `"Global impedance (raw)"`. The `eit_waveform` option of the synchronization plots is `"global_impedance_raw"`.
+- The Draeger and Timpel readers give their waveforms, marks and events without brackets: `"minvalues_draeger"`, `"maxvalues_draeger"`, `"events_draeger"`, `"timing_errors_draeger"`, `"airway_pressure_timpel"`, `"flow_timpel"`, `"volume_timpel"`, `"minvalues_timpel"`, `"maxvalues_timpel"` and `"qrscomplexes_timpel"`.
+- The ventilator channels of an EIT file are found with both forms: `normalize_channel_label` removes the device maker at the end of a label in brackets or as the last word.
+- `docs/developer/coding_guidelines.md` gives the rule, and also the `:<name>` ending for the name of a variant result.
+
 ### EIT rates in double precision
 
 `m3resp.eit.processing.detect_rates` and the step `eit.detect_rates` change the pixels to float64 before they make the spectra. For the float64 pixels of the EIT readers, the sum of the pixels is the global impedance. Before, the pixels were changed to float32. The rates change by less than 1e-6 of their value on the EIT test files, and the three captured spectra are float64. Closes #192.

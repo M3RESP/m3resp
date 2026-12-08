@@ -8,6 +8,7 @@ import warnings
 
 import numpy as np
 import pytest
+from reference.eitprocessing._file_data import _m3resp_key
 
 from m3resp.core.exceptions import DeviceFileWarning, TimingErrorWarning
 from m3resp.eit.io.draeger import TIMING_ERRORS_KEY, read_draeger
@@ -130,25 +131,25 @@ def _assert_same_as_upstream(ours, sequence) -> None:
     np.testing.assert_array_equal(ours.pixel_impedance.time, raw.time)
     np.testing.assert_array_equal(ours.pixel_impedance.values, raw.pixel_impedance)
     assert list(ours.signals) == [
-        label for label in sequence.continuous_data if label != RAW_SUM_KEY
+        _m3resp_key(label) for label in sequence.continuous_data if label != RAW_SUM_KEY
     ]
     raw_sum = sequence.continuous_data[RAW_SUM_KEY]
     _assert_is_the_sum_of_the_pixels(ours, raw_sum.values, raw_sum.time)
     for label, data in sequence.continuous_data.items():
         if label == RAW_SUM_KEY:
             continue
-        signal = ours.signals[label]
+        signal = ours.signals[_m3resp_key(label)]
         assert signal.unit == data.unit
         assert signal.values.dtype == np.asarray(data.values).dtype
         np.testing.assert_array_equal(signal.time, data.time)
         np.testing.assert_array_equal(signal.values, data.values)
     # The reference package has no timing error events.
     assert ours.events[TIMING_ERRORS_KEY].events == []
-    assert [key for key in ours.events if key != TIMING_ERRORS_KEY] == list(
-        sequence.sparse_data
-    )
+    assert [key for key in ours.events if key != TIMING_ERRORS_KEY] == [
+        _m3resp_key(label) for label in sequence.sparse_data
+    ]
     for label, data in sequence.sparse_data.items():
-        marks = ours.events[label]
+        marks = ours.events[_m3resp_key(label)]
         np.testing.assert_array_equal(
             [e.time for e in marks.events], _frame_times(data.time, raw.time)
         )
@@ -186,7 +187,7 @@ class TestGoldenFile:
             {key.split("/")[1] for key in golden if key.startswith("continuous/")}
         )
         assert sorted(ours.signals) == [
-            label for label in labels if label != RAW_SUM_KEY
+            _m3resp_key(label) for label in labels if label != RAW_SUM_KEY
         ]
         _assert_is_the_sum_of_the_pixels(
             ours,
@@ -196,7 +197,7 @@ class TestGoldenFile:
         for label in labels:
             if label == RAW_SUM_KEY:
                 continue
-            signal = ours.signals[label]
+            signal = ours.signals[_m3resp_key(label)]
             assert signal.unit == str(golden[f"continuous/{label}/unit"])
             np.testing.assert_array_equal(
                 signal.time, golden[f"continuous/{label}/time"]
@@ -209,10 +210,12 @@ class TestGoldenFile:
         labels = sorted(
             {key.split("/")[1] for key in golden if key.startswith("sparse/")}
         )
-        assert sorted(ours.events) == sorted([*labels, TIMING_ERRORS_KEY])
+        assert sorted(ours.events) == sorted(
+            [*(_m3resp_key(label) for label in labels), TIMING_ERRORS_KEY]
+        )
         assert ours.events[TIMING_ERRORS_KEY].events == []
         for label in labels:
-            marks = ours.events[label]
+            marks = ours.events[_m3resp_key(label)]
             np.testing.assert_array_equal(
                 [e.time for e in marks.events], golden[f"sparse/{label}/time"]
             )
@@ -250,7 +253,7 @@ class TestSameAsEitprocessing:
         _assert_same_as_upstream(ours, _upstream_load(path))
         assert np.all(np.diff(ours.pixel_impedance.time) > 0)
         assert np.isnan(ours.signals["airway pressure"].values[5])
-        assert [e.label for e in ours.events["events_(draeger)"].events] == [
+        assert [e.label for e in ours.events["events_draeger"].events] == [
             "event 1",
             "event 2",
             "event 3",
@@ -263,9 +266,9 @@ class TestSameAsEitprocessing:
 
         time = ours.pixel_impedance.time
         assert time[-1] > SECONDS_PER_DAY
-        events = ours.events["events_(draeger)"].events
-        minima = ours.events["minvalues_(draeger)"].events
-        maxima = ours.events["maxvalues_(draeger)"].events
+        events = ours.events["events_draeger"].events
+        minima = ours.events["minvalues_draeger"].events
+        maxima = ours.events["maxvalues_draeger"].events
         np.testing.assert_array_equal([e.time for e in events], time[[0, 10, 20]])
         np.testing.assert_array_equal([e.time for e in minima], time[0::3])
         np.testing.assert_array_equal([e.time for e in maxima], time[2::3])
@@ -333,7 +336,7 @@ class TestChecks:
         assert messages == [
             (
                 "3 frames in timing.bin have a timing error. Their times are in "
-                "the events 'timing_errors_(draeger)'."
+                "the events 'timing_errors_draeger'."
             )
         ]
         marks = ours.events[TIMING_ERRORS_KEY]
@@ -381,8 +384,8 @@ class TestChecks:
             "-3 (1 frame), 2 (2 frames)."
         )
         time = ours.pixel_impedance.time
-        minima = ours.events["minvalues_(draeger)"].events
-        maxima = ours.events["maxvalues_(draeger)"].events
+        minima = ours.events["minvalues_draeger"].events
+        maxima = ours.events["maxvalues_draeger"].events
         np.testing.assert_array_equal([e.time for e in minima], time[[0]])
         np.testing.assert_array_equal([e.time for e in maxima], time[[3, 8]])
 
@@ -393,8 +396,8 @@ class TestChecks:
             warnings.simplefilter("error")
             ours = read_draeger(path)
 
-        assert len(ours.events["minvalues_(draeger)"].events) == 10
-        assert len(ours.events["maxvalues_(draeger)"].events) == 10
+        assert len(ours.events["minvalues_draeger"].events) == 10
+        assert len(ours.events["maxvalues_draeger"].events) == 10
 
     def test_time_that_goes_back_raises(self, tmp_path):
         frames = [_frame(t, n_medibus=52) for t in (10.0, 10.05, 10.02)]
@@ -422,8 +425,8 @@ def test_signals_are_tagged():
 
 def test_breaths_from_the_draeger_marks():
     ours = read_draeger(DRAEGER_FILE)
-    minima = ours.events["minvalues_(draeger)"]
-    maxima = ours.events["maxvalues_(draeger)"]
+    minima = ours.events["minvalues_draeger"]
+    maxima = ours.events["maxvalues_draeger"]
 
     breaths = breaths_from_device_marks(
         minima, maxima, global_impedance(ours.pixel_impedance)

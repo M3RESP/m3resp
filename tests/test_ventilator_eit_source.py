@@ -67,8 +67,8 @@ def _draeger(**overrides) -> EITFileData:
     """A Draeger recording: global impedance and the three Medibus waveforms."""
 
     channels = {
-        "global_impedance_(raw)": _waveform(
-            "global_impedance_(raw)", _wave(100.0), unit="a.u."
+        "global_impedance_raw": _waveform(
+            "global_impedance_raw", _wave(100.0), unit="a.u."
         ),
         "airway pressure": _waveform("airway pressure", _wave(10.0), unit="mbar"),
         "flow": _waveform("flow", _wave(5.0), unit="L/min"),
@@ -80,10 +80,10 @@ def _draeger(**overrides) -> EITFileData:
 
 def _timpel() -> EITFileData:
     return _recording(
-        _waveform("global_impedance_(raw)", _wave(100.0), unit="a.u."),
-        _waveform("airway_pressure_(timpel)", _wave(10.0), unit="cmH2O"),
-        _waveform("flow_(timpel)", _wave(5.0), unit="L/s"),
-        _waveform("volume_(timpel)", _wave(0.5), unit="L"),
+        _waveform("global_impedance_raw", _wave(100.0), unit="a.u."),
+        _waveform("airway_pressure_timpel", _wave(10.0), unit="cmH2O"),
+        _waveform("flow_timpel", _wave(5.0), unit="L/s"),
+        _waveform("volume_timpel", _wave(0.5), unit="L"),
     )
 
 
@@ -96,17 +96,17 @@ class TestChannelResolution:
         }
 
     def test_resolves_timpel_names_through_the_vendor_tag(self):
-        # Timpel suffixes every label with `_(timpel)`; the same three
-        # quantities must land on the same canonical names as Draeger's.
+        # The Timpel reader ends every key with `_timpel`; the same three
+        # quantities get the same channel names as the Draeger ones.
         assert available_ventilator_channels(_timpel()) == {
-            "airway_pressure": "airway_pressure_(timpel)",
-            "flow": "flow_(timpel)",
-            "volume": "volume_(timpel)",
+            "airway_pressure": "airway_pressure_timpel",
+            "flow": "flow_timpel",
+            "volume": "volume_timpel",
         }
 
     def test_ignores_non_ventilator_channels(self):
         assert (
-            "global_impedance_(raw)"
+            "global_impedance_raw"
             not in available_ventilator_channels(_draeger()).values()
         )
 
@@ -138,7 +138,7 @@ class TestChannelResolution:
 
     def test_a_recording_without_ventilator_data_resolves_nothing(self):
         recording = _recording(
-            _waveform("global_impedance_(raw)", _wave(100.0), unit="a.u.")
+            _waveform("global_impedance_raw", _wave(100.0), unit="a.u.")
         )
         assert available_ventilator_channels(recording) == {}
 
@@ -157,9 +157,9 @@ class TestPayload:
     def test_carries_vendor_labels_and_units(self):
         metadata = ventilator_payload_from_eit(_timpel())["metadata"]
         assert metadata["labels"] == [
-            "airway_pressure_(timpel)",
-            "flow_(timpel)",
-            "volume_(timpel)",
+            "airway_pressure_timpel",
+            "flow_timpel",
+            "volume_timpel",
         ]
         assert metadata["units"] == ["cmH2O", "L/s", "L"]
 

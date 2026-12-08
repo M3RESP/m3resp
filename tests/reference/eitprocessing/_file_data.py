@@ -31,6 +31,42 @@ from m3resp.modalities.eit import EITRecording
 
 from ._shared import _lazy_import
 
+#: The words that eitprocessing puts in brackets at the end of a label, and
+#: m3resp joins with ``_``: ``"minvalues_(draeger)"`` is ``"minvalues_draeger"``.
+_LABEL_TAGS = ("draeger", "timpel", "raw", "mdn_filtered")
+
+
+def _m3resp_key(label: str) -> str:
+    """Return the m3resp key of an eitprocessing label.
+
+    Args:
+        label (str): The eitprocessing label, for example
+            ``"airway_pressure_(timpel)"``.
+
+    Returns:
+        str: The m3resp key, for example ``"airway_pressure_timpel"``.
+    """
+    for tag in _LABEL_TAGS:
+        if label.endswith(f"_({tag})"):
+            return f"{label[: -len(tag) - 3]}_{tag}"
+    return label
+
+
+def _upstream_key(key: str) -> str:
+    """Return the eitprocessing label of an m3resp key.
+
+    Args:
+        key (str): The m3resp key, for example ``"airway_pressure_timpel"``.
+
+    Returns:
+        str: The eitprocessing label, for example
+            ``"airway_pressure_(timpel)"``.
+    """
+    for tag in _LABEL_TAGS:
+        if key.endswith(f"_{tag}"):
+            return f"{key[: -len(tag) - 1]}_({tag})"
+    return key
+
 
 def sequence_to_file_data(sequence: Any) -> EITFileData | None:
     """Return the m3resp data of an eitprocessing ``Sequence``.
@@ -81,7 +117,7 @@ def sequence_to_file_data(sequence: Any) -> EITFileData | None:
     for key, data in getattr(sequence, "continuous_data", {}).items():
         is_global_impedance = key.startswith("global_impedance")
         description = getattr(data, "description", "")
-        signals[key] = Signal(
+        signals[_m3resp_key(key)] = Signal(
             values=data.values,
             time=data.time,
             sample_frequency=data.sample_frequency,
@@ -97,8 +133,8 @@ def sequence_to_file_data(sequence: Any) -> EITFileData | None:
     events = {}
     for key, data in getattr(sequence, "sparse_data", {}).items():
         values = None if data.values is None else list(data.values)
-        events[key] = EventData(
-            name=key,
+        events[_m3resp_key(key)] = EventData(
+            name=_m3resp_key(key),
             modality="eit",
             events=[
                 Event(
@@ -145,8 +181,8 @@ def sequence_to_file_data(sequence: Any) -> EITFileData | None:
             # eitprocessing cuts the intervals partly inside a window when
             # default_partial_inclusion is True, and drops them otherwise.
             metadata["partial"] = "cut" if data.default_partial_inclusion else "drop"
-        intervals[key] = IntervalData(
-            name=key,
+        intervals[_m3resp_key(key)] = IntervalData(
+            name=_m3resp_key(key),
             modality="eit",
             intervals=items,
             values=None
@@ -318,10 +354,12 @@ def file_data_to_sequence(
     for key, signal in file_data.signals.items():
         is_global_impedance = signal.channel == "global_impedance"
         data = ContinuousData(
-            label=key,
+            label=_upstream_key(key),
             name=signal.name,
             unit=signal.unit,
-            category=_UPSTREAM_CATEGORIES.get((vendor, key), key),
+            category=_UPSTREAM_CATEGORIES.get(
+                (vendor, _upstream_key(key)), _upstream_key(key)
+            ),
             description=signal.metadata.get("description", ""),
             derived_from=(
                 [eit_data] if is_global_impedance and vendor == "draeger" else []
@@ -344,8 +382,8 @@ def file_data_to_sequence(
             ]
         sparse.add(
             SparseData(
-                label=key,
-                name=marks.metadata.get("description", key),
+                label=_upstream_key(key),
+                name=marks.metadata.get("description", _upstream_key(key)),
                 unit=None,
                 category=marks.category,
                 derived_from=[eit_data],
@@ -359,8 +397,8 @@ def file_data_to_sequence(
         breath_events = cast("list[BreathEvent]", breaths.intervals)
         intervals.add(
             IntervalData(
-                label=key,
-                name=breaths.metadata.get("description", key),
+                label=_upstream_key(key),
+                name=breaths.metadata.get("description", _upstream_key(key)),
                 unit=None,
                 category=breaths.category,
                 intervals=[(b.start_time, b.end_time) for b in breath_events],
@@ -401,7 +439,7 @@ def _with_eitprocessing_extras(file_data: EITFileData) -> EITFileData:
     """
 
     vendor = file_data.vendor
-    key = "global_impedance_(raw)"
+    key = "global_impedance_raw"
     if vendor not in ("draeger", "timpel") or key in file_data.signals:
         return file_data
     pixels = file_data.pixel_impedance
@@ -428,16 +466,16 @@ def _with_eitprocessing_extras(file_data: EITFileData) -> EITFileData:
     events = {k: v for k, v in file_data.events.items() if k != TIMING_ERRORS_KEY}
     intervals = dict(file_data.intervals)
     if vendor == "timpel" and {
-        "minvalues_(timpel)",
-        "maxvalues_(timpel)",
+        "minvalues_timpel",
+        "maxvalues_timpel",
     } <= set(file_data.events):
         breaths = breaths_from_device_marks(
-            file_data.events["minvalues_(timpel)"],
-            file_data.events["maxvalues_(timpel)"],
+            file_data.events["minvalues_timpel"],
+            file_data.events["maxvalues_timpel"],
             summed,
         )
-        intervals["breaths_(timpel)"] = IntervalData(
-            name="breaths_(timpel)",
+        intervals["breaths_timpel"] = IntervalData(
+            name="breaths_timpel",
             modality="eit",
             intervals=list(breaths),
             category="breaths",

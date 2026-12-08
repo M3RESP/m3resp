@@ -73,10 +73,10 @@ class TestTimingErrorFlag:
 
     def test_no_flag_without_timing_error_data(self):
         minima = EventData(
-            name="minvalues_(timpel)", modality="eit", events=[], category="minvalue"
+            name="minvalues_timpel", modality="eit", events=[], category="minvalue"
         )
 
-        assert timing_error_flag({"minvalues_(timpel)": minima}) is None
+        assert timing_error_flag({"minvalues_timpel": minima}) is None
         assert timing_error_flag({}) is None
 
 

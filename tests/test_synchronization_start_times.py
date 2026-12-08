@@ -44,7 +44,7 @@ def _eit(
             channel="pixel_impedance",
         ),
         signals={
-            "global_impedance_(raw)": Signal(
+            "global_impedance_raw": Signal(
                 time=time,
                 values=np.zeros(n_samples),
                 name="global_impedance",
