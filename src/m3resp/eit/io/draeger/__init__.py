@@ -269,10 +269,11 @@ def read_draeger(
         ),
     }
 
-    medibus_signals = _convert_medibus_data(
+    medibus_signals, medibus_events = _convert_medibus_data(
         medibus_data, medibus_fields, time, sample_frequency, breaths
     )
     signals |= medibus_signals
+    eventdata |= medibus_events
 
     return EITFileData(
         vendor=VENDOR,
