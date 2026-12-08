@@ -174,7 +174,7 @@ def read_draeger(
     events: list[tuple[float, int, str]] = []
     min_indices: list[int] = []
     max_indices: list[int] = []
-    medibus_data = np.zeros((len(medibus_fields), n_frames), dtype=np.float32)
+    medibus_data = np.zeros((n_frames, len(medibus_fields)), dtype=np.float32)
 
     with (
         open(path, "rb") as fo,
@@ -426,7 +426,7 @@ def _read_frame(
 
     time[index] = frame_time
     pixel_impedance[index, :, :] = frame_pixel_impedance
-    medibus_data[:, index] = frame_medibus_data
+    medibus_data[index, :] = frame_medibus_data
 
     # The event marker number stays the same until the next event. A higher
     # number than in the frame before starts a new event.
