@@ -41,6 +41,12 @@
 
 ## Unreleased
 
+### EIT rates in double precision
+
+`m3resp.eit.processing.detect_rates` and the step `eit.detect_rates` change the pixels to float64 before they make the spectra. For the float64 pixels of the EIT readers, the sum of the pixels is the global impedance. Before, the pixels were changed to float32. The rates change by less than 1e-6 of their value on the EIT test files, and the three captured spectra are float64. Closes #192.
+
+- `scripts/make_eit_golden_files.py` runs the eitprocessing rate detection in float64, and `manifest.json` states this in `rate_detection_precision`. The golden files of the rates, the MDN filter, the global impedance, TIV and EELI, the pixel results and the lung space are made again. The reader, slicing and breath files have the same values.
+
 ### One rule for every slice
 
 Every slice of a recording or a signal keeps the samples with `start_time <= t < end_time`. The slice times can be on the clock of the recording or on the shared clock of the session. See the concept page "Slicing data to a time window". Refs #165.
