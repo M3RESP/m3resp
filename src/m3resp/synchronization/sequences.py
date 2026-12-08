@@ -81,6 +81,20 @@ class RecordingSequence:
     start_times: dict[str, float] = field(default_factory=dict)
     sync_methods: dict[str, str] = field(default_factory=dict)
 
+    def __hash__(self) -> int:
+        """Return a hash of all fields, with the start times and methods as sorted pairs."""
+
+        return hash(
+            (
+                self.name,
+                self.windows,
+                self.modalities,
+                self.clock,
+                tuple(sorted(self.start_times.items())),
+                tuple(sorted(self.sync_methods.items())),
+            )
+        )
+
     def __post_init__(self) -> None:
         name = str(self.name).strip()
         if not name:
