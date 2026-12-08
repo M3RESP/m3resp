@@ -12,7 +12,11 @@ from m3resp.data import ParameterResult, QualityFlag, Signal
 from m3resp.data.events import BreathEvent
 from m3resp.data.signals import ProcessingState
 
-from ._breaths import iter_ventilator_detections, normalize_ventilator_breath
+from ._breaths import (
+    RECORDING_KEY,
+    normalize_ventilator_breaths,
+    ventilator_recording_name,
+)
 from ._channels import CHANNEL_CATEGORIES
 from ._eit_source import DEFAULT_EIT_CHANNELS, ventilator_payload_from_eit
 from ._loaders import registered_ventilator_loader
@@ -174,14 +178,13 @@ class _CoreMixin:
             )
             sample_frequency = _sample_frequency(processed)
 
-        return [
-            normalize_ventilator_breath(
-                detection,
-                fs=sample_frequency,
-                width_seconds=breath_width_seconds,
-            )
-            for detection in iter_ventilator_detections(detections)
-        ]
+        return normalize_ventilator_breaths(
+            detections,
+            fs=sample_frequency,
+            width_seconds=breath_width_seconds,
+            time=processed.get("time") if isinstance(processed, dict) else None,
+            recording=ventilator_recording_name(processed),
+        )
 
     def to_signals(self, processed_ventilator: Any) -> list[Signal]:
         """Convert a preprocessed ventilator bundle into `Signal` objects.
@@ -189,7 +192,9 @@ class _CoreMixin:
         One signal per resolved channel per processing state. Preprocessing
         does not filter unless asked, so by default that is one ``"raw"``
         signal per channel; when a cutoff was requested the filtered version
-        is emitted alongside it as ``"processed"``. Each
+        is emitted alongside it as ``"processed"``. The time axis is the
+        reader's own time axis (``metadata["time"]``) when it gives one, and
+        ``index / fs`` otherwise. Each
         carries ``modality="ventilator"``, the channel's physical quantity in
         ``category``, its unique key in ``channel``, and the instrument it came
         from in ``source``.
@@ -213,6 +218,7 @@ class _CoreMixin:
             raise UnsupportedWorkflowError(msg)
 
         sample_frequency = float(processed_ventilator["fs"])
+        reader_time = processed_ventilator.get("time")
         units = processed_ventilator.get("units") or {}
         raw = processed_ventilator.get("raw") or {}
         filtered = processed_ventilator.get("filtered") or {}
@@ -224,6 +230,10 @@ class _CoreMixin:
         )
 
         specs = processed_ventilator.get("specs") or {}
+        # The name of the recording lets `SessionClock.signal_clock_shift` put
+        # the signal on the shared clock.
+        recording = ventilator_recording_name(processed_ventilator)
+        signal_metadata = {} if recording is None else {RECORDING_KEY: recording}
         # Every channel the recording actually yielded, not a fixed three, so
         # an esophageal or a second airway pressure reaches `session.signals`.
         keys = list(processed_ventilator.get("channels") or raw or filtered)
@@ -244,10 +254,15 @@ class _CoreMixin:
                 if values is None:
                     continue
                 values = np.asarray(values, dtype=float)
+                time = (
+                    np.asarray(reader_time, dtype=float)
+                    if reader_time is not None
+                    else np.arange(values.shape[0], dtype=float) / sample_frequency
+                )
                 signals.append(
                     Signal(
                         values=values,
-                        time=np.arange(values.shape[0], dtype=float) / sample_frequency,
+                        time=time,
                         sample_frequency=sample_frequency,
                         unit=units.get(key),
                         name=f"ventilator_{key}",
@@ -257,6 +272,7 @@ class _CoreMixin:
                         source=(spec.origin if spec is not None else None) or "m3resp",
                         processing_state=processing_state,
                         method=method if processing_state == "processed" else None,
+                        metadata=dict(signal_metadata),
                     )
                 )
         return signals

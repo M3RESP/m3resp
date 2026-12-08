@@ -15,7 +15,6 @@ from m3resp.core.exceptions import MissingModalityDataError
 from m3resp.data import Signal
 from m3resp.eit.io import EITFileData
 from m3resp.synchronization.raw_traces import raw_synchronization_traces
-from m3resp.synchronization.start_times import shared_clock_shift
 from m3resp.workflows.steps.eit.slicing import slice_recording
 
 FS = 20.0
@@ -78,7 +77,7 @@ def _session() -> M3Session:
 def test_slice_keeps_only_the_window():
     session = _session()
 
-    summary = session.slice_eit(2.0, 5.0)
+    summary = session.slice_eit(start_time=FIRST_TIME + 2.0, end_time=FIRST_TIME + 5.0)
 
     recording = session.eit
     assert recording.pixel_impedance.values.shape == (60, 32, 32)
@@ -87,8 +86,11 @@ def test_slice_keeps_only_the_window():
     assert len(recording.raw_global_impedance.time) == 60
     assert len(recording.signals["airway pressure"].values) == 60
     assert summary == {
-        "start_seconds": 2.0,
-        "end_seconds": 5.0,
+        "start_time": FIRST_TIME + 2.0,
+        "end_time": FIRST_TIME + 5.0,
+        "clock": "own",
+        "end_inclusive": False,
+        "partial": None,
         "removed_frames_start": 40,
         "removed_frames_end": 100,
         "kept_frames": 60,
@@ -101,7 +103,7 @@ def test_slice_keeps_only_the_window():
 def test_without_an_end_the_rest_of_the_recording_is_kept():
     session = _session()
 
-    session.slice_eit(8.0)
+    session.slice_eit(start_time=FIRST_TIME + 8.0)
 
     assert session.eit.pixel_impedance.values.shape[0] == 40
     assert session.eit.pixel_impedance.time[-1] == pytest.approx(FIRST_TIME + 9.95)
@@ -112,19 +114,19 @@ def test_the_eit_stays_lined_up_with_the_other_recordings():
     # later by the part cut off, so an EIT breath lands on the same place on
     # the shared clock before and after slicing.
     session = _session()
-    shift_before = shared_clock_shift(session, "eit")
+    shift_before = session.clock.shared_clock_shift("eit")
 
-    session.slice_eit(2.0, 5.0)
+    session.slice_eit(start_time=FIRST_TIME + 2.0, end_time=FIRST_TIME + 5.0)
 
-    assert session.start_times["eit"] == pytest.approx(2.0)
-    assert shared_clock_shift(session, "eit") == pytest.approx(shift_before)
+    assert session.clock.start_times["eit"] == pytest.approx(2.0)
+    assert session.clock.shared_clock_shift("eit") == pytest.approx(shift_before)
 
 
 def test_a_ventilator_from_the_same_eit_file_is_cut_at_the_same_frames():
     session = _session()
     session.load_ventilator("study.bin", source="eit")
 
-    summary = session.slice_eit(2.0, 5.0)
+    summary = session.slice_eit(start_time=FIRST_TIME + 2.0, end_time=FIRST_TIME + 5.0)
 
     payload = session.ventilator.data
     assert payload["array"].shape == (3, 60)
@@ -143,7 +145,7 @@ def test_frames_are_chosen_by_their_time_stamps():
     uneven[40] += 0.01  # frame 40 now lies just after 2.0 s + 0.01 s
 
     session.eit.pixel_impedance.time = uneven
-    session.slice_eit(2.005)
+    session.slice_eit(start_time=FIRST_TIME + 2.005)
 
     assert session.eit.pixel_impedance.values[0, 0, 0] == 40.0
 
@@ -153,20 +155,43 @@ def test_slice_must_run_before_preprocessing():
     session.processed_variants["eit"]["default"] = {}
 
     with pytest.raises(ValueError, match="before preprocess_eit"):
-        session.slice_eit(2.0, 5.0)
+        session.slice_eit(start_time=FIRST_TIME + 2.0, end_time=FIRST_TIME + 5.0)
 
 
-@pytest.mark.parametrize(("start", "end"), [(-1.0, 5.0), (5.0, 2.0), (2.0, 11.0)])
-def test_a_window_outside_the_recording_is_refused(start, end):
+@pytest.mark.parametrize(
+    ("start", "end"),
+    [(FIRST_TIME + 5.0, FIRST_TIME + 2.0), (FIRST_TIME + 11.0, FIRST_TIME + 12.0)],
+)
+def test_a_window_without_frames_is_refused(start, end):
     session = _session()
 
-    with pytest.raises(ValueError, match="slice_eit"):
-        session.slice_eit(start, end)
+    with pytest.raises(ValueError, match="Cutting the EIT recording"):
+        session.slice_eit(start_time=start, end_time=end)
+
+
+def test_seconds_from_the_first_frame_find_no_frame_in_a_draeger_file():
+    """The times are the frame times of the file, here the time of day."""
+
+    session = _session()
+
+    with pytest.raises(ValueError, match="run from 36528.500 s to 36538.450 s"):
+        session.slice_eit(start_time=2.0, end_time=5.0)
+
+
+def test_shared_clock_times_are_converted_to_the_eit_clock():
+    session = _session()
+    # The first frame is at 100 s on the shared clock.
+    session.clock.start_times["eit"] = 100.0
+
+    summary = session.slice_eit(start_time=102.0, end_time=105.0, clock="shared")
+
+    assert summary["kept_frames"] == 60
+    assert session.eit.pixel_impedance.time[0] == pytest.approx(FIRST_TIME + 2.0)
 
 
 def test_slice_needs_a_loaded_recording():
     with pytest.raises(MissingModalityDataError):
-        M3Session().slice_eit(1.0)
+        M3Session().slice_eit(start_time=FIRST_TIME + 1.0)
 
 
 def test_the_image_sum_is_computed_once_and_follows_a_slice():
@@ -179,7 +204,7 @@ def test_the_image_sum_is_computed_once_and_follows_a_slice():
     np.testing.assert_array_equal(
         summed.values, np.nansum(recording.pixel_impedance.values, axis=(1, 2))
     )
-    session.slice_eit(2.0, 5.0)
+    session.slice_eit(start_time=FIRST_TIME + 2.0, end_time=FIRST_TIME + 5.0)
     assert recording.raw_global_impedance is not summed
     assert len(recording.raw_global_impedance.values) == 60
     assert recording.raw_global_impedance.values[0] == 40.0 * 32 * 32
@@ -188,14 +213,16 @@ def test_the_image_sum_is_computed_once_and_follows_a_slice():
 def test_the_raw_sync_trace_has_the_eitprocessing_label():
     traces = raw_synchronization_traces(_session(), "eit")
 
-    assert traces["eit"]["ylabel"] == "global_impedance_(raw)"
+    assert traces["eit"]["ylabel"] == "global_impedance_raw"
     assert len(traces["eit"]["values"]) == N_FRAMES
 
 
 def test_step_delegates_to_the_session():
     session = _session()
 
-    result = slice_recording(session, start_seconds=2.0, end_seconds=5.0)
+    result = slice_recording(
+        session, start_time=FIRST_TIME + 2.0, end_time=FIRST_TIME + 5.0
+    )
 
     assert result["eit_slice"] == session.parameters["eit_slice"]
 
@@ -211,7 +238,7 @@ def test_steps_after_the_slice_step_read_the_cut_recording(tmp_path):
             {"uses": "eit.load_custom", "with": {"file_path": "study.bin"}},
             {
                 "uses": "eit.slice_recording",
-                "with": {"start_seconds": 2.0, "end_seconds": 5.0},
+                "with": {"start_time": FIRST_TIME + 2.0, "end_time": FIRST_TIME + 5.0},
             },
             {"uses": "eit.global_impedance", "in": {"signal": "raw_eit"}},
         ],
@@ -229,8 +256,5 @@ def test_steps_after_the_slice_step_read_the_cut_recording(tmp_path):
         for signal in session.signals.items
         if signal.modality == "eit" and signal.processing_state == "raw"
     ]
-    assert sorted(signal.channel for signal in raw_signals) == [
-        "global_impedance",
-        "pixel_impedance",
-    ]
+    assert [signal.channel for signal in raw_signals] == ["pixel_impedance"]
     assert all(len(signal.values) == 60 for signal in raw_signals)

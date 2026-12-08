@@ -45,6 +45,10 @@ from .shared import (
     _require_integer_valued_sample_frequency,
 )
 
+#: Length of the moving window of the noise estimate of `wavelet_denoise_ecg`,
+#: in seconds.
+WAVELET_NOISE_WINDOW_SECONDS = 15.0
+
 _GATE_FILL_ZEROS = 0
 _GATE_FILL_INTERP = 1
 _GATE_FILL_PRIOR_MEAN = 2
@@ -224,6 +228,9 @@ def detect_ecg_peaks(
     peak_width_samples: int | None = None,
     peak_distance_samples: int | None = None,
     apply_bandpass_filter: bool = True,
+    bandpass_high_pass_hz: float = 1.0,
+    bandpass_low_pass_hz: float | None = None,
+    bandpass_order: int = 3,
 ) -> np.ndarray:
     """Detect ECG peak sample indices in `signal`.
 
@@ -236,8 +243,14 @@ def detect_ecg_peaks(
         peak_width_samples (int, optional): ECG peaks width threshold in samples.
         peak_distance_samples (int, optional): Minimum time between ECG peaks,
             in samples.
-        apply_bandpass_filter (bool): Bandpass filter the ecg_raw between 1-500 Hz
-            before peak detection.
+        apply_bandpass_filter (bool): Bandpass filter the ecg_raw before peak
+            detection.
+        bandpass_high_pass_hz (float): Lower cutoff of that band-pass filter,
+            in Hz.
+        bandpass_low_pass_hz (float, optional): Upper cutoff of that band-pass
+            filter, in Hz. None uses the smaller of 500 Hz and 95 % of the
+            Nyquist frequency.
+        bandpass_order (int): Order of that Butterworth band-pass filter.
 
     Returns:
         numpy.ndarray: ECG peak indices.
@@ -254,10 +267,17 @@ def detect_ecg_peaks(
         peak_distance_samples = fs // 3
 
     if apply_bandpass_filter:
-        lp_cutoff = min([500, 0.95 * fs / 2])
-        cutoff_frequencies = (1, lp_cutoff)
+        lp_cutoff = (
+            min([500, 0.95 * fs / 2])
+            if bandpass_low_pass_hz is None
+            else bandpass_low_pass_hz
+        )
+        cutoff_frequencies = (bandpass_high_pass_hz, lp_cutoff)
         _signal = bandpass_filter(
-            _signal, cutoff_frequency=cutoff_frequencies, sample_frequency=fs
+            _signal,
+            cutoff_frequency=cutoff_frequencies,
+            sample_frequency=fs,
+            order=bandpass_order,
         )
 
     _signal_rms = rolling_rms(_signal, window_length=fs // 200)
@@ -539,7 +559,7 @@ def wavelet_denoise_ecg(
     coeffs_gated[:, gate_bool_array == 1] = np.nan
 
     # Custom threshold coefficients
-    window_length = 15 * fs
+    window_length = int(WAVELET_NOISE_WINDOW_SECONDS * fs)
     std_estimate = estimate_noise(coeffs_gated[:-1], window_length=window_length)
 
     thresholds = np.zeros_like(swc)

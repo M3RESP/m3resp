@@ -1,10 +1,10 @@
 """Join the data of EIT files recorded one after the other into one recording.
 
 Two files can be joined when they come from the same kind of device and hold
-the same kinds of data: the same vendor, sample frequency and image size, and
-the same waveforms, marks and breaths with the same units and categories. The
-second file must start after the first one ends. A pause between the files
-stays in the time axis and gives a warning.
+the same kinds of data: the same vendor, sample frequency (within 0.1 %) and
+image size, and the same waveforms, marks and breaths with the same units and
+categories. The second file must start after the first one ends. A pause
+between the files stays in the time axis and gives a warning.
 
 ---------------------------------------------------------------------------
 Provenance
@@ -32,7 +32,8 @@ Modified for M3RESP:
       for the breaths.
     - The check compares vendor, sample frequency, image size, the keys of
       each group, and the unit, category and sample frequency of each item.
-      A failed check raises ValueError.
+      A failed check raises ValueError. Two sample frequencies are the same
+      when they differ by at most 0.1 %.
     - The order check and the gap warning before the join are m3resp's own.
     - Docstrings and messages are reworded.
 
@@ -52,8 +53,10 @@ from typing import Any
 
 import numpy as np
 
+from m3resp.core.exceptions import TimeAxisWarning
 from m3resp.data.event_data import EventData, IntervalData
 from m3resp.data.signals import Signal
+from m3resp.data.time_axis import STEP_TOLERANCE
 from m3resp.eit.io.file_data import EITFileData
 
 #: A pause between two files longer than this many frame intervals is
@@ -78,7 +81,7 @@ def join_eit_file_data(files: Sequence[EITFileData]) -> EITFileData:
             it ends, or two files hold different kinds of data.
 
     Warns:
-        UserWarning: If there is a pause between two files.
+        TimeAxisWarning: If there is a pause between two files.
     """
     if not files:
         raise ValueError("Give at least one EIT file to join.")
@@ -108,7 +111,7 @@ def check_file_order(files: Sequence[EITFileData]) -> None:
             it (files out of order, or overlapping).
 
     Warns:
-        UserWarning: If the pause between two files is longer than half a
+        TimeAxisWarning: If the pause between two files is longer than half a
             frame interval.
     """
     for before, after in itertools.pairwise(files):
@@ -132,7 +135,7 @@ def check_file_order(files: Sequence[EITFileData]) -> None:
                 f"There is a gap of {gap:.3f} s between EIT files "
                 f"{before_path!r} and {after_path!r}. The time axis keeps the "
                 "gap; filters and breath detection run across it.",
-                UserWarning,
+                TimeAxisWarning,
                 stacklevel=3,
             )
 
@@ -154,7 +157,7 @@ def _difference(first: EITFileData, second: EITFileData) -> str | None:
 
     if first.vendor != second.vendor:
         return f"vendor {first.vendor!r} and {second.vendor!r}"
-    if first.sample_frequency != second.sample_frequency:
+    if not _same_frequency(first.sample_frequency, second.sample_frequency):
         return (
             f"sample frequency {first.sample_frequency} Hz and "
             f"{second.sample_frequency} Hz"
@@ -170,13 +173,33 @@ def _difference(first: EITFileData, second: EITFileData) -> str | None:
             return f"{group} {sorted(first_items)} and {sorted(second_items)}"
         for key, item in first_items.items():
             other = second_items[key]
-            for field in ("unit", "category", "sample_frequency"):
+            if not _same_frequency(
+                getattr(item, "sample_frequency", None),
+                getattr(other, "sample_frequency", None),
+            ):
+                return (
+                    f"sample_frequency of {key!r}: {item.sample_frequency!r} "
+                    f"and {other.sample_frequency!r}"
+                )
+            for field in ("unit", "category"):
                 if getattr(item, field, None) != getattr(other, field, None):
                     return (
                         f"{field} of {key!r}: {getattr(item, field, None)!r} and "
                         f"{getattr(other, field, None)!r}"
                     )
     return None
+
+
+def _same_frequency(first: float | None, second: float | None) -> bool:
+    """True when two sample frequencies differ by at most ``STEP_TOLERANCE``.
+
+    The readers estimate the sample frequency of each file from its frame
+    times, so two files of one device can differ in the last digit.
+    """
+
+    if first is None or second is None:
+        return first is second
+    return abs(first - second) <= STEP_TOLERANCE * max(first, second)
 
 
 def _join_two(first: EITFileData, second: EITFileData) -> EITFileData:

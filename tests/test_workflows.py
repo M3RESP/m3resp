@@ -28,7 +28,7 @@ def _temp_steps():
     created: list[str] = []
 
     @register_step("t.make", writes=("a",))
-    def _make(*, value: Any) -> dict[str, Any]:
+    def _make(*, value: float) -> dict[str, Any]:
         return {"a": value}
 
     @register_step("t.double", reads={"x": "a"}, writes=("result",))
@@ -43,7 +43,7 @@ def _temp_steps():
     def _no_output() -> None:
         return None
 
-    @register_step("t.falsy_output", writes=())
+    @register_step("t.falsy_output", writes=(), parameters=())
     def _falsy_output(*, value: Any) -> Any:
         return value
 
@@ -195,7 +195,7 @@ def test_public_api_exposes_engine_and_steps():
         "eit.load",
         "eit.detect_breaths",
         "emg.preprocess",
-        "metric.interval_cv",
+        "metric.interval_durations",
         "sync.apply_estimated_offset",
     } <= (set(steps))
 
@@ -369,7 +369,7 @@ _ROTARC_SPEC: dict[str, Any] = {
             "with": {"min_duration_s": 0.5},
         },
         {"uses": "eit.normalize_breaths"},
-        {"uses": "metric.interval_cv", "in": {"intervals": "breath_intervals"}},
+        {"uses": "metric.interval_durations", "in": {"intervals": "breath_intervals"}},
     ],
 }
 
@@ -417,7 +417,10 @@ def test_rotarc_full_selection_spec_has_one_slice():
                 "with": {"min_duration_s": 0.5},
             },
             {"uses": "eit.normalize_breaths"},
-            {"uses": "metric.interval_cv", "in": {"intervals": "breath_intervals"}},
+            {
+                "uses": "metric.interval_durations",
+                "in": {"intervals": "breath_intervals"},
+            },
         ],
     }
     slice_steps = [s for s in spec["steps"] if s["uses"] == "eit.slice"]

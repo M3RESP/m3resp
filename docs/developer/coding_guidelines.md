@@ -70,7 +70,9 @@ For example, `window_integral(...)` in `m3resp.processing.metrics` calculates th
 
 ## Default names of results
 
-A function that makes a new `Signal` has the argument `name`. With `name=None`, the function makes the name from its input. For example, `global_impedance(pixels)` gives `"Global impedance (mdn_filtered)"` for pixel impedance with `metadata["label"]` `"mdn_filtered"`, and `regional_impedance(pixel impedance, mask=ventral)` gives `"ventral_impedance"`. Give `name` only when the result needs another name.
+A function that makes a new `Signal` has the argument `name`. With `name=None`, the function makes the name from its input. For example, `global_impedance(pixels)` gives `"global_impedance_mdn_filtered"` for pixel impedance with `metadata["label"]` `"mdn_filtered"`, and `regional_impedance(pixel impedance, mask=ventral)` gives `"ventral_impedance"`. Give `name` only when the result needs another name.
+
+Names of signals and keys of loaded data are in lower case, with the words joined by `_` and the processing label or the device maker at the end: `"global_impedance_raw"`, `"airway_pressure_timpel"`, `"minvalues_draeger"`. A result of a named variant or recording gets `:<name>` at the end, for example `"eit_breaths:strict"` or `"<channel>_moving_baseline:strict"`.
 
 ## Two arguments for one value
 
@@ -84,11 +86,19 @@ With a default other than `None`, the function cannot tell if the caller set the
 
 ## Checks of argument values
 
-The workflow checks the type and the limits of each step setting before the step runs, so the GUI gives a clear message for a wrong value. A function trusts its type hints. It checks only the values that would otherwise give a wrong result or an unclear error, for example a negative `first_frame` or a `max_frames` below 1 in `read_eit_file(...)`.
+The workflow checks the type and the limits of each step setting before the step runs, so the GUI gives a clear message for a wrong value. A function trusts its type hints. It checks only the values that would otherwise give a wrong result or an unclear error, for example a negative `first_frame` or a `max_n_frames` below 1 in `read_eit_file(...)`.
 
 ## Settings of a workflow step
 
-Write the inputs, outputs and parameters of a step in its `@register_step(...)` decorator, so a reader finds them in one place. Use a constant only for a block that two or more steps share, and name these steps in a comment above it. For example, `_PIXEL_INPUTS` in `m3resp.workflows.steps.eit.pixel` holds the inputs of both `eit.pixel_tiv` and `eit.pixel_eeli`, so the two steps read the same inputs.
+Write the inputs and outputs of a step in its `@register_step(...)` decorator, so a reader finds them in one place. Leave out `writes`: the registry takes the names from `output_artifacts`. Use a constant only for a block that two or more steps share, and name these steps in a comment above it. For example, `_PIXEL_INPUTS` in `m3resp.workflows.steps.eit.pixel` holds the inputs of both `eit.pixel_tiv` and `eit.pixel_eeli`, so the two steps read the same inputs.
+
+Write each setting once, in the step function:
+
+- The argument gives the name, the default and the type. Use a `Literal` for a setting with fixed values, or a type name such as `TivMethod` that the processing code also uses.
+- A `Setting` marker on the type gives the unit, the limits, the path kind and the "advanced" flag, for example `window_seconds: Annotated[float, Setting(unit="s", minimum=0)] = 7.5`.
+- The `Args:` entry of the argument in the docstring is the description that the GUI shows. Write it for the user of the GUI.
+
+`tests/snapshots/step_registry.json` holds the description of every built-in step. When you change a setting on purpose, write the file again with `python tests/test_step_registry_snapshot.py` and check what changed in the file.
 
 ## Module docstrings
 

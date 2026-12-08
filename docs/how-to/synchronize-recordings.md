@@ -20,7 +20,7 @@ session.synchronize_raw_modalities(
 - A single number for `offset_seconds` is the start time of the EMG.
 - A second call replaces the start times. It does not add to them.
 
-M3Resp stores the start times in `session.start_times`. Each recording keeps all its samples and its own clock.
+M3Resp stores the start times in `session.clock.start_times`. Each recording keeps all its samples and its own clock.
 
 ## Synchronize ventilator data
 
@@ -43,7 +43,7 @@ If one trigger started all devices, the recordings need no start times. Call `sk
 session.skip_synchronization()
 ```
 
-M3Resp then stores `"none"` for each recording in `session.sync_methods`. `link_breaths` gives a warning for a recording with no synchronization record, so this call also stops that warning.
+M3Resp then stores `"none"` for each recording in `session.clock.sync_methods`. `link_breaths` gives a warning for a recording with no synchronization record, so this call also stops that warning.
 
 ## Shift the breaths after detection
 
@@ -59,7 +59,7 @@ M3Resp stores the shifted breaths in `session.processed["synchronized"]`. `link_
 
 | Call | What it changes | When |
 |---|---|---|
-| `synchronize_raw_modalities` | It stores the start time of each recording in `session.start_times` | Before the processing |
+| `synchronize_raw_modalities` | It stores the start time of each recording in `session.clock.start_times` | Before the processing |
 | `synchronize_multimodal_breaths` | It shifts the detected breaths by an extra offset | After the breath detection, only if the offset changed |
 | `link_breaths` | Nothing. It puts the breaths that belong together into a {term}`linked breath` | Last |
 

@@ -4,16 +4,15 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import replace
-from typing import Any
+from typing import Annotated, Any, Literal
 
 from m3resp.core.session import M3Session
 from m3resp.data import Signal
-from m3resp.workflows.registry import (
-    StepArtifact,
-    StepParameter,
-    register_step,
-)
+from m3resp.synchronization.sequences import RecordingSequence
+from m3resp.workflows.registry import StepArtifact, register_step
+from m3resp.workflows.step_settings import Setting
 
+from .._sequence import SEQUENCE_INPUT, cut_to_sequence
 from ._shared import (
     _SESSION_ARTIFACT,
     _step_provenance,
@@ -21,146 +20,86 @@ from ._shared import (
 
 # The outputs of eit.load, eit.load_custom and eit.slice_recording. The three
 # steps give the same names, so the next steps work after each of them.
-_LOAD_WRITES = (
-    "raw_eit",
-    "raw_global_impedance",
-)
+_LOAD_WRITES = ("raw_eit",)
 
 _LOAD_SESSION_WRITES = (
     "session.raw.eit",
     "session.signals",
     # A new recording is not synchronized: its start time is cleared.
-    "session.start_times",
-    "session.sync_methods",
+    "session.clock",
 )
 
 _LOAD_OUTPUTS = (
     StepArtifact(
         name="raw_eit",
         artifact_type="eit_pixel_signal",
+        quantity="impedance",
         description="Raw pixel impedance as a Signal with values of shape (frames, rows, columns).",
-    ),
-    StepArtifact(
-        name="raw_global_impedance",
-        artifact_type="eit_impedance_waveform",
-        description=(
-            "Raw global impedance as a Signal: the waveform of the file "
-            "(Draeger, Timpel), or the sum of all pixels of each raw image "
-            "(Sentec)."
-        ),
     ),
 )
 
 
 @register_step(
     "eit.load",
-    reads={"session": "session"},
-    writes=_LOAD_WRITES,
+    reads={"session": "session", "sequence": "sequence"},
+    optional_reads=("sequence",),
     summary="Load an EIT recording into the session.",
-    description="Load a Draeger, Sentec or Timpel EIT recording file and give the raw pixel impedance and the raw global impedance as Signals.",
+    description="Load a Draeger, Sentec or Timpel EIT recording file and give the raw pixel impedance as a Signal.",
     category="loading",
     modality="eit",
     session_writes=_LOAD_SESSION_WRITES,
-    input_artifacts=(_SESSION_ARTIFACT,),
-    parameters=(
-        StepParameter(
-            name="file_path",
-            value_type="path",
-            required=True,
-            path_kind="file",
-            allow_list=True,
-            description=(
-                "EIT recording file to load, or a list of files recorded one "
-                "after the other, which are joined into one recording in the "
-                "given order. A pause between two files stays in the time "
-                "axis and gives a warning."
-            ),
-        ),
-        StepParameter(
-            name="vendor",
-            value_type="choice",
-            required=True,
-            choices=("draeger", "sentec", "timpel"),
-            description="Device maker of the recording. For other files, use 'eit.load_custom'.",
-        ),
-        StepParameter(
-            name="sample_frequency",
-            value_type="number",
-            required=False,
-            default=None,
-            unit="Hz",
-            minimum=0,
-            description=(
-                "Sampling rate of the recording. Left unset, Draeger files are "
-                "read from the file itself, Timpel assumes 50 Hz and Sentec "
-                "50.2 Hz. Setting it on a Draeger file warns if it disagrees "
-                "with what the file says."
-            ),
-        ),
-        StepParameter(
-            name="first_frame",
-            value_type="integer",
-            required=False,
-            default=0,
-            minimum=0,
-            description="Index of the first frame to read. Defaults to the start of the recording.",
-        ),
-        StepParameter(
-            name="max_frames",
-            value_type="integer",
-            required=False,
-            default=None,
-            minimum=1,
-            description=(
-                "Stop after this many frames. Left unset, the whole recording "
-                "is read; a recording shorter than this is read in full."
-            ),
-        ),
-    ),
+    input_artifacts=(_SESSION_ARTIFACT, SEQUENCE_INPUT),
     output_artifacts=_LOAD_OUTPUTS,
     record=True,
 )
 def load(
     session: M3Session,
+    sequence: RecordingSequence | None = None,
     *,
-    file_path: str | list[str],
-    vendor: str,
-    sample_frequency: float | None = None,
-    first_frame: int = 0,
-    max_frames: int | None = None,
+    file_path: Annotated[str | list[str], Setting(path="file")],
+    vendor: Literal["draeger", "sentec", "timpel"],
+    first_frame: Annotated[int, Setting(minimum=0)] = 0,
+    max_n_frames: Annotated[int | None, Setting(minimum=1)] = None,
 ) -> dict[str, Any]:
     """Load an EIT recording and add its raw signals to the session.
 
-    Loading and signal conversion are recorded in the session's history.
+    Loading and signal conversion are recorded in the session's history. The
+    sampling rate comes from the frame times of a Draeger or Sentec file, and
+    is 50 Hz for a Timpel file.
 
     Args:
         session: Session that loads and stores the recording and signals.
-        file_path: EIT recording to read, or a list of files joined in the
-            given order.
-        vendor: Device maker: ``"draeger"``, ``"sentec"`` or ``"timpel"``.
-        sample_frequency: Sampling rate in Hz; ``None`` uses the reader's value.
-        first_frame: Index of the first frame to read, starting at zero.
-        max_frames: Maximum number of frames to read; ``None`` reads to the end.
+        sequence (RecordingSequence | None): A sequence from
+            'sync.read_sequence'. The recording takes the start time of the
+            sequence and keeps only its time window.
+        file_path (str | list[str]): EIT recording file to load, or a list of files
+            recorded one after the other, which are joined into one recording in the
+            given order. A pause between two files stays in the time axis and gives a
+            warning.
+        vendor (str): Device maker of the recording. For other files, use
+            'eit.load_custom'.
+        first_frame (int): Index of the first frame to read. Defaults to the start of
+            the recording.
+        max_n_frames (int | None): Stop after this many frames. Left unset, the whole
+            recording is read; a recording shorter than this is read in full.
 
     Returns:
         dict[str, Any]: ``raw_eit``, the raw pixel impedance as a Signal
-            with time, row and column axes, and ``raw_global_impedance``,
-            the raw global impedance as a Signal. The Signals keep the times,
+            with time, row and column axes. The Signal keeps the times,
             sampling rate and impedance unit of the recording.
 
     Raises:
-        ValueError: If ``first_frame`` or ``max_frames`` is set with several
+        ValueError: If ``first_frame`` or ``max_n_frames`` is set with several
             files, or if the files are out of order, overlap, or cannot be
             joined.
     """
 
     read_options: dict[str, Any] = {"first_frame": first_frame}
-    if sample_frequency is not None:
-        read_options["sample_frequency"] = sample_frequency
-    if max_frames is not None:
-        read_options["max_frames"] = max_frames
+    if max_n_frames is not None:
+        read_options["max_n_frames"] = max_n_frames
 
     session.load_eit(file_path, vendor=vendor, loader="vendor", **read_options)
+    cut_to_sequence(session, sequence, "eit")
     return {
         **_loaded_recording_outputs(session),
         "_provenance": _step_provenance(
@@ -170,9 +109,9 @@ def load(
             operation="eit.load",
             parameters={
                 "vendor": vendor,
-                "sample_frequency": sample_frequency,
                 "first_frame": first_frame,
-                "max_frames": max_frames,
+                "max_n_frames": max_n_frames,
+                "sequence": None if sequence is None else sequence.name,
             },
         ),
     }
@@ -180,8 +119,8 @@ def load(
 
 @register_step(
     "eit.load_custom",
-    reads={"session": "session"},
-    writes=_LOAD_WRITES,
+    reads={"session": "session", "sequence": "sequence"},
+    optional_reads=("sequence",),
     summary="Load an EIT recording with your own loader.",
     description=(
         "Load an EIT recording with the custom loader of the session "
@@ -193,30 +132,15 @@ def load(
     modality="eit",
     session_writes=_LOAD_SESSION_WRITES,
     alternatives=("eit.load",),
-    input_artifacts=(_SESSION_ARTIFACT,),
-    parameters=(
-        StepParameter(
-            name="file_path",
-            value_type="path",
-            required=True,
-            allow_list=True,
-            description="File or folder the loader reads, or a list of them (passed to the loader as a list).",
-        ),
-        StepParameter(
-            name="loader_options",
-            value_type="mapping",
-            required=False,
-            default=None,
-            description="Keyword arguments passed on to the loader.",
-        ),
-    ),
+    input_artifacts=(_SESSION_ARTIFACT, SEQUENCE_INPUT),
     output_artifacts=_LOAD_OUTPUTS,
     record=True,
 )
 def load_custom(
     session: M3Session,
+    sequence: RecordingSequence | None = None,
     *,
-    file_path: str | list[str],
+    file_path: Annotated[str | list[str], Setting(path=True)],
     loader_options: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Load an EIT recording with the session's custom loader.
@@ -229,8 +153,13 @@ def load_custom(
 
     Args:
         session: Session that loads and stores the recording and signals.
-        file_path: File or folder the loader reads, or a list of them.
-        loader_options: Keyword arguments for the loader.
+        sequence (RecordingSequence | None): A sequence from
+            'sync.read_sequence'. The recording takes the start time of the
+            sequence and keeps only its time window.
+        file_path (str | list[str]): File or folder the loader reads, or a list of them
+            (passed to the loader as a list).
+        loader_options (Mapping[str, Any] | None): Keyword arguments passed on to the
+            loader.
 
     Returns:
         dict[str, Any]: The same outputs as ``eit.load``.
@@ -249,6 +178,7 @@ def load_custom(
         raise TypeError(msg)
     extra = dict(loader_options or {})
     session.load_eit(file_path, loader="custom", **extra)
+    cut_to_sequence(session, sequence, "eit")
     loader = session.eit_loader
     return {
         **_loaded_recording_outputs(session),
@@ -256,7 +186,10 @@ def load_custom(
             "source_package": getattr(loader, "__module__", None),
             "source_function": getattr(loader, "__qualname__", repr(loader)),
             "implementation": "custom_loader",
-            "parameters": {"loader_options": extra},
+            "parameters": {
+                "loader_options": extra,
+                "sequence": None if sequence is None else sequence.name,
+            },
             "operation": "eit.load_custom",
         },
     }
@@ -264,7 +197,7 @@ def load_custom(
 
 #: Channels of the raw EIT signals that the loading steps add to
 #: `session.signals`.
-_RAW_EIT_CHANNELS = ("global_impedance", "pixel_impedance")
+_RAW_EIT_CHANNELS = ("pixel_impedance",)
 
 
 def _loaded_recording_outputs(
@@ -272,8 +205,7 @@ def _loaded_recording_outputs(
 ) -> dict[str, Any]:
     """The outputs shared by both loading steps, from the session's new recording.
 
-    Adds the raw global impedance and the raw pixel impedance to
-    `session.signals`. With `replace_raw_signals`, the
+    Adds the raw pixel impedance to `session.signals`. With `replace_raw_signals`, the
     raw EIT signals already in `session.signals` are removed first; the slicing
     step uses this so only the cut signals remain.
     """
@@ -292,17 +224,10 @@ def _loaded_recording_outputs(
             )
         ]
 
-    raw_global_impedance = _with_own_metadata(recording.raw_global_impedance)
     raw_pixel_impedance = _with_own_metadata(recording.pixel_impedance)
-    session.signals.add(raw_global_impedance)
-    # The pixel impedance has the same category as the global impedance (both
-    # are impedances) and is told apart by its channel.
     session.signals.add(raw_pixel_impedance)
 
-    return {
-        "raw_eit": raw_pixel_impedance,
-        "raw_global_impedance": raw_global_impedance,
-    }
+    return {"raw_eit": raw_pixel_impedance}
 
 
 def _with_own_metadata(signal: Signal) -> Signal:

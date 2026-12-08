@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import os
 import warnings
 from pathlib import Path
 from typing import Any
 
+from m3resp.core.exceptions import OldNameWarning
 from m3resp.core.session import M3Session
 from m3resp.workflows.context import (
     RESOLVED_OUTPUT_DIR_KEY,
@@ -46,6 +48,7 @@ def run_spec(
     eit_loader: Any = None,
     event_sink: EventSink | None = None,
     cancellation_token: CancellationToken | None = None,
+    defaults_file: str | os.PathLike[str] | None = None,
 ) -> WorkflowResult:
     """Run a workflow file, write its manifest and apply its export settings.
 
@@ -62,6 +65,9 @@ def run_spec(
             ``M3Session(eit_loader=...)``), for ``eit.load_custom``.
         event_sink: Optional synchronous progress-event receiver.
         cancellation_token: Optional flag checked between steps.
+        defaults_file: A defaults file with changed step settings that
+            replaces the ``defaults_file`` of the workflow for this run. A
+            relative path is resolved against the current working directory.
 
     Returns:
         WorkflowResult: The executed workflow's results, with its resolved
@@ -83,14 +89,14 @@ def run_spec(
     from m3resp.workflows.manifest import build_manifest, write_manifest_atomic
     from m3resp.workflows.utils import default_run_timestamp, resolve_output_dir
 
-    parsed = load_spec(path)
+    parsed = load_spec(path, defaults_file=defaults_file)
     mode, inferred = _resolve_output_mode(parsed)
     if inferred:
         warnings.warn(
             f"Workflow outputs.mode was not set; inferred {mode!r} from the "
             "presence/absence of an 'export.*' step. This becomes required "
             "once 'schema_version' is set.",
-            FutureWarning,
+            OldNameWarning,
             stacklevel=2,
         )
 
@@ -276,7 +282,6 @@ def _maybe_assemble_eit(result: WorkflowResult) -> None:
     filtered_eit = ctx.get("filtered_eit")
     result.session.processed["eit"] = {
         "raw_eit": ctx.get("raw_eit"),
-        "raw_global_impedance": ctx.get("raw_global_impedance"),
         "filter_mode": _infer_filter_mode(filtered_eit),
         "filter_captures": ctx.get("filter_captures", {}),
         "rate_detector": ctx.get("rate_detector"),
@@ -284,9 +289,7 @@ def _maybe_assemble_eit(result: WorkflowResult) -> None:
         "respiratory_rate_hz": ctx.get("respiratory_rate_hz"),
         "heart_rate_hz": ctx.get("heart_rate_hz"),
         "filtered_eit": filtered_eit,
-        "filtered_global_impedance": ctx.get(
-            "global_impedance", ctx.get("raw_global_impedance")
-        ),
+        "filtered_global_impedance": ctx.get("global_impedance"),
         "breath_intervals": ctx.get("breath_intervals"),
         "continuous_tiv": ctx.get("continuous_tiv_result"),
         "eeli": ctx.get("eeli_result"),

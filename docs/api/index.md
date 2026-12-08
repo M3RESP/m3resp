@@ -6,7 +6,7 @@ See the {doc}`../concepts/index` for what the objects mean.
 
 ## Sessions and workflows
 
-An `M3Session` holds the recordings and the results of one analysis. The presets and the workflow functions run the processing steps.
+An `M3Session` holds the recordings and the results of one analysis. The presets and the workflow functions run the processing steps. The defaults functions read and write the changed default settings of the steps (see {doc}`../how-to/change-default-settings`).
 
 ```{eval-rst}
 .. autosummary::
@@ -27,6 +27,7 @@ An `M3Session` holds the recordings and the results of one analysis. The presets
    m3resp.run_spec
    m3resp.available_steps
    m3resp.register_step
+   m3resp.workflows.Setting
    m3resp.workflows.WorkflowSpec
    m3resp.workflows.StepSpec
    m3resp.workflows.ValidationReport
@@ -36,6 +37,9 @@ An `M3Session` holds the recordings and the results of one analysis. The presets
    m3resp.workflows.compile_workflow
    m3resp.workflows.validate_workflow
    m3resp.workflows.validate_spec
+   m3resp.workflows.read_step_defaults
+   m3resp.workflows.builtin_step_defaults
+   m3resp.workflows.format_step_defaults
 ```
 
 ## Signals, results and quality
@@ -61,7 +65,7 @@ These objects hold the processed signals, the calculated parameters, the quality
 
 ## Events and synchronization
 
-These objects and functions hold breaths, events and values per breath, and put the recordings on one clock.
+These objects and functions hold breaths, events and values per breath, and put the recordings on one clock. A `RecordingSequence` is a named time window of the recordings on the shared clock, with their start times; `read_sequence`, `read_sequences` and `save_sequences` read and write sequence files, and `join_window_sessions` and `join_window_values` join the results of the windows of one sequence (see {doc}`../how-to/cut-into-sequences`). `m3resp.data.breaths` changes the breaths of any modality between a list of `BreathEvent`s and an `IntervalData`, checks their type and modality, and makes breaths from sample numbers.
 
 ```{eval-rst}
 .. autosummary::
@@ -86,9 +90,20 @@ These objects and functions hold breaths, events and values per breath, and put 
    m3resp.coerce_intervals
    m3resp.coerce_breath_event
    m3resp.coerce_breath_events
+   m3resp.data.breaths.as_breath_events
+   m3resp.data.breaths.breaths_to_interval_data
+   m3resp.data.breaths.check_breath_modality
+   m3resp.data.breaths.sample_intervals_to_breath_events
    m3resp.event_to_dict
    m3resp.compute_offsets_from_timestamps
    m3resp.link_breaths_by_time
+   m3resp.synchronization.clock.SessionClock
+   m3resp.RecordingSequence
+   m3resp.read_sequence
+   m3resp.synchronization.read_sequences
+   m3resp.synchronization.save_sequences
+   m3resp.synchronization.join_window_sessions
+   m3resp.synchronization.join_window_values
 ```
 
 ## Data model
@@ -142,7 +157,7 @@ These functions load one recording without a session.
 
 ## Read EIT files
 
-These functions read one EIT file of a Draeger, Sentec or Timpel device. Each returns an `EITFileData` with the pixel impedance, the waveforms, the marks of the device and, for Timpel, the breaths found by the device. `read_eit_file(...)` picks the reader from the device maker, and `join_eit_file_data(...)` joins the data of files recorded one after the other.
+These functions read one EIT file of a Draeger, Sentec or Timpel device. Each returns an `EITFileData` with the pixel impedance, the waveforms and the marks of the device. `read_eit_file(...)` picks the reader from the device maker, and `join_eit_file_data(...)` joins the data of files recorded one after the other.
 
 ```{eval-rst}
 .. autosummary::
@@ -158,9 +173,29 @@ These functions read one EIT file of a Draeger, Sentec or Timpel device. Each re
    m3resp.eit.io.join_eit_file_data
 ```
 
+## Filters
+
+The filters take a numpy array or a `Signal` and give the same type. An array needs `sample_frequency`; a `Signal` gives its own. A filter runs along time on each series of values, for example each pixel of the EIT pixel impedance or each EMG channel. A series with NaN at every sample, such as a pixel that was never measured, stays NaN. A series with NaN at some samples only gives a `ValueError`.
+
+`butterworth_filter(...)` is a zero-phase Butterworth filter of the type `"lowpass"`, `"highpass"`, `"bandpass"` or `"bandstop"`. `lowpass_filter(...)`, `highpass_filter(...)`, `bandpass_filter(...)` and `bandstop_filter(...)` are the same filter with the type set. An order above `MAX_BUTTERWORTH_ORDER` (10) gives a `FilterSettingWarning`. `notch_filter(...)` removes one frequency. `harmonic_notch_filter(...)` removes a frequency and its multiples, for example the mains hum.
+
+```{eval-rst}
+.. autosummary::
+   :toctree: generated
+   :nosignatures:
+
+   m3resp.processing.filters.butterworth_filter
+   m3resp.processing.filters.lowpass_filter
+   m3resp.processing.filters.highpass_filter
+   m3resp.processing.filters.bandpass_filter
+   m3resp.processing.filters.bandstop_filter
+   m3resp.processing.filters.notch_filter
+   m3resp.processing.filters.harmonic_notch_filter
+```
+
 ## EIT calculations
 
-`global_impedance(...)` sums the pixels of each EIT image into the global impedance waveform. `regional_impedance(...)` and `functional_impedance(...)` sum the pixels inside a mask. Each of these three functions returns a `Signal`. `detect_rates(...)` finds the breathing rate and the heart rate of the pixel impedance, in Hz, from their frequency spectra. `find_breaths(...)` finds the breaths of an impedance waveform and returns them as `BreathEvent`s. `RateDetectionSettings` and `BreathDetectionSettings` hold the settings of these two functions. `mdn_filter(...)` removes the heart signal from the pixel impedance or a waveform with the MDN (multiple digital notch) filter and returns a `Signal`. `tidal_impedance_variation(...)` and `end_expiratory_lung_impedance(...)` give the TIV and the EELI of each breath of an impedance waveform, as an `IntervalData`; the breaths are `BreathEvent`s of any modality, on the time axis of the waveform. `TIV_METHODS` lists the three TIV methods. `find_pixel_breaths(...)` finds the breaths of each pixel of the pixel impedance from the global breaths and returns a `PixelBreaths`. `pixel_tidal_impedance_variation(...)` and `pixel_end_expiratory_lung_impedance(...)` give one `PixelMap` of TIV or EELI per breath, with the times of the global breaths or of the breaths of each pixel. `mean_breath_image(...)` gives the mean pixel TIV or pixel amplitude over the breaths inside a time window, for example the minute image. `butterworth_filter_pixels(...)` filters each pixel of the pixel impedance with a Butterworth low-pass, high-pass, band-pass or band-stop filter, of order 1 or more; an order above `MAX_EIT_BUTTERWORTH_ORDER` (10) gives a warning. `breath_intervals_to_breath_events(...)` gives EIT breaths as a list of `BreathEvent`s, and `breaths_to_interval_data(...)` puts them in an `IntervalData`. `preprocess_eit_recording(...)` runs the rate detection, a filter, the breath detection, and the TIV and the EELI of each breath in one call on a loaded `EITRecording`; `M3Session.preprocess_eit(...)` uses it.
+`global_impedance(...)` sums the pixels of each EIT image into the global impedance waveform. `regional_impedance(...)` and `functional_impedance(...)` sum the pixels inside a mask. Each of these three functions returns a `Signal`. `detect_rates(...)` finds the breathing rate and the heart rate of the pixel impedance, in Hz, from their frequency spectra. `find_breaths(...)` finds the breaths of an impedance waveform and returns them as `BreathEvent`s. `RateDetectionSettings` and `BreathDetectionSettings` hold the settings of these two functions. `mdn_filter(...)` removes the heart signal from the pixel impedance or a waveform with the MDN (multiple digital notch) filter and returns a `Signal`. `tidal_impedance_variation(...)` and `end_expiratory_lung_impedance(...)` give the TIV and the EELI of each breath of an impedance waveform, as an `IntervalData`; the breaths are `BreathEvent`s of any modality, on the time axis of the waveform. `TIV_METHODS` lists the three TIV methods. `find_pixel_breaths(...)` finds the breaths of each pixel of the pixel impedance from the global breaths and returns a `PixelBreaths`. `pixel_tidal_impedance_variation(...)` and `pixel_end_expiratory_lung_impedance(...)` give one `PixelMap` of TIV or EELI per breath, with the times of the global breaths or of the breaths of each pixel. `mean_breath_image(...)` gives the mean pixel TIV or pixel amplitude over the breaths inside a time window, for example the minute image. `preprocess_eit_recording(...)` runs the rate detection, a filter, the breath detection, and the TIV and the EELI of each breath in one call on a loaded `EITRecording`; `M3Session.preprocess_eit(...)` uses it. `breaths_from_device_marks(...)` makes breaths from the breath minima and maxima that a Draeger or Timpel device marks. `timing_error_flag(...)` gives the quality flag `no_timing_errors` for the frames of the file with a timing error (Draeger files only).
 
 ```{eval-rst}
 .. autosummary::
@@ -181,13 +216,15 @@ These functions read one EIT file of a Draeger, Sentec or Timpel device. Each re
    m3resp.eit.processing.pixel_tidal_impedance_variation
    m3resp.eit.processing.pixel_end_expiratory_lung_impedance
    m3resp.eit.processing.mean_breath_image
-   m3resp.eit.processing.butterworth_filter_pixels
-   m3resp.eit.processing.breath_intervals_to_breath_events
-   m3resp.eit.processing.breaths_to_interval_data
    m3resp.eit.processing.preprocess_eit_recording
+   m3resp.eit.processing.timing_error_flag
+   m3resp.eit.processing.breaths_from_device_marks
    m3resp.eit.processing.slicing.slice_file_data
    m3resp.processing.slicing.slice_by_index
    m3resp.processing.slicing.slice_by_time
+   m3resp.processing.slicing.slice_interval_list
+   m3resp.processing.slicing.slice_intervals
+   m3resp.processing.slicing.interval_indices
    m3resp.processing.slicing.time_slice_indices
 ```
 
@@ -242,7 +279,7 @@ These functions make figures with Matplotlib (default) or Plotly. `plot_rate_det
 
 ## Plot data for the GUI
 
-These functions give EIT results as dictionaries of numbers, text, lists and None, which `json.dumps(...)` writes as they are. A NaN pixel is None. Each picture comes with its style.
+These functions give EIT results as dictionaries of numbers, text, lists, True/False and None, which `json.dumps(...)` writes as they are and the browser draws. A grid is a list of rows, each a list of numbers, with None for a NaN pixel. Colours are red, green, blue (and alpha) from 0 to 1, the same as in the PNG figures. Times are in seconds and frequencies in Hz. Each picture comes with its style.
 
 ```{eval-rst}
 .. autosummary::
@@ -277,4 +314,33 @@ These classes and functions make synthetic EIT, EMG and ventilator recordings fo
    m3resp.synthetic.generate_synthetic_dataset
    m3resp.synthetic.generate_realistic_eit_signal
    m3resp.synthetic.load_synthetic_generator_config
+```
+
+## Warnings
+
+The warning classes of M3Resp. {doc}`../concepts/warnings` says what each one means and how to turn it off.
+
+```{eval-rst}
+.. autosummary::
+   :toctree: generated
+   :nosignatures:
+
+   m3resp.core.exceptions.M3RespWarning
+   m3resp.core.exceptions.DataWarning
+   m3resp.core.exceptions.DeviceFileWarning
+   m3resp.core.exceptions.TimingErrorWarning
+   m3resp.core.exceptions.TimeAxisWarning
+   m3resp.core.exceptions.MissingValueWarning
+   m3resp.core.exceptions.OutsideDataWarning
+   m3resp.core.exceptions.UnsynchronizedDataWarning
+   m3resp.core.exceptions.QuantityWarning
+   m3resp.core.exceptions.ProcessingWarning
+   m3resp.core.exceptions.FilterSettingWarning
+   m3resp.core.exceptions.ShortDataWarning
+   m3resp.core.exceptions.RateRangeWarning
+   m3resp.core.exceptions.RateRangeEdgeWarning
+   m3resp.core.exceptions.BreathWarning
+   m3resp.core.exceptions.PixelMapWarning
+   m3resp.core.exceptions.UnfinishedMethodWarning
+   m3resp.core.exceptions.OldNameWarning
 ```

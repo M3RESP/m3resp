@@ -1,16 +1,5 @@
 """Figure of the breathing-rate and heart-rate detection of the pixel impedance.
 
-Three panels share the rate axis, in breaths or beats per minute:
-
-1. The power spectrum of the summed pixels, divided by its total power, with
-   the breathing-rate range (grey) and the breathing rate found (red).
-2. The average of the pixel spectra, each divided by its total power.
-3. Panel 2 minus panel 1, with the heart-rate range (grey) and the heart
-   rate found (red).
-
-The figure reads the in-between results (``captures``) of
-``m3resp.eit.processing.detect_rates``.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -59,6 +48,17 @@ def plot_rate_detection(
     fig: Figure | SubFigure | None = None,
 ) -> Any:
     """Draw the spectra of the rate detection with both rates.
+
+    Three panels share the rate axis, in breaths or beats per minute:
+
+    1. The power spectrum of the summed pixels, divided by its total power, with
+       the breathing-rate range (grey) and the breathing rate found (red).
+    2. The average of the pixel spectra, each divided by its total power.
+    3. Panel 2 minus panel 1, with the heart-rate range (grey) and the heart
+       rate found (red).
+
+    The values are the in-between results (``captures``) of
+    ``m3resp.eit.processing.detect_rates``.
 
     Call it with the captures of ``detect_rates``:
     ``plot_rate_detection(settings, **captures)``.

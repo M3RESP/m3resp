@@ -2,13 +2,30 @@
 
 from __future__ import annotations
 
+import copy
+import dataclasses
 import time
 import warnings
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from m3resp.core.exceptions import WorkflowSpecError
+from m3resp.core.exceptions import (
+    M3RespWarning,
+    QuantityWarning,
+    ShortDataWarning,
+    WorkflowSpecError,
+)
 from m3resp.core.session import M3Session
+from m3resp.data.categories import category_path, is_category
+from m3resp.data.processing import ProcessingHistory
+from m3resp.emg.processing.ecg import WAVELET_NOISE_WINDOW_SECONDS
+from m3resp.synchronization.sequences import RecordingSequence
+from m3resp.synchronization.window_join import (
+    join_window_sessions,
+    join_window_values,
+)
 from m3resp.workflows.context import (
     RESOLVED_OUTPUT_DIR_KEY,
     SESSION_KEY,
@@ -102,13 +119,17 @@ def run_workflow(
         ctx.set(key, value)
 
     available = set(extra_context or ())
-    diagnostics = tuple(collect_diagnostics(parsed, available=available))
+    # The changed defaults of the session have the lowest priority.
+    session_defaults = ctx.session.defaults
+    diagnostics = tuple(
+        collect_diagnostics(parsed, available=available, defaults=session_defaults)
+    )
 
     # Deferred import: compiler.py imports collect_diagnostics from this
     # module, so importing it at module scope here would be circular.
     from m3resp.workflows.compiler import compile_workflow
 
-    compiled = compile_workflow(parsed, available=available)
+    compiled = compile_workflow(parsed, available=available, defaults=session_defaults)
 
     run_id = run_id or new_run_id()
     run_timestamp = utc_now_iso()
@@ -126,110 +147,29 @@ def run_workflow(
 
     emit("workflow_started", name=parsed.name, step_count=len(compiled.steps))
 
-    step_records: list[StepExecutionRecord] = []
+    run = _RunState(
+        name=parsed.name,
+        run_id=run_id,
+        started_at=started_at,
+        emit=emit,
+        cancellation_token=cancellation_token,
+    )
     status: WorkflowStatus = "succeeded"
+    window_sessions: tuple[M3Session, ...] = ()
 
-    for compiled_step in compiled.steps:
-        if cancellation_token is not None and cancellation_token.cancelled:
+    for index, compiled_step in enumerate(compiled.steps):
+        if run.cancelled():
             status = "cancelled"
-            emit("workflow_cancelled", name=parsed.name)
             break
-
-        record = StepExecutionRecord(
-            step_id=compiled_step.id,
-            position=compiled_step.position,
-            operation_id=compiled_step.operation_id,
-            status="running",
-            started_at=utc_now_iso(),
-            parameters=dict(compiled_step.parameters),
-            input_context_keys=dict(compiled_step.input_bindings),
-            output_context_keys=dict(compiled_step.output_bindings),
-            optional_package_versions={
-                package: optional_package_version(package)
-                for package in compiled_step.optional_packages
-            },
-        )
-        emit(
-            "step_started",
-            step_id=record.step_id,
-            position=record.position,
-            operation_id=record.operation_id,
-        )
-
-        definition = get_step(compiled_step.operation_id)
-        kwargs = _bind_compiled_arguments(compiled_step, ctx)
-        step_start = time.monotonic()
-        caught: list[warnings.WarningMessage] = []
-        try:
-            with warnings.catch_warnings(record=True) as caught:
-                warnings.simplefilter("always")
-                result = definition.func(**kwargs)
-                if result is None:
-                    result = {}
-                if (
-                    not definition.record
-                    and isinstance(result, dict)
-                    and PROVENANCE_KEY in result
-                ):
-                    warnings.warn(
-                        f"Step '{compiled_step.operation_id}' returned "
-                        f"'{PROVENANCE_KEY}' details, but it is registered "
-                        "without record=True, so the details are not saved "
-                        "in the session's provenance.",
-                        UserWarning,
-                        stacklevel=2,
-                    )
-        except Exception as exc:
-            # A warning issued right before the failure must still be
-            # captured/re-emitted, not silently dropped - `caught` stays
-            # bound and populated even though the `with` block raised.
-            _replay_captured_warnings(caught, record, emit)
-            record.status = "failed"
-            record.finished_at = utc_now_iso()
-            record.duration_seconds = time.monotonic() - step_start
-            record.error = {"type": type(exc).__name__, "message": str(exc)}
-            step_records.append(record)
-            _record_processing_step(ctx, record)
-            emit(
-                "step_failed",
-                step_id=record.step_id,
-                position=record.position,
-                error=record.error,
+        sequence = _several_window_sequence(compiled_step, ctx)
+        if sequence is not None:
+            status, window_sessions = _run_windows(
+                compiled.steps[index:], ctx, sequence, run
             )
-            emit("workflow_failed", name=parsed.name)
-            raise WorkflowExecutionError(
-                step_id=compiled_step.id,
-                position=compiled_step.position,
-                operation_id=compiled_step.operation_id,
-                message=str(exc),
-                cause=exc,
-                run_id=run_id,
-                started_at=started_at,
-                step_records=tuple(step_records),
-            ) from exc
-
-        _replay_captured_warnings(caught, record, emit)
-        _store_compiled_outputs(compiled_step, ctx, result)
-
-        record.status = "succeeded"
-        record.finished_at = utc_now_iso()
-        record.duration_seconds = time.monotonic() - step_start
-        record.output_summaries = {
-            name: summarize_output_value(result.get(name))
-            for name in compiled_step.output_bindings
-        }
-        step_records.append(record)
-        _record_processing_step(ctx, record)
-        emit(
-            "step_completed",
-            step_id=record.step_id,
-            position=record.position,
-            duration_seconds=record.duration_seconds,
-        )
-
-        if cancellation_token is not None and cancellation_token.cancelled:
+            break
+        _execute_step(compiled_step, ctx, run)
+        if run.cancelled():
             status = "cancelled"
-            emit("workflow_cancelled", name=parsed.name)
             break
 
     finished_at = utc_now_iso()
@@ -242,6 +182,7 @@ def run_workflow(
         for key in ctx.values
         if key != SESSION_KEY and key not in parsed.inputs
     }
+    step_records = run.step_records
     all_warnings = tuple(w for record in step_records for w in record.warnings)
     workflow_result = WorkflowResult(
         name=parsed.name,
@@ -258,11 +199,406 @@ def run_workflow(
         warnings=all_warnings,
         execution_context=execution_context,
         resolved_output_dir=ctx.values.get(RESOLVED_OUTPUT_DIR_KEY),
+        window_sessions=window_sessions,
     )
     if ctx.session.datamodel is not None:
-        run = ctx.session.datamodel.record_workflow_result(workflow_result)
-        workflow_result.processing_run_id = run.processing_run_id
+        run_record = ctx.session.datamodel.record_workflow_result(workflow_result)
+        workflow_result.processing_run_id = run_record.processing_run_id
     return workflow_result
+
+
+@dataclass
+class _RunState:
+    """What the steps of one workflow run share: the run details and the records."""
+
+    name: str
+    run_id: str
+    started_at: str
+    emit: Callable[..., None]
+    cancellation_token: CancellationToken | None
+    step_records: list[StepExecutionRecord] = field(default_factory=list)
+
+    def cancelled(self) -> bool:
+        """Return whether the run is cancelled, and send the event the first time."""
+
+        if self.cancellation_token is None or not self.cancellation_token.cancelled:
+            return False
+        self.emit("workflow_cancelled", name=self.name)
+        return True
+
+
+def _execute_step(
+    compiled_step: CompiledStep,
+    ctx: WorkflowContext,
+    run: _RunState,
+    *,
+    window: int | None = None,
+) -> None:
+    """Run one step, store its outputs in the context and record it.
+
+    Args:
+        compiled_step (CompiledStep): The step.
+        ctx (WorkflowContext): The context of the run, or of one window.
+        run (_RunState): The run details and the step records.
+        window (int | None): The window number when the step runs on one
+            window of a sequence.
+
+    Raises:
+        WorkflowExecutionError: If the step function raises.
+        WorkflowSpecError: If the step returns no mapping or omits an output.
+    """
+
+    window_fields = {} if window is None else {"window": window}
+    record = StepExecutionRecord(
+        step_id=compiled_step.id,
+        position=compiled_step.position,
+        operation_id=compiled_step.operation_id,
+        status="running",
+        started_at=utc_now_iso(),
+        parameters=dict(compiled_step.parameters),
+        input_context_keys=dict(compiled_step.input_bindings),
+        output_context_keys=dict(compiled_step.output_bindings),
+        optional_package_versions={
+            package: optional_package_version(package)
+            for package in compiled_step.optional_packages
+        },
+        window=window,
+    )
+    run.emit(
+        "step_started",
+        step_id=record.step_id,
+        position=record.position,
+        operation_id=record.operation_id,
+        **window_fields,
+    )
+
+    definition = get_step(compiled_step.operation_id)
+    kwargs = _bind_compiled_arguments(compiled_step, ctx)
+    step_start = time.monotonic()
+    caught: list[warnings.WarningMessage] = []
+    try:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            _warn_for_input_quantities(compiled_step, kwargs)
+            result = definition.func(**kwargs)
+            if result is None:
+                result = {}
+            if (
+                not definition.record
+                and isinstance(result, dict)
+                and PROVENANCE_KEY in result
+            ):
+                warnings.warn(
+                    f"Step '{compiled_step.operation_id}' returned "
+                    f"'{PROVENANCE_KEY}' details, but it is registered "
+                    "without record=True, so the details are not saved "
+                    "in the session's provenance.",
+                    M3RespWarning,
+                    stacklevel=2,
+                )
+    except Exception as exc:
+        # A warning issued right before the failure must still be
+        # captured/re-emitted, not silently dropped - `caught` stays
+        # bound and populated even though the `with` block raised.
+        _replay_captured_warnings(caught, record, run.emit)
+        record.status = "failed"
+        record.finished_at = utc_now_iso()
+        record.duration_seconds = time.monotonic() - step_start
+        record.error = {"type": type(exc).__name__, "message": str(exc)}
+        run.step_records.append(record)
+        _record_processing_step(ctx, record)
+        run.emit(
+            "step_failed",
+            step_id=record.step_id,
+            position=record.position,
+            error=record.error,
+            **window_fields,
+        )
+        run.emit("workflow_failed", name=run.name)
+        raise WorkflowExecutionError(
+            step_id=compiled_step.id,
+            position=compiled_step.position,
+            operation_id=compiled_step.operation_id,
+            message=str(exc) if window is None else f"window {window}: {exc}",
+            cause=exc,
+            run_id=run.run_id,
+            started_at=run.started_at,
+            step_records=tuple(run.step_records),
+        ) from exc
+
+    _replay_captured_warnings(caught, record, run.emit)
+    _store_compiled_outputs(compiled_step, ctx, result)
+
+    record.status = "succeeded"
+    record.finished_at = utc_now_iso()
+    record.duration_seconds = time.monotonic() - step_start
+    record.output_summaries = {
+        name: summarize_output_value(result.get(name))
+        for name in compiled_step.output_bindings
+    }
+    run.step_records.append(record)
+    _record_processing_step(ctx, record)
+    run.emit(
+        "step_completed",
+        step_id=record.step_id,
+        position=record.position,
+        duration_seconds=record.duration_seconds,
+        **window_fields,
+    )
+
+
+# ------------------------------------------------- sequences with several windows
+
+
+def _several_window_sequence(
+    compiled_step: CompiledStep, ctx: WorkflowContext
+) -> RecordingSequence | None:
+    """Return the sequence with several windows that the step gets as input, if any."""
+
+    for context_key in compiled_step.input_bindings.values():
+        value = ctx.values.get(context_key)
+        if isinstance(value, RecordingSequence) and len(value.windows) > 1:
+            return value
+    return None
+
+
+def _run_windows(
+    steps: Sequence[CompiledStep],
+    ctx: WorkflowContext,
+    sequence: RecordingSequence,
+    run: _RunState,
+) -> tuple[WorkflowStatus, tuple[M3Session, ...]]:
+    """Run the remaining steps once for each window of a sequence, then join the outputs.
+
+    Each window starts from a copy of the session and of the context as they
+    are before the first step that gets the sequence; that step and every
+    step after it get a sequence with the one window. Then each output is
+    joined over the windows (`join_window_values`), and the results, the
+    processing history and the provenance of the window sessions are added
+    to the session of the workflow (`join_window_sessions`). The step
+    records hold the window number.
+
+    The export steps (category ``"export"``) run once, after the join, in
+    their order in the workflow, so they write the joined values and the
+    joined session.
+
+    When the run is cancelled, the outputs of the windows that finished are
+    joined, and the export steps do not run. The steps that ran in a window
+    that did not finish keep their step records, but their outputs are left
+    out.
+
+    Returns:
+        tuple[WorkflowStatus, tuple[M3Session, ...]]: ``"succeeded"`` or
+            ``"cancelled"``, and the session of each window that finished.
+    """
+
+    window_steps = [item for item in steps if not _is_export_step(item)]
+    export_steps = [item for item in steps if _is_export_step(item)]
+    _warn_short_windows(window_steps, sequence)
+    before_values = dict(ctx.values)
+    before_counts = _result_counts(ctx.session)
+    before_events = copy.deepcopy(ctx.session.events)
+    contexts: list[WorkflowContext] = []
+    status: WorkflowStatus = "succeeded"
+    for number, window in enumerate(sequence.windows, start=1):
+        part = dataclasses.replace(sequence, windows=(window,))
+        session = _session_copy(ctx.session)
+        session.parameters["sequence_window"] = {
+            "sequence": sequence.name,
+            "window": number,
+            "windows": len(sequence.windows),
+            "start_time": window[0],
+            "end_time": window[1],
+        }
+        values = {
+            key: part if value is sequence else value
+            for key, value in before_values.items()
+            if key != SESSION_KEY
+        }
+        window_ctx = WorkflowContext(
+            session=session, inputs=ctx.inputs, values=values, root=ctx.root
+        )
+        for compiled_step in window_steps:
+            if run.cancelled():
+                status = "cancelled"
+                break
+            _execute_step(compiled_step, window_ctx, run, window=number)
+        if status == "cancelled":
+            break
+        contexts.append(window_ctx)
+
+    if contexts:
+        _join_windows(
+            contexts, ctx, sequence, before_values, before_counts, before_events
+        )
+    sessions = tuple(window_ctx.session for window_ctx in contexts)
+    if status == "cancelled":
+        return status, sessions
+    for compiled_step in export_steps:
+        if run.cancelled():
+            return "cancelled", sessions
+        _execute_step(compiled_step, ctx, run)
+    return status, sessions
+
+
+def _is_export_step(compiled_step: CompiledStep) -> bool:
+    """Return whether the step writes files (registered with category ``"export"``)."""
+
+    return get_step(compiled_step.operation_id).category == "export"
+
+
+def _join_windows(
+    contexts: Sequence[WorkflowContext],
+    ctx: WorkflowContext,
+    sequence: RecordingSequence,
+    before_values: dict[str, Any],
+    before_counts: dict[str, int],
+    before_events: dict[str, Any],
+) -> None:
+    """Join the outputs of the finished windows into the workflow context and session.
+
+    Args:
+        contexts (Sequence[WorkflowContext]): The context of each finished
+            window, in window order.
+        ctx (WorkflowContext): The context of the workflow.
+        sequence (RecordingSequence): The sequence with several windows.
+        before_values (dict[str, Any]): The context values before the windows ran.
+        before_counts (dict[str, int]): `_result_counts` of the workflow
+            session before the windows ran.
+        before_events (dict[str, Any]): A copy of the events of the workflow
+            session before the windows ran.
+    """
+
+    numbers = list(range(1, len(contexts) + 1))
+    keys: list[str] = []
+    for window_ctx in contexts:
+        keys.extend(
+            key
+            for key, value in window_ctx.values.items()
+            if key not in keys
+            and key != SESSION_KEY
+            and before_values.get(key) is not sequence
+            and (key not in before_values or value is not before_values[key])
+        )
+    for key in keys:
+        present = [
+            (number, window_ctx.values[key])
+            for number, window_ctx in zip(numbers, contexts, strict=True)
+            if key in window_ctx.values
+        ]
+        ctx.set(
+            key,
+            join_window_values(
+                [value for _, value in present], [number for number, _ in present]
+            ),
+        )
+    join_window_sessions(
+        [
+            _new_results(window_ctx.session, before_counts, before_events)
+            for window_ctx in contexts
+        ],
+        into=ctx.session,
+    )
+
+
+def _warn_short_windows(
+    steps: Sequence[CompiledStep], sequence: RecordingSequence
+) -> None:
+    """Warn for each window that is shorter than the longest window setting of the steps.
+
+    Warns:
+        ShortDataWarning: When a window is shorter than a setting whose name
+            ends with ``window_seconds`` (for example the 7.5 s of the EMG
+            moving baseline), or than 15 s with the wavelet ECG removal,
+            whose noise estimate uses a 15 s window.
+    """
+
+    longest: tuple[float, str] | None = None
+    for compiled_step in steps:
+        for name, value in compiled_step.parameters.items():
+            if name.endswith("window_seconds") and isinstance(value, int | float):
+                seconds = float(value)
+                label = f"{name} = {seconds:g} s of step '{compiled_step.id}'"
+            elif name == "ecg_removal_method" and value == "wavelet":
+                seconds = WAVELET_NOISE_WINDOW_SECONDS
+                label = (
+                    f"the {seconds:g} s noise window of the wavelet ECG removal "
+                    f"of step '{compiled_step.id}'"
+                )
+            else:
+                continue
+            if longest is None or seconds > longest[0]:
+                longest = (seconds, label)
+    if longest is None:
+        return
+    for number, (start, end) in enumerate(sequence.windows, start=1):
+        if end - start < longest[0]:
+            warnings.warn(
+                f"Sequence {sequence.name!r}: window {number} ({start:g} to "
+                f"{end:g} s) is {end - start:g} s long, shorter than "
+                f"{longest[1]}. Results near the edges of this window can "
+                "differ from those of a longer window.",
+                ShortDataWarning,
+                stacklevel=4,
+            )
+
+
+def _session_copy(session: M3Session) -> M3Session:
+    """Return a full copy of the session for one window, without its data-model recorder."""
+
+    recorder = session.datamodel
+    session.datamodel = None
+    try:
+        return copy.deepcopy(session)
+    finally:
+        session.datamodel = recorder
+
+
+#: The collections of a session whose items the window runs add.
+_RESULT_COLLECTIONS = (
+    "signals",
+    "interval_data",
+    "parameter_results",
+    "quality",
+    "pixel_masks",
+)
+
+
+def _result_counts(session: M3Session) -> dict[str, int]:
+    """Return the number of items in each result collection of the session."""
+
+    counts = {name: len(getattr(session, name).items) for name in _RESULT_COLLECTIONS}
+    counts["linked_breaths"] = len(session.linked_breaths)
+    counts["processing_history"] = len(session.processing_history)
+    counts["provenance"] = len(session.provenance)
+    return counts
+
+
+def _new_results(
+    session: M3Session, counts: dict[str, int], events: dict[str, Any]
+) -> M3Session:
+    """Return a shallow copy of a window session with only the results of the window run.
+
+    The window session started as a copy of the workflow session, so it also
+    holds the results, processing history and provenance from before the
+    window runs; these stay in the workflow session once.
+    """
+
+    view = copy.copy(session)
+    for name in _RESULT_COLLECTIONS:
+        collection = getattr(session, name)
+        setattr(view, name, type(collection)(items=collection.items[counts[name] :]))
+    view.linked_breaths = session.linked_breaths[counts["linked_breaths"] :]
+    view.processing_history = ProcessingHistory(
+        steps=session.processing_history.steps[counts["processing_history"] :]
+    )
+    view.provenance = session.provenance[counts["provenance"] :]
+    view.events = {
+        name: value
+        for name, value in session.events.items()
+        if name not in events or value != events[name]
+    }
+    return view
 
 
 def _replay_captured_warnings(
@@ -307,6 +643,43 @@ def _record_processing_step(ctx: WorkflowContext, record: StepExecutionRecord) -
         status=record.status,
         optional_package_versions=dict(record.optional_package_versions),
     )
+
+
+def _warn_for_input_quantities(
+    compiled_step: CompiledStep, kwargs: dict[str, Any]
+) -> None:
+    """Warn when an input value holds another quantity than the step needs.
+
+    The check reads the ``category`` of each input value (a ``Signal``,
+    ``PixelMap``, ``ParameterResult`` or a list of these) for the inputs
+    that have a ``quantity``. A category outside the category tree gives no
+    warning.
+
+    Warns:
+        QuantityWarning: When a category in the tree is not the quantity of
+            the input and not a category under it.
+    """
+
+    for artifact in compiled_step.input_artifacts:
+        if artifact.quantity is None or artifact.name not in kwargs:
+            continue
+        value = kwargs[artifact.name]
+        items = value if isinstance(value, list | tuple) else [value]
+        for item in items:
+            category = getattr(item, "category", None)
+            if not isinstance(category, str) or not category_path(category):
+                continue
+            if is_category(category, artifact.quantity):
+                continue
+            name = getattr(item, "name", None)
+            label = f"{name!r}" if name else "the value"
+            warnings.warn(
+                f"Step '{compiled_step.operation_id}' input '{artifact.name}' "
+                f"needs {artifact.quantity} data, but {label} holds {category} "
+                "data. The step runs; check that the right signal is connected.",
+                QuantityWarning,
+                stacklevel=2,
+            )
 
 
 def _bind_compiled_arguments(

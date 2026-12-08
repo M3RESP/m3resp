@@ -24,6 +24,8 @@ A waveform inside a mask is regional. The regional waveform of the ventilated (f
 
 Each of the three waveforms is a {term}`signal` with the artifact type `eit_impedance_waveform`. The steps for breath detection, TIV, EELI, pixel TIV, pixel breaths and the lung space masks accept each of them as input. The pixel impedance has the artifact type `eit_pixel_signal`.
 
+The usual order of the steps is: filter the pixel impedance, make a mask, then apply the mask to the pixel impedance (`PixelMask.apply`) and use the masked pixel impedance in the next steps. `PixelMask.apply` lists the name of the mask under `metadata["masks"]` of the result. `regional_impedance(masked_pixels)` sums the pixels of masked pixel impedance, and `regional_impedance(pixel_impedance, mask=mask)` applies the mask and sums the pixels in one call. `global_impedance(...)` raises an error for masked pixel impedance, because its sum covers only the region of the mask.
+
 ## Pixel maps
 
 A `PixelMap` holds one number for each pixel, for example the TIV of each pixel in one breath:
@@ -48,7 +50,7 @@ print(np.nanmean(tiv_map))  # 1.0
 
 M3Resp raises `ValueError` for values that are not a grid of rows and columns, and `TypeError` for values that are not numbers. NumPy functions use the grid of a `PixelMap`, as in the example.
 
-A map of kind `"amplitude"`, `"perfusion"` or `"pendelluft"` with a negative value gives a warning, unless `suppress_negative_warning=True`. A map of kind `"integer"`, for example the region numbers of the watershed method, holds whole numbers only; NaN gives `TypeError`.
+A map of kind `"amplitude"`, `"perfusion"` or `"pendelluft"` with a negative value gives a `PixelMapWarning` (see {doc}`warnings`). A map of kind `"integer"`, for example the region numbers of the watershed method, holds whole numbers only; NaN gives `TypeError`.
 
 A `PixelMap` has these methods:
 
@@ -81,10 +83,10 @@ M3Resp checks the values:
 
 | Input | Result |
 |---|---|
-| 0 in a grid of numbers | Becomes NaN, with a warning. With `keep_zeros=True`, it stays a weight of 0: inside the region, but it adds nothing to a sum. `suppress_zero_conversion_warning=True` stops the warning. |
+| 0 in a grid of numbers | Becomes NaN, with a `PixelMapWarning`. With `keep_zeros=True`, it stays a weight of 0: inside the region, but it adds nothing to a sum. |
 | A grid of `True` and `False` | `True` becomes 1. `False` becomes NaN, or 0 with `keep_zeros=True`. |
-| A number below 0 or above 1 | `ValueError`, unless `suppress_value_range_error=True` |
-| A grid with only NaN | A warning, unless `suppress_all_nan_warning=True` |
+| A number below 0 or above 1 | `ValueError`, unless `allow_out_of_range=True` |
+| A grid with only NaN | A `MissingValueWarning` |
 
 ```python
 weighted = PixelMask(name="ventral_weights", values=grid, keep_zeros=True)
@@ -97,6 +99,17 @@ Two masks of the same shape combine pixel by pixel. The name of the result comes
 | `a * b` | In both masks | Multiplied | `"a and b"` |
 | `a + b` | In one mask or in both | Added, up to 1 | `"a or b"` |
 | `a - b` | In `a` and not in `b` | The weight of `b` subtracted, down to 0; a pixel at 0 becomes NaN | `"a without b"` |
+
+The set operators treat every pixel that is not NaN as part of the mask, also a pixel of weight 0, and keep the weights. Each operator has a method with the same result, which is easier to use in a loop:
+
+| Operator | Method | Pixels of the result | Weights | Name |
+|---|---|---|---|---|
+| `a \| b` | `a.union(b)` | In one mask or in both | The larger weight | `"a or b"` |
+| `a & b` | `a.intersection(b)` | In both masks | The smaller weight | `"a and b"` |
+| `a ^ b` | `a.symmetric_difference(b)` | In exactly one mask | The weight of that mask | `"a xor b"` |
+| `a - b` | `a.difference(b)` | In `a` and not in `b` | As `a - b` above | `"a without b"` |
+
+For masks of 1 and NaN, `a | b` equals `a + b` and `a & b` equals `a * b`.
 
 `is_weighted` is `True` when a pixel holds a number other than NaN or 1. `PixelMaskCollection.combine("sum", name=...)` adds all masks of a collection and `combine("product", name=...)` multiplies them. `PixelMaskCollection.apply(data)` applies each mask to the same data and gives a dictionary with the mask names as keys.
 
@@ -146,7 +159,7 @@ The watershed method ([Somhorst et al., Physiol. Meas. 47, 02NT01 (2026)](https:
 3. The local maxima of the mean amplitude are the centres of the watershed regions. Each pixel belongs to the region of the maximum that it reaches by moving to higher values. Pixels with a NaN mean amplitude belong to no region.
 4. The lung space is the union of the regions whose maximum lies inside the TIV mask, multiplied by the amplitude mask.
 
-Warning: the treatment of pixels with a NaN mean amplitude in part 3 is unfinished and can change. `eitprocessing` 1.8.7 gives these pixels to the watershed, and m3resp leaves them out. Near these pixels the regions differ, and at a low `threshold_fraction` the mask can differ too. `watershed_lungspace` and `eit.roi_watershed` give a `UserWarning` when a pixel has a NaN mean amplitude. See [eitprocessing issue 483](https://github.com/EIT-ALIVE/eitprocessing/issues/483).
+Warning: the treatment of pixels with a NaN mean amplitude in part 3 is unfinished and can change. m3resp leaves these pixels out of the watershed regions. Near these pixels the regions, and at a low `threshold_fraction` also the mask, can change in a later version. `watershed_lungspace` and `eit.roi_watershed` give a `UserWarning` when a pixel has a NaN mean amplitude. See [eitprocessing issue 483](https://github.com/EIT-ALIVE/eitprocessing/issues/483).
 
 A pixel with a low TIV because of pendelluft (air that moves between lung regions during the breath) can still be in the watershed lung space, because its amplitude is large and its region has a maximum in the TIV mask.
 

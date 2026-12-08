@@ -15,6 +15,8 @@ from typing import Any
 
 import numpy as np
 
+from m3resp.core.exceptions import M3RespWarning
+from m3resp.data import _display
 from m3resp.data.units import normalize_unit
 
 
@@ -39,6 +41,21 @@ class TimeSeries:
     unit: str | None = None
     name: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
+
+    def __repr__(self) -> str:
+        """One line: the name, the modality, the size, the sample frequency and the time span."""
+
+        time = np.asarray(self.time)
+        return _display.short_repr(
+            type(self).__name__,
+            _display.quoted(self.name),
+            getattr(self, "modality", None),
+            _display.samples_text(self.values),
+            None
+            if self.sample_frequency is None
+            else f"{_display.number(self.sample_frequency)} Hz",
+            _display.time_span(time[0], time[-1]) if time.size else None,
+        )
 
     def __post_init__(self) -> None:
         self.values = np.asarray(self.values)
@@ -69,6 +86,7 @@ class TimeSeries:
                 "is always taken as the time axis), but double-check that "
                 "the array wasn't transposed, since a mixup here can't be "
                 "distinguished from a coincidental shape match.",
+                M3RespWarning,
                 stacklevel=2,
             )
 

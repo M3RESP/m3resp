@@ -1,40 +1,5 @@
 """Estimate breathing rate and heart rate from EIT data.
 
-Both rates come from frequency spectra of the EIT data, made with Welch's
-method and a Hann window:
-
-- The breathing rate is the frequency with the most power in the spectrum of
-  the summed pixels, inside the breathing-rate range.
-- For the heart rate, the power spectrum of each pixel is normalized by
-  dividing it by its total power. The power spectrum of the sum of all pixels
-  is also normalized, and it is subtracted from the average normalized pixel
-  spectrum. The heart rate is the frequency with the most power in this
-  difference, inside the heart-rate range.
-
-The heart rate stands out in this difference because the heart signal is
-relatively strong in many pixels with a small breathing signal.
-
-By default, each rate is refined with a parabola through the highest point of
-the spectrum and its two neighbours. This gives a rate between two frequency
-steps of the spectrum.
-
-The pixels are converted to single precision (float32) before the spectra
-are made, as in eitprocessing, so both packages give the same rates. On the
-three test files, double precision changes the rates by less than 1e-6 of
-their value. The sum of the pixels can differ a little from the global
-impedance of ``m3resp.eit.processing.global_impedance``, which is summed in
-double precision.
-
-Use at least 30 s of data for reliable rates. The rates are most reliable
-when the end-expiratory impedance is stable, the data is not filtered and
-both rates are steady. When a rate changes during the data, the result is
-usually near the average rate.
-
-Reference: J. J. Wisse, P. Somhorst, J. Behr, A. R. van Nieuw Amerongen,
-D. Gommers and A. H. Jonkman, "Improved filtering methods to suppress
-cardiovascular contamination in electrical impedance tomography recordings",
-Physiol. Meas. 45, 055010 (2024), https://doi.org/10.1088/1361-6579/ad46e3.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -60,6 +25,7 @@ Modified for M3RESP:
     - A rate at the edge of its range gives a warning also when the rate is
       not refined.
     - The rates are returned as Python floats.
+    - The spectra are made in double precision (float64).
     - Docstrings and warning texts are reworded.
 
 The original copyright and license notices are retained per Apache-2.0 §4.
@@ -76,7 +42,9 @@ from typing import Any, Literal, cast, get_args
 import numpy as np
 from scipy import signal
 
+from m3resp.core.exceptions import RateRangeEdgeWarning, ShortDataWarning
 from m3resp.data.signals import Signal
+from m3resp.data.time_axis import warn_for_uneven_time_axis
 from m3resp.processing.captures import capture_value
 
 #: Public name of the function, stored as the method of each result.
@@ -187,14 +155,39 @@ def detect_rates(
     *,
     settings: RateDetectionSettings,
     captures: dict[str, Any] | None = None,
-    suppress_length_warnings: bool = False,
-    suppress_edge_case_warning: bool = False,
 ) -> tuple[float, float]:
     """Return the breathing rate and the heart rate of the pixel impedance, in Hz.
 
-    Multiply by 60 to get breaths or beats per minute. The method is from
-    Wisse et al., Physiol. Meas. 45, 055010 (2024),
-    https://doi.org/10.1088/1361-6579/ad46e3. See the module docstring.
+    Multiply by 60 to get breaths or beats per minute. Both rates come from
+    frequency spectra of the pixel impedance, made with Welch's method and a
+    Hann window:
+
+    - The breathing rate is the frequency with the most power in the
+      spectrum of the summed pixels, inside the breathing-rate range.
+    - For the heart rate, the power spectrum of each pixel is divided by its
+      total power. The power spectrum of the sum of all pixels, divided by
+      its total power, is subtracted from the average of these pixel
+      spectra. The heart rate is the frequency with the most power in this
+      difference, inside the heart-rate range. The heart rate stands out in
+      this difference because the heart signal is relatively strong in many
+      pixels with a small breathing signal.
+
+    By default, each rate is refined with a parabola through the highest
+    point of the spectrum and its two neighbours. This gives a rate between
+    two frequency steps of the spectrum. The spectra are made in double
+    precision (float64), so for the pixels of the EIT readers the sum of the
+    pixels is the global impedance of ``global_impedance``.
+
+    Use at least 30 s of data for reliable rates. The rates are most reliable
+    when the end-expiratory impedance is stable, the data is not filtered
+    and both rates are steady. When a rate changes during the data, the
+    result is usually near the average rate.
+
+    Reference: J. J. Wisse, P. Somhorst, J. Behr, A. R. van Nieuw Amerongen,
+    D. Gommers and A. H. Jonkman, "Improved filtering methods to suppress
+    cardiovascular contamination in electrical impedance tomography
+    recordings", Physiol. Meas. 45, 055010 (2024),
+    https://doi.org/10.1088/1361-6579/ad46e3.
 
     Args:
         pixel_impedance (Signal): Pixel impedance, values with shape (frames,
@@ -206,10 +199,6 @@ def detect_rates(
             ``"normalized_total_power"``, ``"average_normalized_pixel_power"``,
             ``"diff_total_averaged_power"``, ``"estimated_respiratory_rate"``
             and ``"estimated_heart_rate"`` (Hz). None stores nothing.
-        suppress_length_warnings (bool): If True, give no warning when the
-            data is shorter than the Welch window.
-        suppress_edge_case_warning (bool): If True, give no warning when the
-            highest point of a spectrum is at the edge of the rate range.
 
     Returns:
         tuple[float, float]: The breathing rate and the heart rate in Hz.
@@ -220,26 +209,29 @@ def detect_rates(
             spectrum lies inside a rate range.
 
     Warns:
-        UserWarning: When the data is shorter than the Welch window. The
-            window is then the whole data.
-        RuntimeWarning: When the highest point of a spectrum is at the edge
-            of the rate range. The rate is then not refined.
+        ShortDataWarning: When the data is shorter than the Welch window.
+            The window is then the whole data.
+        TimeAxisWarning: When the time axis has gaps or uneven steps
+            (``warn_for_uneven_time_axis``).
+        RateRangeEdgeWarning: When the highest point of a spectrum is at the
+            edge of the rate range. The rate is then not refined.
     """
 
     _check_eit_pixels(pixel_impedance)
+    warn_for_uneven_time_axis(pixel_impedance.time, function="detect_rates")
     sample_frequency = float(cast(float, pixel_impedance.sample_frequency))
-    pixels = np.asarray(pixel_impedance.values).astype(np.float32)
+    # A copy, because the pixels outside the measured area become NaN below.
+    pixels = np.array(pixel_impedance.values, dtype=np.float64)
     summed_impedance = np.nansum(pixels, axis=(1, 2))
 
     segment_length = int(settings.welch_window * sample_frequency)
     if len(summed_impedance) < segment_length:
-        if not suppress_length_warnings:
-            warnings.warn(
-                "The Welch window is longer than the data. The window is "
-                "shortened to the length of the data.",
-                UserWarning,
-                stacklevel=2,
-            )
+        warnings.warn(
+            "The Welch window is longer than the data. The window is "
+            "shortened to the length of the data.",
+            ShortDataWarning,
+            stacklevel=2,
+        )
         segment_length = len(summed_impedance)
     overlap_length = int(segment_length * settings.welch_overlap)
     hann_window: Any = signal.windows.hann(segment_length, sym=False)
@@ -277,7 +269,6 @@ def detect_rates(
         cast(float, settings.min_respiratory_rate),
         cast(float, settings.max_respiratory_rate),
         refine=settings.refine_estimated_frequency,
-        suppress_edge_case_warning=suppress_edge_case_warning,
         what="breathing",
     )
     heart_rate = _peak_frequency(
@@ -286,7 +277,6 @@ def detect_rates(
         cast(float, settings.min_heart_rate),
         cast(float, settings.max_heart_rate),
         refine=settings.refine_estimated_frequency,
-        suppress_edge_case_warning=suppress_edge_case_warning,
         what="heart",
     )
 
@@ -332,7 +322,6 @@ def _peak_frequency(
     max_rate: float,
     *,
     refine: bool,
-    suppress_edge_case_warning: bool,
     what: str,
 ) -> float:
     """Return the frequency with the most power inside a rate range.
@@ -344,8 +333,6 @@ def _peak_frequency(
         max_rate (float): Highest rate in Hz.
         refine (bool): If True, move the result to the top of a parabola
             through the highest point and its two neighbours.
-        suppress_edge_case_warning (bool): If True, give no warning when the
-            highest point is at the edge of the range.
         what (str): ``"breathing"`` or ``"heart"``, for the messages.
 
     Returns:
@@ -367,13 +354,13 @@ def _peak_frequency(
     index_max_power = int(np.argmax(power_range))
 
     at_edge = index_max_power in (0, len(power_range) - 1)
-    if at_edge and not suppress_edge_case_warning:
+    if at_edge:
         warnings.warn(
             f"The highest power of the {what}-rate spectrum is at the edge of "
             f"the range ({min_rate * MINUTE:g} to {max_rate * MINUTE:g} per "
             "minute), so the rate is probably wrong. Check the data or the "
             "range. A rate at the edge is not refined.",
-            RuntimeWarning,
+            RateRangeEdgeWarning,
             stacklevel=3,
         )
     if not refine or at_edge:

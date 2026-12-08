@@ -17,9 +17,9 @@ import numpy as np
 import pytest
 
 import m3resp.workflows.steps  # noqa: F401 - registers the steps
+from m3resp.core.exceptions import BreathWarning
 from m3resp.core.session import M3Session
 from m3resp.eit.roi import tiv_lungspace
-from m3resp.synchronization.start_times import on_clock_of
 from m3resp.workflows import WorkflowExecutionError, run_workflow
 from m3resp.workflows.compiler import validate_workflow
 from m3resp.workflows.spec import StepSpec, load_spec
@@ -52,6 +52,7 @@ def _spec_with(path: str, *steps: StepSpec):
 def _run(spec):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
+        warnings.simplefilter("ignore", BreathWarning)
         return run_workflow(spec, session=M3Session())
 
 
@@ -138,7 +139,9 @@ def test_the_tiv_mask_takes_breaths_of_another_modality() -> None:
     with pytest.warns(UserWarning, match="1 of 13 breaths lie partly outside"):
         expected = tiv_lungspace(
             result.value("filtered_eit"),
-            breaths=on_clock_of(session, session.events["ventilator_breaths"], "eit"),
+            breaths=session.clock.on_clock_of(
+                session.events["ventilator_breaths"], "eit"
+            ),
         )
     np.testing.assert_array_equal(mask.values, expected.values)
     assert mask.metadata["parameters"]["breaths"] == "input"

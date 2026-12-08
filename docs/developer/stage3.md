@@ -84,7 +84,7 @@ The EIT part of this transition is met:
 
 - `pip install m3resp` with no option reads, processes and plots EIT data. Every `eit.*` step has the status `"available"` in this install.
 - No file in `src/m3resp` imports `eitprocessing`. `tests/test_eit_without_eitprocessing.py` checks this, and runs the EIT test files, `session.preprocess_eit()`, the EIT full and multimodal full example workflows and `save_eit_figures` with `eitprocessing` hidden.
-- `eitprocessing` 1.8.7 is only in the `reference` option. The tests that use it have the marker `reference`. The CI job "Comparison with eitprocessing" runs them. The golden tests run without it.
+- `eitprocessing` is only in the `reference` option. The tests that use it have the marker `reference`. The CI job "Comparison with eitprocessing" runs them. The golden tests run without it.
 - `EITProcessingAdapter` and the code that builds `eitprocessing` objects are test code in `tests/reference/eitprocessing/`. `M3Session` takes a custom EIT loader as `eit_loader`. The session has no EIT adapter.
 
 The EMG part (`resurfemg`) is still open.
@@ -191,7 +191,7 @@ Stage 3 is done only when:
 - The exact internal folder layout under `eit/`/`emg/` may still change during Stage 3 architecture work; the ownership boundaries (which package is responsible for which behavior) are the firm part, not the file paths.
 - Whether `ReSurfEMGAdapter` is deleted outright or kept as a thin regression/reference-comparison harness (a minimal test setup built only to run comparisons, not part of the real product) is undecided. `EITProcessingAdapter` is such a harness in `tests/reference/eitprocessing/`.
 - Stage 3 does not fuse `eitprocessing`'s and `resurfemg`'s algorithms into one shared implementation, see ["What 'merging EIT and EMG' actually means"](#what-merging-eit-and-emg-actually-means) above; it ports each modality's validated behavior into its own `eit`/`emg` module, sharing only the small set of scientifically-neutral primitives listed there.
-- Whether `m3resp.processing` primitives (`filters`, `windows`, `ecg`, ...) gain a `Signal`/`TimeSeries`-accepting convenience layer, so a caller can pass one object instead of an array plus `sample_frequency` separately, is undecided. Today these stay dependency-free (no import of `m3resp.data`), since most current call sites operate on raw arrays - sometimes upstream `eitprocessing`/`resurfemg` objects - before any `Signal`/`TimeSeries` exists; revisit this once Stage 3's native EIT/EMG containers make it clearer what's actually available at each call site. If this gets built, one possible shape is a thin adapter *on top of* the existing low-level functions (e.g. `apply_to_signal(lowpass_filter, signal)` or a `signal_handler_wrapper` decorator) living in `m3resp.data`, which already depends on `m3resp.processing` - not a change to the low-level functions themselves, which would reintroduce the upward dependency this entry rules out.
+- Whether the other `m3resp.processing` modules (`windows`, `ecg`, ...) also take a `Signal` or a `TimeSeries` in place of an array plus `sample_frequency` is undecided. `m3resp.processing.filters` takes both: it imports `Signal` and `TimeSeries` from `m3resp.data`, and `m3resp.data` imports `m3resp.processing` only inside a function.
 
 ## See also
 

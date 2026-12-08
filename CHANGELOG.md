@@ -41,25 +41,157 @@
 
 ## Unreleased
 
+### Method text in the function docstrings
+
+The API pages show the docstrings of functions and classes. The steps of a method, its settings, its limits and its reference are in the docstring of the function or class that does the work, for example `find_breaths`, `mdn_filter`, `detect_rates`, `find_pixel_breaths`, `watershed_lungspace`, the EIT readers and `SessionClock`. Each module docstring has one line on what the module holds, and the provenance block. Background for developers is on the docs pages: the order of the impedance steps on the "Pixel maps and masks" page, and the pixel map colours on the "Architecture" page. Closes #184.
+
+### One naming style for signal names
+
+Signal names and the keys of loaded EIT data use one style: lower case, the words joined by `_`, and the processing label or the device maker at the end. Closes #185.
+
+- `global_impedance(...)` names its result `"global_impedance_<label>"`, for example `"global_impedance_mdn_filtered"`, and `EITRecording.raw_global_impedance` is `"global_impedance_raw"`. Before, the names were `"Global impedance (<label>)"` and `"Global impedance (raw)"`. The `eit_waveform` option of the synchronization plots is `"global_impedance_raw"`.
+- The Draeger and Timpel readers give their waveforms, marks and events without brackets: `"minvalues_draeger"`, `"maxvalues_draeger"`, `"events_draeger"`, `"timing_errors_draeger"`, `"airway_pressure_timpel"`, `"flow_timpel"`, `"volume_timpel"`, `"minvalues_timpel"`, `"maxvalues_timpel"` and `"qrscomplexes_timpel"`.
+- The ventilator channels of an EIT file are found with both forms: `normalize_channel_label` removes the device maker at the end of a label in brackets or as the last word.
+- `docs/developer/coding_guidelines.md` gives the rule, and also the `:<name>` ending for the name of a variant result.
+
+### EIT rates in double precision
+
+`m3resp.eit.processing.detect_rates` and the step `eit.detect_rates` change the pixels to float64 before they make the spectra. For the float64 pixels of the EIT readers, the sum of the pixels is the global impedance. Before, the pixels were changed to float32. The rates change by less than 1e-6 of their value on the EIT test files, and the three captured spectra are float64. Closes #192.
+
+- `scripts/make_eit_golden_files.py` runs the eitprocessing rate detection in float64, and `manifest.json` states this in `rate_detection_precision`. The golden files of the rates, the MDN filter, the global impedance, TIV and EELI, the pixel results and the lung space are made again. The reader, slicing and breath files have the same values.
+
+### One rule for every slice
+
+Every slice of a recording or a signal keeps the samples with `start_time <= t < end_time`. The slice times can be on the clock of the recording or on the shared clock of the session. See the concept page "Slicing data to a time window". Refs #165.
+
+- `slice_eit`, `slice_emg` and `slice_ventilator` take their settings by name: `start_time`, `end_time`, `clock` (`"own"` or `"shared"`) and `end_inclusive`. `slice_eit` also takes `partial`, and `slice_ventilator` takes `name`. The steps `eit.slice_recording`, `emg.slice_recording` and `ventilator.slice_recording` take the same settings. They replace `start_seconds` and `end_seconds`, which counted from the first sample of the recording. With `clock="own"`, the times are the time values of the recording: for a Dräger file the time of day of the frames.
+- `eit.slice_signal` takes `clock` and reads the session. `start_inclusive` is removed. `end_inclusive=True` keeps a sample at the end time.
+- The EMG and ventilator slices use the same rule as the EIT slice. Before, they kept the sample nearest to each time.
+- The kept samples keep their times. The EMG recording stores the time of its first sample in `metadata["first_time"]`, and the EMG signals, breaths, ECG peaks and values per breath use it. A ventilator recording from its own file gets its times in `metadata["time"]` when its first samples are removed. Ventilator data in the EMG file keeps its own samples in the window of the EMG.
+- A window partly outside a recording keeps the samples inside. A window without samples gives an error that shows the time range of the recording.
+- Breaths and other intervals partly inside the window: the setting `partial` is `"drop"` (default), `"keep"` or `"cut"`. A list of intervals can store its own choice in `metadata["partial"]`, which replaces `metadata["default_partial_inclusion"]`. A bound at exactly 0 s is a bound like any other.
+- A device mark at the last kept frame stays.
+- New functions `slice_intervals`, `slice_interval_list` and `interval_indices` in `m3resp.processing.slicing`.
+- `peak_indices_from_events` takes `first_time`, so the step `emg.peak_indices` gives the right samples after a slice.
+- Ventilator signals record their recording in `metadata["recording"]`, and `session.clock.signal_clock_shift(signal)` gives the shift of a signal to the shared clock.
+
+### Sequences
+
+A sequence is a named time window of the recordings of one session on the shared clock, for example one PEEP step of a PEEP trial. See the how-to "How to cut a session into sequences". Refs #194.
+
+- New class `RecordingSequence` with the name, the windows, the modalities, the clock, and the start times and synchronization methods of the session. `RecordingSequence.from_session` makes one from a session. `save`, `save_sequences`, `read_sequence` and `read_sequences` write and read YAML and JSON files. A sequence can store several windows.
+- `M3Session.cut_sequence(sequence)` gives a new session with copies of the recordings cut to the window. The new session has the start times of the session, and those the sequence holds replace them. The session itself stays whole.
+- `M3Session.apply_sequence(sequence, modality)` gives a loaded recording the start time of the sequence and cuts it to the window.
+- New step `sync.read_sequence`. The steps `eit.load`, `eit.load_custom`, `emg.load` and `ventilator.load` take an optional `sequence` input.
+- New example `examples/peep_trial_sequences/peep_trial_sequences.py`: a synthetic PEEP trial cut into ten sequences, with the TIV, the compliance and the pixel compliance of each PEEP step.
+
+### Several windows in one sequence
+
+A sequence with several windows, for example two periods with the same PEEP, is processed window by window, and the results are joined. No filter, moving baseline or breath detection runs across the time between two windows. See the section "Join several windows" of the how-to "How to cut a session into sequences".
+
+- `M3Session.cut_windows(sequence)` gives one new session for each window. `parameters["sequence_window"]` holds the window number and its times.
+- New module `m3resp.synchronization.window_join`: `join_window_sessions` joins the results of the window sessions, and `join_window_values` joins one result. Breaths, values per breath and per-breath parameter results are put one after the other; other parameter results, quality flags, linked breaths and pixel masks are kept once for each window; signals get a gap in the time axis and are for plots only. Each item has its window number in `metadata["window"]`. The processing history and the provenance of each window are added with the window number in their `parameters`. A window without values per breath gets NaN or None values, so the joined values keep one value per breath.
+- A workflow whose step gets a sequence with several windows runs the steps from that step on once for each window, then joins the outputs. The export steps run once, after the join, so they write the joined results. A cancelled run keeps the joined outputs of the windows that finished. `WorkflowResult.window_sessions` holds the session of each window, and `StepExecutionRecord.window` the window number. A window shorter than the longest window setting of the steps gives a `ShortDataWarning`.
+- New constant `WAVELET_NOISE_WINDOW_SECONDS` (15 s) in `m3resp.emg.processing.ecg`: the window of the noise estimate of the wavelet ECG removal.
+- The example `examples/peep_trial_sequences/peep_trial_sequences.py` also analyses PEEP 12 at the start and at the end of the trial as one sequence with two windows.
+
+### Step settings in the step function
+
+The settings of a step come from its function. The argument gives the name, the type and the default. The `Args:` entry of the docstring gives the description. The new `m3resp.workflows.Setting` marker gives the unit, the limits, the path kind and the "advanced" flag. See the how-to "How to add a step of your own".
+
+- `register_step` reads the settings from the function when `parameters` is not given, and takes `writes` from the names of `output_artifacts` when `writes` is not given. A setting without a type, or of type `Any`, gives an error.
+- `register_step(parameters_reviewed=...)` and `StepInfo.parameters_reviewed` are removed.
+- `eit.continuous_tiv`: `tiv_method` is a setting with choices (`"choice"`) in the step description, as in `eit.pixel_tiv`.
+- `emg.detect_breaths` has its own `variant` argument.
+- Two defaults of the step functions now match the workflow default: `ventilator.detect_breaths(breath_width_seconds=0.5)` (was 0.25 s in a direct Python call) and `emg.ecg_detect_peaks(peak_distance_seconds=None)` (was 0.33 s).
+- New type `GeometricRegion` in `m3resp.eit.roi`, with the 12 region names of `GEOMETRIC_REGIONS`.
+
+### Changed default settings for a group of analyses
+
+A defaults file lists the step settings that get another default value, for example for all analyses of one study group. Every other setting keeps the default of M3Resp. See the how-to "How to change the default settings".
+
+- A workflow file gives a defaults file with the new key `defaults_file:` and can change defaults for its own steps in the new section `defaults:`. `m3resp run --defaults FILE` and `m3resp validate --defaults FILE` use another defaults file for one run.
+- A setting takes its value from, in this order: the `with:` block of the step, the `defaults` section, the defaults file, the defaults of the session, and the default of M3Resp.
+- `M3Session(defaults=...)` takes a defaults file or a dictionary of the same form. The session methods that run a step use its changed settings, for example `preprocess_emg` those of `emg.preprocess`. A workflow run on the session uses them too.
+- `emg_moving_baseline` and `emg_slopesum_baseline` take None for a setting that the call leaves out. The `"emg"` preset passes only the baseline settings of its configuration.
+- The new command `m3resp defaults` writes the default of every step setting in the form of a defaults file. `--steps PREFIX` limits it to some steps.
+- New functions `m3resp.workflows.read_step_defaults`, `builtin_step_defaults` and `format_step_defaults`. `compile_workflow`, `collect_diagnostics`, `load_spec` and `run_spec` take the new arguments `defaults` or `defaults_file`.
+- A defaults file or section with an unknown step or setting, a value that the setting does not accept, or a reference to a workflow input gives an error. `validate_workflow` reports it with the codes `invalid_defaults`, `invalid_defaults_file`, `unknown_default_step`, `unknown_default_setting` and `default_input_reference`.
+
+### New step settings for fixed values
+
+Values that were fixed in the code are now step settings. Their defaults are the old values, so the results do not change.
+
+- `emg.detect_breaths`: `min_breath_width_seconds` (0.2 s), `distance_seconds` (0.5 s) and `prominence_factor` (0.5).
+- `emg.preprocess`: `bandpass_order` (3). `emg.bandpass_filter`: `order` (3).
+- `emg.ecg_detect_peaks`: `bandpass_high_pass_hz` (1.0 Hz), `bandpass_low_pass_hz` (the lower of 500 Hz and 0.95 × half the sampling rate) and `bandpass_order` (3) of the band-pass before the detection. The ECG events record these values.
+- `emg.evaluate_bell_curve_error`: `bell_threshold` (40 %). `emg.evaluate_event_timing`: `min_delta_seconds` (0 s) and `max_delta_seconds` (no limit).
+- `emg.respiratory_rate` and `ventilator.respiratory_rate`: `outlier_percentile` (33) and `outlier_factor` (3).
+- `ventilator.detect_breaths`: `threshold_fraction` (0.25), `prominence_fraction` (0.10), `threshold_refined_fraction` (0.5) and `prominence_refined_fraction` (0.5). `detect_ventilator_breath_peaks` takes the same arguments.
+- `ventilator.find_occluded_breaths`: `prominence_factor` (0.8), `min_width_seconds` (0.1 s) and `distance_seconds` (0.5 s).
+- `eit.detect_rates`: `welch_overlap` (0.5).
+- `eit.detect_breaths`: `averaging_window_seconds` (15 s), `amplitude_cutoff_fraction` (0.25), `invalid_data_removal_window_seconds` (0.5 s), `invalid_data_removal_percentile` (5) and `invalid_data_removal_multiplier` (4).
+- `bandpass_filter_emg` and `detect_ecg_peaks` in `m3resp.emg.processing` take the band-pass order and cutoffs as arguments.
+
+### One filter interface
+
+The filters of `m3resp.processing.filters` (`butterworth_filter`, `lowpass_filter`, `highpass_filter`, `bandpass_filter`, `bandstop_filter`, `notch_filter` and `harmonic_notch_filter`) take a numpy array or a `Signal` (any `TimeSeries`) and give the same type.
+
+- For a `Signal`, the filter takes the sample frequency from the `Signal` and runs along the first axis. The result has a copy of the time and the metadata, the processing state `"intermediate"` and the method of the filter, for example `"m3resp.processing.filters.butterworth_filter"`. The new argument `name` gives the name of the result.
+- For an array, `sample_frequency` is needed.
+- For arrays and Signals: a series of values with NaN at every sample (one pixel or one channel) stays NaN. A series with NaN or infinite values at some samples only gives a `ValueError`. Before, an array with any NaN gave a `ValueError`, and `notch_filter` and `harmonic_notch_filter` gave NaN without an error.
+- A Butterworth order above `MAX_BUTTERWORTH_ORDER` (10) gives a `FilterSettingWarning` for all data. An order below 1 gives the message "The Butterworth order must be 1 or more".
+- `m3resp.eit.processing.butterworth_filter_pixels` (before: `butterworth_filter_images`) and `MAX_EIT_BUTTERWORTH_ORDER` are removed. Call `butterworth_filter` with the pixel impedance. The step `eit.butterworth_filter` and `preprocess_eit_recording` give the same values, with the method `"m3resp.processing.filters.butterworth_filter"`.
+- The captures of `harmonic_notch_filter` hold the data before and after all harmonics in `unfiltered_data` and `filtered_data`.
+
+### One clock object in the session
+
+The start times of the recordings and their synchronization records are in one object, `session.clock` (`SessionClock` in `m3resp.synchronization.clock`).
+
+- `session.start_times` and `session.sync_methods` are `session.clock.start_times` and `session.clock.sync_methods`.
+- The functions of `m3resp.synchronization.start_times` and `m3resp.synchronization.sync_methods` are methods of the clock, without the session argument: for example `session.clock.shared_clock_shift("eit")`, `session.clock.on_clock_of(breaths, "eit")` and `session.clock.warn_if_not_synchronized(...)`. The two modules are removed.
+- `session.clock.move_start(modality, seconds)` moves the start time of a recording. `slice_emg`, `slice_eit` and `slice_ventilator` use it.
+- The steps name the shared session data `session.clock` in place of `session.start_times` and `session.sync_methods`.
+- The exported session summary keeps the keys `start_times` and `sync_methods`.
+
+### Category tree
+
+The categories of signals, parameter results, pixel maps and quality flags form a tree, in `m3resp/data/category_tree.yaml`. For example, `airway_pressure`, `esophageal_pressure`, `gastric_pressure` and `transpulmonary_pressure` are in the group `pressure`, and `airflow` is in the group `flow`.
+
+- `is_category(category, group)` and `category_path(name)` in `m3resp.data` test and show the groups of a category.
+- `for_category` of `SignalCollection`, `ParameterResultCollection` and `QualityReport` with a group gives the items of all categories in it.
+- `"pressure"` is the group of all pressures and `"flow"` the group of all flows. They were aliases of `"airway_pressure"` and `"airflow"`.
+- Category names may use spaces and hyphens: `"Airway pressure"` gives `"airway_pressure"`.
+- The Timpel reader gives its pressure and flow the categories `airway_pressure` and `airflow`. The Draeger reader gives each waveform a category of the tree, for example `airflow` for "flow" and `esophageal_pressure` for "esophageal pressure (pod)".
+- `StepArtifact` has a field `quantity`: the category that a step input needs or that a step output holds. The EIT, EMG and ventilator steps set it, for example `impedance` for the EIT pixel data.
+- `validate_workflow` and `m3resp validate` give a `quantity_mismatch` warning when a connected output holds another quantity than the input needs. Before a step runs, a workflow run gives a `QuantityWarning` (a `DataWarning`) when an input value has a category of another quantity. Both warnings let the step run.
+
+### Warning classes
+
+Every m3resp warning has a class under `M3RespWarning` in `m3resp.core.exceptions`. `DataWarning` holds the warnings about the input data (`DeviceFileWarning`, `TimingErrorWarning`, `TimeAxisWarning`, `MissingValueWarning`, `OutsideDataWarning`, `UnsynchronizedDataWarning`), `ProcessingWarning` the warnings about a method and its result (`FilterSettingWarning`, `ShortDataWarning`, `RateRangeWarning`, `RateRangeEdgeWarning`, `BreathWarning`, `PixelMapWarning`, `UnfinishedMethodWarning`), and `OldNameWarning` (also a `FutureWarning`) the warnings for old names. The page "Warnings" in the concepts lists them.
+
+- Turn a warning off with `warnings.filterwarnings("ignore", category=...)`. The switches `suppress_length_warnings` and `suppress_edge_case_warning` of `detect_rates`, `suppress_negative_warning` of `PixelMap`, and `suppress_zero_conversion_warning` and `suppress_all_nan_warning` of `PixelMask` are removed; a call that gives one of them raises a `TypeError`.
+- `suppress_value_range_error` of `PixelMask` is called `allow_out_of_range`.
+- `preprocess_eit_recording` and the step `eit.detect_rates` (also with `capture=True`) give the warning for data shorter than the Welch window.
+- The warnings of the Draeger, Sentec and Timpel readers, of `find_pixel_breaths` and of the edge of the rate range were `RuntimeWarning`s. They are `DeviceFileWarning`, `TimingErrorWarning`, `BreathWarning` and `RateRangeEdgeWarning`, all `UserWarning`s.
+- A workflow run keeps every warning of a step in its step record and sends it as a `step_warning` event, also a warning that a filter turns off.
+
 ### Named arguments in the EIT functions
 
 The EIT functions take their data as the first argument and every other argument by name, for example `tiv_lungspace(pixels, breaths=breaths)` and `find_breaths(waveform, settings=settings)`. A call that gives these arguments by position raises a `TypeError`. The functions:
 
 - `m3resp.eit.roi`: `breaths` and `signal` of `tiv_lungspace`, `amplitude_lungspace` and `watershed_lungspace`; `shape` of `geometric_mask`.
 - `m3resp.eit.processing`: `settings` of `find_breaths` and `detect_rates`; `breaths` of `tidal_impedance_variation`, `end_expiratory_lung_impedance`, `pixel_tidal_impedance_variation`, `pixel_end_expiratory_lung_impedance` and `mean_breath_image`; `signal` and `breaths` of `find_pixel_breaths`; `mask` of `regional_impedance`; `lung_space` of `functional_impedance`. The parts of `find_breaths` in `m3resp.eit.processing.breath_detection` follow the same rule.
-- `m3resp.eit.io`: `sample_frequency`, `first_frame` and `max_frames` of `read_eit_file`, `read_draeger`, `read_sentec` and `read_timpel`.
+- `m3resp.eit.io`: `sample_frequency`, `first_frame` and `max_n_frames` of `read_eit_file`, `read_draeger`, `read_sentec` and `read_timpel`.
 - `m3resp.visualization`: `ax` of `plot_pixel_map`; `ax` and `labels` of `add_region_labels`; `time` of `eit_image_plot_data`; `start`, `end` and `step` of `eit_images_plot_data`; `settings` of `rate_spectrum_plot_data`; `session` of `save_eit_figures`; `values` of `scale_limits`, `pixel_colors` and `style_plot_data`.
 - `m3resp.data`: `mask_name` of `masked_metadata`. `PixelBreaths` and `PixelMapStyle` take all fields by name.
 
-`signal` of `amplitude_lungspace` and `watershed_lungspace` is optional. Without it, the functions use the sum of all pixels of each image, as eitprocessing does. For masked pixel impedance, they raise a `ValueError` and ask for `signal`.
+`signal` of `amplitude_lungspace` and `watershed_lungspace` is optional. Without it, the functions use the sum of all pixels of each image. For masked pixel impedance, they raise a `ValueError` and ask for `signal`.
 
 ### Pixel impedance and the method of each EIT result
 
 The docs, docstrings and error messages call the EIT data over time (frames, rows, columns) the pixel impedance. "Image" is one frame, as in `image_width`, `mean_breath_image` and `eit_image_plot_data`.
 
-- `butterworth_filter_images` is now `butterworth_filter_pixels`, and its first argument is `pixel_impedance`.
-- `butterworth_filter_pixels` returns the filtered `Signal` and fills the optional `captures` dictionary, as `mdn_filter` does. Before, it returned the `Signal` and the captures as a pair.
-- The result of `butterworth_filter_pixels` and of the step `eit.butterworth_filter` has the method `"m3resp.eit.processing.butterworth_filter_pixels"`. Before, it was `"m3resp.processing.filters.butterworth_filter"`.
 
 Each EIT function that makes a result has a `METHOD` constant with its public name, for example `"m3resp.eit.roi.watershed_lungspace"` in `m3resp.eit.roi.watershed`. The result and the provenance of its workflow step both use this constant. This now also holds for `geometric_mask`, `mdn_filter`, `global_impedance`, `regional_impedance`, `functional_impedance`, `detect_rates` and `breaths_to_interval_data`. The `NAME` and `PIXEL_NAME` constants are gone: the default name of each result is in the function signature.
 
@@ -73,7 +205,7 @@ Install options:
 - `interactive` installs `plotly`, for the interactive figures (`backend="plotly"`).
 - `emg` installs `resurfemg` and `ipywidgets`, which `resurfemg.pipelines` needs when it loads.
 - `all` installs `resurfemg`, `ipywidgets` and `plotly`.
-- The new `reference` option installs `eitprocessing==1.8.7` from PyPI, for the comparison tests. These tests have the pytest marker `reference` and skip without eitprocessing. The CI job "Comparison with eitprocessing" runs them.
+- The new `reference` option installs `eitprocessing` from PyPI, for the comparison tests. These tests have the pytest marker `reference` and skip without eitprocessing. The CI job "Comparison with eitprocessing" runs them.
 
 Loading:
 
@@ -81,7 +213,7 @@ Loading:
 - The loader name `"eitprocessing"` of `session.load_eit`, `m3resp.io.load_eit` and `eit.load` is now `"vendor"`.
 - A custom EIT loader is given as `M3Session(eit_loader=...)`, or as `eit_loader=` of `run_workflow` and `run_spec`. It returns an `EITFileData`. Any other value gives a `TypeError`. The argument `eit_adapter` of `M3Session`, `run_workflow` and `run_spec` is removed.
 - All arguments of `M3Session` are keyword arguments, for example `M3Session(metadata=..., allow_overwrite=True)`.
-- `eit.load` has no `loader_options` setting. Its options are `sample_frequency`, `first_frame` and `max_frames`. `eit.load_custom` keeps `loader_options`.
+- `eit.load` has no `loader_options` setting. Its options are `first_frame` and `max_n_frames`. `eit.load_custom` keeps `loader_options`.
 - The output `eit_sequence` of `eit.load`, `eit.load_custom` and `eit.slice_recording`, the artifact type `eit_sequence`, the `eit_sequence` inputs of the filter and impedance steps and the key `session.processed["eit"]["sequence"]` are removed.
 - `ventilator_payload_from_sequence` is now `ventilator_payload_from_eit`. It takes an `EITRecording` or an `EITFileData`.
 
@@ -91,55 +223,107 @@ Steps and session:
 - The step outputs have no `metadata["eitprocessing_fields"]`. The filtered pixel impedance of `eit.mdn_filter` and `eit.butterworth_filter` keeps its `label` in `metadata["label"]`.
 - `session.preprocess_eit()` calls the new `m3resp.eit.processing.preprocess_eit_recording`, with the same settings and defaults. The values are the same as before. In `session.processed["eit"]`, `raw_eit`, `filtered_eit`, `raw_global_impedance` and `filtered_global_impedance` are `Signal`s. The breaths name the stored waveform in `signal_name`, for example `"Global impedance (mdn_filtered)"`.
 - Breaths of a custom `detector=` without a source get the source `"custom_detector"`.
-- `m3resp.eit.processing` also exports `preprocess_eit_recording`, `butterworth_filter_pixels`, `MAX_EIT_BUTTERWORTH_ORDER`, `breath_intervals_to_breath_events` and `breaths_to_interval_data`.
+- `m3resp.eit.processing` also exports `preprocess_eit_recording`, `breath_intervals_to_breath_events` and `breaths_to_interval_data`.
 - `EITProcessingAdapter` and the code that builds eitprocessing objects moved to `tests/reference/eitprocessing/`. `m3resp.adapters` has `ReSurfEMGAdapter` and `VentilatorAdapter`.
 
 ### m3resp reads the EIT files
 
-`eit.load` reads Draeger `.bin`, Sentec `.zri` and Timpel `.txt` files with the readers in `m3resp.eit.io` (`read_eit_file`, `read_draeger`, `read_sentec`, `read_timpel`). Each reader returns an `EITFileData`: the pixel impedance and the waveforms as `Signal`s, the device marks (breath minima and maxima, event markers, QRS complexes) as `EventData`, and the Timpel device breaths as `BreathEvent`s. The readers are copied from eitprocessing 1.8.7 and give the same values. The tests compare them with the saved eitprocessing results in `tests/regression/golden/eit/` and with eitprocessing itself.
+`eit.load` reads Draeger `.bin`, Sentec `.zri` and Timpel `.txt` files with the readers in `m3resp.eit.io` (`read_eit_file`, `read_draeger`, `read_sentec`, `read_timpel`). Each reader returns an `EITFileData`: the pixel impedance and the waveforms as `Signal`s, the device marks (breath minima and maxima, event markers, QRS complexes) as `EventData`, and the Timpel device breaths as `BreathEvent`s. The readers are copied from eitprocessing. The tests compare them with the saved eitprocessing results in `tests/regression/golden/eit/` and with eitprocessing itself.
 
 The steps after `eit.load` still read an eitprocessing `Sequence`. `m3resp.adapters.eitprocessing_adapter.file_data_to_sequence` builds it from the reader result, field by field, so the `eit` extra still installs eitprocessing. The provenance record of `eit.load` names `m3resp.eit.io.read_eit_file`.
 
 A recording loaded with `M3Session().load_eit` holds the m3resp data next to the `Sequence`: `EITRecording.pixel_impedance`, `signals`, `events`, `intervals` and `sample_frequency`. `m3resp.eit.io.join_eit_file_data` joins the data of files recorded one after the other; `EITFileData.paths` lists the files in recording order, also after a join or a cut. A custom loader may return an `EITFileData`.
 
+### Interval duration statistics
+
+The step `metric.interval_cv` is now `metric.interval_durations` (#195). Next to `cv`, `mean`, `std` and `n`, it gives the `median` and the percentiles `p05`, `q1` (25th), `q3` (75th) and `p95` of the durations, which also describe a skewed distribution of breath durations. Without intervals, all statistics are NaN and `n` is 0. `cv` is NaN when the mean duration is 0, for example for breaths that start and end at the same time. A workflow file with `metric.interval_cv` gets the error for an unknown step. The ROTARC example uses the new name.
+
+### Set operators for pixel masks
+
+`PixelMask` has the set operators `a | b` (union), `a & b` (intersection) and `a ^ b` (symmetric difference), and the methods `union`, `intersection`, `symmetric_difference` and `difference` (the same as `a - b`). Every pixel that is not NaN is part of a mask, also a pixel of weight 0. The union keeps the larger weight, the intersection the smaller weight, and the symmetric difference the weight of the one mask that holds the pixel. For masks of 1 and NaN, `a | b` equals `a + b` and `a & b` equals `a * b` (#181).
+
+### One module for the breaths of all modalities
+
+`m3resp.data.breaths` holds the breath functions of all modalities, with the modality and the method as arguments (#182):
+
+- `as_breath_events` returns breaths from a list, a tuple or an `IntervalData` as `BreathEvent`s. It takes the place of `breath_intervals_to_breath_events` and `given_breath_events` of `m3resp.eit.processing.breath_inputs`.
+- `breaths_to_interval_data` holds the breaths of any modality in an `IntervalData`; `modality` and `method` are required.
+- `check_breaths` and `check_breath_modality` check the type and the modality of breaths.
+- `sample_intervals_to_breath_events` moves here from `m3resp.processing.intervals`.
+
+`m3resp.eit.processing.breath_inputs` is removed, and `m3resp.eit.processing` no longer exports `breath_intervals_to_breath_events` and `breaths_to_interval_data`. `pixel_sign_breaths` is in `m3resp.eit.processing.pixel_breath`.
+
+### Functional lung space in the EIT preprocessing
+
+`preprocess_eit_recording` and `session.preprocess_eit` take `lung_space` (`"tiv"`, `"amplitude"`, `"watershed"` or `"none"`, the default) and `lung_space_threshold` (default 0.15). With a method, the result holds `lung_space_mask` (a `PixelMask` of the filtered pixel impedance and the breaths) and `functional_impedance` (the sum of the filtered pixels inside the mask). The session adds the mask to `session.pixel_masks` and the functional impedance to `session.signals`. A lung space without the breaths gives a `ValueError` (#183).
+
+### Short text forms of the session and its results
+
+The session, the recordings, the signals, the breaths and events, the values per breath, the pixel maps and masks, the parameters, the quality flags and the collections print as one line of at most 79 characters, with the name and the main values, for example `IntervalData('continuous_tivs', eit, 13 intervals, 13 values)`. Each collection has `names` (the names of its items, each once) and `summary()` (one line per item), and `M3Session.summary()` lists the recordings, the collections, the event lists and the number of linked breaths (#175).
+
+### Breaths from the device marks, for each device
+
+`m3resp.eit.processing.breaths_from_device_marks(minima, maxima, signal)` makes EIT breaths from the breath minima and maxima that a Draeger or Timpel device marks (`"minvalues_(draeger)"` and `"maxvalues_(draeger)"`, or the Timpel ones). A breath runs from one minimum to the next, with the maximum between them as its extremum; `signal` (for example `session.eit.raw_global_impedance`) decides which extra minimum or maximum is removed. The Timpel reader no longer gives `"breaths_(timpel)"`. Bug fix: after a maximum before the first minimum, the higher of two maxima between two minima is kept (#163).
+
+### No automatic global impedance
+
+The Draeger and Timpel readers no longer add the sum of the raw pixels as the waveform `"global_impedance_(raw)"`, and `session.signals` holds no raw global impedance after `eit.load` or `session.preprocess_eit`. `EITRecording.raw_global_impedance` gives this sum on request, for plots before the preprocessing. `eit.load`, `eit.load_custom` and `eit.slice_recording` give only `raw_eit`. The breaths, TIV and EELI use the global impedance of the filtered pixel impedance. `m3resp.eit.processing.global_impedance` and the `eit.global_impedance` step sum the pixels of any pixel impedance (#156).
+
+### Timing errors in Draeger files
+
+The Draeger reader keeps the frames with a timing error as the `EventData` `"timing_errors_(draeger)"` (category `"timing_error"`, one event at the time of each frame), and gives one `RuntimeWarning` per file with their number. `session.preprocess_eit` adds the quality flag `"no_timing_errors"` (severity `"warning"`) for a Draeger recording: it fails when one or more frames have a timing error, with the number in `value` and the times in `metadata["times"]`. `m3resp.eit.processing.timing_error_flag` gives the same flag for the marks of any recording (#159).
+
+### Changes in the EIT readers and the breath detection
+
+- `find_breaths` removes every valley at the start or the end of the waveform that the edge can cut off, also when there are several, as in unfiltered data. The tutorial recording `m3resp_multimodal_1_eit_draeger.bin` gives 12 breaths, and the last one ends at 55.7 s (#177).
+- `read_draeger`: the breath minima and maxima and the event markers have the time of their frame, also after midnight (#155).
+- `read_draeger`: a breath flag other than -1, 0 or 1 gives one `RuntimeWarning` for each file, with the values and their number of frames. These frames give no minimum or maximum event (#157).
+- `read_draeger`: the error for a file of unknown size says that files exported with the Draeger software SW 1.2 and SW 1.3 are supported (#154).
+- The error for `first_frame` or `max_n_frames` with several EIT files says that they cannot be used, and how to cut the joined recording (#164).
+- The largest number of frames to read is `max_n_frames` (it was `max_frames`) in `read_eit_file`, `read_draeger`, `read_sentec`, `read_timpel`, `session.load_eit` and the step `eit.load`. A workflow file with `max_frames` gets the error for an unknown setting (#160).
+- The Draeger, Sentec and Timpel readers check the time axis with `m3resp.data.time_axis.check_loaded_time_axis`. Times that do not increase, and a sample frequency that differs by more than 0.1 % from both 1 / median step and 1 / mean step (gaps left out), raise a `ValueError`. A gap (a step longer than 1.5 median steps) gives a `UserWarning` with its place and length. Steps that differ from the median step by more than 0.1 %, for example frames with a Draeger timing error, give a `UserWarning` with their number and the largest difference (#150).
+- `read_eit_file`, `read_draeger`, `read_sentec`, `session.load_eit` and the step `eit.load` have no `sample_frequency` argument. The Draeger and Sentec readers take the sample frequency from the frame times: 1 / the mean step without the gaps, rounded to 6 significant digits (`m3resp.data.time_axis.estimate_sample_frequency`). The Sentec test files give 50.8626 Hz, and the value in the file (50.86 Hz) must match it within 0.1 %. One frame gives a `ValueError`, except in a Sentec file that states its sample frequency. A Timpel file holds no times, so `read_timpel` keeps `sample_frequency` (50 Hz by default). Files whose sample frequencies differ by at most 0.1 % can be joined (#158).
+- The EIT Butterworth filter, `mdn_filter` and `detect_rates` give one `UserWarning` when the time axis has gaps or uneven steps, for example after a join of files with a pause. They treat the samples as evenly spaced (#188).
+- Ventilator signals and breaths use the time axis that the reader gives in `metadata["time"]`, after the check of the time axis. Ventilator data from an EIT file has the EIT frame times, so it starts at the time of day as the EIT data does. Without `metadata["fs"]`, the sample frequency is 1 / the median step. The synchronization reads the first time of each recording from its time axis, also for ventilator data; EMG times count from 0 s. The ventilator slicing and the synchronization traces use the same times. Each ventilator breath names its loaded recording in `metadata["recording"]`, and `session.clock.on_shared_clock` and `session.clock.on_clock_of` move it by the start time and first time of that recording. A breath made from a sample index without the reader's times has `metadata["times_from_zero"]` set, and moves by the start time only. `normalize_ventilator_breaths` converts all detections of one recording and reads its time axis once. A breath index outside the time axis, or reader times whose number differs from the number of samples, give a `ValueError` (#187).
+
 ### The EIT steps pass Signals
 
 The pixel impedance and impedance waveforms that the EIT steps give and read are `Signal`s: `raw_eit`, `raw_global_impedance`, `filtered_eit`, `global_impedance`, `regional_impedance` and `functional_impedance`. Before, these were eitprocessing `EITData` and `ContinuousData` objects. The artifact types keep their names: `eit_pixel_signal` is a `Signal` with the pixel impedance (frames, rows, columns) and `eit_impedance_waveform` a `Signal` with one impedance value per frame. They are no longer marked as compatibility types. Each step gives each Signal under one name. The second names `raw_pixel_impedance_signal`, `raw_global_impedance_signal`, `filtered_eit_signal`, `regional_impedance_signal` and `functional_impedance_signal` are removed; use `raw_eit`, `raw_global_impedance`, `filtered_eit`, `regional_impedance` and `functional_impedance`. A step input of type `signal` accepts both EIT types; an input of type `eit_pixel_signal` refuses a waveform before the workflow runs. A step that calls eitprocessing turns its `Signal` inputs into eitprocessing objects first; `m3resp.adapters.eitprocessing_adapter` has the conversions (`signal_to_eit_data`, `signal_to_continuous_data` and back).
 
-`eit.global_impedance` sums all pixels of each image with `m3resp.eit.processing.global_impedance`. For pixel impedance without a mask, the values are the same as eitprocessing's `EITData.get_summed_impedance`. Pixel impedance masked with `PixelMask.apply` gives an error, because its sum is a regional impedance.
+`eit.global_impedance` sums all pixels of each image with `m3resp.eit.processing.global_impedance`. For pixel impedance without a mask, the values are the same as before. Pixel impedance masked with `PixelMask.apply` gives an error, because its sum is a regional impedance.
 
-`eit.regional_impedance` and `eit.functional_impedance` sum masked pixel impedance with `m3resp.eit.processing.regional_impedance`. `PixelMask.apply` multiplies the last two axes of an array, a `Signal` or a `PixelMap` by the mask. Masked pixels and regional waveforms have the same values as in eitprocessing. `PixelMask.apply` lists the name of the mask under `metadata["masks"]` of a masked `Signal`. Without a `name`, `regional_impedance` names its result `{mask.name}_impedance`.
+`eit.regional_impedance` and `eit.functional_impedance` sum masked pixel impedance with `m3resp.eit.processing.regional_impedance`. `PixelMask.apply` multiplies the last two axes of an array, a `Signal` or a `PixelMap` by the mask. Masked pixels and regional waveforms have the same values as before. `PixelMask.apply` lists the name of the mask under `metadata["masks"]` of a masked `Signal`. Without a `name`, `regional_impedance` names its result `{mask.name}_impedance`.
 
 ### Native EIT slicing and device data
 
-`session.slice_eit` and `eit.slice_recording` cut the native pixel impedance, waveforms, device marks and breaths, then rebuild the eitprocessing Sequence. `eit.slice_signal` cuts native Signals and accepts `start_inclusive` and `end_inclusive` in time mode. The time-selection rules match eitprocessing 1.8.7, including its zero-second interval-boundary behaviour.
+`session.slice_eit` and `eit.slice_recording` cut the native pixel impedance, waveforms, device marks and breaths, then rebuild the eitprocessing Sequence. `eit.slice_signal` cuts native Signals and accepts `start_inclusive` and `end_inclusive` in time mode. The time-selection rules are the same as before, including the rule for an interval boundary at exactly 0 s.
 
 Ventilator waveforms can be read from `EITRecording.signals` or an `EITFileData`. Device marks and Timpel breaths remain available in `session.eit.events` and `session.eit.intervals`. Raw EIT Signals record the vendor in `source`. The raw global waveform is available as `session.eit.raw_global_impedance`; when the file has none, m3resp sums the native pixel impedance.
 
 ### m3resp finds the EIT rates and breaths
 
-`eit.detect_rates`, `EITProcessingAdapter.detect_rates` and `session.preprocess_eit()` find the breathing rate and the heart rate with `m3resp.eit.processing.detect_rates`. `eit.detect_breaths`, `EITProcessingAdapter.find_breaths` and `session.preprocess_eit()` find the breaths with `m3resp.eit.processing.find_breaths`. The two functions are copied from `RateDetection` and `BreathDetection` of eitprocessing 1.8.7 and give the same numbers. Their settings are in `RateDetectionSettings` and `BreathDetectionSettings`, with the same names and defaults as in eitprocessing. The `method` of the rate results is `m3resp.eit.processing.detect_rates`.
+`eit.detect_rates`, `EITProcessingAdapter.detect_rates` and `session.preprocess_eit()` find the breathing rate and the heart rate with `m3resp.eit.processing.detect_rates`. `eit.detect_breaths`, `EITProcessingAdapter.find_breaths` and `session.preprocess_eit()` find the breaths with `m3resp.eit.processing.find_breaths`. The two functions are copied from `RateDetection` and `BreathDetection` of eitprocessing. Their settings are in `RateDetectionSettings` and `BreathDetectionSettings`, with the same names and defaults as in eitprocessing. The `method` of the rate results is `m3resp.eit.processing.detect_rates`.
 
 Some step outputs have a new form:
 
-- `breath_intervals` of `eit.detect_breaths` is an m3resp `IntervalData` whose `intervals` are `BreathEvent`s, with the artifact type `interval_data`. Before, it was an eitprocessing `IntervalData` of `Breath`s (type `interval_collection`). The peak of a breath is in `extremum_time`; eitprocessing calls it `middle_time`.
+- `breath_intervals` of `eit.detect_breaths` is an m3resp `IntervalData` whose `intervals` are `BreathEvent`s, with the artifact type `interval_data`. Before, it was an eitprocessing `IntervalData` of `Breath`s (type `interval_collection`). The peak of a breath is in `extremum_time`; before, it was `middle_time`.
 - `rate_detector` of `eit.detect_rates` and `breath_detector` of `eit.detect_breaths` are the settings records. The artifact types `eit_rate_detector` and `eit_breath_detector` keep their names and now stand for the m3resp settings records. The TIV, EELI and pixel steps make an eitprocessing `BreathDetection` from the settings record.
-- `metric.interval_cv` reads `BreathEvent`s and `Interval`s, and its input has the type `interval_data`.
+- `metric.interval_durations` reads `BreathEvent`s and `Interval`s, and its input has the type `interval_data`.
 - `eit.detect_rates`, `eit.detect_breaths` and `eit.normalize_breaths` run without eitprocessing.
 
-`session.preprocess_eit()` also stores the breaths in the eitprocessing `Sequence` under `"eit_breaths"`, in the form of eitprocessing. `m3resp.visualization.plot_rate_detection` draws the figure of the rate detection (`rate_detection.png`), with the same look as the eitprocessing figure.
+`session.preprocess_eit()` also stores the breaths in the eitprocessing `Sequence` under `"eit_breaths"`, in the form of eitprocessing. `m3resp.visualization.plot_rate_detection` draws the figure of the rate detection (`rate_detection.png`), with the same look as before.
 
-Five cases give a different result from eitprocessing 1.8.7:
+Five cases give a different result than before:
 
-- A rate limit of 0 Hz stays 0 Hz. eitprocessing replaces it by the default limit of the subject type.
-- When no frequency of the spectrum lies inside a rate range, `detect_rates` gives a ValueError that names the range in breaths per minute. eitprocessing stops with a numpy error.
+- A rate limit of 0 Hz stays 0 Hz. Before, it became the default limit of the subject type.
+- When no frequency of the spectrum lies inside a rate range, `detect_rates` gives a ValueError that names the range in breaths per minute. Before, it stopped with a numpy error.
 - `subject_type` can be None, for example for children or animals. Then all four rate limits must be given. `eit.detect_rates` and `session.preprocess_eit()` take the four limits as `min_respiratory_rate_hz`, `max_respiratory_rate_hz`, `min_heart_rate_hz` and `max_heart_rate_hz`.
-- A rate at the edge of its range always gives a RuntimeWarning, also when the rate is not refined, and also in `eit.detect_rates` with `capture=True` and in `session.preprocess_eit()`. eitprocessing warns only when it refines the rate.
-- When the first and the last valley are removed and no valley is left, `find_breaths` gives no breaths. eitprocessing stops with an IndexError.
+- A rate at the edge of its range always gives a RuntimeWarning, also when the rate is not refined, and also in `eit.detect_rates` with `capture=True` and in `session.preprocess_eit()`. Before, the warning came only when the rate was refined.
+- When the first and the last valley are removed and no valley is left, `find_breaths` gives no breaths. Before, it stopped with an IndexError.
 
 ### m3resp filters the EIT data
 
-`eit.mdn_filter`, `EITProcessingAdapter.apply_mdn` and `session.preprocess_eit()` (filter `"mdn"`) remove the heart signal with `m3resp.eit.processing.mdn_filter`. The function is copied from `MDNFilter` of eitprocessing 1.8.7 and gives the same numbers, with the same settings and defaults. `eit.butterworth_filter` and `session.preprocess_eit()` (filters `"lowpass"` and `"bandpass"`) run `m3resp.processing.filters.butterworth_filter`, which gives the same numbers as eitprocessing's `ButterworthFilter`.
+`eit.mdn_filter`, `EITProcessingAdapter.apply_mdn` and `session.preprocess_eit()` (filter `"mdn"`) remove the heart signal with `m3resp.eit.processing.mdn_filter`. The function is copied from `MDNFilter` of eitprocessing and gives the same numbers, with the same settings and defaults. `eit.butterworth_filter` and `session.preprocess_eit()` (filters `"lowpass"` and `"bandpass"`) run `m3resp.processing.filters.butterworth_filter`, which gives the same numbers as eitprocessing's `ButterworthFilter`.
 
 Changes that a user can see:
 
@@ -147,12 +331,12 @@ Changes that a user can see:
 - `apply_mdn` returns the filtered pixel impedance as a `Signal`. Before, it returned an eitprocessing `EITData`.
 - In `filter_captures` of both steps and of `session.preprocess_eit()`, `unfiltered_data` and `filtered_data` are the pixel impedance before and after the filter as `Signal`s. Before, they were eitprocessing `EITData` objects (MDN) or arrays (Butterworth).
 - The filtered pixel impedance has the device maker in `source` and the filter function in `method`. The provenance of both steps names m3resp.
-- The Butterworth order of the pixel impedance must be 1 or more in `eit.butterworth_filter` and in `session.preprocess_eit()`. An order above 10 gives a UserWarning and the filter runs. eitprocessing refuses an order above 10 unless `ignore_max_order=True`.
-- A pixel with NaN at some samples becomes NaN at every sample of the MDN result, as in eitprocessing. M3Resp also gives a warning that names these pixels.
+- The Butterworth order of the pixel impedance must be 1 or more in `eit.butterworth_filter` and in `session.preprocess_eit()`. An order above 10 gives a UserWarning and the filter runs. Before, an order above 10 was refused unless `ignore_max_order=True`.
+- A pixel with NaN at some samples becomes NaN at every sample of the MDN result, as before. M3Resp also gives a warning that names these pixels.
 
 ### m3resp computes TIV and EELI, also on breaths of another modality
 
-`eit.continuous_tiv`, `eit.eeli`, `EITProcessingAdapter.compute_eeli` and `session.preprocess_eit()` compute the tidal impedance variation (TIV) and the end-expiratory lung impedance (EELI) of each breath with `m3resp.eit.processing.tidal_impedance_variation` and `end_expiratory_lung_impedance`. The functions are copied from `TIV` and `EELI` of eitprocessing 1.8.7 and give the same numbers with the same breaths. They take the breaths as a list of `BreathEvent`s and find no breaths themselves (#113).
+`eit.continuous_tiv`, `eit.eeli`, `EITProcessingAdapter.compute_eeli` and `session.preprocess_eit()` compute the tidal impedance variation (TIV) and the end-expiratory lung impedance (EELI) of each breath with `m3resp.eit.processing.tidal_impedance_variation` and `end_expiratory_lung_impedance`. The functions are copied from `TIV` and `EELI` of eitprocessing and give the same numbers with the same breaths. They take the breaths as a list of `BreathEvent`s and find no breaths themselves (#113).
 
 Changes that a user can see:
 
@@ -164,11 +348,11 @@ Changes that a user can see:
 - `EITProcessingAdapter.compute_eeli` takes the breaths (`breaths=`) and returns an `IntervalData`; the new `compute_continuous_tiv` does the same for TIV.
 - `ventilator.normalize_breaths` gives the breaths as the new output `ventilator_breath_events`.
 - A workflow check reports an `eit.continuous_tiv` or `eit.eeli` step that gets neither `breaths` nor `breath_detector`, with the code `missing_one_of_inputs`. A step can list such inputs in the new `one_of_reads` of `register_step`.
-- Each breath time is read at the nearest sample. A breath partly outside the data or in a gap of the time axis gets NaN, with a warning. EELI of eitprocessing reads only a sample at exactly the breath end time.
+- Each breath time is read at the nearest sample. A breath partly outside the data or in a gap of the time axis gets NaN, with a warning. Before, the EELI read only a sample at exactly the breath end time.
 
 ### m3resp finds the pixel breaths and computes pixel TIV and pixel EELI
 
-`eit.pixel_breaths`, `eit.pixel_tiv`, `EITProcessingAdapter.find_pixel_breaths`, `compute_pixel_tiv` and `session.preprocess_eit()` run m3resp code. `m3resp.eit.processing.find_pixel_breaths` is copied from `PixelBreath` of eitprocessing 1.8.7, and `pixel_tidal_impedance_variation` from the pixel part of `TIV`. With the same global breaths they give the same numbers, with the three phase correction modes, both timings and the three TIV methods. `pixel_end_expiratory_lung_impedance` is new: the impedance of each pixel at the end of each breath (#114).
+`eit.pixel_breaths`, `eit.pixel_tiv`, `EITProcessingAdapter.find_pixel_breaths`, `compute_pixel_tiv` and `session.preprocess_eit()` run m3resp code. `m3resp.eit.processing.find_pixel_breaths` is copied from `PixelBreath` of eitprocessing, and `pixel_tidal_impedance_variation` from the pixel part of `TIV`. With the same global breaths they give the same numbers, with the three phase correction modes, both timings and the three TIV methods. `pixel_end_expiratory_lung_impedance` is new: the impedance of each pixel at the end of each breath (#114).
 
 The new type `m3resp.PixelBreaths` holds the global breaths and the start, end of inspiration and end time of the breath of each pixel, as three (breath, row, column) arrays in seconds, NaN for a pixel with no breath. `len()` gives the number of global breaths, `shape` the (breath, row, column) shape of the times and `grid_shape` the number of rows and columns. `pixel(row, column)` gives the breaths of one pixel as `BreathEvent`s. The pixel TIV and pixel EELI functions take a list of `BreathEvent`s (the times of the global breaths for every pixel) or a `PixelBreaths` (the times of each pixel), and give one `PixelMap` per global breath (#136).
 
@@ -180,10 +364,10 @@ Changes that a user can see:
 - The new step `eit.pixel_eeli` gives `pixel_eeli_result`, one `PixelMap` of EELI per breath, with the setting `eeli_timing` (`continuous` or `pixel`) and the inputs of `eit.pixel_tiv`. `session.preprocess_eit(compute_pixel_eeli=True)` gives `pixel_eeli`; it is off by default. The new `EITProcessingAdapter.compute_pixel_eeli` gives pixel EELI.
 - The output `pixel_tiv` (eitprocessing `SparseData`) of `eit.pixel_tiv` and the input `eit_sequence` of `eit.pixel_tiv` and `eit.pixel_breaths` are removed; the result is `pixel_tiv_result`. The three pixel steps run without eitprocessing. `session.preprocess_eit()` gives `pixel_tiv` as an m3resp `IntervalData`, and the eitprocessing `Sequence` no longer holds `pixel_tivs` and `pixel_breaths`. After a workflow, `session.processed["eit"]["pixel_tiv"]` is `pixel_tiv_result`.
 - `EITProcessingAdapter.find_pixel_breaths` returns a `PixelBreaths` and takes the global breaths as `breaths=`. `compute_pixel_tiv` takes the pixel impedance and `breaths=` (global breaths or a `PixelBreaths`) and returns an `IntervalData`. Neither takes a `sequence`.
-- The pixel breath search gives one warning for each reason (no cross-correlation peak; more than 25 % of the breaths left out), with the number of pixels and their positions. eitprocessing gives one warning per pixel, and its text says "more than half". `metadata["skipped_pixels"]` of the `PixelBreaths` lists the pixels with no breaths and the reason.
-- With fewer than 2 global breaths, `find_pixel_breaths` gives no pixel breaths. eitprocessing stops with a `ValueError`.
-- `find_pixel_breaths` leaves out a pixel breath when one of its two search windows lies partly outside the data. eitprocessing moves such a window to the edge of the data and keeps the pixel breath; two global breaths after the end of the data make it stop with a `ValueError`. In the mode "phase shift", the last pixel breath of some pixels is NaN where eitprocessing has a value.
-- The 25 % rule of `find_pixel_breaths` counts each left-out pixel breath once. A pixel with every breath left out is listed under `too_many_breaths_skipped`, with a warning; eitprocessing gives no warning for it.
+- The pixel breath search gives one warning for each reason (no cross-correlation peak; more than 25 % of the breaths left out), with the number of pixels and their positions. Before, the warning came once per pixel, and its text said "more than half". `metadata["skipped_pixels"]` of the `PixelBreaths` lists the pixels with no breaths and the reason.
+- With fewer than 2 global breaths, `find_pixel_breaths` gives no pixel breaths. Before, it stopped with a `ValueError`.
+- `find_pixel_breaths` leaves out a pixel breath when one of its two search windows lies partly outside the data. Before, such a window moved to the edge of the data and the pixel breath stayed; two global breaths after the end of the data gave a `ValueError`. In the mode "phase shift", the last pixel breath of some pixels is NaN where it had a value before.
+- The 25 % rule of `find_pixel_breaths` counts each left-out pixel breath once. A pixel with every breath left out is listed under `too_many_breaths_skipped`, with a new warning.
 - `find_pixel_breaths` gives a `ValueError` when the waveform is not on the time axis of the pixel impedance, and a warning when no pixel has a breath.
 - `pixel_breath_events` gives a `ValueError` for a pixel breath with NaN in only some of its times, or with times out of order, and a `TypeError` for intervals that are not `BreathEvent`s. Before, it left out such a pixel breath and took any interval.
 - `pixel_breath_timing_result` of `eit.pixel_breaths` names the three times `start_time`, `extremum_time` and `end_time` in `metadata["landmarks"]` (before: `middle_time`), and gives the number of rows and columns in `metadata["grid_shape"]`, so that a result with no breaths keeps its grid.
@@ -191,7 +375,7 @@ Changes that a user can see:
 
 ### m3resp finds the lung space and makes the geometric masks
 
-`eit.roi_tiv_lungspace`, `eit.roi_amplitude_lungspace`, `eit.roi_watershed`, `eit.roi_filter_by_size` and the matching `EITProcessingAdapter` methods run the new functions `tiv_lungspace`, `amplitude_lungspace`, `watershed_lungspace` and `filter_mask_by_size` of `m3resp.eit.roi`. They are copied from `TIVLungspace`, `AmplitudeLungspace`, `WatershedLungspace` and `FilterROIBySize` of eitprocessing 1.8.7. With the default settings, the masks of the three test files are the same as in eitprocessing. The four steps run without eitprocessing. `scikit-image` (0.25.2 or newer) is a main dependency, for the watershed method.
+`eit.roi_tiv_lungspace`, `eit.roi_amplitude_lungspace`, `eit.roi_watershed`, `eit.roi_filter_by_size` and the matching `EITProcessingAdapter` methods run the new functions `tiv_lungspace`, `amplitude_lungspace`, `watershed_lungspace` and `filter_mask_by_size` of `m3resp.eit.roi`. They are copied from `TIVLungspace`, `AmplitudeLungspace`, `WatershedLungspace` and `FilterROIBySize` of eitprocessing. With the default settings, the masks of the three test files are the same as before. The four steps run without eitprocessing. `scikit-image` (0.25.2 or newer) is a main dependency, for the watershed method.
 
 `m3resp.eit.roi.geometric_mask(region, shape=shape)` gives the mask of the ventral or dorsal half, the anatomical right or left half, one of four layers or one of four quadrants, like `get_geometric_mask` of eitprocessing. The new step `eit.geometric_mask` makes one of these masks for the size of its pixel impedance and gives `geometric_mask_result`.
 
@@ -203,17 +387,17 @@ Changes that a user can see:
 - The input `mask` of `eit.roi_filter_by_size` has the artifact type `pixel_mask`, so the workflow check refuses other data there. It takes an m3resp `PixelMask` or a 2D grid; another type gives a `TypeError`.
 - `eit.roi_tiv_lungspace`, `eit.roi_amplitude_lungspace` and `eit.roi_watershed` have the new optional input `breaths`. The TIV mask takes breaths of any modality, moved to the EIT clock; the amplitude and watershed masks take EIT breaths only and give a `ValueError` for other breaths. Without `breaths`, the steps find the breaths with the default settings, as before.
 - The captures hold m3resp objects: `IntervalData` with one `PixelMap` per breath, `PixelMap`, `PixelMask` and (row, column) arrays of peaks. In the watershed captures, `"mean tiv"` and `"mean amplitude"` are named `"mean TIV of shared breaths"` and `"mean amplitude of shared breaths"`.
-- The watershed method leaves the pixels with a NaN mean amplitude out of the search for local maxima and out of the watershed regions (region number 0). eitprocessing reads NaN as 0 for the maxima and gives NaN to the watershed, so its region borders near these pixels depend on scikit-image. At the default threshold, the masks of the test files are the same; at a threshold of 0.05, the Timpel test file has 2 (raw) or 7 (filtered) pixels fewer. This rule is unfinished and can change ([eitprocessing issue 483](https://github.com/EIT-ALIVE/eitprocessing/issues/483)). `watershed_lungspace` and `eit.roi_watershed` give a `UserWarning` when a pixel has a NaN mean amplitude.
-- The watershed capture `"included watershed regions"` holds the included regions, NaN elsewhere. In eitprocessing it holds every region.
-- The watershed method computes the pixel TIV and the pixel amplitude once. eitprocessing computes them twice. The masks are the same. Its "no breaths" error comes only from breaths without TIV or amplitude values; other errors, such as pixel impedance that is not (time, row, column), keep their own message. The warning for a negative mean amplitude checks the mean over the shared breaths.
+- The watershed method leaves the pixels with a NaN mean amplitude out of the search for local maxima and out of the watershed regions (region number 0). Before, NaN was read as 0 for the maxima and the NaN pixels went to the watershed, so the region borders near these pixels depended on scikit-image. At the default threshold, the masks of the test files are the same; at a threshold of 0.05, the Timpel test file has 2 (raw) or 7 (filtered) pixels fewer. This rule is unfinished and can change ([eitprocessing issue 483](https://github.com/EIT-ALIVE/eitprocessing/issues/483)). `watershed_lungspace` and `eit.roi_watershed` give a `UserWarning` when a pixel has a NaN mean amplitude.
+- The watershed capture `"included watershed regions"` holds the included regions, NaN elsewhere. Before, it held every region.
+- The watershed method computes the pixel TIV and the pixel amplitude once. Before, it computed them twice. The masks are the same. Its "no breaths" error comes only from breaths without TIV or amplitude values; other errors, such as pixel impedance that is not (time, row, column), keep their own message. The warning for a negative mean amplitude checks the mean over the shared breaths.
 - The masks have `metadata` with the settings and `breath_count`. `PixelMask.included_pixel_fraction` gives the fraction of the pixels in the mask, next to `PixelMask.included_pixel_count`. The provenance of the four steps names m3resp.
 - The adapter methods `compute_tiv_lungspace`, `compute_amplitude_lungspace` and `compute_watershed_lungspace` have the new argument `breaths` and return an m3resp `PixelMask` under `"mask"`. `filter_roi_by_size` returns an m3resp `PixelMask`; it also takes an eitprocessing mask.
-- Dividing a `PixelMap` by the number 0 gives a warning, as dividing by a grid with a 0 does. A division gives no NumPy warning. The error of `geometric_mask` for a shape that does not divide gives the number; eitprocessing shows `{height_divisor}`.
+- Dividing a `PixelMap` by the number 0 gives a warning, as dividing by a grid with a 0 does. A division gives no NumPy warning. The error of `geometric_mask` for a shape that does not divide gives the number; before, it showed the text `{height_divisor}`.
 - A `PixelMap` made with `suppress_negative_warning=True` keeps this setting in its copies (`m * 2`, `normalize`, `convert_to`, `PixelMask.apply`, `dataclasses.replace`). Warnings of `PixelMap` and `PixelMask` point to the line of your own code, also for a map that an m3resp function makes. `normalize(mode="reference")`, `create_mask_from_threshold` and `+ - * /` take NumPy numbers and refuse `True` and `False`. A `PixelMask` leaves the grid you give it unchanged.
 
 ### m3resp draws the pixel maps and gives plot data for the GUI
 
-`m3resp.visualization.pixel_maps.plot_pixel_map` draws a `PixelMap` or a `PixelMask` with a colour bar, in the style of its kind, as `PixelMap.plotting.imshow` of eitprocessing 1.8.7 does. `add_region_labels` writes the number of each region of a map of kind `"integer"` inside that region, as `add_region_markers` does. On the test maps, the colour of each pixel, the scale ends and the colour bar label, ticks and tick texts are the same as in eitprocessing.
+`m3resp.visualization.pixel_maps.plot_pixel_map` draws a `PixelMap` or a `PixelMask` with a colour bar, in the style of its kind, as `PixelMap.plotting.imshow` of eitprocessing does. `add_region_labels` writes the number of each region of a map of kind `"integer"` inside that region, as `add_region_markers` does. On the test maps, the colour of each pixel, the scale ends and the colour bar label, ticks and tick texts are the same as before.
 
 `m3resp.visualization.pixel_map_style` holds the style of each map kind, of a plain map and of a mask (`PixelMapStyle`, `pixel_map_style`): the colours, the colours below and above the scale, the rule for the scale ends and the colour bar. `scale_limits` and `pixel_colors` give the scale ends and the colour of each pixel without Matplotlib. The colours come from Matplotlib and are stored in the package (`pixel_map_colors.json`, made by `scripts/make_pixel_map_colors.py`), so the figures and the GUI use the same colours.
 
@@ -228,9 +412,9 @@ Changes that a user can see:
 - `global_impedance.png` of `save_eit_figures` has the times of the data on its time axis, the same times as in the results. With `time_from_zero=True`, the axis starts at 0 s at the first sample, as before.
 - `pixel_tiv.png` of `save_eit_figures` is drawn with `plot_pixel_map`, so it is written also when eitprocessing is not installed. Before, the figure was left out without eitprocessing. The picture is the same as before, pixel for pixel.
 - The mean pixel TIV of `plot_eit_processing_summary` has the TIV colours of `plot_pixel_map` in both backends: reversed blues from 0, purple for negative pixels and grey behind NaN pixels. Before, it had the viridis colours.
-- `add_region_labels` of a map of another kind raises `TypeError`; eitprocessing raises `NotImplementedError`.
-- Region 0, the background of the watershed regions, gets no label in `add_region_labels` and no label point in `lungspace_plot_data`. eitprocessing writes "0" in the background.
-- A TIV, amplitude, perfusion or pendelluft map with only negative values gets the colour scale from its largest value to 0. In eitprocessing the scale goes from 0 down to that value: Matplotlib stops with an error, or, with a colour bar, turns the scale around and widens it by 10 %.
+- `add_region_labels` of a map of another kind raises `TypeError`; before, it raised `NotImplementedError`.
+- Region 0, the background of the watershed regions, gets no label in `add_region_labels` and no label point in `lungspace_plot_data`. Before, the background got the label "0".
+- A TIV, amplitude, perfusion or pendelluft map with only negative values gets the colour scale from its largest value to 0. Before, the scale went from 0 down to that value: Matplotlib stopped with an error, or, with a colour bar, turned the scale around and widened it by 10 %.
 
 ### Fixed: the EIT summary figure after a workflow
 
@@ -238,14 +422,14 @@ Changes that a user can see:
 
 ### Fixed: EIT reading options that stopped with an error
 
-- Sentec: `first_frame` above 0 together with `max_frames` gives `max_frames` frames from `first_frame` on. eitprocessing 1.8.7 stops with an IndexError.
-- Timpel: with no frame left after `first_frame`, the reader gives a ValueError about `first_frame`. With one frame left, it reads that frame. eitprocessing 1.8.7 stops with an IndexError in both cases.
-- Timpel: when the device minima give fewer than two breath starts, the list of device breaths is empty. eitprocessing 1.8.7 stops with a ValueError.
-- `vendor="simulated"` gives the "No loading method" error of an unknown vendor. eitprocessing 1.8.7 stops with a KeyError.
+- Sentec: `first_frame` above 0 together with `max_n_frames` gives `max_n_frames` frames from `first_frame` on. Before, the reader stopped with an IndexError.
+- Timpel: with no frame left after `first_frame`, the reader gives a ValueError about `first_frame`. With one frame left, it reads that frame. Before, the reader stopped with an IndexError in both cases.
+- Timpel: when the device minima give fewer than two breath starts, the list of device breaths is empty. Before, the reader stopped with a ValueError.
+- `vendor="simulated"` gives the "No loading method" error of an unknown vendor. Before, the reader stopped with a KeyError.
 
 ### Changed: Timpel sample frequency
 
-- Timpel: the pixel impedance and the waveforms have the same sample frequency, a float (50.0 Hz by default). eitprocessing 1.8.7 gives the pixel impedance 50.0 and the waveforms the whole number 50.
+- Timpel: the pixel impedance and the waveforms have the same sample frequency, a float (50.0 Hz by default). Before, the pixel impedance had 50.0 and the waveforms the whole number 50.
 
 ### Fixed: equal signals with NaN values
 

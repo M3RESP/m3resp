@@ -65,7 +65,6 @@ from ._file_data import (
 from ._filtering import butterworth_filter_pixels
 from ._joining import eit_file_paths, join_eit_sequences
 from ._shared import (
-    MAX_EIT_BUTTERWORTH_ORDER,
     _lazy_import,
     _require_eit_sequence,
     add_to_collection,
@@ -73,8 +72,6 @@ from ._shared import (
     breath_intervals_to_breath_events,
     breaths_to_eitprocessing,
     breaths_to_interval_data,
-    check_eit_butterworth_order,
-    filter_pixels_preserving_gaps,
     given_breath_events,
     pixel_sign_breaths,
     sparse_data_to_interval_data,
@@ -96,7 +93,6 @@ from ._signals import (
 
 __all__ = [
     "EITPROCESSING_FIELDS",
-    "MAX_EIT_BUTTERWORTH_ORDER",
     "EITProcessingAdapter",
     "add_to_collection",
     "as_breath_detection",
@@ -108,14 +104,12 @@ __all__ = [
     "breaths_to_eitprocessing",
     "breaths_to_interval_data",
     "butterworth_filter_pixels",
-    "check_eit_butterworth_order",
     "continuous_data_fields",
     "continuous_data_to_signal",
     "eit_data_fields",
     "eit_data_to_signal",
     "eitprocessing_fields",
     "file_data_to_sequence",
-    "filter_pixels_preserving_gaps",
     "given_breath_events",
     "load_eit_file_as_sequence",
     "pixel_sign_breaths",
@@ -204,8 +198,7 @@ def _as_m3resp_pixel_mask(mask: Any) -> PixelMask:
             name=str(getattr(mask, "label", None) or "mask"),
             values=np.asarray(mask.mask, dtype=float),
             keep_zeros=True,
-            suppress_value_range_error=True,
-            suppress_all_nan_warning=True,
+            allow_out_of_range=True,
         )
     if not isinstance(mask, (np.ndarray, list, tuple)):
         raise UnsupportedWorkflowError(
@@ -312,8 +305,7 @@ class EITProcessingAdapter:
             path: The EIT file to read, or a list of files recorded one after
                 the other.
             vendor: ``"draeger"``, ``"sentec"`` or ``"timpel"``.
-            **kwargs: ``sample_frequency``, ``first_frame`` and
-                ``max_frames`` for the reader; ``label``, ``name`` and
+            **kwargs: ``first_frame`` and ``max_n_frames`` for the reader; ``label``, ``name`` and
                 ``description`` for the Sequence.
 
         Returns:
@@ -322,8 +314,8 @@ class EITProcessingAdapter:
 
         Raises:
             ValueError: If vendor is None; if ``first_frame`` or
-                ``max_frames`` is set with more than one file (they would
-                apply to each file); or if the files cannot be joined.
+                ``max_n_frames`` is set with more than one file; or if the files
+                cannot be joined.
             TypeError: If a keyword argument is unknown.
             OptionalDependencyError: If eitprocessing is not installed.
         """
@@ -347,20 +339,19 @@ class EITProcessingAdapter:
             for key in ("label", "name", "description")
             if key in kwargs
         }
-        unknown = set(kwargs) - {"sample_frequency", "first_frame", "max_frames"}
+        unknown = set(kwargs) - {"first_frame", "max_n_frames"}
         if unknown:
             raise TypeError(
                 f"Unknown EIT loading option(s) {sorted(unknown)}. Known: "
-                "sample_frequency, first_frame, max_frames, label, name, "
-                "description."
+                "first_frame, max_n_frames, label, name, description."
             )
 
         paths = eit_file_paths(path)
         if len(paths) > 1 and (
-            kwargs.get("first_frame") or kwargs.get("max_frames") is not None
+            kwargs.get("first_frame") or kwargs.get("max_n_frames") is not None
         ):
             raise ValueError(
-                "first_frame and max_frames apply to each file, so they cannot "
+                "first_frame and max_n_frames cannot "
                 "be used when loading several EIT files at once. Load the "
                 "files, then cut the recording with eit.slice_recording "
                 "(session.slice_eit)."
@@ -490,8 +481,6 @@ class EITProcessingAdapter:
             as_signal(signal),
             settings=settings,
             captures=captures if capture else None,
-            suppress_length_warnings=capture,
-            suppress_edge_case_warning=capture,
         )
         return {
             "respiratory_rate_hz": respiratory_rate_hz,
@@ -1193,7 +1182,6 @@ class EITProcessingAdapter:
                 cutoff_frequency=cutoff_frequency,
                 order=filter_order,
                 label=f"{normalized_filter_mode}_filtered",
-                operation=f"preprocess(filter_mode={normalized_filter_mode!r})",
             )
             filtered_eit = signal_to_eit_data(filtered_images)
 

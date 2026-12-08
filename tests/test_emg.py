@@ -618,7 +618,7 @@ def test_synchronization_comparison_uses_raw_sync_snapshots_when_available():
     }
     # EMG started 0.002 s before the other recordings: its trace and its
     # breaths move earlier, and nothing is cut off.
-    session.start_times = {"eit": 0.0, "emg": -0.002, "ventilator": 0.0}
+    session.clock.start_times = {"eit": 0.0, "emg": -0.002, "ventilator": 0.0}
     session.add_events(
         "emg_breaths",
         [BreathEvent("emg", 0.002, 0.004, extremum_time=0.003)],

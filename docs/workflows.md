@@ -87,7 +87,7 @@ steps:
   - uses: eit.detect_breaths
     in: { signal: global_impedance }
 
-  - uses: metric.interval_cv
+  - uses: metric.interval_durations
     in: { intervals: breath_intervals }
     out: { cv: breath_duration_cv }
 ```
@@ -114,6 +114,8 @@ M3Resp reads a relative file path in a step (for example `file_path` of `eit.loa
 | `schema_version` | `1` for strict checks (see {ref}`workflow-strict`) |
 | `description` | A short text about the workflow |
 | `inputs` | Values that the steps use with `@name`, for example file paths |
+| `defaults_file` | A file with changed default settings of the steps (see {doc}`how-to/change-default-settings`) |
+| `defaults` | Changed default settings for this workflow: `{step name: {setting: value}}`. They apply to every use of the step, unless its `with:` sets the same setting. |
 | `outputs` | The results folder and the result files (see {ref}`workflow-outputs`) |
 | `experiment` | Study details for the file names of `export.rotarc_result`: `subject_id`, `mode`, `timepoint`, `run_identifier`, `selection` (default `"selected"`) |
 | `metadata` | Free notes about the study, the site or the session, as a dictionary |
@@ -176,10 +178,11 @@ The `id` of each step must be different from the others.
 
 | Command | What it does |
 |---|---|
-| `m3resp run file.yaml` | Runs the workflow. `--dry-run` shows the steps and runs nothing. `--debug` shows the full Python error. Ctrl-C stops the run after the current step. |
-| `m3resp validate file.yaml` | Checks the file (see {doc}`how-to/check-a-workflow`). `--readiness` also checks the input files and the packages. `--json` gives the report as JSON. |
+| `m3resp run file.yaml` | Runs the workflow. `--dry-run` shows the steps and runs nothing. `--defaults FILE` uses another defaults file for this run. `--debug` shows the full Python error. Ctrl-C stops the run after the current step. |
+| `m3resp validate file.yaml` | Checks the file (see {doc}`how-to/check-a-workflow`). `--readiness` also checks the input files and the packages. `--defaults FILE` uses another defaults file. `--json` gives the report as JSON. |
 | `m3resp steps` | Lists all steps. A step that needs a package that is not installed is marked `[missing_optional_dependency]`. `--details` adds the settings and the results of each step. `--json` gives JSON. |
 | `m3resp describe <step>` | Shows all details of one step, for example `m3resp describe eit.detect_rates` |
+| `m3resp defaults` | Writes the default of every step setting in the form of a defaults file. `--steps PREFIX` writes only the steps whose name starts with `PREFIX`. `--output FILE` writes to a file. |
 
 If you installed M3Resp with uv, put `uv run` in front of each command, for example `uv run m3resp steps`.
 
@@ -201,7 +204,7 @@ Run `m3resp steps` for the list of all steps. The groups are:
 | `eit.*` | Load and slice EIT data, filter, find the rates and the breaths, calculate TIV, EELI, pixel breaths, pixel TIV, pixel EELI and lung regions |
 | `emg.*` | Load and slice EMG data, filter, remove the ECG, find the baseline and the breaths, calculate the parameters and the quality checks |
 | `ventilator.*` | Load and slice ventilator data, select the channels, find the breaths and the occlusions (Pocc) |
-| `sync.*` | Put the recordings on the shared clock: `sync.raw_modalities`, `sync.skip`, `sync.estimate_offset`, `sync.apply_estimated_offset` (see {doc}`concepts/synchronization-overview`) |
+| `sync.*` | Put the recordings on the shared clock: `sync.raw_modalities`, `sync.skip`, `sync.estimate_offset`, `sync.apply_estimated_offset` (see {doc}`concepts/synchronization-overview`), and read a sequence: `sync.read_sequence` |
 | `metric.*` | Calculations on lists, for example the coefficient of variation of the breath durations |
 | `export.*` | Write results to files: values, JSON, the session summary and the ROTARC result |
 
@@ -209,9 +212,10 @@ The steps that slice data (see {doc}`concepts/slicing`):
 
 | Step | What it slices |
 |---|---|
-| `emg.slice_recording`, `eit.slice_recording` | The loaded recording, with all data in the same file. The start time of the recording moves, so it stays in line with the other recordings. Times in seconds from the first sample. |
+| `emg.slice_recording`, `eit.slice_recording` | The loaded recording, with all data in the same file. The start time of the recording moves, so it stays in line with the other recordings. `start_time` and `end_time` are on the clock of the recording (`clock: own`) or on the shared clock (`clock: shared`). |
 | `ventilator.slice_recording` | Each separate ventilator recording (loaded with `source: ventilator`) |
-| `eit.slice_signal` | One signal in the workflow. The loaded recording does not change. |
+| `eit.slice_signal` | One signal in the workflow. The loaded recording stays as it is. |
+| `sync.read_sequence` with the `sequence` input of `eit.load`, `emg.load` and `ventilator.load` | Each loaded recording, cut to the window of a {term}`sequence` with the start times of the sequence (see {doc}`how-to/cut-into-sequences`) |
 
 The older names `emg.slice` and `eit.slice` still work.
 
@@ -221,10 +225,10 @@ Two steps load EIT data:
 
 | Step | Reads |
 |---|---|
-| `eit.load` | A Dräger, Sentec or Timpel file, with the M3Resp readers of `m3resp.eit.io`. `vendor` is required. `sample_frequency`, `first_frame` and `max_frames` are optional. |
+| `eit.load` | A Dräger, Sentec or Timpel file, with the M3Resp readers of `m3resp.eit.io`. `vendor` is required. `first_frame` and `max_n_frames` are optional. The sampling rate comes from the frame times (Dräger, Sentec) or is 50 Hz (Timpel). |
 | `eit.load_custom` | Any other file, with a loader that you write in Python. M3Resp calls it as `loader(file_path, vendor=None, **loader_options)`, and it returns an `m3resp.eit.io.EITFileData`. Any other return value gives a `TypeError`. |
 
-Both steps give the same results (`raw_eit` and `raw_global_impedance`), so the next steps work with both. Give the loader to the run, or to the session as `M3Session(eit_loader=my_loader)`:
+Both steps give the same result (`raw_eit`, the raw pixel impedance), so the next steps work with both. Give the loader to the run, or to the session as `M3Session(eit_loader=my_loader)`:
 
 ```python
 from m3resp.workflows import run_workflow
@@ -233,6 +237,8 @@ result = run_workflow("my-workflow.yaml", eit_loader=my_loader)
 ```
 
 Without a loader, `eit.load_custom` stops with an error.
+
+Both steps, and `emg.load` and `ventilator.load`, also take an optional `sequence` input from `sync.read_sequence`. The loaded recording then takes the start time of the {term}`sequence` and keeps only its window. For a sequence with several windows, the workflow runs the steps once for each window and joins the outputs (see {doc}`how-to/cut-into-sequences`).
 
 A device can split one recording into several files. The `file_path` of both steps also takes a list of these files, in the order of the recording:
 
@@ -244,8 +250,8 @@ A device can split one recording into several files. The `file_path` of both ste
 - `eit.load` reads each file and joins them into one recording, in the order of the list.
 - Each file must start after the end of the file before it. If the files are in the wrong order or overlap, the workflow stops with an error that names the two files.
 - A pause between two files stays in the time axis and gives a warning with its length, because the filters and the breath detection run across the pause.
-- The files must come from the same device, with the same image size and sampling rate.
-- `first_frame` and `max_frames` work only with one file, because the reader would apply them to each file. To slice the joined recording, use `eit.slice_recording`.
+- The files must come from the same device, with the same image size. Their sampling rates may differ by at most 0.1 %, because a Dräger or Sentec file gets its sampling rate from its own frame times.
+- `first_frame` and `max_n_frames` work only with one file. To slice the joined recording, use `eit.slice_recording`.
 - `eit.load_custom` gives the list to the loader as it is.
 
 ### Ventilator channels
@@ -265,9 +271,9 @@ Each step also writes its result in the form that `resurfemg` gives, beside the 
 
 | Step | Reads (besides the session) | Main settings | M3Resp results | Calculation |
 |---|---|---|---|---|
-| `emg.load` | | `file_path`, `loader_options` | `raw_emg_signals` (one signal per channel) | resurfemg |
-| `emg.slice_recording` | | `start_seconds`, `end_seconds` (default: to the end) | `emg_slice` | M3Resp. Also slices the ventilator channels from the same file. |
-| `ventilator.slice_recording` | | `start_seconds`, `end_seconds` (default: to the end) | `ventilator_slice` | M3Resp. Refuses ventilator data from the EIT or EMG file. |
+| `emg.load` | `sequence` (optional) | `file_path`, `loader_options` | `raw_emg_signals` (one signal per channel) | resurfemg |
+| `emg.slice_recording` | | `start_time`, `end_time` (default: the whole recording), `clock` (`own`), `end_inclusive` (`false`) | `emg_slice` | M3Resp. Also slices the ventilator channels from the same file. |
+| `ventilator.slice_recording` | | `start_time`, `end_time` (default: the whole recording), `clock` (`own`), `end_inclusive` (`false`), `name` | `ventilator_slice` | M3Resp. Refuses ventilator data from the EIT or EMG file. |
 | `emg.preprocess` | | `channel`, `high_pass_hz` (20), `low_pass_hz` (500, at most 95% of the Nyquist frequency), `notch_base_frequency`, `notch_max_frequency`, `notch_quality_factor`, `notch_before_bandpass` (`false`) | `processed_emg`, without an envelope | `emg.select_channel`, `emg.notch_filter` and `emg.bandpass_filter` in one step |
 | `emg.select_channel` | | `channel` | `processed_emg` with the selected channel | M3Resp |
 | `emg.notch_filter` | `processed_emg` | `base_frequency` (Hz, required), `max_frequency` (the Nyquist frequency), `quality_factor` (30) | `notch_filtered_signal` | M3Resp |
@@ -445,7 +451,7 @@ uv run m3resp run examples/eit_full_preprocessing/eit-full.workflow.yaml
 
 - `event_sink` is a function that M3Resp calls at each event of the run: `workflow_started`, `step_started`, `step_completed`, `step_failed`, `step_warning`, `workflow_completed`, `workflow_failed` and `workflow_cancelled`. Use it, for example, for a progress bar.
 - A `CancellationToken` stops the run: after `token.cancel()`, the current step finishes and the next step does not start. The status is then `"cancelled"`, and the finished results and the manifest stay. Ctrl-C in `m3resp run` does the same. A step that hangs does not stop with Ctrl-C. Stop it with Ctrl-\ or `kill`.
-- M3Resp collects the Python warnings of each step in its step record and in `WorkflowResult.warnings`.
+- M3Resp collects the Python warnings of each step in its step record and in `WorkflowResult.warnings`, also the warnings that a warning filter turns off. {doc}`concepts/warnings` lists the warning classes.
 - If a step fails, M3Resp raises `WorkflowExecutionError`. It has the step (`step_id`, `position`, `operation_id`), the run (`run_id`, `started_at`), the step records up to the error, and the original error as its cause.
 
 ## The run manifest

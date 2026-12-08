@@ -1,20 +1,4 @@
-"""Step registry for declarative M3Resp workflows.
-
-A *step* is a named, reusable operation. Each step declares the context keys it
-reads (mapped onto its parameter names) and the context keys it writes. A
-workflow spec lists steps by name and binds them together, so workflows can be
-assembled from a YAML/JSON file without writing custom Python.
-
-Steps can also carry JSON-safe descriptions for step discovery and a GUI
-(:class:`StepParameter`, :class:`StepArtifact`): their static parameters with
-units and limits, and the values they read and write. A step without these
-descriptions runs the same way.
-
-:class:`StepInfo` holds the fields that describe a step. Both
-:class:`StepDefinition` (what the registry stores) and
-:class:`StepDescription` (what the command line and a GUI get) build on it,
-so each of these fields is declared once.
-"""
+"""Step registry for declarative M3Resp workflows."""
 
 from __future__ import annotations
 
@@ -28,7 +12,9 @@ from inspect import Parameter, signature
 from typing import Any, Literal
 
 from m3resp.core.exceptions import StepMetadataError, UnknownStepError
+from m3resp.data.categories import normalize_category
 from m3resp.workflows.lifecycle import optional_package_version
+from m3resp.workflows.step_settings import settings_from_function
 
 # A step callable receives bound keyword arguments and returns a mapping of
 # {output_name: value}. ``None`` is treated as "no outputs".
@@ -141,6 +127,12 @@ class StepArtifact:
     #: True for a temporary upstream/adapter object that a GUI leaves out of
     #: its results by default.
     compatibility_only: bool = False
+    #: The physical quantity, a category of `m3resp.data.categories`, for
+    #: example ``"impedance"`` or ``"pressure"``. On an input it is the
+    #: quantity the step needs: a connected value of another quantity gives a
+    #: warning. On an output it is the quantity the step makes. None for any
+    #: quantity.
+    quantity: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -154,6 +146,7 @@ class StepArtifact:
             "shape_hint": self.shape_hint,
             "public": self.public,
             "compatibility_only": self.compatibility_only,
+            "quantity": self.quantity,
         }
 
 
@@ -178,11 +171,6 @@ class StepInfo:
     category: str | None = None
     #: Static (``with:``) parameter descriptions.
     parameters: tuple[StepParameter, ...] = ()
-    #: Whether someone has checked that ``parameters`` is complete, so that
-    #: an empty tuple means "has no static parameter" and not "not looked at
-    #: yet". Set automatically when ``parameters`` is non-empty; otherwise
-    #: set it with ``register_step(..., parameters_reviewed=True)``.
-    parameters_reviewed: bool = False
     #: Descriptions of the ``reads``/``requires`` context keys.
     input_artifacts: tuple[StepArtifact, ...] = ()
     #: Descriptions of the ``writes`` context keys.
@@ -279,13 +267,12 @@ def register_step(
     reads: Mapping[str, str | None] | None = None,
     optional_reads: tuple[str, ...] = (),
     one_of_reads: tuple[tuple[str, ...], ...] = (),
-    writes: tuple[str, ...] = (),
+    writes: tuple[str, ...] | None = None,
     replaces: tuple[str, ...] = (),
     requires: tuple[str, ...] = (),
     summary: str = "",
     description: str = "",
-    parameters: tuple[StepParameter, ...] = (),
-    parameters_reviewed: bool = False,
+    parameters: tuple[StepParameter, ...] | None = None,
     mutually_exclusive_parameters: tuple[tuple[str, ...], ...] = (),
     input_artifacts: tuple[StepArtifact, ...] = (),
     output_artifacts: tuple[StepArtifact, ...] = (),
@@ -303,6 +290,13 @@ def register_step(
 ) -> Callable[[StepCallable], StepCallable]:
     """Register a function and its workflow inputs, outputs and descriptions.
 
+    A step is a named operation. It reads values from the workflow context
+    (mapped onto its argument names) and writes values back. A workflow file
+    lists steps by name and joins them, so a workflow runs from a YAML or JSON
+    file without new Python code. The descriptions of the settings, inputs and
+    outputs (``StepParameter``, ``StepArtifact``) serve the step list and the
+    GUI.
+
     Args:
         name: Operation name in lowercase prefix.operation form.
         reads: Function arguments mapped to default context keys. None values
@@ -313,14 +307,18 @@ def register_step(
         one_of_reads: Groups of names from optional_reads of which at least
             one must be present.
         writes: Output names returned by the step, renameable through ``out:``.
+            None gives the names of output_artifacts.
         replaces: Names from writes whose value replaces the value an earlier
             step wrote under the same context key.
         requires: Additional context keys required before execution.
         summary: Short description; defaults to the function docstring's first line.
         description: Longer description for step discovery.
         parameters: Static parameter descriptions, including units and limits.
-        parameters_reviewed: Whether an empty parameter list is confirmed complete.
-            Set to True automatically when parameter descriptions are supplied.
+            None reads them from the function: every argument that is not in
+            reads and not ``session`` is a setting, with the name, type,
+            default and ``Args:`` docstring entry of the argument and the
+            :class:`~m3resp.workflows.step_settings.Setting` marker on its
+            type.
         mutually_exclusive_parameters: Groups with at most one setting per invocation.
         input_artifacts: Descriptions of values read by the step.
         output_artifacts: Descriptions of values returned by the step.
@@ -393,7 +391,20 @@ def register_step(
                     f"{tuple(group)!r}; a group needs two or more names from "
                     "'optional_reads'."
                 )
-        unknown_replaces = set(replaces) - set(writes)
+        if writes is None:
+            step_writes = tuple(artifact.name for artifact in output_artifacts)
+        else:
+            step_writes = tuple(writes)
+        if parameters is None:
+            step_parameters = tuple(
+                StepParameter(**setting)
+                for setting in settings_from_function(
+                    func, step_name=name, inputs=reads or {}
+                )
+            )
+        else:
+            step_parameters = tuple(parameters)
+        unknown_replaces = set(replaces) - set(step_writes)
         if unknown_replaces:
             msg = (
                 f"Workflow step '{name}' declares replaces "
@@ -410,13 +421,12 @@ def register_step(
             reads=dict(reads or {}),
             optional_reads=tuple(optional_reads),
             one_of_reads=tuple(tuple(group) for group in one_of_reads),
-            writes=tuple(writes),
+            writes=step_writes,
             replaces=tuple(replaces),
             requires=tuple(requires),
             summary=summary or (func.__doc__ or "").strip().split("\n", 1)[0],
             description=description,
-            parameters=tuple(parameters),
-            parameters_reviewed=parameters_reviewed or bool(parameters),
+            parameters=step_parameters,
             mutually_exclusive_parameters=tuple(
                 tuple(group) for group in mutually_exclusive_parameters
             ),
@@ -624,6 +634,16 @@ def _validate_artifacts(
             )
             raise StepMetadataError(msg)
         seen.add(artifact.name)
+        if (
+            artifact.quantity is not None
+            and normalize_category(artifact.quantity) != artifact.quantity
+        ):
+            msg = (
+                f"Step '{step_name}' gives {field_name} entry '{artifact.name}' "
+                f"the quantity {artifact.quantity!r}, which is not a category "
+                "name of m3resp.data.categories."
+            )
+            raise StepMetadataError(msg)
 
 
 def _validate_json_safe(definition: StepDefinition) -> None:

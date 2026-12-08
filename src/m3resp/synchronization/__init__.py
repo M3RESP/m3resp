@@ -24,8 +24,19 @@ from m3resp.synchronization.offset_estimation import (
     SyncOffsetResult,
     estimate_sync_offset,
 )
+from m3resp.synchronization.sequences import (
+    RecordingSequence,
+    read_sequence,
+    read_sequences,
+    save_sequences,
+)
+from m3resp.synchronization.window_join import (
+    join_window_sessions,
+    join_window_values,
+)
 
 __all__ = [
+    "RecordingSequence",
     "SyncOffsetResult",
     "align_events_by_modality_offset",
     "align_events_manual_offset",
@@ -37,6 +48,11 @@ __all__ = [
     "estimate_sync_offset",
     "is_breath_timing_result",
     "iter_ventilator_detections",
+    "join_window_sessions",
+    "join_window_values",
     "link_breaths_by_time",
     "normalize_ventilator_breath",
+    "read_sequence",
+    "read_sequences",
+    "save_sequences",
 ]

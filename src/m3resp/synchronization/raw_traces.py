@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from m3resp.modalities.eit import EITRecording
-from m3resp.modalities.emg import EMGRecording
+from m3resp.modalities.emg import EMGRecording, first_sample_time, sample_times
 from m3resp.modalities.names import VENTILATOR
 from m3resp.modalities.ventilator import ventilator_payload, ventilator_raw
 
@@ -32,6 +32,22 @@ def raw_synchronization_traces(session: M3Session, modality: str) -> dict[str, A
     if modality == VENTILATOR:
         return _ventilator_raw_traces(ventilator_payload(ventilator_raw(session)))
     return {}
+
+
+def shift_trace(trace: dict[str, Any], shift: float) -> dict[str, Any]:
+    """Return a copy of a plot trace (``{"time": [...], ...}``) moved by `shift` seconds.
+
+    Args:
+        trace (dict[str, Any]): A trace with a ``"time"`` list in seconds.
+        shift (float): The seconds to add to each time.
+
+    Returns:
+        dict[str, Any]: A copy of `trace` with the moved times.
+    """
+
+    moved = dict(trace)
+    moved["time"] = (np.asarray(trace["time"], dtype=float) + shift).tolist()
+    return moved
 
 
 def _emg_raw_trace(recording: EMGRecording) -> dict[str, Any] | None:
@@ -67,7 +83,12 @@ def _recording_dict_trace(
     if array.ndim > 1 and channel >= array.shape[0]:
         return None
     values = array[channel] if array.ndim > 1 else array
-    time = np.arange(len(values), dtype=float) / float(fs)
+    reader_time = metadata.get("time")
+    time = (
+        np.asarray(reader_time, dtype=float)
+        if reader_time is not None and len(reader_time) == len(values)
+        else sample_times(len(values), fs, first_sample_time(recording))
+    )
     return {
         "title": title,
         "time": time.tolist(),
@@ -117,5 +138,5 @@ def _eit_raw_trace(recording: EITRecording) -> dict[str, Any] | None:
         "title": "EIT raw global impedance",
         "time": np.asarray(time, dtype=float).tolist(),
         "values": np.asarray(values, dtype=float).tolist(),
-        "ylabel": "global_impedance_(raw)",
+        "ylabel": "global_impedance_raw",
     }

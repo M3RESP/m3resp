@@ -9,12 +9,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from m3resp.data.breaths import sample_intervals_to_breath_events
 from m3resp.data.events import BreathEvent
 from m3resp.processing.intervals import (
     baseline_crossings,
     onoff_from_baseline_crossings,
     onoff_from_slope,
-    sample_intervals_to_breath_events,
 )
 from m3resp.processing.peaks import (
     closest_event_indices,

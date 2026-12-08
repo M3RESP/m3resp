@@ -124,7 +124,7 @@ def inject_peaks(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         defaults,
         "peak_indices_from_events",
-        lambda events, fs: np.asarray(
+        lambda events, fs, first_time=0.0: np.asarray(
             [] if events is None else list(events), dtype=int
         ),
     )

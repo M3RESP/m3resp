@@ -1,7 +1,7 @@
 """Save the eitprocessing results for the EIT test files as golden files.
 
 The script reads each EIT test file with eitprocessing and runs the EIT
-chain on it: rate detection, MDN filter, global impedance, breath detection,
+chain on it: rate detection (in float64, as in m3resp), MDN filter, global impedance, breath detection,
 TIV, EELI, pixel TIV, pixel breaths and the lung-space masks. It saves every
 result as numbers in ``.npz`` files, one folder per test file, and writes a
 ``manifest.json`` with the eitprocessing version and commit, the checksum of
@@ -24,6 +24,7 @@ import os
 import sys
 import warnings
 from typing import Any
+from unittest import mock
 
 import numpy as np
 
@@ -61,6 +62,14 @@ SETTINGS: dict[str, Any] = {
 # the (start inclusive, end inclusive) flags tried on each window.
 SLICE_WINDOWS = ((10.0, 20.0), (10.0, 10.0), (0.0, 1.0))
 SLICE_FLAGS = ((False, False), (True, False), (False, True), (True, True))
+
+# eitprocessing changes the pixels to float32 in RateDetection.apply
+# (eitprocessing issue 487). m3resp makes the spectra in float64, so the
+# script runs RateDetection.apply with float32 read as float64.
+RATE_DETECTION_PRECISION = (
+    "RateDetection.apply runs with np.float32 read as np.float64, so the "
+    "spectra are made in float64, as in m3resp (eitprocessing issue 487)."
+)
 
 COMPARISON_RULE = (
     "Shapes, counts, indices and masks exact. Other floating-point values may "
@@ -242,6 +251,19 @@ def slicing_arrays(eit_data: Any) -> dict[str, np.ndarray]:
     return arrays
 
 
+class NumpyInFloat64:
+    """numpy, with ``float32`` read as ``float64``.
+
+    Used as the ``np`` of the eitprocessing rate detection module, so that
+    ``RateDetection.apply`` keeps the pixels in float64.
+    """
+
+    float32 = np.float64
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(np, name)
+
+
 def run_chain(
     path: str, vendor: str
 ) -> tuple[dict[str, dict[str, np.ndarray]], dict[str, Any]]:
@@ -257,6 +279,7 @@ def run_chain(
     """
 
     from eitprocessing.datahandling.loading import load_eit_data
+    from eitprocessing.features import rate_detection as rate_detection_module
     from eitprocessing.features.breath_detection import BreathDetection
     from eitprocessing.features.pixel_breath import PixelBreath
     from eitprocessing.features.rate_detection import RateDetection
@@ -284,7 +307,10 @@ def run_chain(
     files["slicing"] = slicing_arrays(raw)
 
     rate_captures: dict = {}
-    with warnings.catch_warnings(record=True) as caught:
+    with (
+        warnings.catch_warnings(record=True) as caught,
+        mock.patch.object(rate_detection_module, "np", NumpyInFloat64()),
+    ):
         warnings.simplefilter("always")
         respiratory_rate, heart_rate = RateDetection(
             SETTINGS["rate_detection"]["subject_type"]
@@ -455,6 +481,7 @@ def main() -> int:
         },
         "settings": SETTINGS,
         "slicing": {"windows_s": SLICE_WINDOWS, "start_end_inclusive": SLICE_FLAGS},
+        "rate_detection_precision": RATE_DETECTION_PRECISION,
         "comparison": COMPARISON_RULE,
         "inputs": {},
     }

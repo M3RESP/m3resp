@@ -53,12 +53,13 @@ Portions of `src/m3resp/processing/filters.py`,
 `src/m3resp/eit/io/read_file.py`, `src/m3resp/eit/io/join.py`,
 `src/m3resp/eit/processing/impedance.py`, `src/m3resp/eit/processing/slicing.py`,
 `src/m3resp/eit/processing/rate_detection.py`, `src/m3resp/eit/processing/breath_detection.py`,
+`src/m3resp/eit/processing/device_breaths.py`,
 `src/m3resp/eit/processing/mdn_filter.py`, `src/m3resp/eit/processing/tidal_impedance_variation.py`, `src/m3resp/eit/processing/eeli.py`,
 `src/m3resp/eit/processing/pixel_breath.py`,
 `src/m3resp/visualization/rate_detection.py`,
 `src/m3resp/visualization/pixel_map_style.py`, `src/m3resp/visualization/pixel_maps.py`,
 `src/m3resp/visualization/_tick_formats.py`, `src/m3resp/visualization/eit_plot_data.py`,
-and `src/m3resp/processing/slicing.py`
+`src/m3resp/processing/slicing.py`, and the category tree `src/m3resp/data/category_tree.yaml`
 are derived from eitprocessing; see the per-module "Provenance"
 notes in those files for the specific functions and upstream revision.
 

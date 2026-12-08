@@ -100,9 +100,9 @@ def mean_breath_image(
         TypeError: If a breath is not a ``BreathEvent``.
 
     Warns:
-        UserWarning: For ``quantity="amplitude"``, if a mean amplitude is
+        PixelMapWarning: For ``quantity="amplitude"``, if a mean amplitude is
             negative.
-        RuntimeWarning: For ``quantity="amplitude"``, the warnings of the
+        BreathWarning: For ``quantity="amplitude"``, the warnings of the
             pixel breath search.
     """
 

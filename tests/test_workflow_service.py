@@ -38,8 +38,8 @@ def test_list_capabilities_returns_json_safe_descriptions():
 
 def test_describe_capability_matches_registry():
     service = WorkflowService()
-    description = service.describe_capability("metric.interval_cv")
-    assert description["name"] == "metric.interval_cv"
+    description = service.describe_capability("metric.interval_durations")
+    assert description["name"] == "metric.interval_durations"
     assert description["capability"] == "available"
 
 

@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from m3resp.core.exceptions import UnknownStepError, WorkflowSpecError
+from m3resp.data.categories import is_category
 from m3resp.workflows.context import (
     RESOLVED_OUTPUT_DIR_KEY,
     SESSION_KEY,
     iter_input_references,
     resolve_value,
+)
+from m3resp.workflows.defaults import (
+    StepDefaults,
+    load_defaults_document,
+    merge_step_defaults,
 )
 from m3resp.workflows.diagnostics import Diagnostic
 from m3resp.workflows.registry import (
@@ -97,13 +104,19 @@ def validate_spec(spec: WorkflowSpec, *, available: set[str] | None = None) -> N
 
 
 def collect_diagnostics(
-    spec: WorkflowSpec, *, available: set[str] | None = None
+    spec: WorkflowSpec,
+    *,
+    available: set[str] | None = None,
+    defaults: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> list[Diagnostic]:
     """Collect structural errors and warnings for all resolvable workflow steps.
 
     Args:
         spec: Parsed workflow with ordered steps and declared inputs.
         available: Additional context keys supplied before execution.
+        defaults: Changed step settings with a lower priority than the
+            defaults file and the ``defaults`` section of the workflow, for
+            example those of the session that runs it.
 
     Returns:
         list[Diagnostic]: Findings about unknown operations, input/output bindings,
@@ -115,6 +128,7 @@ def collect_diagnostics(
 
     _ensure_steps_registered()
     diagnostics: list[Diagnostic] = []
+    step_defaults = _workflow_defaults(spec, defaults, diagnostics)
     # _spec_outputs, _spec_experiment, _resolved_output_dir, and _run_timestamp
     # are always injected by run_spec before the workflow executes, so treat
     # them as globally available. Pre-seeded keys are exempt from
@@ -135,6 +149,9 @@ def collect_diagnostics(
     # populated where a producer actually declares one (additive metadata),
     # so an undeclared key is simply skipped, never flagged.
     produced_artifact_type: dict[str, str] = {SESSION_KEY: "m3session"}
+    # Maps context key -> declared StepArtifact.quantity of its producer, for
+    # the quantity check.
+    produced_quantity: dict[str, str] = {}
 
     for position, step_spec in enumerate(spec.steps):
         step_label = f"step #{position} '{step_spec.uses}'"
@@ -162,6 +179,8 @@ def collect_diagnostics(
                 step_label,
                 produced,
                 produced_artifact_type,
+                produced_quantity,
+                step_defaults.get(step_spec.uses, {}),
             )
         )
         diagnostics.extend(
@@ -201,6 +220,10 @@ def collect_diagnostics(
             artifact = output_artifacts_by_name.get(name)
             if artifact is not None:
                 produced_artifact_type[context_key] = artifact.artifact_type
+                if artifact.quantity is not None:
+                    produced_quantity[context_key] = artifact.quantity
+                else:
+                    produced_quantity.pop(context_key, None)
 
     diagnostics.extend(_check_session_dependencies(spec))
 
@@ -245,6 +268,8 @@ def _check_bindings(
     step_label: str,
     produced: dict[str, str],
     produced_artifact_type: dict[str, str],
+    produced_quantity: dict[str, str],
+    changed_defaults: Mapping[str, Any],
 ) -> list[Diagnostic]:
     diagnostics: list[Diagnostic] = []
     input_artifacts_by_name = {a.name: a for a in definition.input_artifacts}
@@ -364,6 +389,18 @@ def _check_bindings(
                     step_label,
                 )
             )
+            diagnostics.extend(
+                _check_quantity(
+                    param,
+                    context_key,
+                    input_artifacts_by_name,
+                    produced_quantity,
+                    produced,
+                    step_spec,
+                    position,
+                    step_label,
+                )
+            )
     for group in definition.one_of_reads:
         present = [
             param
@@ -405,7 +442,11 @@ def _check_bindings(
             )
 
     for parameter in definition.parameters:
-        if parameter.required and parameter.name not in step_spec.params:
+        if (
+            parameter.required
+            and parameter.name not in step_spec.params
+            and parameter.name not in changed_defaults
+        ):
             diagnostics.append(
                 Diagnostic(
                     severity="error",
@@ -420,6 +461,141 @@ def _check_bindings(
                 )
             )
 
+    return diagnostics
+
+
+def _workflow_defaults(
+    spec: WorkflowSpec,
+    base: Mapping[str, Mapping[str, Any]] | None,
+    diagnostics: list[Diagnostic],
+) -> StepDefaults:
+    """Return the changed step settings of a workflow and report problems.
+
+    A defaults file or section with an error is left out of the result.
+    """
+
+    from_file: Any = {}
+    if spec.defaults_file is not None:
+        source = f"defaults file {spec.defaults_file}"
+        try:
+            from_file = load_defaults_document(spec.defaults_file)
+        except (OSError, WorkflowSpecError) as exc:
+            diagnostics.append(
+                Diagnostic(
+                    severity="error",
+                    code="invalid_defaults_file",
+                    message=f"The {source} cannot be read: {exc}",
+                    document_path="defaults_file",
+                )
+            )
+            from_file = {}
+        else:
+            found = step_defaults_diagnostics(from_file, source=source)
+            diagnostics.extend(found)
+            if any(d.severity == "error" for d in found):
+                from_file = {}
+    section: Any = spec.defaults
+    found = step_defaults_diagnostics(section, source="the 'defaults' section")
+    diagnostics.extend(found)
+    if any(d.severity == "error" for d in found):
+        section = {}
+    return merge_step_defaults(base, from_file, section)
+
+
+def step_defaults_diagnostics(defaults: Any, *, source: str) -> list[Diagnostic]:
+    """Check changed default settings against the registered steps.
+
+    Args:
+        defaults (Any): The content of a defaults file or of the
+            ``defaults`` section of a workflow: step name -> setting name ->
+            value.
+        source (str): Where the values come from, for the messages.
+
+    Returns:
+        list[Diagnostic]: One error for a wrong shape, an unknown step or
+            setting, a reference to a workflow input, two settings of a
+            mutually exclusive group, and each value of the wrong type or
+            outside the limits of its setting. Empty when all is correct.
+    """
+
+    _ensure_steps_registered()
+    diagnostics: list[Diagnostic] = []
+
+    def error(code: str, message: str, step: str | None = None) -> None:
+        diagnostics.append(
+            Diagnostic(
+                severity="error",
+                code=code,
+                message=message,
+                operation_id=step,
+                document_path="defaults",
+            )
+        )
+
+    if not isinstance(defaults, Mapping):
+        error(
+            "invalid_defaults",
+            f"The {source} must map step names to their settings; got "
+            f"{type(defaults).__name__}.",
+        )
+        return diagnostics
+
+    for step, settings in defaults.items():
+        try:
+            definition = get_step(str(step))
+        except UnknownStepError:
+            error(
+                "unknown_default_step", f"The {source} names an unknown step {step!r}."
+            )
+            continue
+        if not isinstance(settings, Mapping):
+            error(
+                "invalid_defaults",
+                f"The {source} must give a mapping of settings for step "
+                f"{step!r}; got {type(settings).__name__}.",
+                step,
+            )
+            continue
+        parameters = {p.name: p for p in definition.parameters}
+        step_label = f"The {source}, step '{step}',"
+        for name, value in settings.items():
+            parameter = parameters.get(name)
+            if parameter is None:
+                error(
+                    "unknown_default_setting",
+                    f"{step_label} has no setting {name!r}. Its settings are: "
+                    f"{', '.join(parameters) or '(none)'}.",
+                    step,
+                )
+                continue
+            if any(True for _ in iter_input_references(value)):
+                error(
+                    "default_input_reference",
+                    f"{step_label} setting {name!r} refers to a workflow input "
+                    f"({value!r}). A default is a plain value; give the "
+                    "reference in the 'with:' block of the step.",
+                    step,
+                )
+                continue
+            if value is None:
+                continue
+            for found in _check_parameter_value(
+                parameter,
+                value,
+                StepSpec(uses=str(step), id=f"defaults.{step}"),
+                -1,
+                step_label,
+            ):
+                error(found.code, found.message, step)
+        for group in definition.mutually_exclusive_parameters:
+            given = [name for name in group if settings.get(name) is not None]
+            if len(given) > 1:
+                error(
+                    "mutually_exclusive_parameters_conflict",
+                    f"{step_label} sets more than one of the mutually "
+                    f"exclusive settings {list(group)}: {given}. Set at most one.",
+                    step,
+                )
     return diagnostics
 
 
@@ -466,6 +642,52 @@ def _check_artifact_type_compatibility(
             step_id=step_spec.id,
             step_position=position,
             operation_id=step_spec.uses,
+        )
+    ]
+
+
+def _check_quantity(
+    param: str,
+    context_key: str,
+    input_artifacts_by_name: dict[str, StepArtifact],
+    produced_quantity: dict[str, str],
+    produced: dict[str, str],
+    step_spec: StepSpec,
+    position: int,
+    step_label: str,
+) -> list[Diagnostic]:
+    """Warn when a connected output holds another quantity than an input needs.
+
+    The check runs when the input and the output that writes the context key
+    both have a ``quantity``. The output quantity must be the input quantity
+    or a category under it in the category tree (`is_category`).
+
+    Returns:
+        list[Diagnostic]: One ``quantity_mismatch`` warning, or nothing.
+    """
+
+    consumer_artifact = input_artifacts_by_name.get(param)
+    if consumer_artifact is None or consumer_artifact.quantity is None:
+        return []
+    produced_as = produced_quantity.get(context_key)
+    if produced_as is None or is_category(produced_as, consumer_artifact.quantity):
+        return []
+    return [
+        Diagnostic(
+            severity="warning",
+            code="quantity_mismatch",
+            message=(
+                f"{step_label} input '{param}' needs {consumer_artifact.quantity} "
+                f"data, but context key '{context_key}' from "
+                f"{produced[context_key]} holds {produced_as} data."
+            ),
+            step_id=step_spec.id,
+            step_position=position,
+            operation_id=step_spec.uses,
+            suggestion=(
+                f"Connect an output with {consumer_artifact.quantity} data, or "
+                "check that this step fits the data."
+            ),
         )
     ]
 

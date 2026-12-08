@@ -27,7 +27,6 @@ OPTIONS: tuple[dict[str, Any], ...] = (
     # see tests/test_eit_sentec_reader.py), so they are tried one at a time.
     {"first_frame": 100},
     {"max_frames": 500},
-    {"sample_frequency": 20.0},
     {"label": "rec", "name": "Recording", "description": "test"},
 )
 
@@ -49,10 +48,24 @@ def _with_float_sample_frequencies(sequence):
     return sequence
 
 
+def _with_sample_frequency_of(ours, theirs):
+    """Return ``theirs`` with the image sample frequencies of ``ours``.
+
+    m3resp takes the sample frequency of a Sentec file from its time stamps
+    (50.8626 Hz), and the file states 50.86 Hz. The two must agree within 0.1 %.
+    """
+
+    for label, data in theirs.eit_data.items():
+        sample_frequency = ours.eit_data[label].sample_frequency
+        assert sample_frequency == pytest.approx(data.sample_frequency, rel=1e-3)
+        data.sample_frequency = sample_frequency
+    return theirs
+
+
 def _assert_same_sequence(ours, theirs) -> None:
     """Equal by eitprocessing's own `==`, and in the fields it does not compare."""
 
-    theirs = _with_float_sample_frequencies(theirs)
+    theirs = _with_sample_frequency_of(ours, _with_float_sample_frequencies(theirs))
     assert ours == theirs
     assert ours.description == theirs.description
     if theirs.label.startswith("Sequence_"):
@@ -117,15 +130,15 @@ class TestReadEitFile:
             _upstream_load(TEST_FILES[vendor], vendor=vendor, first_frame=-1)
 
     @pytest.mark.parametrize("vendor", sorted(TEST_FILES))
-    @pytest.mark.parametrize("max_frames", [0, -3])
-    def test_max_frames_below_one_raises(self, vendor, max_frames):
-        with pytest.raises(ValueError, match="`max_frames` must be at least 1"):
-            read_eit_file(TEST_FILES[vendor], vendor, max_frames=max_frames)
+    @pytest.mark.parametrize("max_n_frames", [0, -3])
+    def test_max_n_frames_below_one_raises(self, vendor, max_n_frames):
+        with pytest.raises(ValueError, match="`max_n_frames` must be at least 1"):
+            read_eit_file(TEST_FILES[vendor], vendor, max_n_frames=max_n_frames)
 
     @pytest.mark.parametrize("first_frame", [None, 2])
     def test_first_frame_none_is_zero(self, first_frame):
         result = read_eit_file(
-            TEST_FILES["draeger"], "draeger", first_frame=first_frame, max_frames=10
+            TEST_FILES["draeger"], "draeger", first_frame=first_frame, max_n_frames=10
         )
 
         start = 0 if first_frame is None else 2

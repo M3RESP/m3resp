@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from m3resp import BreathEvent, M3Session
+from m3resp.data.signals import Signal
 from m3resp.visualization import (
     plot_eit_processing_summary,
     plot_session_overview,
@@ -153,6 +154,28 @@ def test_plotly_eit_summary_has_signal_tiv_eeli_and_pixel_map():
     assert fig.layout.yaxis.title.text == "impedance (a.u.)"
     # EELI has no values, so its panel has no axes.
     assert fig.layout.xaxis3.visible is False
+
+
+def test_plotly_eit_summary_sums_the_raw_pixels_without_a_global_impedance():
+    pixels = np.arange(4 * 2 * 3, dtype=float).reshape(4, 2, 3)
+    session = M3Session()
+    session.processed["eit"] = {
+        "raw_eit": Signal(
+            values=pixels,
+            time=np.array([0.0, 0.05, 0.1, 0.15]),
+            sample_frequency=20.0,
+            name="raw",
+            modality="eit",
+            category="impedance",
+            channel="pixel_impedance",
+        ),
+        "filtered_global_impedance": None,
+    }
+
+    fig = plot_eit_processing_summary(session, backend="plotly")
+
+    assert list(fig.data[0].y) == list(pixels.sum(axis=(1, 2)))
+    assert fig.layout.yaxis.title.text == "global_impedance_raw"
 
 
 def rgba_of(text: str) -> tuple[float, ...]:

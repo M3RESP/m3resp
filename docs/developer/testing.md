@@ -47,11 +47,11 @@ tests/
 
 ## Comparison tests
 
-The tests in `tests/regression/` compare M3Resp with the original packages. Each test runs an M3Resp function on synthetic data, and the original function with the same settings. Most tests require exactly equal values (`assert_array_equal`, or `atol=0, rtol=0`).
+The tests in `tests/regression/` compare M3Resp with the original packages. Each test runs an M3Resp function on synthetic data, and the original function with the same settings. Most tests require exactly equal values (`assert_array_equal`, or `atol=0, rtol=0`). `pyproject.toml` gives the version of eitprocessing that the reference tests use.
 
 | Test file | Compares |
 |---|---|
-| `test_eit_equivalence.py`, `test_eit_gap_migration_equivalence.py` | The M3Resp EIT code with `eitprocessing` 1.8.7 |
+| `test_eit_equivalence.py`, `test_eit_gap_migration_equivalence.py` | The M3Resp EIT code with `eitprocessing` |
 | `test_emg_equivalence.py` | `ReSurfEMGAdapter` with `resurfemg` |
 | `test_processing_filter_equivalence.py`, `test_processing_metric_equivalence.py`, `test_processing_peak_interval_equivalence.py`, `test_processing_quality_equivalence.py`, `test_processing_window_equivalence.py` | The copies in `m3resp.processing` with their originals |
 | `test_ecg_peak_detection_ground_truth.py` | The ECG peak detection with the R peaks of a simulated ECG signal, found by `neurokit2` |

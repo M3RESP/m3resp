@@ -1,8 +1,8 @@
-"""Tests for the typed step metadata (StepParameter/StepArtifact) and
-discovery API added to ``m3resp.workflows.registry``.
+"""Tests for the typed step metadata (StepParameter/StepArtifact) and the
+discovery API of ``m3resp.workflows.registry``.
 
-This metadata is additive and optional per step, backfilled module by module,
-so a step declaring none of it must remain fully valid (most built-ins still do).
+A step without input and output descriptions is valid. Its settings come from
+the signature and docstring of its function, or from ``parameters=``.
 """
 
 from __future__ import annotations
@@ -42,14 +42,16 @@ def _cleanup():
 # --------------------------------------------------------------------------- #
 
 
-def test_register_step_without_metadata_is_unaffected(_cleanup):
+def test_register_step_without_metadata_reads_the_settings(_cleanup):
     @register_step("meta_test.plain", writes=("value",))
     def _plain(*, x: int) -> dict[str, Any]:
         return {"value": x}
 
     _cleanup.append("meta_test.plain")
     definition = STEP_REGISTRY["meta_test.plain"]
-    assert definition.parameters == ()
+    assert definition.parameters == (
+        StepParameter(name="x", value_type="integer", required=True),
+    )
     assert definition.input_artifacts == ()
     assert definition.output_artifacts == ()
 
@@ -232,60 +234,22 @@ def test_allows_parameter_when_function_accepts_var_keyword(_cleanup):
 
 
 # --------------------------------------------------------------------------- #
-# parameters_reviewed                                                         #
+# Descriptions of the built-in settings                                       #
 # --------------------------------------------------------------------------- #
 
 
-def test_parameters_reviewed_defaults_false_with_no_parameters(_cleanup):
-    @register_step("meta_test.unreviewed", writes=("value",))
-    def _plain() -> dict[str, Any]:
-        return {"value": 1}
+def test_every_builtin_setting_has_a_description():
+    """Each setting of a built-in step has an ``Args:`` entry in the
+    docstring of its function."""
 
-    _cleanup.append("meta_test.unreviewed")
-    assert STEP_REGISTRY["meta_test.unreviewed"].parameters_reviewed is False
-
-
-def test_parameters_reviewed_auto_true_when_parameters_declared(_cleanup):
-    @register_step(
-        "meta_test.has_params",
-        parameters=(StepParameter(name="x", value_type="integer"),),
-    )
-    def _plain(*, x: Any) -> dict[str, Any]:
-        return {}
-
-    _cleanup.append("meta_test.has_params")
-    assert STEP_REGISTRY["meta_test.has_params"].parameters_reviewed is True
-
-
-def test_parameters_reviewed_explicit_true_with_no_parameters(_cleanup):
-    @register_step("meta_test.audited_empty", parameters_reviewed=True)
-    def _plain() -> dict[str, Any]:
-        return {}
-
-    _cleanup.append("meta_test.audited_empty")
-    definition = STEP_REGISTRY["meta_test.audited_empty"]
-    assert definition.parameters == ()
-    assert definition.parameters_reviewed is True
-
-
-def test_describe_step_carries_parameters_reviewed():
-    description = describe_step("metric.interval_cv")
-    assert description.parameters_reviewed is True
-    assert description.as_dict()["parameters_reviewed"] is True
-
-
-def test_every_registered_step_has_reviewed_parameters():
-    """An empty ``parameters`` tuple must mean "confirmed no tunable
-    parameter", not "nobody has looked yet". Any new step must set
-    ``parameters_reviewed`` (directly, or implicitly by declaring real
-    ``parameters``) at registration time."""
-
-    unreviewed = sorted(
-        name
+    missing = sorted(
+        f"{name}.{parameter.name}"
         for name, definition in STEP_REGISTRY.items()
-        if not definition.parameters_reviewed
+        if definition.func.__module__.startswith("m3resp.workflows.steps")
+        for parameter in definition.parameters
+        if not parameter.description
     )
-    assert unreviewed == []
+    assert missing == []
 
 
 # --------------------------------------------------------------------------- #
@@ -313,6 +277,7 @@ _AUDITED_SESSION_STEPS = frozenset(
         "eit.roi_tiv_lungspace",
         "eit.roi_watershed",
         "eit.slice_recording",
+        "eit.slice_signal",
         "emg.detect_breaths",
         "emg.detect_extreme_time_products",
         "emg.detect_local_high_aub",
@@ -375,11 +340,21 @@ def test_every_session_taking_step_has_been_audited():
 
 
 def test_describe_step_matches_registered_metadata():
-    description = describe_step("metric.interval_cv")
-    assert description.name == "metric.interval_cv"
+    description = describe_step("metric.interval_durations")
+    assert description.name == "metric.interval_durations"
     assert description.category == "reducer"
     assert [a.name for a in description.input_artifacts] == ["intervals"]
-    assert {a.name for a in description.output_artifacts} == {"cv", "mean", "std", "n"}
+    assert {a.name for a in description.output_artifacts} == {
+        "cv",
+        "mean",
+        "std",
+        "median",
+        "p05",
+        "q1",
+        "q3",
+        "p95",
+        "n",
+    }
     assert description.capability == "available"
 
 
@@ -417,7 +392,7 @@ def test_describe_step_output_is_json_serializable():
 
 
 def test_capability_available_for_step_without_optional_packages():
-    assert step_capability_state("metric.interval_cv") == "available"
+    assert step_capability_state("metric.interval_durations") == "available"
 
 
 def test_capability_missing_optional_dependency(_cleanup):
@@ -485,4 +460,3 @@ def test_describe_step_as_dict_has_every_description_field_in_order(_cleanup):
     assert payload["input_artifacts"][0]["name"] == "signal"
     assert payload["alternatives"] == ["meta_test.other"]
     assert payload["optional_packages"] == ["eitprocessing"]
-    assert payload["parameters_reviewed"] is True

@@ -1,18 +1,4 @@
-"""``PixelBreaths``: the breaths of each pixel of an EIT image.
-
-Each pixel of an EIT image has its own impedance waveform, so each pixel has
-its own breaths. The breaths of a pixel are close in time to the breaths of
-the global impedance, but can start and end a little earlier or later.
-
-A :class:`PixelBreaths` holds the global breaths, and for each global breath
-the start, the extremum (end of inspiration) and the end time of the breath
-of every pixel. A pixel with no breath in a global breath has NaN for its
-three times.
-
-The times are three arrays of shape (breath, row, column). For one waveform,
-the same times are a list of ``BreathEvent``: one time per breath. TIV and
-EELI read the samples at these times in the same way for both forms.
-"""
+"""``PixelBreaths``: the breaths of each pixel of an EIT image."""
 
 from __future__ import annotations
 
@@ -21,6 +7,7 @@ from typing import Any
 
 import numpy as np
 
+from m3resp.data import _display
 from m3resp.data.event_data import IntervalData
 from m3resp.data.events import BreathEvent, Interval
 
@@ -37,6 +24,12 @@ GRID_AXES = ("row", "column", "landmark")
 @dataclass(eq=False, kw_only=True)
 class PixelBreaths:
     """The start, extremum and end time of the breath of each pixel.
+
+    Each pixel of an EIT image has its own impedance waveform, so each pixel has
+    its own breaths. The breaths of a pixel are close in time to the global
+    breaths, but can start and end a little earlier or later. For one waveform,
+    the same times are a list of ``BreathEvent``: one time per breath. TIV and
+    EELI read the samples at these times in the same way for both forms.
 
     Attributes:
         name: What the breaths are, e.g. ``'pixel_breaths'``.
@@ -70,6 +63,19 @@ class PixelBreaths:
     modality: str = "eit"
     method: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
+
+    def __repr__(self) -> str:
+        """One line: the name, the number of global breaths and the grid size."""
+
+        start = np.asarray(self.start_time)
+        return _display.short_repr(
+            "PixelBreaths",
+            _display.quoted(self.name),
+            f"{len(self.breaths)} breaths",
+            f"{_display.grid_text(start[0])} pixels"
+            if start.ndim == 3 and len(start)
+            else None,
+        )
 
     def __post_init__(self) -> None:
         """Check the global breaths and the three time arrays."""

@@ -12,29 +12,22 @@ grid of times per breath.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import numpy as np
 
 from m3resp.core.session import M3Session
 from m3resp.data import BreathEvent, IntervalData, PixelBreaths, Signal
+from m3resp.data.breaths import as_breath_events
 from m3resp.eit.processing import (
-    TIV_METHODS,
     BreathDetectionSettings,
     find_pixel_breaths,
     pixel_end_expiratory_lung_impedance,
     pixel_tidal_impedance_variation,
 )
-from m3resp.eit.processing.breath_inputs import (
-    check_eit_breaths,
-    given_breath_events,
-)
 from m3resp.eit.processing.eeli import PIXEL_METHOD as PIXEL_EELI_FUNCTION
 from m3resp.eit.processing.pixel_breath import METHOD as PIXEL_BREATH_FUNCTION
-from m3resp.eit.processing.pixel_breath import (
-    PHASE_CORRECTION_MODES,
-    PhaseCorrectionMode,
-)
+from m3resp.eit.processing.pixel_breath import PhaseCorrectionMode, check_eit_breaths
 from m3resp.eit.processing.tidal_impedance_variation import (
     PIXEL_METHOD as PIXEL_TIV_FUNCTION,
 )
@@ -43,9 +36,9 @@ from m3resp.workflows.registry import (
     BREATHS_ARTIFACT_TYPE,
     PIXEL_BREATHS_ARTIFACT_TYPE,
     StepArtifact,
-    StepParameter,
     register_step,
 )
+from m3resp.workflows.step_settings import Setting
 
 from ._shared import (
     _SESSION_ARTIFACT,
@@ -65,6 +58,7 @@ _PIXEL_TIMINGS = ("pixel", "continuous")
 _PIXEL_SIGNAL = StepArtifact(
     name="eit_data",
     artifact_type="eit_pixel_signal",
+    quantity="impedance",
     default_context_key="filtered_eit",
     description=(
         "EIT pixel signal to compute the values on. Defaults to the "
@@ -75,6 +69,7 @@ _PIXEL_SIGNAL = StepArtifact(
 _TIMING_WAVEFORM = StepArtifact(
     name="signal",
     artifact_type="eit_impedance_waveform",
+    quantity="impedance",
     default_context_key="global_impedance",
     description="Impedance waveform (global, or regional from an ROI) supplying breath timing.",
 )
@@ -116,33 +111,6 @@ _PIXEL_BREATHS = StepArtifact(
 )
 
 
-def _timing_parameter(name: str, quantity: str) -> StepParameter:
-    """Return the step parameter that chooses the global or the pixel breath timing.
-
-    Args:
-        name (str): Name of the parameter, ``"tiv_timing"`` or
-            ``"eeli_timing"``.
-        quantity (str): ``"TIV"`` or ``"EELI"``, for the description.
-
-    Returns:
-        StepParameter: A choice of ``"continuous"`` (default) or ``"pixel"``.
-    """
-
-    return StepParameter(
-        name=name,
-        value_type="choice",
-        default="continuous",
-        choices=_PIXEL_TIMINGS,
-        description=(
-            f"'continuous': the {quantity} of each pixel at the times of the "
-            "global breaths of the waveform bound to 'signal' (the global "
-            "impedance by default, or a regional impedance from an ROI). "
-            f"'pixel': the {quantity} of each pixel at the times of its own "
-            "breaths."
-        ),
-    )
-
-
 def _eit_breaths(breaths: Any, *, action: str) -> list[BreathEvent]:
     """Return given global breaths for the pixel breath search, EIT breaths only.
 
@@ -160,7 +128,7 @@ def _eit_breaths(breaths: Any, *, action: str) -> list[BreathEvent]:
         ValueError: If a breath has another modality than EIT.
     """
 
-    given = given_breath_events(breaths, function=action)
+    given = as_breath_events(breaths, function=action)
     check_eit_breaths(given, function=action)
     return given
 
@@ -192,7 +160,7 @@ def _pixel_breath_timing(
         PixelBreaths: ``pixel_breaths`` as it is, or the pixel breaths found
             in the mode "negative amplitude". For breaths found with
             ``breath_detector``, the sign of each pixel comes from the
-            breaths found with the default settings, as in eitprocessing.
+            breaths found with the default settings.
 
     Raises:
         TypeError: If ``pixel_breaths`` is not a ``PixelBreaths``, or if an
@@ -374,30 +342,12 @@ _PIXEL_INPUT_ARTIFACTS = (
     reads=_PIXEL_INPUTS,
     optional_reads=_PIXEL_OPTIONAL,
     one_of_reads=_PIXEL_ONE_OF,
-    writes=("pixel_tiv_result",),
     summary="Compute per-pixel tidal impedance variation (TIV).",
     description="Compute the tidal impedance variation of each pixel in each breath, with m3resp.eit.processing.pixel_tidal_impedance_variation. The timing comes from the global breaths ('continuous') or from the breaths of each pixel ('pixel').",
     category="parameters",
     modality="eit",
     session_writes=("session.interval_data",),
     input_artifacts=_PIXEL_INPUT_ARTIFACTS,
-    parameters=(
-        _timing_parameter("tiv_timing", "TIV"),
-        StepParameter(
-            name="tiv_method",
-            value_type="choice",
-            default="inspiratory",
-            choices=TIV_METHODS,
-            description="Part of the breath: 'inspiratory' (end of inspiration minus start), 'expiratory' (end of inspiration minus end) or 'mean' (end of inspiration minus the mean of start and end).",
-        ),
-        StepParameter(
-            name="result_label",
-            value_type="string",
-            default="pixel_tivs",
-            description="Name of the result.",
-            advanced=True,
-        ),
-    ),
     output_artifacts=(
         StepArtifact(
             name="pixel_tiv_result",
@@ -418,7 +368,7 @@ def pixel_tiv(
     pixel_breaths: PixelBreaths | None = None,
     tiv_timing: PixelTiming = "continuous",
     tiv_method: TivMethod = "inspiratory",
-    result_label: str = "pixel_tivs",
+    result_label: Annotated[str, Setting(advanced=True)] = "pixel_tivs",
 ) -> dict[str, Any]:
     """Compute one pixel map of tidal impedance variation (TIV) per breath.
 
@@ -445,10 +395,13 @@ def pixel_tiv(
             workflow, this is the output ``pixel_breaths`` of an earlier
             ``eit.pixel_breaths`` step. None finds them in the mode
             ``"negative amplitude"``.
-        tiv_timing (PixelTiming): ``'continuous'`` uses the times of the
-            global breaths; ``'pixel'`` uses the times of the breaths of each
-            pixel.
-        tiv_method (TivMethod): ``"inspiratory"``, ``"expiratory"`` or ``"mean"``.
+        tiv_timing (PixelTiming): 'continuous': the TIV of each pixel at the times of
+            the global breaths of the waveform bound to 'signal' (the global impedance
+            by default, or a regional impedance from an ROI). 'pixel': the TIV of each
+            pixel at the times of its own breaths.
+        tiv_method (TivMethod): Part of the breath: 'inspiratory' (end of inspiration
+            minus start), 'expiratory' (end of inspiration minus end) or 'mean' (end of
+            inspiration minus the mean of start and end).
         result_label (str): Name of the result.
 
     Returns:
@@ -503,23 +456,12 @@ def pixel_tiv(
     reads=_PIXEL_INPUTS,
     optional_reads=_PIXEL_OPTIONAL,
     one_of_reads=_PIXEL_ONE_OF,
-    writes=("pixel_eeli_result",),
     summary="Compute per-pixel end-expiratory lung impedance (EELI).",
     description="Compute the end-expiratory lung impedance of each pixel in each breath, with m3resp.eit.processing.pixel_end_expiratory_lung_impedance: the impedance of the pixel at the end of the breath. The timing comes from the global breaths ('continuous') or from the breaths of each pixel ('pixel').",
     category="parameters",
     modality="eit",
     session_writes=("session.interval_data",),
     input_artifacts=_PIXEL_INPUT_ARTIFACTS,
-    parameters=(
-        _timing_parameter("eeli_timing", "EELI"),
-        StepParameter(
-            name="result_label",
-            value_type="string",
-            default="pixel_eelis",
-            description="Name of the result.",
-            advanced=True,
-        ),
-    ),
     output_artifacts=(
         StepArtifact(
             name="pixel_eeli_result",
@@ -539,7 +481,7 @@ def pixel_eeli(
     breaths: Any = None,
     pixel_breaths: PixelBreaths | None = None,
     eeli_timing: PixelTiming = "continuous",
-    result_label: str = "pixel_eelis",
+    result_label: Annotated[str, Setting(advanced=True)] = "pixel_eelis",
 ) -> dict[str, Any]:
     """Compute one pixel map of end-expiratory lung impedance (EELI) per breath.
 
@@ -562,9 +504,10 @@ def pixel_eeli(
             workflow, this is the output ``pixel_breaths`` of an earlier
             ``eit.pixel_breaths`` step. None finds them in the mode
             ``"negative amplitude"``.
-        eeli_timing (PixelTiming): ``'continuous'`` uses the end of the
-            global breaths; ``'pixel'`` uses the end of the breath of each
-            pixel.
+        eeli_timing (PixelTiming): 'continuous': the EELI of each pixel at the times of
+            the global breaths of the waveform bound to 'signal' (the global impedance
+            by default, or a regional impedance from an ROI). 'pixel': the EELI of each
+            pixel at the times of its own breaths.
         result_label (str): Name of the result.
 
     Returns:
@@ -622,7 +565,6 @@ def pixel_eeli(
         "session": "session",
     },
     optional_reads=("breaths",),
-    writes=("pixel_breaths", "pixel_breath_timing_result"),
     summary="Find the start, end of inspiration and end of each pixel's breath.",
     description="Find the start, end of inspiration and end of the breath of each pixel, from the global breaths, with m3resp.eit.processing.find_pixel_breaths.",
     category="detection",
@@ -632,12 +574,14 @@ def pixel_eeli(
         StepArtifact(
             name="eit_data",
             artifact_type="eit_pixel_signal",
+            quantity="impedance",
             default_context_key="filtered_eit",
             description="Filtered EIT pixel signal to detect pixel breaths on.",
         ),
         StepArtifact(
             name="timing_data",
             artifact_type="eit_impedance_waveform",
+            quantity="impedance",
             default_context_key="global_impedance",
             description="Impedance waveform (global, or regional from an ROI) supplying overall breath timing.",
         ),
@@ -653,35 +597,6 @@ def pixel_eeli(
             ),
         ),
         _SESSION_ARTIFACT,
-    ),
-    parameters=(
-        StepParameter(
-            name="phase_correction_mode",
-            value_type="choice",
-            required=False,
-            default="negative amplitude",
-            choices=PHASE_CORRECTION_MODES,
-            description=(
-                "Per-pixel phase correction method. The empty option (`null` "
-                "in a YAML spec, `None` from Python) is accepted too and means "
-                "the same as 'none'."
-            ),
-        ),
-        StepParameter(
-            name="minimum_duration_seconds",
-            value_type="number",
-            default=2 / 3,
-            unit="s",
-            minimum=0,
-            description="Shortest expected global breath, for the breaths found on 'timing_data'.",
-        ),
-        StepParameter(
-            name="result_label",
-            value_type="string",
-            default="pixel_breaths",
-            description="Name of the result.",
-            advanced=True,
-        ),
     ),
     output_artifacts=(
         StepArtifact(
@@ -708,8 +623,8 @@ def pixel_breaths(
     session: M3Session,
     breaths: Any = None,
     phase_correction_mode: PhaseCorrectionMode = "negative amplitude",
-    minimum_duration_seconds: float = 2 / 3,
-    result_label: str = "pixel_breaths",
+    minimum_duration_seconds: Annotated[float, Setting(unit="s", minimum=0)] = 2 / 3,
+    result_label: Annotated[str, Setting(advanced=True)] = "pixel_breaths",
 ) -> dict[str, Any]:
     """Find the start, end of inspiration and end time of each pixel's breath.
 
@@ -728,13 +643,12 @@ def pixel_breaths(
             ``IntervalData`` of breaths) on the time axis of
             ``timing_data``. They also give the sign of each pixel. None
             finds them on ``timing_data``; the sign of each pixel then comes
-            from the breaths found with the default settings, as in
-            eitprocessing.
-        phase_correction_mode (PhaseCorrectionMode): ``'negative
-            amplitude'``, ``'phase shift'``, ``'none'`` or ``None``.
-            ``None`` selects no phase correction.
-        minimum_duration_seconds (float): Shortest expected global breath,
-            in seconds, for the breaths found on ``timing_data``.
+            from the breaths found with the default settings.
+        phase_correction_mode (PhaseCorrectionMode): Per-pixel phase correction method.
+            The empty option (`null` in a YAML spec, `None` from Python) is accepted too
+            and means the same as 'none'.
+        minimum_duration_seconds (float): Shortest expected global breath, for the
+            breaths found on 'timing_data'.
         result_label (str): Name of the result.
 
     Returns:

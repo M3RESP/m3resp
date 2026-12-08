@@ -1,0 +1,158 @@
+# How to cut a session into sequences
+
+This guide cuts the recordings of one session into named parts, for example one part for each PEEP step of a PEEP trial, and analyses each part on its own.
+
+A {term}`sequence` is a named time window of the recordings on the shared clock. `session.cut_sequence(sequence)` gives a new session with the recordings cut to the window. The session itself stays whole, so you can cut it into as many sequences as you need. See {doc}`../concepts/slicing` for the rules of every cut.
+
+## Put the recordings on one clock
+
+Load the recordings and give each one its {term}`start time` (see {doc}`synchronize-recordings`). A sequence stores these start times, so it is complete without the session.
+
+```python
+from m3resp import M3Session
+
+session = M3Session()
+session.load_eit("peep_trial.bin", vendor="draeger")
+session.load_ventilator("peep_trial.bin", source="eit")
+session.skip_synchronization()
+```
+
+Here the ventilator data comes from the EIT file, so both recordings have one clock. The first EIT frame is at 0 s on the shared clock.
+
+## Make one sequence for each part
+
+Give each sequence a name and its window as (start, end) in seconds on the shared clock. A window keeps the samples from the start up to the sample before the end, so neighbouring windows share no sample.
+
+```python
+from m3resp import RecordingSequence
+
+peep_steps = (20, 18, 16, 14, 12, 10, 8, 6, 4, 2)
+sequences = [
+    RecordingSequence.from_session(
+        session, f"PEEP {peep}", [(30.0 * index, 30.0 * (index + 1))]
+    )
+    for index, peep in enumerate(peep_steps)
+]
+```
+
+`from_session` copies the start times and the synchronization methods of the session, and takes every loaded modality. Give `modalities=["eit"]` to cut only some of them.
+
+## Save and read the sequences
+
+Save the sequences to one YAML or JSON file, and read them back later or in another script:
+
+```python
+from m3resp.synchronization import read_sequences, save_sequences
+
+save_sequences(sequences, "peep_trial.sequences.yaml")
+sequences = read_sequences("peep_trial.sequences.yaml")  # a dict by name
+```
+
+The file holds, for each sequence, its name, windows, modalities, clock, start times and synchronization methods:
+
+```yaml
+sequences:
+- name: PEEP 20
+  windows:
+  - [0.0, 30.0]
+  modalities: [eit, ventilator]
+  clock: shared
+  start_times: {}
+  sync_methods: {eit: none}
+```
+
+## Analyse each sequence
+
+`cut_sequence` gives a new session for each sequence. Run the processing on the new session:
+
+```python
+for name, sequence in sequences.items():
+    part = session.cut_sequence(sequence)
+    part.preprocess_eit(filter_mode="lowpass")
+    tiv = part.interval_data.for_name("continuous_tivs")[0]
+    print(name, len(tiv.values), "breaths")
+```
+
+The new session has the loaders and the changed default settings of the session, and none of its results. `part.parameters["sequence"]` holds the sequence.
+
+The example `examples/peep_trial_sequences/peep_trial_sequences.py` does this for a synthetic PEEP trial. For each PEEP step it finds the TIV and the pixel TIV, and the tidal volume, the driving pressure and the compliance from the ventilator data. Part of its output:
+
+```text
+ sequence breaths      TIV Pdrive     VT     C C ventral C dorsal
+  PEEP 20       6   1728.4   10.0    346  34.6      0.27     0.38
+  PEEP 12       6   2147.6   10.0    430  43.0      0.39     0.42
+   PEEP 2       6   1351.9   10.0    270  27.0      0.34     0.17
+```
+
+After the trial the synthetic PEEP is 12 cmH2O again for 30 s. The example analyses both PEEP 12 periods as one sequence with two windows (see the next section):
+
+```text
+PEEP 12, in and after the trial: 12 breaths, mean TIV 2147.6 (window 1: 6 breaths, TIV 2147.6, window 2: 6 breaths, TIV 2147.6).
+```
+
+## Join several windows
+
+A sequence can hold several windows, for example two periods with PEEP 12 in one trial, or one period with a cough left out. `session.cut_windows(sequence)` gives one new session for each window. Process each window session on its own, so no filter, moving baseline or breath detection runs across the time between two windows. Then join the results with `join_window_sessions`:
+
+```python
+from m3resp import RecordingSequence
+from m3resp.synchronization import join_window_sessions
+
+peep_12 = RecordingSequence.from_session(
+    session, "PEEP 12", [(120.0, 150.0), (330.0, 360.0)]
+)
+windows = session.cut_windows(peep_12)
+for part in windows:
+    part.preprocess_eit(filter_mode="lowpass")
+joined = join_window_sessions(windows)
+tiv = joined.interval_data.for_name("continuous_tivs")[0]
+print(len(tiv.values), "breaths, mean TIV", tiv.values.mean())
+```
+
+The joined session holds:
+
+| Result | In the joined session |
+|---|---|
+| Breaths and other events, values per breath (`IntervalData`) and values per event (`EventData`) | one list, in window order |
+| A `ParameterResult` with one value per breath (a 1-D array), for example the EMG amplitude per breath | one result with the values of all windows |
+| Other parameter results (for example the respiratory rate), quality flags, linked breaths and pixel masks | one item for each window |
+| Signals | one signal with a gap in the time axis, for plots only |
+
+Each joined item has its window number (1 for the first window) in `metadata["window"]`, and a joined result has the number of values of each window in `metadata["window_lengths"]`. A mean or median of the joined values uses all breaths of all windows. `joined.parameters["windows"]` holds the start time, the end time and the parameters of each window. `joined.processing_history` and `joined.provenance` hold the entries of each window, with the window number in their `parameters`. A window without values per breath gets NaN (or None) values, so the joined values keep one value per breath.
+
+The breaths at the edges of each window follow the `partial` rule of a slice (see {doc}`../concepts/slicing`). Make each window long enough for the processing:
+
+| Processing | Shortest useful window |
+|---|---|
+| EMG band-pass filter, gating ECG removal, RMS envelope | no limit; the results differ from those of the whole recording only in the first and last 0.15 s |
+| EMG moving baseline | the baseline window, 7.5 s by default |
+| EMG wavelet ECG removal | 15 s: its noise estimate uses a 15 s window, and the values in the first and last 7.5 s differ from those of the whole recording |
+| EIT MDN filter and low-pass filter | 15 s; in a 10 s window the breath detection can miss breaths, and the rate detection uses a 30 s Welch window |
+| EIT band-pass filter (0.05 Hz high-pass) | 40 s or more; the high-pass filter needs about 20 s to settle. Use the MDN or the low-pass filter for short windows |
+| Ventilator breath detection | one breath |
+
+## Use a sequence in a workflow
+
+`sync.read_sequence` reads one sequence from a file. The load steps take it as their `sequence` input: each recording takes the start time from the sequence and keeps only its window.
+
+```yaml
+steps:
+  - uses: sync.read_sequence
+    with: { file_path: peep_trial.sequences.yaml, name: PEEP 12 }
+  - uses: eit.load
+    with: { file_path: "@eit_file", vendor: draeger }
+  - uses: ventilator.load
+    with: { file_path: "@eit_file", source: eit }
+  - uses: eit.global_impedance
+    in: { signal: raw_eit }
+```
+
+The sequence holds the start times, so the workflow needs no synchronization step. A workflow runs one sequence; run it once for each name to analyse all of them. Load the EIT or EMG file before the ventilator data that comes from that file.
+
+For a sequence with several windows, the workflow runs the steps once for each window, from the first step that gets the sequence. Then it joins the outputs of the windows as `join_window_values` does: breaths, values per breath and tables (a `window` column) are joined, signals get a gap in the time axis, and any other output becomes a list with one item for each window. The session of the workflow gets the joined results and the processing history of each window, and `result.window_sessions` holds the session of each window. Each step record has its window number in `window`. The export steps (`export.*`) run once, after the join, so they write the joined results. Their inputs are the joined outputs, so an export of one number, such as `export.scalar_file`, gets a list with one value for each window and stops with an error. If you cancel the run, the outputs of the windows that finished are joined, and the export steps do not run. The workflow gives a `ShortDataWarning` for a window shorter than the longest window setting of the steps (a setting whose name ends with `window_seconds`, or the 15 s of the wavelet ECG removal).
+
+## Limits
+
+- `cut_sequence` and `apply_sequence` take a sequence with one window. Use `cut_windows`, or a workflow, for a sequence with several windows.
+- The new session holds a copy of each chosen recording while it cuts it. For long EIT recordings, cut the sequences one after the other and keep only the results you need.
+- Ventilator data from the EIT or EMG file is cut with that file, so a sequence with `"ventilator"` also needs `"eit"` or `"emg"` for such data.

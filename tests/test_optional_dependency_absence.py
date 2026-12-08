@@ -64,7 +64,7 @@ def test_step_capability_state_is_unaffected_for_a_native_step():
     are affected - a purely native step (no ``optional_packages``) stays
     ``"available"``."""
 
-    assert step_capability_state("metric.interval_cv") == "available"
+    assert step_capability_state("metric.interval_durations") == "available"
 
 
 def test_describe_steps_still_returns_every_step_with_no_import_error():

@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from m3resp.data import _display
 from m3resp.data.events import BreathEvent
 
 
@@ -21,6 +22,17 @@ class LinkedBreath:
     time_tolerance: float = 0.5
     confidence: float | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
+
+    def __repr__(self) -> str:
+        """One line: the modalities and the confidence."""
+
+        return _display.short_repr(
+            "LinkedBreath",
+            ", ".join(self.breaths) or "no breaths",
+            None
+            if self.confidence is None
+            else f"confidence {_display.number(self.confidence)}",
+        )
 
     @property
     def modalities(self) -> list[str]:

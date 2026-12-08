@@ -2,7 +2,7 @@
 
 This page lists the `eitprocessing` calls and the M3Resp calls that do the same work. See the {doc}`../migration` for the tasks that are the same for all modalities.
 
-M3Resp reads and processes EIT data with its own code, so the base install (`pip install m3resp`) is enough for EIT. The `eit` option adds `plotly` for the interactive EIT figures. The `reference` option installs `eitprocessing` 1.8.7, for the tests that compare the two packages.
+M3Resp reads and processes EIT data with its own code, so the base install (`pip install m3resp`) is enough for EIT. The `eit` option adds `plotly` for the interactive EIT figures. The `reference` option installs `eitprocessing`, for the tests that compare the two packages.
 
 ## Load a recording
 
@@ -27,18 +27,18 @@ The recording in `session.eit` holds native data:
 | Field | Data |
 |---|---|
 | `pixel_impedance` | Pixel impedance as a `Signal`, with shape (frames, rows, columns) |
-| `signals` | Recorded global impedance and device waveforms, keyed by vendor label |
+| `signals` | Device waveforms, keyed by vendor label |
 | `events` | Device marks as `EventData`, including marker values and text |
-| `intervals` | Device breaths as `IntervalData`; Timpel breaths are `BreathEvent`s with a turning point |
-| `raw_global_impedance` | Recorded global waveform, or the sum of the native pixel impedance |
+| `intervals` | Stretches of time as `IntervalData`, from a custom loader. `breaths_from_device_marks` in `m3resp.eit.processing` makes breaths from the device minima and maxima. |
+| `raw_global_impedance` | The sum of the native pixel impedance, computed on request |
 
-The raw EIT Signals identify the vendor in `source`. `eit.load` and `eit.slice_recording` give the native pixel impedance as `raw_eit` and the global waveform as `raw_global_impedance`. The steps give and take M3Resp objects only. Their older `*_signal` output names refer to the same objects. Device marks and breaths are available through the recording fields above.
+The raw EIT Signals identify the vendor in `source`. `eit.load` and `eit.slice_recording` give the native pixel impedance as `raw_eit`. The `eit.global_impedance` step sums the pixels of a pixel impedance. The steps give and take M3Resp objects only. Their older `*_signal` output names refer to the same objects. Device marks and breaths are available through the recording fields above.
 
-`session.slice_eit(start, end)` cuts the native pixel impedance, waveforms, marks and breaths using seconds from the first frame. See {doc}`../../concepts/slicing` for boundary rules. Ventilator waveforms can be read from the native recording or an `EITFileData` with `ventilator_payload_from_eit` in `m3resp.adapters.ventilator_adapter`.
+`session.slice_eit(start_time=, end_time=)` cuts the native pixel impedance, waveforms, marks and breaths. The times are the frame times of the file (`clock="own"`), or times on the shared clock of the session (`clock="shared"`). The setting `partial` (`"drop"`, `"keep"` or `"cut"`) replaces `default_partial_inclusion` for breaths partly inside the window. See {doc}`../../concepts/slicing` for the rules. Ventilator waveforms can be read from the native recording or an `EITFileData` with `ventilator_payload_from_eit` in `m3resp.adapters.ventilator_adapter`.
 
 ## Find the rates and the breaths
 
-`m3resp.eit.processing` has the rate detection and the breath detection of `eitprocessing`. They give the same numbers as `RateDetection` and `BreathDetection` of eitprocessing 1.8.7. The settings have the same names and defaults; they are in a settings record, and the calculation is a function:
+`m3resp.eit.processing` has the rate detection and the breath detection of `eitprocessing`. They give the same numbers as `RateDetection` and `BreathDetection` of eitprocessing. The settings have the same names and defaults; they are in a settings record, and the calculation is a function:
 
 ```python
 # eitprocessing
@@ -68,7 +68,7 @@ The steps `eit.detect_rates` and `eit.detect_breaths` run these functions. Their
 
 ## Filter the EIT data
 
-`m3resp.eit.processing.mdn_filter` is the MDN filter of eitprocessing. It gives the same numbers as `MDNFilter` of eitprocessing 1.8.7, with the same settings and defaults. The settings are keyword arguments of the function, in Hz:
+`m3resp.eit.processing.mdn_filter` is the MDN filter of eitprocessing. It gives the same numbers as `MDNFilter` of eitprocessing, with the same settings and defaults. The settings are keyword arguments of the function, in Hz:
 
 ```python
 # eitprocessing
@@ -86,7 +86,7 @@ filtered = mdn_filter(raw_eit, respiratory_rate=0.25, heart_rate=1.2)
 
 `mdn_filter(..., captures={})` fills the dictionary with the keys of eitprocessing: `low_pass_frequency`, `n_harmonics`, `frequency_bands`, and the pixel impedance before and after the filter as `Signal`s in `unfiltered_data` and `filtered_data`. A pixel with NaN at some samples becomes NaN at every sample, as in eitprocessing; M3Resp also gives a warning that names these pixels.
 
-The Butterworth filters of eitprocessing (`ButterworthFilter`) are `m3resp.processing.filters.butterworth_filter`, a function with the filter type, the cutoff, the sample frequency and the order as arguments. It gives the same numbers. `m3resp.eit.processing.butterworth_filter_pixels` filters each pixel of the pixel impedance with it. The order must be 1 or more. An order above 10 gives a warning, where eitprocessing needs `ignore_max_order=True`.
+The Butterworth filters of eitprocessing (`ButterworthFilter`) are `m3resp.processing.filters.butterworth_filter`, a function with the filter type, the cutoff, the sample frequency and the order as arguments. It gives the same numbers. It takes the pixel impedance as a `Signal` and filters each pixel along time; a pixel with NaN at every frame stays NaN. The order must be 1 or more. An order above 10 gives a warning, where eitprocessing needs `ignore_max_order=True`.
 
 The steps `eit.mdn_filter` and `eit.butterworth_filter` run these functions. `eit.mdn_filter` has the settings `noise_frequency_limit_hz`, `notch_distance_hz` and `order`. Both steps give the filtered pixel impedance as a `Signal` and keep the captures under `filter_captures`.
 
@@ -116,7 +116,7 @@ tiv = tidal_impedance_variation(global_impedance, breaths=breaths)
 eeli = end_expiratory_lung_impedance(global_impedance, breaths=breaths)
 ```
 
-With the breaths of `find_breaths`, both give the numbers of eitprocessing 1.8.7. `method` is the `tiv_method` of eitprocessing: `"inspiratory"` (default), `"expiratory"` or `"mean"`. The result is an `IntervalData` with the given breaths and one value per breath, in the unit of the waveform. eitprocessing gives a `SparseData` with no unit; its `time` is the `extremum_time` of each breath for TIV and the `end_time` for EELI.
+With the breaths of `find_breaths`, both give the numbers of eitprocessing. `method` is the `tiv_method` of eitprocessing: `"inspiratory"` (default), `"expiratory"` or `"mean"`. The result is an `IntervalData` with the given breaths and one value per breath, in the unit of the waveform. eitprocessing gives a `SparseData` with no unit; its `time` is the `extremum_time` of each breath for TIV and the `end_time` for EELI.
 
 Each breath time is read at the nearest sample. A breath that lies partly outside the data or in a gap of the time axis, and a TIV breath with no `extremum_time`, gets NaN, with a warning. Data whose category is not an impedance gives a `ValueError`, as `EELI` of eitprocessing.
 
@@ -154,7 +154,7 @@ tiv = pixel_tidal_impedance_variation(pixels, breaths=pixel_breaths)
 eeli = pixel_end_expiratory_lung_impedance(pixels, breaths=pixel_breaths)
 ```
 
-With the breaths of `find_breaths`, the pixel breaths and the pixel TIV are the numbers of eitprocessing 1.8.7, with the three phase correction modes, both timings and the three TIV methods. The differences:
+With the breaths of `find_breaths`, the pixel breaths and the pixel TIV are the numbers of eitprocessing, with the three phase correction modes, both timings and the three TIV methods. The differences:
 
 | eitprocessing | M3Resp |
 |---|---|
@@ -203,7 +203,7 @@ captures = {}
 mask = watershed_lungspace(pixels, signal=global_impedance, breaths=breaths, captures=captures)
 ```
 
-With the breaths of `find_breaths` and the default settings, the masks of the three test files are the masks of eitprocessing 1.8.7. The differences:
+With the breaths of `find_breaths` and the default settings, the masks of the three test files are the masks of eitprocessing. The differences:
 
 | eitprocessing | M3Resp |
 |---|---|
@@ -243,7 +243,7 @@ See {doc}`../../concepts/pixel-maps`.
 | `set_pixelmap_plot_config(TIVMap, ...)` | `plot_pixel_map(..., style=pixel_map_style("tiv", ...))` for one figure |
 | `RateDetection.plotting.plot` | `m3resp.visualization.plot_rate_detection(settings, **captures)` |
 
-With the same values and settings, the image, the scale ends, the colour of each pixel, the colour bar label, ticks and tick texts are those of eitprocessing 1.8.7. The differences:
+With the same values and settings, the image, the scale ends, the colour of each pixel, the colour bar label, ticks and tick texts are those of eitprocessing. The differences:
 
 | eitprocessing | M3Resp |
 |---|---|

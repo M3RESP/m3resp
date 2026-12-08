@@ -1,23 +1,5 @@
 """Tidal impedance variation (TIV): the change in impedance during one breath.
 
-``tidal_impedance_variation`` gives one TIV value per breath of an impedance
-waveform, for example the global impedance. The breaths are given as
-``BreathEvent``s, so they can come from ``find_breaths``, from the EIT
-device, or from another modality. ``pixel_tidal_impedance_variation``
-gives one map of TIV values per breath, one value for each pixel. Each
-pixel uses the times of the global breaths, or the times of its own breaths (``PixelBreaths``). Three methods are available:
-
-- ``"inspiratory"`` (default): impedance at the end of inspiration
-  (``extremum_time``) minus impedance at the start of the breath.
-- ``"expiratory"``: impedance at the end of inspiration minus impedance at
-  the end of the breath.
-- ``"mean"``: impedance at the end of inspiration minus the mean of the
-  impedance at the start and at the end of the breath.
-
-The value is a TIV only when the breath times mark the start of inspiration,
-the end of inspiration and the end of expiration in the impedance. This is
-true for EIT breaths. Breaths of another modality can mark other moments.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -36,24 +18,18 @@ Modified for M3RESP:
     - The class `TIV` and its method `compute_continuous_parameter` are one
       function, `tidal_impedance_variation`, with the waveform as a `Signal`
       and the breaths as a list of `BreathEvent`s. The function finds no
-      breaths itself (eitprocessing runs its own `BreathDetection`).
+      breaths itself.
     - `compute_pixel_parameter` is the function
       `pixel_tidal_impedance_variation`, with the pixel impedance as a `Signal`.
-      The breaths are a list of `BreathEvent`s (eitprocessing
-      `tiv_timing="continuous"`) or a `PixelBreaths` (eitprocessing
-      `tiv_timing="pixel"`, which runs its own `PixelBreath`). The function
+      The breaths are a list of `BreathEvent`s, for the global breath times,
+      or a `PixelBreaths`, for the breath times of each pixel. The function
       finds no breaths itself.
     - The result is an m3resp `IntervalData` with the given breaths and the
-      unit of the signal (eitprocessing: a `SparseData` with no unit). For
-      pixels, the result has one `PixelMap` per breath and the global
-      breaths; the times of each pixel stay in the `PixelBreaths`
-      (eitprocessing: a list of middle times per pixel, packed to the front
-      when a pixel has no breath, so out of step with the values).
-    - The TIV of all pixels is computed at once on arrays (eitprocessing: a
-      loop over the pixels).
-    - Each breath time is read at the nearest sample (eitprocessing: the
-      first sample at or after the time). Both give the same sample for
-      breaths found on the same waveform.
+      unit of the signal. For pixels, the result has one `PixelMap` per
+      breath and the global breaths; the times of each pixel stay in the
+      `PixelBreaths`.
+    - The TIV of all pixels is computed at once on arrays.
+    - Each breath time is read at the nearest sample.
     - New: a breath partly outside the data or in a gap of the time axis,
       or with no extremum time, gets NaN, with a warning.
     - New: the data category must be an impedance category.
@@ -71,6 +47,7 @@ from typing import Literal, get_args
 
 import numpy as np
 
+from m3resp.data.breaths import check_breaths
 from m3resp.data.event_data import IntervalData
 from m3resp.data.events import BreathEvent, Interval
 from m3resp.data.pixel_breaths import PixelBreaths
@@ -78,12 +55,12 @@ from m3resp.data.signals import Signal
 from m3resp.eit.processing._breath_samples import (
     breath_samples,
     breath_source_metadata,
-    check_breaths,
     check_impedance_waveform,
     check_pixel_breaths,
     check_pixel_impedance,
     pixel_maps_per_breath,
     values_at,
+    warn_for_breaths_without_duration,
 )
 
 #: The TIV methods.
@@ -104,6 +81,21 @@ def tidal_impedance_variation(
 ) -> IntervalData:
     """Return the tidal impedance variation (TIV) of each breath.
 
+    Three methods are available:
+
+    - ``"inspiratory"`` (default): impedance at the end of inspiration
+      (``extremum_time``) minus impedance at the start of the breath.
+    - ``"expiratory"``: impedance at the end of inspiration minus impedance at
+      the end of the breath.
+    - ``"mean"``: impedance at the end of inspiration minus the mean of the
+      impedance at the start and at the end of the breath.
+
+    The breaths can come from ``find_breaths``, from the EIT device, or from
+    another modality. The value is a TIV only when the breath times mark the
+    start of inspiration, the end of inspiration and the end of expiration in
+    the impedance. This is true for EIT breaths. Breaths of another modality can
+    mark other moments.
+
     Args:
         signal (Signal): Impedance waveform, one value per sample, with time
             in seconds. Its ``category`` must be None or an impedance
@@ -111,7 +103,7 @@ def tidal_impedance_variation(
         breaths (Sequence[BreathEvent]): The breaths, with times on the time
             axis of ``signal``. Each time is read at the nearest sample.
         method (TivMethod): ``"inspiratory"``, ``"expiratory"`` or ``"mean"`` (see
-            the module text).
+            above).
         name (str): Name of the result.
 
     Returns:
@@ -130,14 +122,20 @@ def tidal_impedance_variation(
             one axis.
 
     Warns:
-        UserWarning: When breaths lie partly outside the data or in a gap
-            of the time axis, or have no ``extremum_time``.
+        OutsideDataWarning: When breaths lie partly outside the data or in a
+            gap of the time axis.
+        MissingValueWarning: When breaths have no ``extremum_time``.
+        BreathWarning: When breaths have the same start and end time, as the
+            breaths of the default EMG breath detection: their TIV is 0.
     """
 
     function = "tidal_impedance_variation"
     _check_method(method)
     data = check_impedance_waveform(signal, function=function)
     checked = check_breaths(breaths, function=function)
+    warn_for_breaths_without_duration(
+        checked, function=function, consequence="their TIV is 0"
+    )
     samples = breath_samples(
         signal,
         breaths=checked,
@@ -170,6 +168,10 @@ def pixel_tidal_impedance_variation(
 ) -> IntervalData:
     """Return the TIV of each pixel, as one map per breath.
 
+    Each pixel uses the times of the global breaths, or the times of its own
+    breaths (``PixelBreaths``). The methods are those of
+    ``tidal_impedance_variation``.
+
     Args:
         pixels (Signal): Pixel impedance, values with shape (time, row, column),
             with time in seconds. Its ``category`` must be None or an
@@ -181,7 +183,7 @@ def pixel_tidal_impedance_variation(
             pixel the times of its own breaths. Each time is read at the
             nearest sample.
         method (TivMethod): ``"inspiratory"``, ``"expiratory"`` or ``"mean"`` (see
-            the module text).
+            ``tidal_impedance_variation``).
         name (str): Name of the result and of each ``PixelMap``.
 
     Returns:
@@ -205,8 +207,12 @@ def pixel_tidal_impedance_variation(
             differs from the grid of ``pixels``.
 
     Warns:
-        UserWarning: When breaths lie partly outside the data or in a gap
-            of the time axis, or have no ``extremum_time``.
+        OutsideDataWarning: When breaths lie partly outside the data or in a
+            gap of the time axis.
+        MissingValueWarning: When breaths have no ``extremum_time``.
+        BreathWarning: When global breaths have the same start and end time,
+            as the breaths of the default EMG breath detection: their pixel
+            TIV is 0.
     """
 
     function = "pixel_tidal_impedance_variation"
@@ -214,6 +220,9 @@ def pixel_tidal_impedance_variation(
     data = check_pixel_impedance(pixels, function=function)
     checked, global_breaths, timing = check_pixel_breaths(
         breaths, data=data, function=function
+    )
+    warn_for_breaths_without_duration(
+        global_breaths, function=function, consequence="their pixel TIV is 0"
     )
     samples = breath_samples(
         pixels,

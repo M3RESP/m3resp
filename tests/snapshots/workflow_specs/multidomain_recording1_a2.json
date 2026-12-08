@@ -38,8 +38,9 @@
       "out": {},
       "uses": "emg.slice_recording",
       "with": {
-        "end_seconds": 200.0005,
-        "start_seconds": 140.0
+        "end_inclusive": true,
+        "end_time": 200.0,
+        "start_time": 140.0
       }
     },
     {

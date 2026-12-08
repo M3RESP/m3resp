@@ -85,8 +85,8 @@ def export_session_summary(
         # ("manual", "none", ...). A recording missing from `sync_methods` was
         # never synchronized.
         "synchronization": {
-            "start_times": _jsonable(getattr(session, "start_times", {})),
-            "sync_methods": _jsonable(getattr(session, "sync_methods", {})),
+            "start_times": _jsonable(session.clock.start_times),
+            "sync_methods": _jsonable(session.clock.sync_methods),
         },
     }
 

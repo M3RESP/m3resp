@@ -1,4 +1,6 @@
-"""Cut pixel impedance, waveforms, device marks and device breaths together.
+"""Cut pixel impedance, waveforms, device marks and intervals together.
+
+The intervals are cut by `m3resp.processing.slicing.slice_intervals`.
 
 Provenance
 ----------
@@ -20,25 +22,31 @@ from __future__ import annotations
 
 import copy
 from dataclasses import replace
-from typing import Any
 
 import numpy as np
 
-from m3resp.data.event_data import EventData, IntervalData
+from m3resp.data.event_data import EventData
 from m3resp.eit.io.file_data import EITFileData
-from m3resp.processing.slicing import slice_by_index, time_slice_indices
+from m3resp.processing.slicing import (
+    PartialInterval,
+    slice_by_index,
+    slice_intervals,
+    time_slice_indices,
+)
 
 
-def slice_events(data: EventData, start_time: float, end_time: float) -> EventData:
-    """Keep the device marks from ``start_time`` up to the mark before ``end_time``.
+def slice_events(
+    data: EventData, start_time: float | None, end_time: float | None
+) -> EventData:
+    """Keep the device marks with ``start_time <= t < end_time``.
 
     Args:
         data (EventData): Device marks, with times in seconds in
             increasing order.
-        start_time (float): First time to keep, in seconds. A mark at this
-            time is kept.
-        end_time (float): End of the window, in seconds. A mark at this time is
-            left out.
+        start_time (float | None): First time to keep, in seconds. A mark at
+            this time is kept. None keeps every mark before ``end_time``.
+        end_time (float | None): End of the window, in seconds. A mark at this
+            time is left out. None keeps every mark from ``start_time`` on.
 
     Returns:
         EventData: A copy with the kept marks and their values. The
@@ -65,108 +73,34 @@ def slice_events(data: EventData, start_time: float, end_time: float) -> EventDa
     )
 
 
-def interval_indices(
-    data: IntervalData, start_time: float, end_time: float
-) -> list[int]:
-    """Return the indices of the device intervals inside a time window.
-
-    An interval is kept when its start and its end lie in the window,
-    both window ends included. When ``metadata["default_partial_inclusion"]``
-    is True, every interval that overlaps the window is kept. A bound of
-    exactly 0 s is replaced by the start of the first interval (for
-    ``start_time``) or the end of the last interval (for ``end_time``).
-
-    Args:
-        data (IntervalData): Device intervals, for example Timpel breaths.
-        start_time (float): Start of the window, in seconds.
-        end_time (float): End of the window, in seconds.
-
-    Returns:
-        list[int]: The indices of the kept intervals, in increasing order.
-    """
-
-    start_time, end_time = _interval_bounds(data, start_time, end_time)
-    partial = data.metadata.get("default_partial_inclusion", False)
-    if partial:
-        return [
-            i
-            for i, item in enumerate(data.intervals)
-            if item.start_time < end_time and item.end_time > start_time
-        ]
-    return [
-        i
-        for i, item in enumerate(data.intervals)
-        if item.start_time >= start_time and item.end_time <= end_time
-    ]
-
-
-def _interval_bounds(
-    data: IntervalData, start_time: float, end_time: float
-) -> tuple[float, float]:
-    """A zero bound uses the corresponding outer interval bound, as upstream."""
-
-    if not data.intervals:
-        return start_time, end_time
-    return start_time or data.intervals[0].start_time, end_time or data.intervals[
-        -1
-    ].end_time
-
-
-def slice_intervals(
-    data: IntervalData, start_time: float, end_time: float
-) -> IntervalData:
-    """Keep the device intervals inside a time window.
-
-    The intervals are chosen by ``interval_indices``. A complete breath
-    keeps its start, turning point and end. With partial inclusion, an
-    interval that overlaps a window end is cut at that end; its turning
-    point and its value stay the same.
-
-    Args:
-        data (IntervalData): Device intervals, for example Timpel breaths.
-        start_time (float): Start of the window, in seconds.
-        end_time (float): End of the window, in seconds.
-
-    Returns:
-        IntervalData: A copy with the kept intervals and their values. Its
-            ``metadata["default_partial_inclusion"]`` is False.
-    """
-
-    indices = interval_indices(data, start_time, end_time)
-    start_time, end_time = _interval_bounds(data, start_time, end_time)
-    items = [
-        replace(
-            copy.deepcopy(data.intervals[i]),
-            start_time=max(data.intervals[i].start_time, start_time),
-            end_time=min(data.intervals[i].end_time, end_time),
-        )
-        for i in indices
-    ]
-    values: np.ndarray | list[Any] | tuple[Any, ...] | None = None
-    if isinstance(data.values, np.ndarray):
-        values = np.copy(data.values[indices])
-    elif data.values is not None:
-        selected = [copy.deepcopy(data.values[i]) for i in indices]
-        values = tuple(selected) if isinstance(data.values, tuple) else selected
-    metadata = {**data.metadata, "default_partial_inclusion": False}
-    return replace(data, intervals=items, values=values, metadata=metadata)
-
-
-def slice_file_data(data: EITFileData, start_index: int, end_index: int) -> EITFileData:
+def slice_file_data(
+    data: EITFileData,
+    start_index: int,
+    end_index: int,
+    *,
+    partial: PartialInterval | None = None,
+) -> EITFileData:
     """Keep frames ``start_index`` up to the frame before ``end_index``.
 
-    The waveforms are cut at the same frames as the pixel impedance. Device marks
-    are kept from the time of the first kept frame up to the time of the
-    last kept frame; a mark at that last time is left out. A complete
-    device breath may end at the last kept frame. For device intervals, a
-    bound of exactly 0 s uses the outer interval bound. Values and times
-    are copied; times keep their original values.
+    The waveforms are cut at the same frames as the pixel impedance. A device
+    mark is kept when it lies at or after the first kept frame and before the
+    first frame after the cut, so every mark belongs to the frame at or
+    before it. Without a frame before the cut, the marks before the first
+    frame are kept; without a frame after it, the marks after the last frame
+    are kept. An interval is complete when it lies between the first and
+    the last kept frame, both included; ``partial`` says what happens to an
+    interval partly inside (see `m3resp.processing.slicing.interval_indices`).
+    Values and times are copied; times keep their original values.
 
     Args:
         data (EITFileData): The recording: pixel impedance, waveforms, marks and
-            device breaths.
+            intervals.
         start_index (int): Index of the first frame to keep.
         end_index (int): Index after the last frame to keep.
+        partial (str | None): ``"drop"``, ``"keep"`` or ``"cut"`` for the
+            intervals partly inside. None uses the choice stored with each
+            ``IntervalData`` in ``metadata["partial"]``, and ``"drop"`` when
+            there is none.
 
     Returns:
         EITFileData: The cut recording, with the same vendor, paths, frames
@@ -187,6 +121,9 @@ def slice_file_data(data: EITFileData, start_index: int, end_index: int) -> EITF
                 f"EIT waveform {key!r} has {len(signal)} samples; the pixel impedance "
                 f"have {len(data.pixel_impedance)} frames."
             )
+    time = data.pixel_impedance.time
+    mark_start = float(time[start_index]) if start_index > 0 else None
+    mark_end = float(time[end_index]) if end_index < len(time) else None
     first, last = float(pixels.time[0]), float(pixels.time[-1])
     return replace(
         data,
@@ -196,10 +133,11 @@ def slice_file_data(data: EITFileData, start_index: int, end_index: int) -> EITF
             for key, value in data.signals.items()
         },
         events={
-            key: slice_events(value, first, last) for key, value in data.events.items()
+            key: slice_events(value, mark_start, mark_end)
+            for key, value in data.events.items()
         },
         intervals={
-            key: slice_intervals(value, first, last)
+            key: slice_intervals(value, first, last, partial=partial)
             for key, value in data.intervals.items()
         },
     )

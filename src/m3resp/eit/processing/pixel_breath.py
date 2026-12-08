@@ -1,38 +1,5 @@
 """Pixel breaths: the start, end of inspiration and end of each breath in each pixel.
 
-Each pixel of an EIT image has its own impedance waveform. Its breaths are
-close in time to the breaths of a global (or regional) impedance waveform,
-but can start and end a little earlier or later. ``find_pixel_breaths``
-finds the breaths of each pixel from the global breaths:
-
-1. The mean TIV of each pixel over the global breaths gives the sign of the
-   pixel. A pixel with a negative mean TIV has an impedance that goes down
-   during inspiration.
-2. The search windows lie between the ends of inspiration
-   (``extremum_time``) of two neighbouring global breaths. The start of a
-   pixel breath is the lowest impedance in a window, the end is the start
-   of the next pixel breath, and the end of inspiration is the highest
-   impedance between start and end.
-3. The phase correction mode sets what happens to pixels that are out of
-   phase with the global waveform:
-
-   - ``"negative amplitude"`` (default): a pixel with a negative mean TIV
-     is turned upside down. Its start is the highest impedance in a window,
-     and its end of inspiration the lowest.
-   - ``"phase shift"``: every pixel keeps a positive TIV. The lag of the
-     peak of the cross-correlation between the pixel and the global
-     waveform that is nearest to zero, within one mean breath duration,
-     moves the search windows.
-   - ``"none"`` or None: no correction. This can give very short or very
-     long pixel breaths.
-
-The first and the last global breath never have pixel breaths, because a
-pixel breath needs the global breath before it and after it. A pixel breath
-is left out when its start is not before its end of inspiration, its end of
-inspiration not before its end, or one of its two search windows falls
-partly outside the data. When more than 25 % of the breaths of a pixel are
-left out, the pixel has no breaths at all.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -48,38 +15,25 @@ Portions of this module are derived from eitprocessing.
 Modified for M3RESP:
     - The class `PixelBreath` and its method `find_pixel_breaths` are one
       function, `find_pixel_breaths`, with the pixel impedance and the waveform
-      as `Signal`s. The global breaths are an input (eitprocessing runs its
-      own `BreathDetection`). The result is a `PixelBreaths`, with NaN times
-      for a pixel with no breath (eitprocessing: an `IntervalData` of
-      `Breath` objects and None).
+      as `Signal`s. The global breaths are an input. The result is a
+      `PixelBreaths`, with NaN times for a pixel with no breath.
     - The sign of each pixel comes from its inspiratory TIV, as in
       `pixel_tidal_impedance_variation`, on `sign_breaths`, or on `breaths`
       when `sign_breaths` is None.
-      eitprocessing computes it with `TIV()` on the breaths of a second
-      `BreathDetection` with the default settings.
     - The warnings for left-out pixels come once per kind (no
       cross-correlation peak; too many breaths left out) with the number
-      of pixels and their positions (eitprocessing: one warning per pixel).
-      Every left-out pixel and its reason is in the result `metadata`. The
-      message for too many breaths gives the real limit, 25 %
-      (eitprocessing: "more than half").
-    - The waveform is detrended once, and only in the "phase shift" mode
-      (eitprocessing: once per pixel, in every mode; the detrended data is
-      used only for the cross-correlation).
-    - Bug fix: with fewer than two global breaths, the result has no pixel
-      breaths (eitprocessing raises a ValueError).
-    - Bug fix: a pixel breath with a search window partly outside the data
-      is left out. eitprocessing moves the end of inspiration of such a
-      global breath to the first or the last sample, and keeps the pixel
-      breaths of the moved window; two moved breaths give an empty window
-      and a ValueError. A global breath whose end of inspiration lies
-      outside the time axis of the data counts as outside, also before the
-      first sample.
-    - Bug fix: the 25 % rule counts each left-out pixel breath once.
-      eitprocessing counts a breath twice when it is left out for two
-      reasons, and counts global breaths that are no pixel breaths. A pixel
-      with every breath left out is listed under
-      ``"too_many_breaths_skipped"`` (eitprocessing: no warning).
+      of pixels and their positions. Every left-out pixel and its reason is
+      in the result `metadata`. The message for too many breaths gives the
+      limit, 25 %.
+    - The waveform is detrended once, for the cross-correlation of the
+      "phase shift" mode.
+    - With fewer than two global breaths, the result has no pixel breaths.
+    - A pixel breath with a search window partly outside the data is left
+      out. A global breath whose end of inspiration lies outside the time
+      axis of the data counts as outside, also before the first sample.
+    - The 25 % rule counts each left-out pixel breath once, out of the
+      possible pixel breaths. A pixel with every breath left out is listed
+      under ``"too_many_breaths_skipped"``, with a warning.
     - New: the waveform must be on the time axis of the pixel impedance.
     - New: a warning when no pixel has a breath.
     - Docstrings and error texts are reworded.
@@ -99,17 +53,21 @@ from typing import Any, Literal, get_args
 import numpy as np
 from scipy import signal as scipy_signal
 
+from m3resp.core.exceptions import BreathWarning
+from m3resp.data.breaths import check_breath_modality, check_breaths
 from m3resp.data.events import BreathEvent
 from m3resp.data.pixel_breaths import PixelBreaths
 from m3resp.data.signals import Signal
 from m3resp.eit.processing._breath_samples import (
     breath_samples,
     breath_source_metadata,
-    check_breaths,
     check_impedance_waveform,
     check_pixel_impedance,
 )
-from m3resp.eit.processing.breath_inputs import check_eit_breaths
+from m3resp.eit.processing.breath_detection import (
+    BreathDetectionSettings,
+    find_breaths,
+)
 from m3resp.eit.processing.tidal_impedance_variation import _tiv_values
 
 #: The phase correction modes. None is the same as ``"none"``.
@@ -129,6 +87,58 @@ NO_CORRELATION_PEAK = "no_correlation_peak"
 TOO_MANY_BREATHS_SKIPPED = "too_many_breaths_skipped"
 
 
+#: Why the pixel breath search needs EIT breaths, for the error message.
+EIT_BREATHS_REASON = (
+    "The search windows of the pixel breaths lie between the ends of "
+    "inspiration of the impedance breaths."
+)
+
+
+def check_eit_breaths(breaths: Sequence[BreathEvent], *, function: str) -> None:
+    """Raise an error when a breath has another modality than EIT.
+
+    The pixel breath search uses the ends of inspiration of the breaths as
+    times on the EIT clock.
+
+    Args:
+        breaths (Sequence[BreathEvent]): The breaths to check.
+        function (str): Name of the calling function or step, for the message.
+
+    Raises:
+        ValueError: If a breath has another modality than EIT.
+    """
+
+    check_breath_modality(
+        breaths, modality="eit", function=function, reason=EIT_BREATHS_REASON
+    )
+
+
+def pixel_sign_breaths(
+    signal: Signal, *, detector: BreathDetectionSettings
+) -> list[BreathEvent] | None:
+    """Return the breaths that give the sign of each pixel in the pixel breath search.
+
+    These breaths are found on the waveform with the default settings of the
+    breath detection, whatever the settings of the global breaths. The
+    result goes to ``sign_breaths`` of ``find_pixel_breaths``.
+
+    Args:
+        signal (Signal): The waveform the global breaths were found in.
+        detector (BreathDetectionSettings): The settings of the global
+            breaths.
+
+    Returns:
+        list[BreathEvent] | None: The breaths of ``signal`` found with the
+            default settings. None when ``detector`` holds the default
+            settings, because the global breaths are then the same breaths.
+    """
+
+    default = BreathDetectionSettings()
+    if detector == default:
+        return None
+    return find_breaths(signal, settings=default)
+
+
 def find_pixel_breaths(
     pixels: Signal,
     *,
@@ -139,6 +149,38 @@ def find_pixel_breaths(
     sign_breaths: Sequence[BreathEvent] | None = None,
 ) -> PixelBreaths:
     """Return the breaths of each pixel of the EIT pixel impedance.
+
+    Each pixel has its own impedance waveform. Its breaths are close in time to
+    the global breaths, but can start and end a little earlier or later. The
+    breaths of each pixel are found from the global breaths:
+
+    1. The mean TIV of each pixel over the global breaths gives the sign of the
+       pixel. A pixel with a negative mean TIV has an impedance that goes down
+       during inspiration.
+    2. The search windows lie between the ends of inspiration
+       (``extremum_time``) of two neighbouring global breaths. The start of a
+       pixel breath is the lowest impedance in a window, the end is the start
+       of the next pixel breath, and the end of inspiration is the highest
+       impedance between start and end.
+    3. The phase correction mode sets what happens to pixels that are out of
+       phase with the global waveform:
+
+       - ``"negative amplitude"`` (default): a pixel with a negative mean TIV
+         is turned upside down. Its start is the highest impedance in a window,
+         and its end of inspiration the lowest.
+       - ``"phase shift"``: every pixel keeps a positive TIV. The lag of the
+         peak of the cross-correlation between the pixel and the global
+         waveform that is nearest to zero, within one mean breath duration,
+         moves the search windows.
+       - ``"none"`` or None: no correction. This can give very short or very
+         long pixel breaths.
+
+    The first and the last global breath never have pixel breaths, because a
+    pixel breath needs the global breath before it and after it. A pixel breath
+    is left out when its start is not before its end of inspiration, its end of
+    inspiration not before its end, or one of its two search windows falls
+    partly outside the data. When more than 25 % of the breaths of a pixel are
+    left out, the pixel has no breaths at all.
 
     Args:
         pixels (Signal): Pixel impedance, values with shape (time, row, column),
@@ -156,8 +198,8 @@ def find_pixel_breaths(
             sample at or after it. An ``extremum_time`` outside the time
             axis of ``pixels`` gives no search window.
         phase_correction_mode (PhaseCorrectionMode): ``"negative
-            amplitude"``, ``"phase shift"``, ``"none"`` or None (see the
-            module text).
+            amplitude"``, ``"phase shift"``, ``"none"`` or None (see
+            above).
         name (str): Name of the result.
         sign_breaths (Sequence[BreathEvent] | None): The breaths for the
             mean TIV that gives the sign of each pixel. None uses
@@ -186,11 +228,11 @@ def find_pixel_breaths(
             ``extremum_time``.
 
     Warns:
-        RuntimeWarning: Once when pixels have no cross-correlation peak, and
+        BreathWarning: Once when pixels have no cross-correlation peak, and
             once when more than 25 % of the breaths of pixels are left out,
             with the number of pixels and their positions. Once when no
             pixel has a breath, with the number of pixels for each reason.
-        UserWarning: When breaths of ``sign_breaths`` (or ``breaths``) lie
+        OutsideDataWarning: When breaths of ``sign_breaths`` (or ``breaths``) lie
             partly outside the data.
     """
 
@@ -553,7 +595,7 @@ def _warn_for_skipped_pixels(
         function (str): Name of the calling function, for the message.
 
     Warns:
-        RuntimeWarning: Once for each of these two reasons that has pixels.
+        BreathWarning: Once for each of these two reasons that has pixels.
     """
 
     messages = {
@@ -572,7 +614,7 @@ def _warn_for_skipped_pixels(
             listed = ", ".join(f"({row}, {column})" for row, column in positions)
             warnings.warn(
                 f"{function}: {len(positions)} pixel(s) {message}: {listed}.",
-                RuntimeWarning,
+                BreathWarning,
                 stacklevel=3,
             )
 
@@ -588,7 +630,7 @@ def _warn_for_no_pixel_breaths(
         function (str): Name of the calling function, for the message.
 
     Warns:
-        RuntimeWarning: Always.
+        BreathWarning: Always.
     """
 
     reasons = {
@@ -607,6 +649,6 @@ def _warn_for_no_pixel_breaths(
     warnings.warn(
         f"{function}: no pixel has a breath, so every time of the result is "
         f"NaN. {counts}.",
-        RuntimeWarning,
+        BreathWarning,
         stacklevel=3,
     )

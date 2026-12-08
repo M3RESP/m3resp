@@ -73,7 +73,7 @@ def _eit_recording() -> object:
         )
 
     channels = (
-        waveform("global_impedance_(raw)", _wave(100.0), "a.u."),
+        waveform("global_impedance_raw", _wave(100.0), "a.u."),
         waveform("airway pressure", _wave(10.0), "mbar"),
         waveform("flow", _wave(5.0), "L/min"),
         waveform("volume", _wave(500.0), "mL"),
@@ -350,7 +350,7 @@ class TestVentilatorInheritsItsHostsClock:
         before = session.ventilator.data["array"].shape[1]
 
         with pytest.raises(ValueError, match="slice_eit"):
-            session.slice_ventilator(1.0)
+            session.slice_ventilator(start_time=1.0)
         assert session.ventilator.data["array"].shape[1] == before
 
     def test_an_semg_sourced_recording_reports_the_emg_clock(self):
@@ -378,7 +378,7 @@ class TestVentilatorInheritsItsHostsClock:
         session.load_ventilator("study.txt")
         before = session.ventilator.data["array"].shape[1]
 
-        session.slice_emg(1.0)
+        session.slice_emg(start_time=1.0)
         after = session.ventilator.data["array"].shape[1]
         assert after == before - int(1.0 * FS)
 
@@ -390,7 +390,7 @@ class TestVentilatorInheritsItsHostsClock:
         # It stays lined up with the sEMG it came from: cutting it alone
         # would move it out of line, so it is refused.
         with pytest.raises(ValueError, match="slice_emg"):
-            session.slice_ventilator(1.0)
+            session.slice_ventilator(start_time=1.0)
         assert session.ventilator.data["array"].shape[1] == before
 
     def test_a_standalone_export_is_cut_by_slice_ventilator(self):
@@ -398,7 +398,7 @@ class TestVentilatorInheritsItsHostsClock:
         session.load_ventilator("monitor.txt", source="ventilator")
         before = session.ventilator.data["array"].shape[1]
 
-        session.slice_ventilator(1.0)
+        session.slice_ventilator(start_time=1.0)
         assert session.ventilator.data["array"].shape[1] == before - int(1.0 * FS)
 
     def test_a_standalone_export_is_untouched_by_slice_emg(self):
@@ -412,7 +412,7 @@ class TestVentilatorInheritsItsHostsClock:
         session.load_ventilator("monitor.txt", source="ventilator")
         before = session.ventilator.data["array"].shape[1]
 
-        session.slice_emg(1.0)
+        session.slice_emg(start_time=1.0)
         assert session.ventilator.data["array"].shape[1] == before
 
     def test_each_recording_follows_its_own_host(self):
@@ -429,6 +429,6 @@ class TestVentilatorInheritsItsHostsClock:
         hosted = session.ventilators["default"].data["array"].shape[1]
         standalone = session.ventilators["monitor"].data["array"].shape[1]
 
-        session.slice_emg(1.0)
+        session.slice_emg(start_time=1.0)
         assert session.ventilators["default"].data["array"].shape[1] < hosted
         assert session.ventilators["monitor"].data["array"].shape[1] == standalone

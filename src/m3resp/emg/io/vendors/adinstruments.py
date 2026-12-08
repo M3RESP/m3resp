@@ -1,15 +1,4 @@
-"""Load EMG data from ADInstrument devices.
-
-The class AdichtReader is designed to load EMG data from an ADInstruments
-device using the .adicht file format (Labchart) and prepares it for use in
-M3Resp. The foundation of the AdichtReader class is the repository
-"adinstruments_sdk_python" by Jim Hokanson, available at:
-https://github.com/JimHokanson/adinstruments_sdk_python
-
-An example of how to use this class is provided in the main block of this file.
-This example executes only if the script is run directly by the Python
-interpreter and not when imported as a module.
-"""
+"""Load EMG data from ADInstruments devices."""
 
 from __future__ import annotations
 

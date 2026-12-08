@@ -21,11 +21,9 @@ Portions of this module are derived from eitprocessing.
 Modified for M3RESP:
     - The collection is a list of masks with names. `apply` gives a
       dictionary with the mask names as keys, and refuses two masks with the
-      same name (eitprocessing: a dictionary of masks with labels, or of
-      masks without labels, keyed 0, 1, 2, ...).
+      same name.
     - `combine` takes a `name` for the combined mask, and `apply` takes a
-      `name_format` with `{mask_name}` (eitprocessing: `label` and
-      `label_format` with `{mask_label}`).
+      `name_format` with `{mask_name}`.
     - `apply` works on a NumPy array, a `Signal` or a `PixelMap`.
     - Error messages are reworded.
 
@@ -43,7 +41,8 @@ from typing import Any, Literal
 
 import numpy as np
 
-from m3resp.data.categories import normalize_category
+from m3resp.data import _display
+from m3resp.data.categories import is_category
 from m3resp.data.event_data import IntervalData
 from m3resp.data.parameters import ParameterResult
 from m3resp.data.pixel_maps import PixelMap, PixelMask, masked_metadata
@@ -56,6 +55,26 @@ class SignalCollection:
     """An ordered collection of `Signal` objects, queryable by modality."""
 
     items: list[Signal] = field(default_factory=list)
+
+    def __repr__(self) -> str:
+        """One line: the number of signals and their names."""
+
+        return _display.collection_repr("SignalCollection", self.items, "signal")
+
+    @property
+    def names(self) -> list[str]:
+        """The names of the signals, each once, in the order they were added."""
+
+        return _display.unique_names(self.items)
+
+    def summary(self) -> str:
+        """Return the ``repr`` of this collection and one line per Signal.
+
+        Returns:
+            str: The lines, joined with line breaks.
+        """
+
+        return _display.collection_summary(repr(self), self.items)
 
     def add(self, signal: Signal) -> Signal:
         """Append `signal`, unless this exact object is already present.
@@ -75,16 +94,23 @@ class SignalCollection:
         return [signal for signal in self.items if signal.modality == modality]
 
     def for_category(self, category: str) -> list[Signal]:
-        """Filter by physical quantity (e.g. ``"airway_pressure"``).
+        """Return the signals of a physical quantity or a group of quantities.
 
-        Independent of `for_modality`: a ventilator contributes several
-        categories, and one category can come from several devices. `category`
-        is matched after canonicalization, so a known alias (``"paw"``) finds
-        signals stored under the canonical name.
+        Args:
+            category (str): A category or alias, for example
+                ``"airway_pressure"`` or ``"paw"``, or a group such as
+                ``"pressure"``.
+
+        Returns:
+            list[Signal]: The signals whose category is ``category`` or part
+                of it in the category tree (`m3resp.data.categories`). A
+                ventilator gives signals of several categories, and one
+                category can come from several devices.
         """
 
-        resolved = normalize_category(category) or category
-        return [signal for signal in self.items if signal.category == resolved]
+        return [
+            signal for signal in self.items if is_category(signal.category, category)
+        ]
 
     def to_manifest_rows(self) -> list[dict[str, Any]]:
         return [signal.to_manifest_row() for signal in self.items]
@@ -102,6 +128,28 @@ class ParameterResultCollection:
 
     items: list[ParameterResult] = field(default_factory=list)
 
+    def __repr__(self) -> str:
+        """One line: the number of results and their names."""
+
+        return _display.collection_repr(
+            "ParameterResultCollection", self.items, "result"
+        )
+
+    @property
+    def names(self) -> list[str]:
+        """The names of the results, each once, in the order they were added."""
+
+        return _display.unique_names(self.items)
+
+    def summary(self) -> str:
+        """Return the ``repr`` of this collection and one line per ParameterResult.
+
+        Returns:
+            str: The lines, joined with line breaks.
+        """
+
+        return _display.collection_summary(repr(self), self.items)
+
     def add(self, parameter: ParameterResult) -> ParameterResult:
         """Append `parameter`, unless this exact object is already present
         (see `SignalCollection.add`).
@@ -117,10 +165,9 @@ class ParameterResultCollection:
         return [p for p in self.items if p.modality == modality]
 
     def for_category(self, category: str) -> list[ParameterResult]:
-        """Filter by source physical quantity (see `SignalCollection.for_category`)."""
+        """Return the results of a quantity or group (see `SignalCollection.for_category`)."""
 
-        resolved = normalize_category(category) or category
-        return [p for p in self.items if p.category == resolved]
+        return [p for p in self.items if is_category(p.category, category)]
 
     def for_name(self, name: str) -> list[ParameterResult]:
         return [p for p in self.items if p.name == name]
@@ -141,6 +188,33 @@ class QualityReport:
 
     items: list[QualityFlag] = field(default_factory=list)
 
+    def __repr__(self) -> str:
+        """One line: the number of flags and their names."""
+
+        failed = [flag for flag in self.items if not flag.passed]
+        return _display.short_repr(
+            "QualityReport",
+            _display.count_text(len(self.items), "flag") if self.items else "empty",
+            f"{len(failed)} failed: " + ", ".join(_display.unique_names(failed))
+            if failed
+            else None,
+        )
+
+    @property
+    def names(self) -> list[str]:
+        """The names of the flags, each once, in the order they were added."""
+
+        return _display.unique_names(self.items)
+
+    def summary(self) -> str:
+        """Return the ``repr`` of this collection and one line per QualityFlag.
+
+        Returns:
+            str: The lines, joined with line breaks.
+        """
+
+        return _display.collection_summary(repr(self), self.items)
+
     def add(self, flag: QualityFlag) -> QualityFlag:
         self.items.append(flag)
         return flag
@@ -154,10 +228,9 @@ class QualityReport:
         return [flag for flag in self.items if flag.modality == modality]
 
     def for_category(self, category: str) -> list[QualityFlag]:
-        """Filter by checked physical quantity (see `SignalCollection.for_category`)."""
+        """Return the flags of a quantity or group (see `SignalCollection.for_category`)."""
 
-        resolved = normalize_category(category) or category
-        return [flag for flag in self.items if flag.category == resolved]
+        return [flag for flag in self.items if is_category(flag.category, category)]
 
     def for_signal(self, signal_name: str) -> list[QualityFlag]:
         return [flag for flag in self.items if flag.signal_name == signal_name]
@@ -181,6 +254,26 @@ class IntervalDataCollection:
     """
 
     items: list[IntervalData] = field(default_factory=list)
+
+    def __repr__(self) -> str:
+        """One line: the number of items and their names."""
+
+        return _display.collection_repr("IntervalDataCollection", self.items, "item")
+
+    @property
+    def names(self) -> list[str]:
+        """The names of the items, each once, in the order they were added."""
+
+        return _display.unique_names(self.items)
+
+    def summary(self) -> str:
+        """Return the ``repr`` of this collection and one line per IntervalData.
+
+        Returns:
+            str: The lines, joined with line breaks.
+        """
+
+        return _display.collection_summary(repr(self), self.items)
 
     def add(self, interval_data: IntervalData) -> IntervalData:
         """Add and return the result, keeping each object once in insertion order."""
@@ -220,6 +313,26 @@ class PixelMaskCollection:
 
     items: list[PixelMask] = field(default_factory=list)
 
+    def __repr__(self) -> str:
+        """One line: the number of masks and their names."""
+
+        return _display.collection_repr("PixelMaskCollection", self.items, "mask")
+
+    @property
+    def names(self) -> list[str]:
+        """The names of the masks, each once, in the order they were added."""
+
+        return _display.unique_names(self.items)
+
+    def summary(self) -> str:
+        """Return the ``repr`` of this collection and one line per PixelMask.
+
+        Returns:
+            str: The lines, joined with line breaks.
+        """
+
+        return _display.collection_summary(repr(self), self.items)
+
     def add(self, mask: PixelMask) -> PixelMask:
         """Add and return the mask, keeping each object once in insertion order."""
 
@@ -242,9 +355,9 @@ class PixelMaskCollection:
         multiplies them (``a * b * ...``): the pixels in every mask.
 
         The result runs the checks of :class:`PixelMask` again with the
-        default settings, as in eitprocessing, also for a collection of one
+        default settings, also for a collection of one
         mask. So a weight of 0 becomes NaN (with a warning), and a mask made
-        with ``suppress_value_range_error=True`` and values outside 0 to 1
+        with ``allow_out_of_range=True`` and values outside 0 to 1
         raises ValueError.
 
         Args:
@@ -261,8 +374,8 @@ class PixelMaskCollection:
                 outside 0 to 1.
 
         Warns:
-            UserWarning: If the result holds a 0 (it becomes NaN) or is NaN
-                everywhere.
+            PixelMapWarning: If the result holds a 0 (it becomes NaN).
+            MissingValueWarning: If the result is NaN everywhere.
         """
 
         if not self.items:

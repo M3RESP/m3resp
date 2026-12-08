@@ -26,6 +26,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 import real_data_helpers as helpers
+from reference.eitprocessing._breath_detection import use_edge_valley_loop
 
 pytest.importorskip("resurfemg")
 pytestmark = pytest.mark.real_data
@@ -127,8 +128,11 @@ def test_eit_rates_match_eitprocessing(testps3_run, testps3_paths):
     assert context.get("heart_rate_hz") == heart_rate_hz
 
 
-def test_eit_mdn_filter_and_breaths_match_eitprocessing(testps3_run, testps3_paths):
+def test_eit_mdn_filter_and_breaths_match_eitprocessing(
+    testps3_run, testps3_paths, monkeypatch
+):
     pytest.importorskip("eitprocessing")
+    use_edge_valley_loop(monkeypatch)
     from eitprocessing.features.breath_detection import BreathDetection
     from eitprocessing.features.rate_detection import RateDetection
     from eitprocessing.filters.mdn import MDNFilter

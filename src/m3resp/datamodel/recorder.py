@@ -40,8 +40,6 @@ from m3resp.datamodel.entities import (
 )
 from m3resp.datamodel.store import DataModelStore
 from m3resp.modalities.names import VENTILATOR, normalize_modality
-from m3resp.synchronization.start_times import recording_start_time
-from m3resp.synchronization.sync_methods import clock_key
 
 if TYPE_CHECKING:
     from m3resp.core.provenance import ProvenanceRecord
@@ -545,7 +543,7 @@ class DataModelRecorder:
     def record_synchronization(self) -> None:
         """Copy each recording's synchronization onto its recorded streams.
 
-        Sets `SignalStream.sync_method` from `session.sync_methods`
+        Sets `SignalStream.sync_method` from `session.clock.sync_methods`
         (``"manual"``, ``"none"``) and `SignalStream.time_offset_ms` from the
         recording's start time on the shared clock. A stream whose recording
         was never synchronized gets None for both. Ventilator data from the
@@ -571,11 +569,13 @@ class DataModelRecorder:
         normalized = normalize_modality(modality or "")
         if normalized not in ("eit", "emg", VENTILATOR):
             return None, None
-        key = clock_key(self.session, normalized, recording_name)
-        method = getattr(self.session, "sync_methods", {}).get(key)
+        key = self.session.clock.clock_key(normalized, recording_name)
+        method = self.session.clock.sync_methods.get(key)
         if method is None:
             return None, None
-        start_seconds = recording_start_time(self.session, normalized, recording_name)
+        start_seconds = self.session.clock.recording_start_time(
+            normalized, recording_name
+        )
         return method, start_seconds * 1000.0
 
     def _ventilator_recording_name(

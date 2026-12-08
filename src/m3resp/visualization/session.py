@@ -11,8 +11,6 @@ import numpy as np
 from m3resp.core.session import M3Session
 from m3resp.data.event_data import IntervalData
 from m3resp.data.events import BreathEvent
-from m3resp.synchronization.alignment import align_events_by_modality_offset
-from m3resp.synchronization.start_times import on_clock_of, shared_clock_shifts
 from m3resp.visualization import _plotly_figures
 from m3resp.visualization._plotly_figures import EventOverlay, LinePanel
 
@@ -24,7 +22,7 @@ def plot_session_overview(
     *,
     max_seconds: float | None = 120.0,
     emg_channel: int | None = None,
-    eit_waveform: str = "global_impedance_(raw)",
+    eit_waveform: str = "global_impedance_raw",
     backend: str = "matplotlib",
     max_points: int | None = 5000,
 ):
@@ -145,7 +143,7 @@ def plot_eit_processing_summary(
     Raises:
         TypeError: If the session has no processed EIT data.
         ValueError: If ``backend`` is unknown, or if the processed EIT data
-            has no global impedance.
+            has no global impedance and no raw pixel impedance.
         ImportError: If ``backend="plotly"`` and plotly is not installed.
     """
 
@@ -155,9 +153,7 @@ def plot_eit_processing_summary(
         msg = "No processed EIT dictionary found on the session."
         raise TypeError(msg)
 
-    signal = processed.get("filtered_global_impedance") or processed.get(
-        "raw_global_impedance"
-    )
+    signal = _plotted_global_impedance(processed)
     if signal is None:
         msg = "No EIT global impedance signal found in processed EIT data."
         raise ValueError(msg)
@@ -230,7 +226,7 @@ def plot_synchronization_comparison(
     *,
     max_seconds: float | None = 120.0,
     emg_channel: int | None = None,
-    eit_waveform: str = "global_impedance_(raw)",
+    eit_waveform: str = "global_impedance_raw",
     backend: str = "matplotlib",
     max_points: int | None = 5000,
 ):
@@ -398,6 +394,29 @@ def _check_backend(backend: str) -> None:
         raise ValueError(msg)
 
 
+def _plotted_global_impedance(processed: dict[str, Any]) -> Any | None:
+    """Return the global impedance for the EIT summary plot.
+
+    Args:
+        processed (dict[str, Any]): The processed EIT data of the session.
+
+    Returns:
+        Signal | None: The filtered global impedance. Without it, the raw
+            global impedance, or the sum of the raw pixels in ``raw_eit``.
+            None when there is no pixel impedance either.
+    """
+
+    for key in ("filtered_global_impedance", "raw_global_impedance"):
+        if processed.get(key) is not None:
+            return processed[key]
+    raw_eit = processed.get("raw_eit")
+    if raw_eit is None:
+        return None
+    from m3resp.eit.processing import global_impedance
+
+    return global_impedance(raw_eit, name="global_impedance_raw")
+
+
 def _after_synchronization_events(
     session: M3Session,
     synchronized: dict[str, Any],
@@ -412,9 +431,8 @@ def _after_synchronization_events(
 
     if synchronized:
         return synchronized
-    shifts = shared_clock_shifts(session)
     return {
-        name: align_events_by_modality_offset(events, shifts)
+        name: session.clock.on_shared_clock(events)
         for name, events in session.events.items()
         if isinstance(events, list)
     }
@@ -430,7 +448,7 @@ def _get_eit_rows(
     rows: list[tuple[str, str, np.ndarray, np.ndarray, str]] = []
     signal = (
         recording.raw_global_impedance
-        if waveform == "global_impedance_(raw)"
+        if waveform == "global_impedance_raw"
         else recording.signals.get(waveform)
     )
     if signal is None:
@@ -731,7 +749,7 @@ def _breath_values(result: Any, point: str, session: M3Session) -> Any:
 
     if not isinstance(result, IntervalData):
         return result
-    breaths = on_clock_of(session, result.intervals, "eit")
+    breaths = session.clock.on_clock_of(result.intervals, "eit")
     times = [getattr(breath, point, None) for breath in breaths]
     return _BreathValues(
         time=np.array([np.nan if t is None else t for t in times], dtype=float),

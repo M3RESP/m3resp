@@ -1,153 +1,233 @@
-"""Canonical data-*category* vocabulary: what a signal physically measures.
-
-``Signal.modality`` answers "which device/technique produced this?" (``"eit"``,
-``"emg"``, ``"ventilator"``). ``Signal.category`` answers the orthogonal
-question "what physical quantity are these numbers?" (an impedance, an airway
-pressure, a flow, a volume).
-
-Keeping these apart matters because they do not nest. Airway pressure can come
-from a ventilator or a standalone monitor; a ventilator emits pressure *and*
-flow *and* volume. The persisted Layer 2 model separates them the same way, in
-``Device.device_type`` and ``SignalStream.signal_type``.
-
-The vocabulary here is *modality-agnostic*, following the same principle as
-``eitprocessing``'s ``categories-compact.yaml``: it is a taxonomy of physical
-quantities and their physiological relationships, with no notion of which
-device measured them.
-
-Like `m3resp.data.metrics`, an unrecognized name returns ``None`` rather than
-the input unchanged, so a custom/experimental category is never silently
-promoted to a standard one. The map is open: extend it with
-`register_category_alias`, or load an external catalogue with
-`load_category_aliases` - which is how a shared vocabulary (e.g. one exported
-from ``eitprocessing``) can be adopted without this module hard-coding it.
-"""
+"""Categories: the physical quantity of a signal, parameter, pixel map or flag."""
 
 from __future__ import annotations
 
 import json
+from functools import cache
 from pathlib import Path
 from typing import Any, Literal, get_args
 
-#: Common values for ``Signal.category``. Open vocabulary, not an enum - listed
-#: for documentation/IDE-completion convenience and not enforced at runtime,
-#: exactly like :data:`m3resp.data.signals.Modality`.
-#:
-#: This starter set covers the quantities m3resp currently emits, plus the
-#: near-neighbours needed to keep pressure sub-types distinguishable. It is
-#: provisional: these leaf names are to be aligned with ``eitprocessing``'s
-#: shared catalogue.
+import yaml
+
+#: The file with the category tree.
+CATEGORY_TREE_FILE = Path(__file__).resolve().parent / "category_tree.yaml"
+
+#: Categories that m3resp gives to its own data, for code completion in an
+#: editor. ``Signal.category`` accepts any name.
 _KNOWN_CATEGORIES_LITERAL = Literal[
-    # electrical
     "impedance",
     "electrical_potential",
-    # pressure
+    "pressure",
     "airway_pressure",
     "esophageal_pressure",
     "gastric_pressure",
     "transpulmonary_pressure",
-    # flow / volume
+    "flow",
     "airflow",
     "volume",
     "tidal_volume",
 ]
 Category = _KNOWN_CATEGORIES_LITERAL | str
-KNOWN_CATEGORIES = frozenset(get_args(_KNOWN_CATEGORIES_LITERAL))
 
-#: Built-in ``alias -> canonical category`` pairs, kept immutable so the active
-#: map can always be reset to (or diffed against) the defaults. Aliases are
-#: matched case-insensitively after stripping surrounding whitespace.
+#: Built-in ``alias -> category`` pairs. A name of the tree also matches by
+#: itself. Aliases are matched without regard to upper or lower case, spaces at
+#: the ends, or spaces and hyphens in place of underscores.
 _DEFAULT_CATEGORY_ALIASES: dict[str, str] = {
     # impedance (EIT)
-    "impedance": "impedance",
     "global_impedance": "impedance",
     "pixel_impedance": "impedance",
-    # electrical potential (EMG). The envelope of an sEMG trace is still a
-    # potential - "envelope" is a processing_state, not a different quantity.
-    "electrical_potential": "electrical_potential",
+    # electrical potential (EMG). An envelope of an EMG signal is still an
+    # electrical potential; "envelope" is a processing state.
     "emg": "electrical_potential",
     "emg_raw": "electrical_potential",
     "emg_envelope": "electrical_potential",
-    # pressure. Bare "pressure" resolves to airway pressure because that is the
-    # only pressure m3resp currently records; esophageal/gastric must be named
-    # explicitly so they are never silently mislabelled as airway.
-    "pressure": "airway_pressure",
-    "airway_pressure": "airway_pressure",
+    # pressures
     "paw": "airway_pressure",
-    "esophageal_pressure": "esophageal_pressure",
     "pes": "esophageal_pressure",
-    "gastric_pressure": "gastric_pressure",
     "pga": "gastric_pressure",
-    "transpulmonary_pressure": "transpulmonary_pressure",
     "pl": "transpulmonary_pressure",
-    # flow
-    "flow": "airflow",
-    "airflow": "airflow",
     # volume
-    "volume": "volume",
-    "tidal_volume": "tidal_volume",
     "vt": "tidal_volume",
 }
 
-#: The active map. Starts as a copy of the defaults and is what
-#: `normalize_category` consults; `register_category_alias`/
-#: `load_category_aliases` mutate this, `reset_category_aliases` restores it.
+#: The aliases in use. `register_category_alias` and `load_category_aliases`
+#: add to it, and `reset_category_aliases` restores the built-in pairs.
 _CATEGORY_ALIASES: dict[str, str] = dict(_DEFAULT_CATEGORY_ALIASES)
 
 
-def normalize_category(name: str | None) -> str | None:
-    """Return the canonical category for `name`, or ``None`` if unknown.
+def _key(name: str) -> str:
+    """Return the form of a name used for matching: lower case, underscores."""
 
-    Matches case-insensitively after stripping whitespace. Returning ``None``
-    for an unrecognized name is intentional: it means "this is a custom label,
-    not a known standard category", so callers don't tag it as one.
+    return "_".join(name.strip().lower().replace("-", " ").split())
+
+
+@cache
+def _parents() -> dict[str, str | None]:
+    """Read the tree file and return the group above each category.
+
+    Returns:
+        dict[str, str | None]: For each category in the tree, the group
+            directly above it, or None for a category at the top.
+
+    Raises:
+        ValueError: If a name occurs twice in the tree file.
+    """
+
+    parents: dict[str, str | None] = {}
+
+    def add(node: Any, parent: str | None) -> None:
+        if isinstance(node, list):
+            for item in node:
+                add(item, parent)
+            return
+        if isinstance(node, dict):
+            for name, children in node.items():
+                add(str(name), parent)
+                add(children or [], _key(str(name)))
+            return
+        name = _key(str(node))
+        if name in parents:
+            raise ValueError(
+                f"The category {name!r} occurs twice in {CATEGORY_TREE_FILE}."
+            )
+        parents[name] = parent
+
+    add(yaml.safe_load(CATEGORY_TREE_FILE.read_text(encoding="utf-8")), None)
+    return parents
+
+
+#: All categories of the tree.
+KNOWN_CATEGORIES = frozenset(_parents())
+
+_MISSING_IN_TREE = set(get_args(_KNOWN_CATEGORIES_LITERAL)) - KNOWN_CATEGORIES
+if _MISSING_IN_TREE:  # pragma: no cover - a check of the tree file
+    raise ValueError(f"Categories missing in the tree file: {sorted(_MISSING_IN_TREE)}")
+
+
+def normalize_category(name: str | None) -> str | None:
+    """Return the category in the tree for a name or an alias.
+
+    A known other name (an alias, for example ``"paw"`` for
+    ``"airway_pressure"``) gives its category. The data classes keep an unknown
+    name as it is. Add aliases with ``register_category_alias``, or read them
+    from a file with ``load_category_aliases``.
+
+    Args:
+        name (str | None): A category name or alias, in any case. Spaces and
+            hyphens count as underscores, so ``"Airway pressure"`` gives
+            ``"airway_pressure"``.
+
+    Returns:
+        str | None: The category name, or None if the name is None or
+            unknown.
     """
 
     if name is None:
         return None
-    return _CATEGORY_ALIASES.get(name.strip().lower())
+    key = _key(name)
+    if key in _CATEGORY_ALIASES:
+        return _CATEGORY_ALIASES[key]
+    return key if key in KNOWN_CATEGORIES else None
+
+
+def category_path(name: str | None) -> tuple[str, ...]:
+    """Return the groups above a category and the category itself, top first.
+
+    Args:
+        name (str | None): A category name or alias.
+
+    Returns:
+        tuple[str, ...]: For example ``("physical_measurement", "pressure",
+            "pressure_relative_to_atmospheric_pressure", "airway_pressure")``
+            for ``"paw"``. Empty for a name outside the tree.
+    """
+
+    category = normalize_category(name)
+    if category not in KNOWN_CATEGORIES:
+        return ()
+    parents = _parents()
+    path: list[str] = []
+    current: str | None = category
+    while current is not None:
+        path.append(current)
+        current = parents[current]
+    return tuple(reversed(path))
+
+
+def is_category(category: str | None, group: str | None) -> bool:
+    """Return whether a category is the same as a group or part of it.
+
+    The categories form a tree, stored in ``category_tree.yaml`` next to this
+    module. A category is part of every group above it: ``airway_pressure`` is
+    part of ``pressure``, and ``pressure`` is part of ``physical_measurement``.
+    So a step that needs pressure data accepts an airway, esophageal, gastric or
+    transpulmonary pressure.
+
+    Args:
+        category (str | None): The category of the data, for example
+            ``"airway_pressure"``.
+        group (str | None): The category or group to test, for example
+            ``"pressure"``.
+
+    Returns:
+        bool: True if both names give the same category, or if ``group`` is
+            above ``category`` in the tree. ``is_category("paw", "pressure")``
+            is True, and ``is_category("pressure", "airway_pressure")`` is
+            False. Two unknown names give True only when they are the same
+            name. None gives False.
+    """
+
+    if category is None or group is None:
+        return False
+    category_name = normalize_category(category) or _key(category)
+    group_name = normalize_category(group) or _key(group)
+    if category_name == group_name:
+        return True
+    return group_name in category_path(category_name)
 
 
 def register_category_alias(alias: str, canonical: str) -> None:
-    """Register a new ``alias -> canonical category`` mapping.
+    """Add an alias for a category, for the rest of the Python session.
 
-    For steps/loaders emitting a category not already known here, rather than
-    editing this module. The registration lasts for the current process; use
-    `save_category_aliases` to persist it.
+    Args:
+        alias (str): The other name, for example ``"pdi"``.
+        canonical (str): The category it stands for, for example
+            ``"transdiaphragmatic_pressure"``. A name of the tree is stored in
+            the form of the tree; another name is stored as given.
+
+    Use `save_category_aliases` to keep the alias in a file.
     """
 
-    _CATEGORY_ALIASES[alias.strip().lower()] = canonical
+    _CATEGORY_ALIASES[_key(alias)] = (
+        _key(canonical) if _key(canonical) in KNOWN_CATEGORIES else canonical
+    )
 
 
 def category_aliases() -> dict[str, str]:
-    """A copy of the currently active ``alias -> canonical category`` map."""
+    """Return a copy of the aliases in use (``alias -> category``)."""
 
     return dict(_CATEGORY_ALIASES)
 
 
 def reset_category_aliases() -> None:
-    """Restore the active map to the built-in defaults.
-
-    Drops every `register_category_alias`/`load_category_aliases` registration
-    made since import.
-    """
+    """Restore the built-in aliases and remove all added ones."""
 
     _CATEGORY_ALIASES.clear()
     _CATEGORY_ALIASES.update(_DEFAULT_CATEGORY_ALIASES)
 
 
 def save_category_aliases(path: str | Path, *, only_custom: bool = True) -> Path:
-    """Write the active category map to a YAML/JSON file for later reuse.
+    """Write the aliases in use to a YAML or JSON file.
 
-    ``.json`` files are written as JSON; everything else as YAML (matching
-    `m3resp.workflows.spec.load_spec`'s format detection).
+    Args:
+        path (str | Path): The file to write. A ``.json`` file gets JSON; any
+            other file gets YAML.
+        only_custom (bool): If True, write only the aliases that are added or
+            changed compared with the built-in ones. If False, write all
+            aliases in use.
 
-    By default only the additions/overrides relative to the built-in defaults
-    are written, so the file stays a small, readable "custom map based on the
-    defaults" and automatically picks up future changes to the built-ins. Pass
-    ``only_custom=False`` to snapshot the full active map instead.
-
-    Returns the resolved path written to.
+    Returns:
+        Path: The full path of the written file.
     """
 
     resolved = Path(path).expanduser().resolve()
@@ -163,43 +243,40 @@ def save_category_aliases(path: str | Path, *, only_custom: bool = True) -> Path
     if resolved.suffix.lower() == ".json":
         text = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
     else:
-        import yaml
-
         text = yaml.safe_dump(payload, allow_unicode=True, sort_keys=True)
     resolved.write_text(text, encoding="utf-8")
     return resolved
 
 
 def load_category_aliases(path: str | Path, *, replace: bool = False) -> dict[str, str]:
-    """Load a category map from a YAML/JSON file and register it.
+    """Read aliases from a YAML or JSON file and add them.
 
-    This is the intended route for adopting an externally-maintained taxonomy
-    (such as ``eitprocessing``'s shared catalogue) without this package taking a
-    hard dependency on it or vendoring a copy that drifts.
+    Args:
+        path (str | Path): A file with ``alias: category`` pairs. A ``.json``
+            file is read as JSON; any other file as YAML.
+        replace (bool): If True, first restore the built-in aliases, so the
+            result is the built-in aliases plus the file. If False, add the
+            file to the aliases in use.
 
-    By default the file's aliases are merged on top of the currently active
-    map. Pass ``replace=True`` to first reset to the built-in defaults, so the
-    result is exactly "defaults + this file". The built-in defaults are always
-    retained either way - a custom map extends them, it doesn't replace them.
+    Returns:
+        dict[str, str]: A copy of the aliases in use after the file is read.
 
-    Returns a copy of the active map after loading.
+    Raises:
+        TypeError: If the file does not hold ``alias: category`` pairs.
     """
 
     resolved = Path(path).expanduser().resolve()
     text = resolved.read_text(encoding="utf-8")
-    if resolved.suffix.lower() == ".json":
-        raw: Any = json.loads(text)
-    else:
-        import yaml
-
-        raw = yaml.safe_load(text)
+    raw: Any = (
+        json.loads(text) if resolved.suffix.lower() == ".json" else yaml.safe_load(text)
+    )
 
     if raw is None:
         raw = {}
     if not isinstance(raw, dict):
         msg = (
-            f"Category alias file {resolved} must be a mapping of "
-            f"alias -> canonical category, got {type(raw).__name__}."
+            f"Category alias file {resolved} must hold 'alias: category' "
+            f"pairs, got {type(raw).__name__}."
         )
         raise TypeError(msg)
 

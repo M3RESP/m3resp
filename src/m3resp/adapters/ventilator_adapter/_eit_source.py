@@ -34,8 +34,8 @@ EIT_ORIGIN = "eit"
 #: not, and fills an unmeasured sample with a large negative number standing in
 #: for NaN. The exact number differs between software versions, so a cutoff is
 #: used instead of an equality test - no physiological pressure, flow or volume
-#: comes anywhere near it. Same threshold `eitprocessing` applies when it reads
-#: the impedance frames.
+#: comes anywhere near it. The Draeger reader uses the same threshold for the
+#: impedance frames (`NAN_VALUE_INDICATOR` in `m3resp.eit.io.draeger`).
 SENTINEL_CUTOFF = -1e30
 
 

@@ -10,16 +10,16 @@ groups of connected pixels of a mask that are large enough, and
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import numpy as np
 
 from m3resp.core.session import M3Session
 from m3resp.data import BreathEvent, PixelMask, Signal
+from m3resp.data.breaths import as_breath_events
 from m3resp.eit.processing import BreathDetectionSettings, find_breaths
-from m3resp.eit.processing.breath_inputs import given_breath_events
 from m3resp.eit.roi import (
-    GEOMETRIC_REGIONS,
+    GeometricRegion,
     amplitude_lungspace,
     filter_mask_by_size,
     tiv_lungspace,
@@ -31,12 +31,8 @@ from m3resp.eit.roi import geometric as _geometric
 from m3resp.eit.roi import geometric_mask as _geometric_mask
 from m3resp.eit.roi import tiv as _tiv
 from m3resp.eit.roi import watershed as _watershed
-from m3resp.workflows.registry import (
-    BREATHS_ARTIFACT_TYPE,
-    StepArtifact,
-    StepParameter,
-    register_step,
-)
+from m3resp.workflows.registry import BREATHS_ARTIFACT_TYPE, StepArtifact, register_step
+from m3resp.workflows.step_settings import Setting
 
 from ._shared import (
     _SESSION_ARTIFACT,
@@ -77,7 +73,7 @@ def _lungspace_breaths(
     Returns:
         list[BreathEvent]: The given breaths, or, when ``breaths`` is None,
             the breaths found on ``signal`` with the default
-            ``BreathDetectionSettings``, as in eitprocessing. Found breaths
+            ``BreathDetectionSettings``. Found breaths
             that match a breath of ``session.events['eit_breaths']`` are
             that stored breath.
 
@@ -92,7 +88,7 @@ def _lungspace_breaths(
             find_breaths(signal, settings=BreathDetectionSettings()), session
         )
     if any_modality:
-        given = given_breath_events(breaths, function=action)
+        given = as_breath_events(breaths, function=action)
         return _on_eit_clock(given, session, action=action)
     return _eit_breaths(breaths, action=action)
 
@@ -125,6 +121,7 @@ def _breath_origin(breaths: Any) -> str:
 _PIXELS = StepArtifact(
     name="eit_data",
     artifact_type="eit_pixel_signal",
+    quantity="impedance",
     default_context_key="filtered_eit",
     description="Filtered EIT pixel signal to find the lung space in.",
 )
@@ -143,6 +140,7 @@ def _timing_artifact(use: str) -> StepArtifact:
     return StepArtifact(
         name="timing_data",
         artifact_type="eit_impedance_waveform",
+        quantity="impedance",
         default_context_key="global_impedance",
         description=(
             "Impedance waveform (global, or regional from an ROI). Without "
@@ -191,25 +189,10 @@ def _result_artifact(name: str) -> StepArtifact:
     )
 
 
-def _threshold_parameter(name: str, quantity: str) -> StepParameter:
-    return StepParameter(
-        name=name,
-        value_type="number",
-        default=0.15,
-        minimum=0.0,
-        maximum=1.0,
-        description=(
-            f"Fraction of the largest mean {quantity} that a pixel must "
-            "reach to be included. Must be strictly between 0 and 1."
-        ),
-    )
-
-
 @register_step(
     "eit.roi_tiv_lungspace",
     reads=_LUNGSPACE_READS,
     optional_reads=("breaths",),
-    writes=("tiv_lungspace_captures", "tiv_lungspace_result"),
     summary="Threshold mean pixel TIV into a functional lung-space mask.",
     description=(
         "Find the functional lung space from the mean tidal impedance "
@@ -226,7 +209,6 @@ def _threshold_parameter(name: str, quantity: str) -> StepParameter:
         _ANY_BREATHS,
         _SESSION_ARTIFACT,
     ),
-    parameters=(_threshold_parameter("threshold", "TIV"),),
     output_artifacts=(
         StepArtifact(
             name="tiv_lungspace_captures",
@@ -243,7 +225,7 @@ def roi_tiv_lungspace(
     timing_data: Any,
     session: M3Session,
     breaths: Any = None,
-    threshold: float = 0.15,
+    threshold: Annotated[float, Setting(minimum=0.0, maximum=1.0)] = 0.15,
 ) -> dict[str, Any]:
     """Select lung-space pixels by their mean tidal impedance variation (TIV).
 
@@ -262,8 +244,8 @@ def roi_tiv_lungspace(
             ``BreathEvent``s or an ``IntervalData`` of breaths), moved to
             the EIT clock with the start times of the session. None finds
             them on ``timing_data``.
-        threshold (float): Fraction of the largest mean pixel TIV that a
-            pixel must reach, strictly between 0 and 1.
+        threshold (float): Fraction of the largest mean TIV that a pixel must reach to
+            be included. Must be strictly between 0 and 1.
 
     Returns:
         dict[str, Any]: ``tiv_lungspace_captures`` with ``"TIV per
@@ -314,7 +296,6 @@ def roi_tiv_lungspace(
     "eit.roi_amplitude_lungspace",
     reads=_LUNGSPACE_READS,
     optional_reads=("breaths",),
-    writes=("amplitude_lungspace_captures", "amplitude_lungspace_result"),
     summary=(
         "Threshold mean pixel amplitude into a lung-space mask (not "
         "recommended alone; supports eit.roi_watershed)."
@@ -336,7 +317,6 @@ def roi_tiv_lungspace(
         _EIT_BREATHS,
         _SESSION_ARTIFACT,
     ),
-    parameters=(_threshold_parameter("threshold", "amplitude"),),
     output_artifacts=(
         StepArtifact(
             name="amplitude_lungspace_captures",
@@ -353,7 +333,7 @@ def roi_amplitude_lungspace(
     timing_data: Any,
     session: M3Session,
     breaths: Any = None,
-    threshold: float = 0.15,
+    threshold: Annotated[float, Setting(minimum=0.0, maximum=1.0)] = 0.15,
 ) -> dict[str, Any]:
     """Threshold mean pixel amplitude into a lung-space mask.
 
@@ -377,8 +357,8 @@ def roi_amplitude_lungspace(
         breaths (Any): Global EIT breaths (a list of ``BreathEvent``s or an
             ``IntervalData`` of breaths) on the time axis of
             ``timing_data``. None finds them on ``timing_data``.
-        threshold (float): Fraction of the largest mean pixel amplitude that
-            a pixel must reach, strictly between 0 and 1.
+        threshold (float): Fraction of the largest mean amplitude that a pixel must
+            reach to be included. Must be strictly between 0 and 1.
 
     Returns:
         dict[str, Any]: ``amplitude_lungspace_captures`` with
@@ -428,7 +408,6 @@ def roi_amplitude_lungspace(
     "eit.roi_watershed",
     reads=_LUNGSPACE_READS,
     optional_reads=("breaths",),
-    writes=("watershed_captures", "watershed_lungspace_result"),
     summary="Derive a lung-space mask with the watershed method (pendelluft-aware).",
     description=(
         "Find the functional lung space with the watershed method of "
@@ -449,20 +428,6 @@ def roi_amplitude_lungspace(
         _EIT_BREATHS,
         _SESSION_ARTIFACT,
     ),
-    parameters=(
-        StepParameter(
-            name="threshold_fraction",
-            value_type="number",
-            default=0.15,
-            minimum=0.0,
-            maximum=1.0,
-            description=(
-                "Fraction of the largest mean TIV for the TIV mask; the same "
-                "TIV value is the threshold of the amplitude mask. Must be "
-                "strictly between 0 and 1."
-            ),
-        ),
-    ),
     output_artifacts=(
         StepArtifact(
             name="watershed_captures",
@@ -479,7 +444,7 @@ def roi_watershed(
     timing_data: Any,
     session: M3Session,
     breaths: Any = None,
-    threshold_fraction: float = 0.15,
+    threshold_fraction: Annotated[float, Setting(minimum=0.0, maximum=1.0)] = 0.15,
 ) -> dict[str, Any]:
     """Select lung-space pixels with the watershed method.
 
@@ -499,8 +464,9 @@ def roi_watershed(
         breaths (Any): Global EIT breaths (a list of ``BreathEvent``s or an
             ``IntervalData`` of breaths) on the time axis of
             ``timing_data``. None finds them on ``timing_data``.
-        threshold_fraction (float): Fraction of the largest mean pixel TIV
-            for the TIV mask, strictly between 0 and 1.
+        threshold_fraction (float): Fraction of the largest mean TIV for the TIV mask;
+            the same TIV value is the threshold of the amplitude mask. Must be strictly
+            between 0 and 1.
 
     Returns:
         dict[str, Any]: ``watershed_captures`` with the intermediate
@@ -583,7 +549,6 @@ def _as_pixel_mask(mask: Any, *, action: str) -> PixelMask:
 @register_step(
     "eit.roi_filter_by_size",
     reads={"mask": None, "session": "session"},
-    writes=("size_filtered_roi_result",),
     summary="Keep only connected mask regions at or above a minimum size.",
     description=(
         "Keep the groups of connected pixels of a mask that have at least a "
@@ -606,23 +571,6 @@ def _as_pixel_mask(mask: Any, *, action: str) -> PixelMask:
         ),
         _SESSION_ARTIFACT,
     ),
-    parameters=(
-        StepParameter(
-            name="min_region_size",
-            value_type="integer",
-            default=10,
-            minimum=1,
-            unit="pixels",
-            description="Smallest number of pixels of a kept group.",
-        ),
-        StepParameter(
-            name="connectivity",
-            value_type="integer",
-            default=1,
-            choices=(1, 2),
-            description="Which pixels touch: 1 (pixels that share an edge) or 2 (pixels that share an edge or a corner).",
-        ),
-    ),
     output_artifacts=(_result_artifact("size_filtered_roi_result"),),
     record=True,
 )
@@ -630,7 +578,7 @@ def roi_filter_by_size(
     mask: Any,
     *,
     session: M3Session,
-    min_region_size: int = 10,
+    min_region_size: Annotated[int, Setting(unit="pixels", minimum=1)] = 10,
     connectivity: Literal[1, 2] = 1,
 ) -> dict[str, Any]:
     """Remove the groups of connected pixels that are smaller than a minimum.
@@ -644,10 +592,9 @@ def roi_filter_by_size(
             pixels left out.
         session (M3Session): Session that stores the filtered mask and
             processing history.
-        min_region_size (int): Smallest number of connected pixels of a
-            kept group; positive.
-        connectivity (Literal[1, 2]): ``1`` joins pixels that share an edge;
-            ``2`` also joins pixels that share a corner.
+        min_region_size (int): Smallest number of pixels of a kept group.
+        connectivity (int): Which pixels touch: 1 (pixels that share an edge) or 2
+            (pixels that share an edge or a corner).
 
     Returns:
         dict[str, Any]: ``size_filtered_roi_result``, the m3resp
@@ -690,7 +637,6 @@ def roi_filter_by_size(
 @register_step(
     "eit.geometric_mask",
     reads={"eit_data": "filtered_eit", "session": "session"},
-    writes=("geometric_mask_result",),
     summary="Make a mask of a fixed part of the EIT image (half, layer or quadrant).",
     description=(
         "Make a mask of a fixed part of the EIT image: the ventral or dorsal "
@@ -705,26 +651,11 @@ def roi_filter_by_size(
         StepArtifact(
             name="eit_data",
             artifact_type="eit_pixel_signal",
+            quantity="impedance",
             default_context_key="filtered_eit",
             description="EIT pixel signal; it gives the number of rows and columns of the mask.",
         ),
         _SESSION_ARTIFACT,
-    ),
-    parameters=(
-        StepParameter(
-            name="region",
-            value_type="choice",
-            required=True,
-            choices=GEOMETRIC_REGIONS,
-            description=(
-                "Part of the image. 'ventral' and 'dorsal' are the top and "
-                "bottom halves of the rows; 'anatomical right' and "
-                "'anatomical left' are the left and right halves of the "
-                "columns; 'layer 1' to 'layer 4' are quarters of the rows "
-                "from ventral to dorsal; 'quadrant 1' to 'quadrant 4' are "
-                "ventral right, ventral left, dorsal right and dorsal left."
-            ),
-        ),
     ),
     output_artifacts=(
         StepArtifact(
@@ -740,7 +671,7 @@ def geometric_mask(
     *,
     eit_data: Any,
     session: M3Session,
-    region: str,
+    region: GeometricRegion,
 ) -> dict[str, Any]:
     """Make the mask of a fixed part of the EIT image.
 
@@ -751,8 +682,11 @@ def geometric_mask(
         eit_data: Pixel impedance as a ``Signal``, with time, row and column
             axes. Only the number of rows and columns is used.
         session: Session that stores the mask and processing history.
-        region: One of the 12 region names of
-            :func:`m3resp.eit.roi.geometric_mask`.
+        region (str): Part of the image. 'ventral' and 'dorsal' are the top and bottom
+            halves of the rows; 'anatomical right' and 'anatomical left' are the left
+            and right halves of the columns; 'layer 1' to 'layer 4' are quarters of the
+            rows from ventral to dorsal; 'quadrant 1' to 'quadrant 4' are ventral right,
+            ventral left, dorsal right and dorsal left.
 
     Returns:
         dict[str, Any]: ``geometric_mask_result``, the m3resp ``PixelMask``

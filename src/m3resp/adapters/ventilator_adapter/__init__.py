@@ -25,10 +25,15 @@ The adapter is made of mixins, one per task, with the same layout as
 from __future__ import annotations
 
 from ._breaths import (
+    RECORDING_KEY,
+    TIMES_FROM_ZERO_KEY,
     infer_ventilator_duration,
     infer_ventilator_fs,
+    infer_ventilator_time,
     iter_ventilator_detections,
     normalize_ventilator_breath,
+    normalize_ventilator_breaths,
+    ventilator_recording_name,
 )
 from ._channels import (
     CHANNEL_CATEGORIES,
@@ -77,18 +82,22 @@ __all__ = [
     "DEFAULT_EIT_CHANNELS",
     "DEFAULT_FILTER_ORDER",
     "EIT_ORIGIN",
+    "RECORDING_KEY",
     "SENTINEL_CUTOFF",
     "SUGGESTED_LOWPASS_HZ",
+    "TIMES_FROM_ZERO_KEY",
     "ChannelSpec",
     "VentilatorAdapter",
     "available_ventilator_channels",
     "channel_aliases",
     "infer_ventilator_duration",
     "infer_ventilator_fs",
+    "infer_ventilator_time",
     "iter_ventilator_detections",
     "load_channel_aliases",
     "normalize_channel_label",
     "normalize_ventilator_breath",
+    "normalize_ventilator_breaths",
     "primary_channel",
     "recording_payload",
     "register_channel_alias",
@@ -103,4 +112,5 @@ __all__ = [
     "unregister_ventilator_loader",
     "ventilator_loaders",
     "ventilator_payload_from_eit",
+    "ventilator_recording_name",
 ]

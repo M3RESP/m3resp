@@ -21,6 +21,11 @@ import warnings
 import numpy as np
 import pytest
 
+from m3resp.core.exceptions import (
+    BreathWarning,
+    PixelMapWarning,
+    UnfinishedMethodWarning,
+)
 from m3resp.data import BreathEvent, PixelMap, PixelMask, Signal
 from m3resp.eit.processing import (
     BreathDetectionSettings,
@@ -119,7 +124,6 @@ def _seeded_map(seed=0, kind=None):
             kind=kind,
             unit="AU",
             category="impedance",
-            suppress_negative_warning=True,
         )
 
 
@@ -283,12 +287,11 @@ def test_eit_images_need_a_rising_time_axis():
 
 @pytest.mark.parametrize("kind", ["tiv", "amplitude", "perfusion", "pendelluft"])
 def test_scale_from_zero_of_a_map_with_only_negative_values(kind):
-    pixel_map = PixelMap(
-        name="map",
-        values=[[-1.0, -3.0], [np.nan, -2.0]],
-        kind=kind,
-        suppress_negative_warning=True,
-    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", PixelMapWarning)
+        pixel_map = PixelMap(
+            name="map", values=[[-1.0, -3.0], [np.nan, -2.0]], kind=kind
+        )
     assert pixel_map_plot_data(pixel_map)["style"]["limits"] == [-1.0, 0.0]
 
 
@@ -451,6 +454,8 @@ def test_lungspace_plot_data_equals_the_watershed_captures(dataset):
     with warnings.catch_warnings():
         # The Timpel file has pixels without breaths; the method warns.
         warnings.simplefilter("ignore", RuntimeWarning)
+        warnings.simplefilter("ignore", BreathWarning)
+        warnings.simplefilter("ignore", UnfinishedMethodWarning)
         mask = watershed_lungspace(
             pixels, signal=signal, breaths=breaths, captures=captures
         )

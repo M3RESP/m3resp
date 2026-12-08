@@ -13,6 +13,10 @@ from reference.eitprocessing import (
     file_data_to_sequence,
     sequence_to_file_data,
 )
+from reference.eitprocessing._file_data import (
+    _upstream_key,
+    _with_eitprocessing_extras,
+)
 
 from m3resp.core.session import M3Session
 from m3resp.eit.io import EITFileData, join_eit_file_data, read_eit_file
@@ -39,26 +43,42 @@ def _write_draeger_frames(target: Path, first: int, stop: int) -> str:
 
 
 def _assert_native_matches_sequence(native: EITFileData, sequence) -> None:
-    """Every m3resp item holds the values of the Sequence item with its key."""
+    """Every m3resp item holds the values of the Sequence item with its label.
+
+    The m3resp key ``"minvalues_draeger"`` is the eitprocessing label
+    ``"minvalues_(draeger)"``.
+    """
 
     raw = sequence.eit_data["raw"]
     np.testing.assert_array_equal(native.pixel_impedance.values, raw.pixel_impedance)
     np.testing.assert_array_equal(native.pixel_impedance.time, raw.time)
     assert native.sample_frequency == raw.sample_frequency
     for key, signal in native.signals.items():
-        data = sequence.continuous_data[key]
+        data = sequence.continuous_data[_upstream_key(key)]
         np.testing.assert_array_equal(signal.values, data.values)
         np.testing.assert_array_equal(signal.time, data.time)
         assert signal.unit == data.unit
-    assert list(native.events) == list(sequence.sparse_data)
-    for key, marks in native.events.items():
-        data = sequence.sparse_data[key]
+    # Only m3resp keeps the Draeger timing errors.
+    events = {
+        key: marks
+        for key, marks in native.events.items()
+        if key != "timing_errors_draeger"
+    }
+    assert [_upstream_key(key) for key in events] == [
+        key for key in sequence.sparse_data if key != "timing_errors_(draeger)"
+    ]
+    for key, marks in events.items():
+        data = sequence.sparse_data[_upstream_key(key)]
         np.testing.assert_array_equal([e.time for e in marks.events], data.time)
         if data.values is not None:
             assert list(marks.values or []) == [e.marker for e in data.values]
-    assert list(native.intervals) == list(sequence.interval_data)
+    # The m3resp readers give no breaths; breaths_from_device_marks makes the
+    # Timpel breaths (tests/test_eit_timpel_reader.py).
+    assert [_upstream_key(key) for key in native.intervals] == [
+        key for key in sequence.interval_data if key != "breaths_(timpel)"
+    ]
     for key, breaths in native.intervals.items():
-        data = sequence.interval_data[key]
+        data = sequence.interval_data[_upstream_key(key)]
         assert [(b.start_time, b.end_time) for b in breaths.intervals] == [
             (i.start_time, i.end_time) for i in data.intervals
         ]
@@ -195,8 +215,10 @@ class TestSequenceToFileData:
 
         back = sequence_to_file_data(file_data_to_sequence(read))
 
+        # The Sequence also holds the raw sum, and for Timpel the breaths, as
+        # eitprocessing gives them.
         assert back is not None
-        _assert_same_file_data(back, read)
+        _assert_same_file_data(back, _with_eitprocessing_extras(read))
 
     def test_other_objects_give_none(self):
         assert sequence_to_file_data({"path": "x"}) is None
@@ -227,7 +249,7 @@ def test_cut_recording_holds_the_frames_of_the_eitprocessing_cut():
     session.load_eit(TEST_FILES["draeger"], vendor="draeger")
     keys = list(session.eit.signals)
 
-    summary = session.slice_eit(10.0, 20.0)
+    summary = session.slice_eit(start_time=10.0, end_time=20.0)
 
     start = summary["removed_frames_start"]
     expected = EITProcessingAdapter().load_with_eitprocessing(

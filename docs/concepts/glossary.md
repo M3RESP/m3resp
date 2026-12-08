@@ -71,17 +71,20 @@ result
 sampling rate
   The number of samples per second of a signal, in Hz. In code, the name is `sample_frequency` or `fs`.
 
+sequence
+  A named {term}`time window` of the recordings of one {term}`session` on the shared clock, for example one PEEP step of a PEEP trial. It also stores the {term}`start times <start time>` of the recordings. `session.cut_sequence(sequence)` gives a new session with the recordings cut to the window. A sequence can hold several windows; `session.cut_windows(sequence)` gives one new session for each window. In code, a sequence is a `RecordingSequence`. See {doc}`../how-to/cut-into-sequences`.
+
 session
   The `M3Session` object of one analysis. It holds the loaded recordings, the signals, the breaths, the parameters, the quality flags and the provenance.
 
 setting
-  One value that controls a {term}`step`, for example `low_pass_hz: 500.0`. In a workflow file, the settings of a step are under `with:`. In code, a `StepParameter` describes each setting.
+  One value that controls a {term}`step`, for example `low_pass_hz: 500.0`. In a workflow file, the settings of a step are under `with:`. In code, each setting is an argument of the step function, and a `StepParameter` describes it.
 
 signal
   One series of values over time, with a {term}`sampling rate` and a unit. Examples are the global impedance of an EIT recording and the envelope of one EMG channel. A signal also tells its modality, its channel and its processing state: `"raw"`, `"intermediate"`, `"processed"` or `"derived"`. In code, a signal is a `Signal`.
 
 start time
-  The time in seconds at which a {term}`recording` starts on the shared clock. Each recording has one start time in `session.start_times`. When you do not synchronize the recordings, each start time is 0 s.
+  The time in seconds at which a {term}`recording` starts on the shared clock. Each recording has one start time in `session.clock.start_times`. When you do not synchronize the recordings, each start time is 0 s.
 
 step
   One operation in a {term}`workflow`, for example `emg.preprocess` or `eit.detect_breaths`. In a workflow file, the step name is under `uses:`. To see all steps, run `m3resp steps`.
@@ -90,7 +93,7 @@ synchronization
   The process that puts recordings from different devices on one shared clock. M3Resp gives each recording a {term}`start time` from the {term}`offset` that you enter. All samples of each recording stay.
 
 time window
-  A part of a recording between a start time and an end time, in seconds. To slice a recording to a time window, use a step such as `emg.slice_recording`.
+  A part of a recording between a start time and an end time, in seconds. It keeps the samples from the start time up to the sample before the end time. To slice a recording to a time window, use a step such as `emg.slice_recording` (see {doc}`slicing`).
 
 ventilator
   The {term}`modality` for airway pressure, flow and volume. The data can come from a ventilator export, or from channels inside an EMG or EIT file.

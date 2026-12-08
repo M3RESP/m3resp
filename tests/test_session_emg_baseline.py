@@ -135,7 +135,7 @@ def test_preset_converts_baseline_settings_given_as_text(monkeypatch):
         },
     )
 
-    assert seen == {"window_seconds": 5.0, "step_seconds": 0.2, "percentile": 40.0}
+    assert seen == {"window_seconds": 5.0, "percentile": 40.0}
 
 
 def test_preset_refuses_a_baseline_variant():

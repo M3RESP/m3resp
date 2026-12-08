@@ -4,9 +4,6 @@ Some results have one value per breath, per occlusion or per heartbeat.
 Examples include tidal impedance variation per breath, a pixel map of breath
 timing per breath, or the amplitude of each ECG peak. These two types keep
 each value next to the interval or event it belongs to.
-
-They take the place of eitprocessing's ``IntervalData`` (values per interval)
-and ``SparseData`` (values at single times) inside m3resp.
 """
 
 from __future__ import annotations
@@ -17,6 +14,7 @@ from typing import Any, ClassVar
 
 import numpy as np
 
+from m3resp.data import _display
 from m3resp.data.categories import normalize_category
 from m3resp.data.events import Event, Interval, event_to_dict
 from m3resp.data.units import normalize_unit
@@ -36,6 +34,18 @@ class _TimedData:
     unit: str | None
     method: str | None
     metadata: dict[str, Any]
+
+    def __repr__(self) -> str:
+        """One line: the name, the modality, the number of items and of values."""
+
+        values = self.values
+        return _display.short_repr(
+            type(self).__name__,
+            _display.quoted(self.name),
+            self.modality,
+            f"{len(self._items())} {self._items_field}",
+            None if values is None else f"{len(values)} values",
+        )
 
     def _items(self) -> list[Any]:
         """Return the intervals or events associated with the values."""
@@ -110,7 +120,7 @@ class _TimedData:
         }
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, repr=False)
 class IntervalData(_TimedData):
     """One value for each interval, in the same order as the intervals.
 
@@ -159,7 +169,7 @@ class IntervalData(_TimedData):
         self._check_and_tidy()
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, repr=False)
 class EventData(_TimedData):
     """One value for each event, in the same order as the events.
 

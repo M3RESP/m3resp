@@ -29,15 +29,20 @@ from __future__ import annotations
 import json
 import re
 import warnings
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from m3resp.core.exceptions import UnresolvedChannelError
+from m3resp.core.exceptions import (
+    DeviceFileWarning,
+    OldNameWarning,
+    UnresolvedChannelError,
+)
 from m3resp.data.categories import normalize_category
+from m3resp.data.time_axis import check_loaded_time_axis
 
 #: Ventilator channel name -> the physical quantity it carries. The keys are
 #: the names used throughout the ventilator bundle dicts and as
@@ -132,6 +137,10 @@ _CHANNEL_ALIASES: dict[str, str] = dict(_DEFAULT_CHANNEL_ALIASES)
 #: own.
 _VENDOR_TAGS = frozenset({"raw", "timpel", "draeger", "dräger", "sentec"})
 
+#: Device makers that the EIT readers add as the last word of a key, for
+#: example ``"airway_pressure_timpel"``. This word is dropped before matching.
+_VENDOR_WORDS = frozenset({"timpel", "draeger", "dräger", "sentec"})
+
 _WHITESPACE = re.compile(r"\s+")
 _TRAILING_TAG = re.compile(r"\(([^()]*)\)$")
 
@@ -139,9 +148,11 @@ _TRAILING_TAG = re.compile(r"\(([^()]*)\)$")
 def normalize_channel_label(label: Any) -> str:
     """Normalize a vendor channel label for alias matching.
 
-    Lowercases, treats underscores as spaces, and strips the provenance tag
-    vendors append (``"airway_pressure_(timpel)"`` -> ``"airway pressure"``)
-    while keeping tags that name a separate sensor, such as ``(pod)``.
+    Lowercases, treats underscores as spaces, and strips the device maker
+    at the end of the label, in brackets or as the last word
+    (``"airway_pressure_(timpel)"`` and ``"airway_pressure_timpel"`` ->
+    ``"airway pressure"``). A tag that names a separate sensor, such as
+    ``(pod)``, stays.
     """
 
     if label is None:
@@ -150,9 +161,14 @@ def normalize_channel_label(label: Any) -> str:
     text = _WHITESPACE.sub(" ", text)
     while True:
         match = _TRAILING_TAG.search(text)
-        if match is None or match.group(1).strip() not in _VENDOR_TAGS:
-            return text
-        text = text[: match.start()].strip()
+        if match is not None and match.group(1).strip() in _VENDOR_TAGS:
+            text = text[: match.start()].strip()
+            continue
+        head, _, last_word = text.rpartition(" ")
+        if head and last_word in _VENDOR_WORDS:
+            text = head
+            continue
+        return text
 
 
 def label_qualifier(label: Any) -> str | None:
@@ -177,7 +193,7 @@ def resolve_channel_name(label: Any) -> str | None:
 def _current_channel_name(alias: str, channel: str) -> str:
     """Return the channel name, reading the former name "pressure" as "airway_pressure".
 
-    Reading "pressure" gives a UserWarning naming the current channel.
+    Reading "pressure" gives an ``OldNameWarning`` naming the current channel.
     """
 
     if channel == "pressure":
@@ -185,7 +201,7 @@ def _current_channel_name(alias: str, channel: str) -> str:
             f"Channel alias {alias!r} points to 'pressure'. The airway "
             "pressure channel is now called 'airway_pressure'; the alias is "
             "registered for 'airway_pressure'.",
-            UserWarning,
+            OldNameWarning,
             stacklevel=3,
         )
         return "airway_pressure"
@@ -213,8 +229,8 @@ def register_channel_alias(
     `save_channel_aliases` saves label mappings. Custom category and unit settings
     must be supplied again when reloading those mappings.
 
-    The former channel name "pressure" is read as "airway_pressure", with a
-    UserWarning.
+    The former channel name "pressure" is read as "airway_pressure", with an
+    ``OldNameWarning``.
     """
 
     channel = _current_channel_name(alias, channel)
@@ -296,7 +312,7 @@ def load_channel_aliases(path: str | Path, *, replace: bool = False) -> dict[str
         dict[str, str]: Copy of the active normalized-label-to-channel mapping.
 
     An alias pointing to the former channel name "pressure" is registered for
-    "airway_pressure", with a UserWarning.
+    "airway_pressure", with an ``OldNameWarning``.
 
     Raises:
         TypeError: If the file's contents are a value other than a mapping.
@@ -362,7 +378,7 @@ def resolve_channels(
     Explicit positions take priority over label matches. Default column positions
     are used when fallback_positions is True and all labels are unrecognized or
     absent. A recognized label for any channel disables that fallback. Using
-    positions with unrecognized nonempty labels emits a UserWarning.
+    positions with unrecognized nonempty labels gives a ``DeviceFileWarning``.
 
     Args:
         labels (Sequence[Any]): Vendor labels in column order.
@@ -451,7 +467,7 @@ def resolve_channels(
             "names a known ventilator channel, so these channels are read by "
             f"column position: {by_position}. Register the labels with "
             "`register_channel_alias` to read them by name instead.",
-            UserWarning,
+            DeviceFileWarning,
             stacklevel=2,
         )
     return specs
@@ -475,7 +491,7 @@ def primary_channel(bundle: Any, quantity: str) -> str | None:
     if not isinstance(bundle, dict):
         return None
     primary = bundle.get("primary") or {}
-    category = normalize_category(quantity) or CHANNEL_CATEGORIES.get(quantity)
+    category = CHANNEL_CATEGORIES.get(quantity) or normalize_category(quantity)
     key = primary.get(category) if category else None
     if key is not None:
         return str(key)
@@ -497,6 +513,38 @@ def recording_payload(recording: Any) -> dict[str, Any] | None:
     if isinstance(data, dict) and "array" in data:
         return data
     return None
+
+
+def reader_time(metadata: Any, *, n_samples: int) -> np.ndarray | None:
+    """Return the time axis that a ventilator reader gives in its metadata.
+
+    A reader can give the time of each sample, in seconds, as
+    ``metadata["time"]``. The times can start at any value, for example the
+    time of day of an EIT file.
+
+    Args:
+        metadata (Any): The metadata of the recording.
+        n_samples (int): The number of samples of each channel.
+
+    Returns:
+        numpy.ndarray | None: The times as floats, or None when the reader
+            gives no times.
+
+    Raises:
+        ValueError: If the number of times differs from ``n_samples``.
+    """
+
+    value = metadata.get("time") if isinstance(metadata, Mapping) else None
+    if value is None:
+        return None
+    time = np.asarray(value, dtype=float).ravel()
+    if time.size != n_samples:
+        raise ValueError(
+            f"The ventilator recording has {n_samples} samples but "
+            f"{time.size} times in metadata['time']; it needs one time per "
+            "sample."
+        )
+    return time
 
 
 def split_channels(
@@ -530,11 +578,15 @@ def split_channels(
             The three individual index arguments take priority over this mapping.
         origin (str | None): Instrument or file name; defaults to metadata source.
         qualify (bool): Add origin to channel keys when supplied. Defaults to False.
-        fs (float | None): Sampling rate in Hz; overrides metadata fs.
+        fs (float | None): Sampling rate in Hz; overrides metadata fs. Without
+            it and without metadata fs, the rate is 1 / the median step of
+            metadata time.
 
     Returns:
         dict[str, Any]: One-dimensional arrays at their channel keys and in
-            channels, ChannelSpecs in specs, and fs in Hz. Also contains metadata,
+            channels, ChannelSpecs in specs, fs in Hz, and time: the time
+            axis of the reader in seconds (metadata time), or None when the
+            reader gives no times. Also contains metadata,
             units, labels, categories, channel_indices, origins, and a primary
             mapping from physical quantities to their first resolved channel key.
             Multiple channels for the same quantity are retained with unique keys.
@@ -542,10 +594,16 @@ def split_channels(
     Raises:
         TypeError: If the sample array or sampling rate is missing.
         ValueError: If a channel name is unknown or an explicit index is supplied
-            for a channel outside the requested selection.
+            for a channel outside the requested selection, or if metadata time
+            does not have one time per sample, does not increase, or does
+            not match fs (``check_loaded_time_axis``).
         UnresolvedChannelError: If a requested channel has no matching label or
             usable positional fallback.
         IndexError: If a resolved index exceeds the available channels.
+
+    Warns:
+        TimeAxisWarning: If metadata time has gaps, or steps that differ from the
+            median step by more than 0.1 %.
     """
 
     payload = recording_payload(recording)
@@ -559,16 +617,24 @@ def split_channels(
     if array is None:
         msg = "Ventilator preprocessing input needs an array."
         raise TypeError(msg)
+    array = np.asarray(array, dtype=float)
 
+    time = reader_time(metadata, n_samples=array.shape[-1] if array.ndim else 0)
     sample_frequency = fs if fs is not None else metadata.get("fs")
+    if sample_frequency is None and time is not None and time.size > 1:
+        sample_frequency = 1.0 / float(np.median(np.diff(time)))
     if sample_frequency is None:
         msg = (
-            "Ventilator preprocessing input needs a sampling rate. Pass `fs=` "
-            "or include metadata['fs'] in the recording."
+            "Ventilator preprocessing input needs a sampling rate. Pass `fs=`, "
+            "or include metadata['fs'] or metadata['time'] in the recording."
         )
         raise TypeError(msg)
-
-    array = np.asarray(array, dtype=float)
+    if time is not None:
+        check_loaded_time_axis(
+            time,
+            float(sample_frequency),
+            name=origin or metadata.get("source") or "the ventilator recording",
+        )
 
     overrides = dict(channel_indices or {})
     for name, index in (
@@ -642,6 +708,7 @@ def split_channels(
         "specs": by_key,
         "primary": primary,
         "fs": float(sample_frequency),
+        "time": time,
         "metadata": metadata,
         "channel_indices": {key: spec.index for key, spec in by_key.items()},
         "units": {key: spec.unit for key, spec in by_key.items()},

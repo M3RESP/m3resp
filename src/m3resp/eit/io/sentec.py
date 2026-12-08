@@ -1,18 +1,5 @@
 """Read a Sentec ``.zri`` EIT file.
 
-A Sentec file starts with a version number. Then it holds a row of records.
-Each record has a time stamp, a domain number and a number of data fields.
-Each data field has a data number, a size and its content (the payload).
-
-The reader keeps three kinds of data field:
-
-- the time stamp of a frame, in microseconds (domain 16, data 0);
-- the "zero reference" image of a frame (domain 16, data 5). The sign of
-  its values is turned around;
-- the sample frequency (domain 64, data 1).
-
-It skips all other data fields. The file holds no waveforms and no markers.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -23,8 +10,7 @@ Portions of this module are derived from eitprocessing.
                 version 1.8.7
     Original:   eitprocessing/datahandling/loading/sentec.py::
                 load_from_single_path, _read_data_field, _read_frame, Domain,
-                MeasurementDataID, ConfigurationDataID,
-                SENTEC_SAMPLE_FREQUENCY
+                MeasurementDataID, ConfigurationDataID
     Copyright:  Copyright (c) Netherlands eScience Center and Erasmus MC
     License:    Apache License, Version 2.0
 
@@ -32,14 +18,15 @@ Modified for M3RESP:
     - `load_from_single_path` is `read_sentec`. It returns an `EITFileData`
       with the pixel impedance as a `Signal`.
     - Docstrings and comments are reworded.
-    - Bug fix: each image is stored at its place after `first_frame`
-      (`index - first_frame`). The image store has room for `max_frames`
-      frames, and the original stores each image at `index`, which also
-      counts the skipped frames. So with `first_frame` above 0 and
-      `max_frames` both given, eitprocessing 1.8.7 stops with an IndexError
-      once `index` reaches `max_frames`. The fix gives the frames
-      `first_frame` up to `first_frame + max_frames`. The results for all
-      other options are unchanged.
+    - Each image is stored at its place after `first_frame`
+      (`index - first_frame`), in an image store with room for
+      `max_n_frames` frames. So with `first_frame` above 0 and `max_n_frames`
+      both given, the reader gives the frames `first_frame` up to
+      `first_frame + max_n_frames`.
+    - The sample frequency is 1 / the mean step of the time stamps, rounded
+      to 6 significant digits (`m3resp.data.time_axis.estimate_sample_frequency`).
+      The value in the file must match it within 0.1 %. A file with one frame
+      uses the value in the file.
 
 The original copyright and license notices are retained per Apache-2.0 §4.
 Full attribution notice: see top-level NOTICE.md.
@@ -57,38 +44,54 @@ from pathlib import Path
 import numpy as np
 from numpy.typing import NDArray
 
+from m3resp.core.exceptions import DeviceFileWarning
 from m3resp.data.signals import Signal
+from m3resp.data.time_axis import (
+    STEP_TOLERANCE,
+    check_loaded_time_axis,
+    estimate_sample_frequency,
+)
 from m3resp.eit.io.binreader import BinReader
 from m3resp.eit.io.file_data import EITFileData
 
 VENDOR = "sentec"
 
-#: The sample frequency in Hz when the file does not give one.
-SENTEC_SAMPLE_FREQUENCY = 50.2
-
 
 def read_sentec(
     path: str | os.PathLike[str],
     *,
-    sample_frequency: float | None = None,
     first_frame: int = 0,
-    max_frames: int | None = None,
+    max_n_frames: int | None = None,
 ) -> EITFileData:
     """Read one Sentec ``.zri`` file.
+
+    A Sentec file starts with a version number. Then it holds a row of records.
+    Each record has a time stamp, a domain number and a number of data fields.
+    Each data field has a data number, a size and its content (the payload).
+    The reader keeps three kinds of data field:
+
+    - the time stamp of a frame, in microseconds (domain 16, data 0);
+    - the "zero reference" image of a frame (domain 16, data 5). The sign of
+      its values is turned around;
+    - the sample frequency that the device states (domain 64, data 1).
+
+    It skips all other data fields. The file holds no waveforms and no markers.
 
     The time stamps count microseconds and start again at 0 after 2**32 - 1.
     The reader adds 2**32 - 1 at each such jump, then turns them into
     seconds.
 
+    The sample frequency is 1 / the mean step of the time stamps, rounded to
+    6 significant digits (``estimate_sample_frequency``). The file states a
+    rounded value (for example 50.86 Hz for 50.8626 Hz), which must match it
+    within 0.1 %. With one frame, the reader uses
+    the value that the file states.
+
     Args:
         path (str | os.PathLike[str]): The ``.zri`` file.
-        sample_frequency (float | None): The sample frequency in Hz. The
-            value in the file is used when there is one; a different given
-            value then gives a warning. ``None`` uses the value in the file,
-            or else 50.2 Hz.
         first_frame (int): The index of the first frame to read, counted
             from 0.
-        max_frames (int | None): The largest number of frames to read.
+        max_n_frames (int | None): The largest number of frames to read.
             ``None`` reads up to the end of the file.
 
     Returns:
@@ -98,16 +101,21 @@ def read_sentec(
 
     Raises:
         ValueError: If ``first_frame`` is at or after the number of frames in
-            the file.
+            the file, the time stamps do not increase, the sample frequency
+            in the file differs from the time stamps by more than 0.1 %
+            (``check_loaded_time_axis``), or one frame is read from a file
+            that states no sample frequency.
         OSError: If the size of an image does not match its width and height.
 
     Warns:
-        RuntimeWarning: If the given sample frequency differs from the value
-            in the file, or fewer than ``max_frames`` frames are read.
+        DeviceFileWarning: If fewer than ``max_n_frames`` frames are read.
+        TimeAxisWarning: If the time stamps have gaps, or steps that differ from
+            the median step by more than 0.1 %.
     """
     path = Path(path)
     time: list[float] = []
     index = 0
+    stated_frequency: float | None = None
     with (
         open(path, "rb") as fo,
         mmap.mmap(fo.fileno(), length=0, access=mmap.ACCESS_READ) as fh,
@@ -116,21 +124,21 @@ def read_sentec(
         reader = BinReader(fh, endian="little")
         version = reader.uint8()
 
-        max_n_frames = int(file_length / 32 / 32 / 4)
-        if max_frames is not None:
-            max_n_frames = min(max_n_frames, max_frames)
+        n_frames_to_read = int(file_length / 32 / 32 / 4)
+        if max_n_frames is not None:
+            n_frames_to_read = min(n_frames_to_read, max_n_frames)
 
-        image = np.full(shape=(max_n_frames, 32, 32), fill_value=np.nan)
+        image = np.full(shape=(n_frames_to_read, 32, 32), fill_value=np.nan)
 
         # Read records until the end of the file, or until enough time
         # stamps are read.
-        while fh.tell() < file_length and (len(time) < max_n_frames):
+        while fh.tell() < file_length and (len(time) < n_frames_to_read):
             _ = reader.uint64()  # the time stamp of the record is not used
             domain_id = reader.uint8()
             number_data_fields = reader.uint8()
 
             for _ in range(number_data_fields):
-                index, sample_frequency = _read_data_field(
+                index, stated_frequency = _read_data_field(
                     reader,
                     domain_id,
                     index,
@@ -139,7 +147,7 @@ def read_sentec(
                     time,
                     version,
                     image,
-                    sample_frequency,
+                    stated_frequency,
                 )
 
     if first_frame >= index:
@@ -152,36 +160,71 @@ def read_sentec(
     image = image[: index - first_frame, :, :]
     n_frames = len(image)
 
-    if max_frames and n_frames != max_frames:
+    if max_n_frames and n_frames != max_n_frames:
         msg = (
-            f"The number of frames requested ({max_frames}) is larger "
+            f"The number of frames requested ({max_n_frames}) is larger "
             f"than the available number ({n_frames}) of frames after "
             f"the first frame selected ({first_frame}, total frames: "
             f"{index}).\n {n_frames} frames were loaded."
         )
-        warnings.warn(msg, RuntimeWarning, stacklevel=2)
-
-    if sample_frequency is None:
-        sample_frequency = SENTEC_SAMPLE_FREQUENCY
+        warnings.warn(msg, DeviceFileWarning, stacklevel=2)
 
     time_array = np.unwrap(np.array(time), period=np.iinfo(np.uint32).max) / 1_000_000
+
+    sample_frequency = _sample_frequency(time_array, stated_frequency, name=path.name)
 
     pixel_signal = Signal(
         values=image,
         time=time_array,
-        sample_frequency=float(sample_frequency),
+        sample_frequency=sample_frequency,
         name="raw",
         modality="eit",
         category="impedance",
         channel="pixel_impedance",
         source=VENDOR,
     )
+    check_loaded_time_axis(time_array, sample_frequency, name=path.name)
     return EITFileData(
         vendor=VENDOR,
         paths=(path,),
-        sample_frequency=float(sample_frequency),
+        sample_frequency=sample_frequency,
         pixel_impedance=pixel_signal,
     )
+
+
+def _sample_frequency(
+    time: NDArray, stated_frequency: float | None, *, name: str
+) -> float:
+    """Return the sample frequency of the time stamps, checked against the file.
+
+    Args:
+        time (NDArray): The time stamps in seconds.
+        stated_frequency (float | None): The sample frequency that the file
+            states, in Hz, or ``None``.
+        name (str): The file name, for the error messages.
+
+    Returns:
+        float: ``estimate_sample_frequency`` of the time stamps. With one
+            time stamp: the stated value.
+
+    Raises:
+        ValueError: If the stated value differs from the time stamps by more
+            than ``STEP_TOLERANCE`` (0.1 %), or there is one time stamp and no
+            stated value.
+    """
+    if time.size < 2 and stated_frequency is not None:
+        return float(stated_frequency)
+    sample_frequency = estimate_sample_frequency(time, name=name)
+    if (
+        stated_frequency is not None
+        and abs(stated_frequency - sample_frequency) > STEP_TOLERANCE * sample_frequency
+    ):
+        raise ValueError(
+            f"The sample frequency in {name} ({stated_frequency:.6g} Hz) does "
+            f"not match its time stamps ({sample_frequency:.6g} Hz). They "
+            f"differ by more than {STEP_TOLERANCE:.1%}."
+        )
+    return sample_frequency
 
 
 def _read_data_field(
@@ -193,9 +236,9 @@ def _read_data_field(
     time: list[float],
     version: int,
     image: np.ndarray,
-    sample_frequency: float | None,
+    stated_frequency: float | None,
 ) -> tuple[int, float | None]:
-    """Read one data field, and return the new frame count and sample frequency.
+    """Read one data field, and return the new frame count and stated frequency.
 
     Args:
         reader (BinReader): The reader, at the start of the data field.
@@ -210,24 +253,21 @@ def _read_data_field(
         version (int): The file version.
         image (np.ndarray): The image store; ``image[index - first_frame]``
             is set.
-        sample_frequency (float | None): The sample frequency so far, in Hz.
+        stated_frequency (float | None): The sample frequency that the file
+            states, in Hz, or ``None`` before the file states one.
 
     Returns:
-        tuple[int, float | None]: The frame count and the sample frequency
-            after this data field.
+        tuple[int, float | None]: The frame count and the stated sample
+            frequency after this data field.
 
     Raises:
         OSError: If the size of an image does not match its width and height.
-
-    Warns:
-        RuntimeWarning: If the sample frequency in the file differs from the
-            given one.
     """
     data_id = reader.uint8()
     payload_size = reader.uint16()
 
     if payload_size == 0:
-        return index, sample_frequency
+        return index, stated_frequency
 
     match domain_id, data_id:
         case Domain.MEASUREMENT, MeasurementDataID.TIMESTAMP:
@@ -249,23 +289,12 @@ def _read_data_field(
             index += 1
 
         case Domain.CONFIGURATION, ConfigurationDataID.SAMPLE_FREQUENCY:
-            loaded_sample_frequency = np.round(reader.float32(), 4)
-            if sample_frequency and not np.isclose(
-                loaded_sample_frequency, sample_frequency
-            ):
-                msg = (
-                    f"Sample frequency provided ({sample_frequency:.2f} Hz) "
-                    f"differs from value found in file "
-                    f"({loaded_sample_frequency:.2f} Hz). "
-                    f"The sample frequency value found in the file will be used."
-                )
-                warnings.warn(msg, RuntimeWarning, stacklevel=2)
-            sample_frequency = loaded_sample_frequency
+            stated_frequency = float(np.round(reader.float32(), 4))
 
         case _, _:
             fh.seek(payload_size, os.SEEK_CUR)
 
-    return index, sample_frequency
+    return index, stated_frequency
 
 
 def _read_frame(

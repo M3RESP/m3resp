@@ -116,8 +116,12 @@ class StepExecutionRecord:
     warnings: list[CapturedWarning] = field(default_factory=list)
     error: dict[str, Any] | None = None
     optional_package_versions: dict[str, str | None] = field(default_factory=dict)
+    #: The window number (from 1) when the step ran on one window of a
+    #: sequence with several windows, else None.
+    window: int | None = None
 
     def as_dict(self) -> dict[str, Any]:
+        window = {} if self.window is None else {"window": self.window}
         return {
             "step_id": self.step_id,
             "position": self.position,
@@ -133,6 +137,7 @@ class StepExecutionRecord:
             "warnings": [w.as_dict() for w in self.warnings],
             "error": self.error,
             "optional_package_versions": dict(self.optional_package_versions),
+            **window,
         }
 
 

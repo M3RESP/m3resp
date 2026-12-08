@@ -1,8 +1,11 @@
 """Regional and functional impedance from native EIT images."""
 
+import warnings
+
 import numpy as np
 import pytest
 
+from m3resp.core.exceptions import MissingValueWarning
 from m3resp.data import PixelMask, Signal
 from m3resp.eit.processing import functional_impedance, regional_impedance
 
@@ -48,9 +51,9 @@ def test_weighted_sum_keeps_time_units_and_source(calculate, mask_input):
 @pytest.mark.parametrize(("calculate", "mask_input"), CALCULATIONS)
 def test_empty_region_gives_zero_for_each_frame(calculate, mask_input):
     pixels = Signal(values=np.ones((2, 2, 2)), time=[0.0, 0.05])
-    mask = PixelMask(
-        name="empty", values=np.full((2, 2), np.nan), suppress_all_nan_warning=True
-    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", MissingValueWarning)
+        mask = PixelMask(name="empty", values=np.full((2, 2), np.nan))
 
     np.testing.assert_array_equal(
         calculate(pixels, **{mask_input: mask}).values, [0.0, 0.0]

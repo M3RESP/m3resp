@@ -46,11 +46,10 @@ steps:
     with: { file_path: "@emg_file" }
 
   # Keep window A2 only. Every filter below starts at the window edge, as in
-  # the notebook, which processes only the selected window. The end is
-  # 200.0005 s because the notebook keeps the sample at exactly 200 s too
-  # (a slice keeps samples before its end time).
+  # the notebook, which processes only the selected window. The notebook
+  # keeps the sample at exactly 200 s too, so the end is included.
   - uses: emg.slice_recording
-    with: { start_seconds: 140.0, end_seconds: 200.0005 }
+    with: { start_time: 140.0, end_time: 200.0, end_inclusive: true }
 
   # Stage 1: 50 Hz harmonic notch (Q 30, harmonics up to 950 Hz, just below
   # Nyquist), then band-pass 20-500 Hz. The notch goes first, as in the
