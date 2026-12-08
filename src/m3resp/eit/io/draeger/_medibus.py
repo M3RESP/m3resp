@@ -67,6 +67,7 @@ def _convert_medibus_data(
     """
     signals: dict[str, Signal] = {}
     eventdata: dict[str, EventData] = {}
+    intervaldata: dict[str, IntervalData] = {}
 
     breath_extremum_indices = [b.extremum_index for b in breaths]
     breath_end_indices = [b.end_index for b in breaths]
@@ -95,7 +96,7 @@ def _convert_medibus_data(
 
             is_nonnan = ~np.isnan(values)
 
-            eventdata[field_info.signal_name] = IntervalData(
+            intervaldata[signal_name] = IntervalData(
                 name=signal_name,
                 modality="ventilator",
                 unit=field_info.unit,
@@ -160,7 +161,7 @@ def _convert_medibus_data(
                 source=VENDOR,
             )
 
-    return signals, eventdata
+    return signals, eventdata, intervaldata
 
 
 def _get_timed_value_indices(
