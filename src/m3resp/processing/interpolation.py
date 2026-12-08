@@ -1,17 +1,4 @@
-"""Put a signal onto another time axis by linear interpolation.
-
-Both time axes must be on the same clock. For recordings from different
-devices, set their start times first (``session.synchronize_raw_modalities``).
-This module cannot check that: with unsynchronized recordings the result is
-wrong and no warning is given.
-
-Use this to compare two recordings sample by sample, for example an EMG
-envelope on the time points of an EIT signal. The new values are read off
-the straight line between the two nearest original samples. No anti-aliasing
-filter is applied: when the new time axis has a lower sampling rate than the
-signal, low-pass filter the signal first, below half the new rate. Otherwise
-fast changes in the signal show up as false slow changes in the result.
-"""
+"""Put a signal onto another time axis by linear interpolation."""
 
 from __future__ import annotations
 
@@ -30,8 +17,19 @@ def interpolate_to_time[SignalT: TimeSeries](
 ) -> SignalT:
     """Return a copy of `signal` with its values at the time points `time`.
 
-    `signal.time` and `time` must be on the same clock: synchronize the
-    recordings first. This function cannot check that.
+    Use this to compare two recordings sample by sample, for example an EMG
+    envelope on the time points of an EIT signal.
+
+    `signal.time` and `time` must be on the same clock. For recordings from
+    different devices, set their start times first
+    (``session.synchronize_raw_modalities``). This function cannot check
+    that: with unsynchronized recordings the result is wrong and no warning
+    is given.
+
+    The function applies no anti-aliasing filter. When the new time axis has
+    a lower sampling rate than the signal, low-pass filter the signal first,
+    below half the new rate. Otherwise fast changes in the signal show up as
+    false slow changes in the result.
 
     Each new value is linearly interpolated between the two original samples
     around it. Values with more than one number per time point (channels,

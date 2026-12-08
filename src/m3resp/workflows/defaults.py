@@ -1,29 +1,4 @@
-"""Changed default settings of the workflow steps.
-
-Every step setting has a built-in default in m3resp. A defaults file lists,
-for each step, only the settings that get another value, for example for all
-the analyses of one study group:
-
-.. code-block:: yaml
-
-    eit.butterworth_filter:
-      order: 5
-    emg.envelope:
-      window_seconds: 0.2
-
-A workflow file gives such a file with ``defaults_file:`` and can hold the
-same kind of list in its ``defaults:`` section. ``M3Session(defaults=...)``
-uses the list for the session methods. When the same setting has a value in
-more than one place, this order applies, from low to high priority:
-
-1. the built-in default of m3resp,
-2. the defaults given to the session (``M3Session(defaults=...)``),
-3. the defaults file (``defaults_file:``, or ``m3resp run --defaults``),
-4. the ``defaults:`` section of the workflow file,
-5. the value in the ``with:`` block of the step.
-
-``m3resp defaults`` writes all built-in defaults in this format.
-"""
+"""Changed default settings of the workflow steps."""
 
 from __future__ import annotations
 

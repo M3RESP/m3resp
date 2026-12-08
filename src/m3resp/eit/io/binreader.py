@@ -1,14 +1,5 @@
 """Read numbers and text from a binary EIT file.
 
-Draeger ``.bin`` and Sentec ``.zri`` files store each value as a fixed number
-of bytes: for example 4 bytes for a 32-bit decimal number. :class:`BinReader`
-reads the next value (or the next block of values) from an open file and
-moves on to the value after it.
-
-The byte order tells which byte of a value comes first. Sentec files use
-``"little"``. With ``endian=None`` the reader uses the byte order of the
-computer that runs the code.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -50,6 +41,12 @@ N = TypeVar("N", bound=np.number)
 @dataclass
 class BinReader:
     """Read values one after another from an open binary file.
+
+    Draeger ``.bin`` and Sentec ``.zri`` files store each value as a fixed number
+    of bytes, for example 4 bytes for a 32-bit decimal number. The reader reads
+    the next value, or the next block of values, and moves on to the value after
+    it. The byte order tells which byte of a value comes first. Sentec files use
+    ``"little"``.
 
     Args:
         file_handle (io.BufferedReader | mmap): The open file, for example

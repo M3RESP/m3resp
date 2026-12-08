@@ -1,17 +1,4 @@
-"""Registered EMG preprocessing steps: channel, notch filter, band-pass filter, envelope.
-
-Each step reads a processed EMG bundle (a dictionary holding the chosen
-channel's samples, the sampling rate ``fs`` in Hz and the traces made so far)
-and returns an updated copy. The usual order is
-
-    emg.select_channel -> emg.notch_filter -> emg.bandpass_filter
-    -> ECG removal -> emg.envelope
-
-with the notch filter optional and placed before or after the band-pass
-filter. ``emg.preprocess`` runs channel selection and both filters in one
-step. The returned bundle also becomes the session's current processed EMG,
-which breath detection reads.
-"""
+"""Registered EMG preprocessing steps: channel, notch filter, band-pass filter, envelope."""
 
 from __future__ import annotations
 
@@ -533,6 +520,18 @@ def preprocess(
     **kwargs: Any,
 ) -> dict[str, Any]:
     """Choose the EMG channel and filter it, through `M3Session.preprocess_emg`.
+
+    This step runs channel selection and both filters in one step. The steps
+    can also run one by one, in this order::
+
+        emg.select_channel -> emg.notch_filter -> emg.bandpass_filter
+        -> ECG removal -> emg.envelope
+
+    The notch filter is optional and runs before or after the band-pass filter.
+    Each preprocessing step reads the processed EMG (a dictionary with the
+    samples of the chosen channel, the sampling rate ``fs`` in Hz and the traces
+    made so far) and returns an updated copy. That copy becomes the current
+    processed EMG of the session, which the breath detection reads.
 
     Args:
         session: Session holding the loaded EMG recording.

@@ -1,24 +1,4 @@
-"""Categories: the physical quantity of a signal, parameter, pixel map or flag.
-
-``Signal.modality`` is the device that recorded the data (``"eit"``,
-``"emg"``, ``"ventilator"``). ``Signal.category`` is the physical quantity of
-the values (an impedance, an airway pressure, a flow, a volume). The two are
-separate fields: a ventilator records pressure, flow and volume, and airway
-pressure can come from a ventilator or from an EIT device.
-
-The categories form a tree, stored in ``category_tree.yaml`` next to this
-module. A category is part of every group above it: ``airway_pressure`` is
-part of ``pressure``, and ``pressure`` is part of ``physical_measurement``.
-`is_category` uses the tree, so a step that needs pressure data accepts an
-airway, esophageal, gastric or transpulmonary pressure.
-
-`normalize_category` gives the name of a category in the tree for a known
-name or a known other name (an alias, for example ``"paw"`` for
-``"airway_pressure"``). It gives None for an unknown name; the data classes
-then keep the unknown name as it is. Add aliases with
-`register_category_alias`, or read them from a file with
-`load_category_aliases`.
-"""
+"""Categories: the physical quantity of a signal, parameter, pixel map or flag."""
 
 from __future__ import annotations
 
@@ -127,6 +107,11 @@ if _MISSING_IN_TREE:  # pragma: no cover - a check of the tree file
 def normalize_category(name: str | None) -> str | None:
     """Return the category in the tree for a name or an alias.
 
+    A known other name (an alias, for example ``"paw"`` for
+    ``"airway_pressure"``) gives its category. The data classes keep an unknown
+    name as it is. Add aliases with ``register_category_alias``, or read them
+    from a file with ``load_category_aliases``.
+
     Args:
         name (str | None): A category name or alias, in any case. Spaces and
             hyphens count as underscores, so ``"Airway pressure"`` gives
@@ -171,6 +156,12 @@ def category_path(name: str | None) -> tuple[str, ...]:
 
 def is_category(category: str | None, group: str | None) -> bool:
     """Return whether a category is the same as a group or part of it.
+
+    The categories form a tree, stored in ``category_tree.yaml`` next to this
+    module. A category is part of every group above it: ``airway_pressure`` is
+    part of ``pressure``, and ``pressure`` is part of ``physical_measurement``.
+    So a step that needs pressure data accepts an airway, esophageal, gastric or
+    transpulmonary pressure.
 
     Args:
         category (str | None): The category of the data, for example

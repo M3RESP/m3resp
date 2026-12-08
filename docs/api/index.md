@@ -279,7 +279,7 @@ These functions make figures with Matplotlib (default) or Plotly. `plot_rate_det
 
 ## Plot data for the GUI
 
-These functions give EIT results as dictionaries of numbers, text, lists and None, which `json.dumps(...)` writes as they are. A NaN pixel is None. Each picture comes with its style.
+These functions give EIT results as dictionaries of numbers, text, lists, True/False and None, which `json.dumps(...)` writes as they are and the browser draws. A grid is a list of rows, each a list of numbers, with None for a NaN pixel. Colours are red, green, blue (and alpha) from 0 to 1, the same as in the PNG figures. Times are in seconds and frequencies in Hz. Each picture comes with its style.
 
 ```{eval-rst}
 .. autosummary::

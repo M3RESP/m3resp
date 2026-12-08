@@ -1,36 +1,5 @@
 """Functional lung space with the watershed method.
 
-A lung space from the TIV alone can miss pixels whose TIV is low because of
-pendelluft (air that moves between lung regions during the breath). A lung
-space from the amplitude alone can include too many pixels.
-``watershed_lungspace`` uses both:
-
-1. It computes the TIV of each pixel per global breath (as
-   :func:`~m3resp.eit.roi.tiv_lungspace`) and the amplitude of each pixel per
-   global breath (as :func:`~m3resp.eit.roi.amplitude_lungspace`). It keeps
-   the breaths that have values in both; in practice, the first and the last
-   breath drop out.
-2. Over these breaths it computes the mean TIV and the mean amplitude of each
-   pixel. The TIV mask holds the pixels with a mean TIV of at least
-   ``threshold_fraction`` times the largest mean TIV. The amplitude mask holds
-   the pixels with a mean amplitude of at least that same TIV value.
-3. The local maxima of the mean amplitude are the centres of the watershed
-   regions. Each pixel belongs to the region of the maximum it "flows up"
-   to. Neighbouring maxima get one number. Pixels with a NaN mean amplitude
-   belong to no region (number 0) and can not be a maximum.
-4. The lung space is the union of the regions whose maximum lies inside the
-   TIV mask, multiplied by the amplitude mask.
-
-The TIV mask of step 2 uses the breaths of step 1 only, so it can differ from
-the mask of :func:`~m3resp.eit.roi.tiv_lungspace`, which uses all breaths.
-
-The treatment of pixels with a NaN mean amplitude in step 3 is unfinished and
-can change. m3resp leaves these pixels out of the watershed regions. Near
-these pixels the regions, and at a low ``threshold_fraction`` also the mask,
-can change in a later version. ``watershed_lungspace`` gives
-an ``UnfinishedMethodWarning`` when a pixel has a NaN mean amplitude. See
-https://github.com/EIT-ALIVE/eitprocessing/issues/483.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -111,6 +80,35 @@ def watershed_lungspace(
 ) -> PixelMask:
     """Return the functional lung space found with the watershed method.
 
+    A lung space from the TIV alone can miss pixels whose TIV is low because of
+    pendelluft (air that moves between lung regions during the breath). A lung
+    space from the amplitude alone can include too many pixels. This method uses
+    both:
+
+    1. It computes the TIV of each pixel per global breath (as
+       :func:`~m3resp.eit.roi.tiv_lungspace`) and the amplitude of each pixel per
+       global breath (as :func:`~m3resp.eit.roi.amplitude_lungspace`). It keeps
+       the breaths that have values in both; in practice, the first and the last
+       breath drop out.
+    2. Over these breaths it computes the mean TIV and the mean amplitude of each
+       pixel. The TIV mask holds the pixels with a mean TIV of at least
+       ``threshold_fraction`` times the largest mean TIV. The amplitude mask holds
+       the pixels with a mean amplitude of at least that same TIV value.
+    3. The local maxima of the mean amplitude are the centres of the watershed
+       regions. Each pixel belongs to the region of the maximum it "flows up"
+       to. Neighbouring maxima get one number. Pixels with a NaN mean amplitude
+       belong to no region (number 0) and can not be a maximum.
+    4. The lung space is the union of the regions whose maximum lies inside the
+       TIV mask, multiplied by the amplitude mask.
+
+    The TIV mask of step 2 uses the breaths of step 1 only, so it can differ from
+    the mask of :func:`~m3resp.eit.roi.tiv_lungspace`, which uses all breaths.
+
+    The treatment of pixels with a NaN mean amplitude in step 3 is unfinished and
+    can change. These pixels belong to no watershed region. Near these pixels the
+    regions, and at a low ``threshold_fraction`` also the mask, can change in a
+    later version. See https://github.com/EIT-ALIVE/eitprocessing/issues/483.
+
     Args:
         pixels (Signal): Pixel impedance, values with shape (time, row, column),
             with time in seconds.
@@ -146,7 +144,7 @@ def watershed_lungspace(
         TypeError: If ``threshold_fraction`` is not a float.
         ValueError: If ``threshold_fraction`` is not between 0 and 1, no
             breath has TIV or amplitude values, no breath has both, no local
-            maximum lies inside the TIV mask, or ``signal`` is None and the
+            maximum lies inside the TIV mask, or ``signal`` is None and
             the pixel impedance is masked. The errors of the pixel
             TIV and the pixel amplitude (for example pixel impedance that is not
             (time, row, column)) are raised as they are.
@@ -155,8 +153,7 @@ def watershed_lungspace(
         PixelMapWarning: If the mean amplitude of a pixel over the shared
             breaths is negative.
         UnfinishedMethodWarning: If a pixel has a NaN mean amplitude (the
-            treatment of these pixels is unfinished; see the module
-            docstring).
+            treatment of these pixels is unfinished; see step 3 above).
         BreathWarning: The warnings of the pixel breath search.
     """
 

@@ -1,24 +1,5 @@
 """Impedance waveforms made from the pixel impedance.
 
-The global impedance is the sum of all pixels of each image. It follows the
-change of air volume in the slice of the chest under the electrode belt.
-Pixels without a value (NaN, for example outside the chest in Sentec and
-Timpel images) are left out of the sum; an image with no value at all gives
-0.
-
-The regional impedance is the same sum over the pixels of a region only: each
-pixel is first multiplied by its value in a ``PixelMask``. The functional
-impedance is the regional impedance of the functional (ventilated) lung space.
-
-The usual order of the steps is: filter the pixel impedance, make a mask,
-then apply the mask to the pixel impedance (``PixelMask.apply``) and use the
-masked pixel impedance in the next steps. ``PixelMask.apply`` lists the name
-of the mask under ``metadata["masks"]`` of the result.
-``regional_impedance(masked_pixels)`` sums the pixels of masked pixel
-impedance. ``regional_impedance(pixel_impedance, mask=mask)`` applies the mask
-and sums the pixels in one call. ``global_impedance`` raises an error for
-masked pixel impedance, because its sum covers only the region of the mask.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -64,6 +45,11 @@ FUNCTIONAL_METHOD = "m3resp.eit.processing.functional_impedance"
 
 def global_impedance(pixel_impedance: Signal, *, name: str | None = None) -> Signal:
     """Return the global impedance: the sum of all pixels of each image.
+
+    The global impedance follows the change of air volume in the slice of the
+    chest under the electrode belt. Pixels without a value (NaN, for example
+    outside the chest in Sentec and Timpel images) are left out of the sum; an
+    image with no value at all gives 0.
 
     Args:
         pixel_impedance (Signal): Pixel impedance, values with shape (frames,
@@ -118,8 +104,8 @@ def regional_impedance(
     With ``mask``, each pixel is first multiplied by its mask value
     (``PixelMask.apply``): a NaN pixel of the mask leaves the pixel out of the
     sum and a weight from 0 to 1 counts it partly. Without ``mask``, the
-    the pixel impedance is masked already with ``PixelMask.apply`` and its pixels are
-    summed as they are.
+    pixel impedance is masked already with ``PixelMask.apply`` and its pixels
+    are summed as they are.
 
     Args:
         pixel_impedance (Signal): Pixel impedance, values with shape (frames,

@@ -1,23 +1,5 @@
 """Tidal impedance variation (TIV): the change in impedance during one breath.
 
-``tidal_impedance_variation`` gives one TIV value per breath of an impedance
-waveform, for example the global impedance. The breaths are given as
-``BreathEvent``s, so they can come from ``find_breaths``, from the EIT
-device, or from another modality. ``pixel_tidal_impedance_variation``
-gives one map of TIV values per breath, one value for each pixel. Each
-pixel uses the times of the global breaths, or the times of its own breaths (``PixelBreaths``). Three methods are available:
-
-- ``"inspiratory"`` (default): impedance at the end of inspiration
-  (``extremum_time``) minus impedance at the start of the breath.
-- ``"expiratory"``: impedance at the end of inspiration minus impedance at
-  the end of the breath.
-- ``"mean"``: impedance at the end of inspiration minus the mean of the
-  impedance at the start and at the end of the breath.
-
-The value is a TIV only when the breath times mark the start of inspiration,
-the end of inspiration and the end of expiration in the impedance. This is
-true for EIT breaths. Breaths of another modality can mark other moments.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -99,6 +81,21 @@ def tidal_impedance_variation(
 ) -> IntervalData:
     """Return the tidal impedance variation (TIV) of each breath.
 
+    Three methods are available:
+
+    - ``"inspiratory"`` (default): impedance at the end of inspiration
+      (``extremum_time``) minus impedance at the start of the breath.
+    - ``"expiratory"``: impedance at the end of inspiration minus impedance at
+      the end of the breath.
+    - ``"mean"``: impedance at the end of inspiration minus the mean of the
+      impedance at the start and at the end of the breath.
+
+    The breaths can come from ``find_breaths``, from the EIT device, or from
+    another modality. The value is a TIV only when the breath times mark the
+    start of inspiration, the end of inspiration and the end of expiration in
+    the impedance. This is true for EIT breaths. Breaths of another modality can
+    mark other moments.
+
     Args:
         signal (Signal): Impedance waveform, one value per sample, with time
             in seconds. Its ``category`` must be None or an impedance
@@ -106,7 +103,7 @@ def tidal_impedance_variation(
         breaths (Sequence[BreathEvent]): The breaths, with times on the time
             axis of ``signal``. Each time is read at the nearest sample.
         method (TivMethod): ``"inspiratory"``, ``"expiratory"`` or ``"mean"`` (see
-            the module text).
+            above).
         name (str): Name of the result.
 
     Returns:
@@ -171,6 +168,10 @@ def pixel_tidal_impedance_variation(
 ) -> IntervalData:
     """Return the TIV of each pixel, as one map per breath.
 
+    Each pixel uses the times of the global breaths, or the times of its own
+    breaths (``PixelBreaths``). The methods are those of
+    ``tidal_impedance_variation``.
+
     Args:
         pixels (Signal): Pixel impedance, values with shape (time, row, column),
             with time in seconds. Its ``category`` must be None or an
@@ -182,7 +183,7 @@ def pixel_tidal_impedance_variation(
             pixel the times of its own breaths. Each time is read at the
             nearest sample.
         method (TivMethod): ``"inspiratory"``, ``"expiratory"`` or ``"mean"`` (see
-            the module text).
+            ``tidal_impedance_variation``).
         name (str): Name of the result and of each ``PixelMap``.
 
     Returns:

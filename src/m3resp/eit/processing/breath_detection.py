@@ -1,26 +1,5 @@
 """Breaths in an impedance waveform, found from its peaks and valleys.
 
-A breath runs from a valley (start of inspiration) over a peak (end of
-inspiration, start of expiration) to the next valley (end of expiration).
-``find_breaths`` finds the breaths in these steps:
-
-1. Values far outside the usual range of the waveform are invalid
-   (``detect_invalid_data``). They are replaced by the nearest valid value
-   (``remove_invalid_data``).
-2. Peaks above a moving average of the waveform and valleys below it are
-   found, at least ``minimum_duration`` apart (``detect_peaks_and_valleys``).
-3. First and last valleys that can be cut off by the start or end of the
-   waveform are removed, together with the peaks before the first valley and
-   after the last valley (``remove_edge_cases``).
-4. Only the highest peak between two valleys and the lowest valley between
-   two peaks are kept. Breaths with an amplitude below a fraction of the
-   median amplitude are removed.
-5. Each peak and the valleys before and after it make one breath
-   (``create_breaths_from_peak_valley_data``). Breaths near invalid data
-   are removed (``remove_breaths_around_invalid_data``).
-
-The minimum duration must be shorter than the shortest breath in the data.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -123,6 +102,27 @@ def find_breaths(
     waveform: Signal, *, settings: BreathDetectionSettings | None = None
 ) -> list[BreathEvent]:
     """Return the breaths of an impedance waveform.
+
+    A breath runs from a valley (start of inspiration) over a peak (end of
+    inspiration, start of expiration) to the next valley (end of expiration).
+    The breaths are found in these steps:
+
+    1. Values far outside the usual range of the waveform are invalid
+       (``detect_invalid_data``). They are replaced by the nearest valid value
+       (``remove_invalid_data``).
+    2. Peaks above a moving average of the waveform and valleys below it are
+       found, at least ``minimum_duration`` apart (``detect_peaks_and_valleys``).
+    3. First and last valleys that can be cut off by the start or end of the
+       waveform are removed, together with the peaks before the first valley and
+       after the last valley (``remove_edge_cases``).
+    4. Only the highest peak between two valleys and the lowest valley between
+       two peaks are kept. Breaths with an amplitude below a fraction of the
+       median amplitude are removed.
+    5. Each peak and the valleys before and after it make one breath
+       (``create_breaths_from_peak_valley_data``). Breaths near invalid data
+       are removed (``remove_breaths_around_invalid_data``).
+
+    The minimum duration must be shorter than the shortest breath in the data.
 
     Args:
         waveform (Signal): One value per sample, for example the global

@@ -1,20 +1,4 @@
-"""Step registry for declarative M3Resp workflows.
-
-A *step* is a named, reusable operation. Each step declares the context keys it
-reads (mapped onto its parameter names) and the context keys it writes. A
-workflow spec lists steps by name and binds them together, so workflows can be
-assembled from a YAML/JSON file without writing custom Python.
-
-Steps can also carry JSON-safe descriptions for step discovery and a GUI
-(:class:`StepParameter`, :class:`StepArtifact`): their static parameters with
-units and limits, and the values they read and write. A step without these
-descriptions runs the same way.
-
-:class:`StepInfo` holds the fields that describe a step. Both
-:class:`StepDefinition` (what the registry stores) and
-:class:`StepDescription` (what the command line and a GUI get) build on it,
-so each of these fields is declared once.
-"""
+"""Step registry for declarative M3Resp workflows."""
 
 from __future__ import annotations
 
@@ -305,6 +289,13 @@ def register_step(
     aliases: tuple[str, ...] = (),
 ) -> Callable[[StepCallable], StepCallable]:
     """Register a function and its workflow inputs, outputs and descriptions.
+
+    A step is a named operation. It reads values from the workflow context
+    (mapped onto its argument names) and writes values back. A workflow file
+    lists steps by name and joins them, so a workflow runs from a YAML or JSON
+    file without new Python code. The descriptions of the settings, inputs and
+    outputs (``StepParameter``, ``StepArtifact``) serve the step list and the
+    GUI.
 
     Args:
         name: Operation name in lowercase prefix.operation form.

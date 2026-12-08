@@ -1,24 +1,4 @@
-"""Checks for a ``DataModelStore`` (data model doc Section 10).
-
-There are two kinds of checks, because a store is used in two different
-situations:
-
-- **Reference checks** always run. They confirm that every record points at
-  other records that really exist (for example, that a signal stream names a
-  recording session the store actually holds) and that no time window ends
-  before it starts. A store that fails a reference check is inconsistent and
-  should be treated as a problem to fix.
-
-- **Completeness checks** only run when you ask for them
-  (``require_complete=True``). They confirm that every record also carries the
-  descriptive fields a finished dataset is expected to have - units, sampling
-  rate, start time, file checksums, and so on. A store that is built while
-  watching a live session often has not filled these in yet (an EIT or EMG
-  recording usually knows only its time *since the start of the recording*,
-  not the wall-clock time it started, and a file is not checksummed until it
-  is written to disk). Those gaps are normal during processing, so they are
-  reported only when you are about to save and freeze the dataset.
-"""
+"""Checks of a ``DataModelStore``."""
 
 from __future__ import annotations
 
@@ -28,13 +8,30 @@ from m3resp.datamodel.store import DataModelStore
 def validate_store(
     store: DataModelStore, *, require_complete: bool = False
 ) -> list[str]:
-    """Return a list of readable problem descriptions (empty if none found).
+    """Return the problems found in a data model store.
 
-    By default only the reference checks run, so a store recorded from a live
-    session passes as long as its records link up correctly. Pass
-    ``require_complete=True`` before saving a finished dataset to also check
-    that every record carries the descriptive fields the full data model
-    expects.
+    There are two kinds of checks:
+
+    - Reference checks always run. They check that every record points
+      at records that exist in the store (for example, that a signal stream
+      names a recording session that the store holds) and that no time window
+      ends before it starts. A store that fails a reference check has an
+      error to fix.
+    - Completeness checks run only with ``require_complete=True``. They
+      check that every record has the fields of a finished dataset: units,
+      sampling rate, start time, file checksums and so on. A store made
+      during a live session often lacks some of these. For example, an EIT
+      or EMG recording knows only the time since its start, and a file gets
+      its checksum when it is written. Use this check before you save a
+      finished dataset.
+
+    Args:
+        store (DataModelStore): The store to check.
+        require_complete (bool): Also run the completeness checks.
+
+    Returns:
+        list[str]: One readable text per problem. An empty list means that no
+            problem was found.
     """
 
     problems: list[str] = []

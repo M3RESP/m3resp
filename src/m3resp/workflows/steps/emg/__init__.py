@@ -1,27 +1,4 @@
-"""Registered EMG workflow steps.
-
-``emg.load``, ``emg.preprocess`` and ``emg.detect_breaths`` call the
-``M3Session`` EMG methods. ``preprocessing.py`` holds channel selection, the
-notch and band-pass filters, the envelope and ``emg.preprocess``, which runs
-channel selection and both filters in one step. The steps after preprocessing
-each do one operation. Factored signal-processing primitives are used where available;
-remaining upstream imports are deferred to call time so the package installs
-without the optional ``resurfemg`` dependency.
-
-Ventilator-only steps (loading, channel splitting, breath/Pocc detection,
-respiratory rate, non-consecutive-manoeuvre quality) live in
-``m3resp.workflows.steps.ventilator``, not here - see that package's
-docstring. A handful of steps below still read ventilator artifacts alongside
-EMG ones (``emg.evaluate_event_timing``, ``emg.evaluate_respiratory_rates``):
-those stay in this package because they are genuinely cross-modal, scoring
-*EMG* detection quality against a ventilator reference.
-
-This package mirrors the former single ``emg.py`` module, split by workflow
-stage for readability. Importing it registers every step below (each
-submodule's ``@register_step`` decorators run on import), and every public
-step function is re-exported here so ``from m3resp.workflows.steps.emg
-import <name>`` keeps working unchanged.
-"""
+"""Registered EMG workflow steps."""
 
 from __future__ import annotations
 

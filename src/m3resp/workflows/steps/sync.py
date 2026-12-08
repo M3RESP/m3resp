@@ -1,29 +1,4 @@
-"""Registered synchronization workflow steps.
-
-``sync.raw_modalities`` sets each loaded recording's start time on a shared
-clock from a manual offset, and ``sync.skip`` uses the recordings as they are,
-for recordings that really did start together. ``sync.raw_modalities`` used
-to be named ``session.sync_raw``; the old name still works in workflow
-specs.
-
-``sync.estimate_offset`` returns a manually supplied constant time offset and
-writes it into the workflow context. Downstream, ``sync.apply_estimated_offset``
-consumes that value and sets the modalities' start times, keeping estimation and
-application as separate, declarative steps.
-
-There is no robust, general-purpose automatic sync estimator in this package:
-find the offset interactively with the marimo multimodal viewer
-(``tools/visualization_tools/2_annemijn_multimodal_vis.py`` and its
-protocol-specific estimators in
-``tools/visualization_tools/utils/offset_estimation.py``), then hardcode the
-result as ``manual_offset_seconds`` here.
-
-Run ``sync.estimate_offset`` *after* the ``*.load`` steps but *before*
-``sync.raw_modalities``.
-
-``sync.read_sequence`` reads a sequence file (`m3resp.synchronization.sequences`)
-for the ``sequence`` input of the load steps.
-"""
+"""Registered synchronization workflow steps."""
 
 from __future__ import annotations
 
@@ -141,6 +116,8 @@ def raw_modalities(
 def skip(session: M3Session) -> dict[str, Any]:
     """Use the recordings as they are, without synchronizing them.
 
+    Use this step for recordings that started together.
+
     Args:
         session (M3Session): The session of the workflow.
 
@@ -201,10 +178,15 @@ def estimate_offset(
     bind onto ``sync.raw_modalities``'s ``offset_seconds``) and ``offset_estimation``
     (a JSON-friendly summary, for provenance/QA).
 
+    You give the offset in ``manual_offset_seconds``; check it with
+    ``plot_synchronization_comparison``. Run this step after the ``*.load``
+    steps. ``sync.apply_estimated_offset`` then sets the start times of the
+    recordings.
+
     Args:
         session (M3Session): The session of the workflow.
-        method (str): 'manual': return manual_offset_seconds unchanged. The only
-            supported method - there is no robust general-purpose automatic sync.
+        method (str): 'manual': return manual_offset_seconds unchanged. This
+            is the only method.
         manual_offset_seconds (float): The offset to use, supplied manually.
 
     Returns:

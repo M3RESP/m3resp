@@ -1,31 +1,5 @@
 """MDN filter: remove the cardiovascular signal from EIT data.
 
-The multiple digital notch (MDN) filter removes the harmonics of the heart
-rate in two parts. The N-th harmonic is N times the heart rate, with N a whole
-number (1, 2, 3, ...). The first harmonic (N = 1) is the heart rate itself.
-
-1. For N = 1, 2, 3, ..., a band-stop filter removes the band from
-   (N × heart rate − notch distance) to (N × heart rate + notch distance).
-   This continues as long as the band starts below the noise frequency
-   limit. For N = 1, the lower edge of the band is at least halfway between
-   the breathing rate and the heart rate, which limits the removal of the
-   signal at the breathing rate.
-2. A low-pass filter removes everything above the noise frequency limit.
-
-Each filter is a Butterworth filter of the given order, applied forwards and
-backwards (``scipy.signal.sosfiltfilt``), which prevents phase shifts.
-The default settings are a noise frequency limit of 220 per minute
-(3.67 Hz), a notch distance of 10 per minute (0.167 Hz) and order 10. All
-rates and frequencies are in Hz.
-
-The filter was tested on EIT data in a limited number of cases. It can work
-less well for other data, other patient groups or other forms of ventilation.
-
-Reference: J. J. Wisse, P. Somhorst, J. Behr, A. R. van Nieuw Amerongen,
-D. Gommers and A. H. Jonkman, "Improved filtering methods to suppress
-cardiovascular contamination in electrical impedance tomography recordings",
-Physiol. Meas. 45, 055010 (2024), https://doi.org/10.1088/1361-6579/ad46e3.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -99,10 +73,31 @@ def mdn_filter(
 ) -> Signal:
     """Remove the heart signal from the pixel impedance or an impedance waveform.
 
-    Band-stop filters remove the harmonics of the heart rate (N times the
-    heart rate, with N = 1, 2, 3, ...) up to ``noise_frequency_limit``, and a
-    low-pass filter removes everything above it. The method is from Wisse et
-    al., Physiol. Meas. 45, 055010 (2024),
+    The multiple digital notch (MDN) filter removes the harmonics of the
+    heart rate in two parts. The N-th harmonic is N times the heart rate,
+    with N a whole number (1, 2, 3, ...).
+
+    1. For N = 1, 2, 3, ..., a band-stop filter removes the band from
+       (N × heart rate − notch distance) to (N × heart rate + notch
+       distance), as long as the band starts below ``noise_frequency_limit``.
+       For N = 1, the lower edge of the band is at least halfway between the
+       breathing rate and the heart rate, which limits the removal of the
+       signal at the breathing rate.
+    2. A low-pass filter removes everything above ``noise_frequency_limit``.
+
+    Each filter is a Butterworth filter of the given order, applied forwards
+    and backwards (``scipy.signal.sosfiltfilt``), which prevents phase
+    shifts. The defaults are a noise frequency limit of 220 per minute
+    (3.67 Hz), a notch distance of 10 per minute (0.167 Hz) and order 10.
+
+    The filter was tested on EIT data in a limited number of cases. It can
+    work less well for other data, other patient groups or other forms of
+    ventilation.
+
+    Reference: J. J. Wisse, P. Somhorst, J. Behr, A. R. van Nieuw Amerongen,
+    D. Gommers and A. H. Jonkman, "Improved filtering methods to suppress
+    cardiovascular contamination in electrical impedance tomography
+    recordings", Physiol. Meas. 45, 055010 (2024),
     https://doi.org/10.1088/1361-6579/ad46e3.
 
     Args:

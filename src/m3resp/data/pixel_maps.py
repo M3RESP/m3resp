@@ -1,21 +1,5 @@
 """``PixelMap`` and ``PixelMask``: one number for each EIT pixel.
 
-An EIT image is a grid of pixels (rows by columns). Some results give one
-number for every pixel: the tidal
-impedance variation of each pixel in one breath, for example. A
-:class:`PixelMap` holds such a grid. Its ``kind`` says what the numbers are
-(TIV, amplitude, a difference of two maps, region numbers, ...).
-
-A :class:`PixelMask` is a grid that says which pixels belong to a region,
-such as the functional lung space. A pixel that is not part of the region is
-NaN; a pixel that is part of it is 1, or a weight from 0 to 1.
-
-Maps can be added, subtracted, multiplied and divided pixel by pixel, scaled
-(``normalize``), averaged over many maps (``from_aggregate``) and turned
-into a mask with a threshold (``create_mask_from_threshold``). Masks combine
-with ``*`` (pixels in both masks), ``+`` (pixels in one mask or both) and
-``-`` (pixels of the first mask that are not in the second).
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -172,6 +156,11 @@ class PixelMap:
     or a grid, so a result that is not whole (``regions / 2``) or that holds
     NaN (``regions / 0``) raises TypeError. Use ``regions.convert_to(None)``
     first for a plain map.
+
+    Maps of the same shape can be added, subtracted, multiplied and divided
+    pixel by pixel. A map can be scaled (``normalize``), averaged over many maps
+    (``from_aggregate``) and turned into a mask with a threshold
+    (``create_mask_from_threshold``).
 
     Attributes:
         name: What the numbers are, e.g. ``'pixel_tiv'``.

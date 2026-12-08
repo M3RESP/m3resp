@@ -1,21 +1,5 @@
 """Read a Draeger ``.bin`` EIT file.
 
-A Draeger file is a row of frames of the same size. Each frame holds:
-
-- the time, as a fraction of a day;
-- one 32 by 32 image of the impedance;
-- a flag that marks a breath minimum (-1) or maximum (1) found by the device;
-- an event marker number and a text of 30 characters, set by the user;
-- a timing error flag;
-- the Medibus values, which the ventilator sends to the EIT device.
-
-The frame size tells the file format. An "original" frame (4,358 bytes)
-holds 52 Medibus values. A "pressure pod" frame (4,382 bytes) holds 58: the
-pod adds the airway, esophageal, transpulmonary and gastric pressure. The
-reader keeps the Medibus values that change in each frame (pressure, flow,
-volume and CO2). It reads the other Medibus values (settings such as PEEP)
-and does not keep them.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -116,6 +100,21 @@ def read_draeger(
     max_n_frames: int | None = None,
 ) -> EITFileData:
     """Read one Draeger ``.bin`` file.
+
+    A Draeger file is a row of frames of the same size. Each frame holds:
+
+    - the time, as a fraction of a day;
+    - one 32 by 32 image of the impedance;
+    - a flag that marks a breath minimum (-1) or maximum (1) found by the device;
+    - an event marker number and a text of 30 characters, set by the user;
+    - a timing error flag;
+    - the Medibus values, which the ventilator sends to the EIT device.
+
+    The frame size tells the file format. An "original" frame (4,358 bytes)
+    holds 52 Medibus values. A "pressure pod" frame (4,382 bytes) holds 58: the
+    pod adds the airway, esophageal, transpulmonary and gastric pressure. The
+    reader keeps the Medibus values that change in each frame (pressure, flow,
+    volume and CO2), and leaves out the settings such as PEEP.
 
     The time in the file is the time of day. It starts again at 0 after
     midnight, so the reader adds a day at each such jump. The sample

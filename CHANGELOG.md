@@ -41,6 +41,10 @@
 
 ## Unreleased
 
+### Method text in the function docstrings
+
+The API pages show the docstrings of functions and classes. The steps of a method, its settings, its limits and its reference are in the docstring of the function or class that does the work, for example `find_breaths`, `mdn_filter`, `detect_rates`, `find_pixel_breaths`, `watershed_lungspace`, the EIT readers and `SessionClock`. Each module docstring has one line on what the module holds, and the provenance block. Background for developers is on the docs pages: the order of the impedance steps on the "Pixel maps and masks" page, and the pixel map colours on the "Architecture" page. Closes #184.
+
 ### One naming style for signal names
 
 Signal names and the keys of loaded EIT data use one style: lower case, the words joined by `_`, and the processing label or the device maker at the end. Closes #185.

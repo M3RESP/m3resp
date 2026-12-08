@@ -1,30 +1,4 @@
-"""Read the settings of a workflow step from its function.
-
-A setting of a step is an argument of the step function that is not an input
-(a name in ``reads``) and not ``session``. The function gives the name, the
-type, the default, and whether the setting is required (an argument without
-a default). The ``Args:`` section of the function docstring gives the
-description. A :class:`Setting` marker on the type gives the unit, the limits,
-the path kind and the "advanced" flag::
-
-    @register_step("emg.envelope", reads={"signal": "emg_filtered"}, ...)
-    def envelope(
-        signal,
-        *,
-        window_seconds: Annotated[float, Setting(unit="s", minimum=0)] = 0.2,
-        method: Literal["rms", "arv"] = "rms",
-    ):
-        '''Compute the EMG envelope.
-
-        Args:
-            signal (Signal): The filtered EMG.
-            window_seconds (float): Length of the moving window.
-            method (str): How the envelope is calculated.
-        '''
-
-:func:`settings_from_function` gives one dictionary per setting, with the
-fields of :class:`~m3resp.workflows.registry.StepParameter`.
-"""
+"""Read the settings of a workflow step from its function."""
 
 from __future__ import annotations
 
@@ -140,6 +114,13 @@ def settings_from_function(
     func: Callable[..., Any], *, step_name: str, inputs: Collection[str]
 ) -> list[dict[str, Any]]:
     """Describe the settings of a step function.
+
+    A setting of a step is an argument of the step function that is not an
+    input and not ``session``. The function gives the name, the type, the
+    default, and whether the setting is required (an argument without a
+    default). The ``Args:`` section of the function docstring gives the
+    description. A ``Setting`` marker on the type gives the unit, the limits,
+    the path kind and the "advanced" flag.
 
     Args:
         func (Callable[..., Any]): The step function.

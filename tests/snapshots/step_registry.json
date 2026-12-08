@@ -8328,7 +8328,7 @@
             "manual"
           ],
           "default": "manual",
-          "description": "'manual': return manual_offset_seconds unchanged. The only supported method - there is no robust general-purpose automatic sync.",
+          "description": "'manual': return manual_offset_seconds unchanged. This is the only method.",
           "maximum": null,
           "minimum": null,
           "name": "method",

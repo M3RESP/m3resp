@@ -1,16 +1,4 @@
-"""Breaths of any modality in the forms that the calculations take and give.
-
-- ``as_breath_events`` returns breaths as a list of ``BreathEvent`` objects,
-  from a list, a tuple or an ``IntervalData``.
-- ``check_breaths`` checks that each item is a ``BreathEvent``.
-- ``check_breath_modality`` checks that all breaths come from one modality.
-- ``breaths_to_interval_data`` holds breaths in an ``IntervalData``.
-- ``sample_intervals_to_breath_events`` makes breaths from the sample numbers
-  of their start, end and extremum.
-
-The modality and the method are arguments, so the same functions serve EIT,
-EMG and ventilator breaths.
-"""
+"""Breaths of any modality in the forms that the calculations take and give."""
 
 from __future__ import annotations
 

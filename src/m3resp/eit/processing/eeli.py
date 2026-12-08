@@ -1,20 +1,5 @@
 """End-expiratory lung impedance (EELI): the impedance at the end of each breath.
 
-``end_expiratory_lung_impedance`` gives one EELI value per breath of an
-impedance waveform, for example the global impedance: the impedance at the
-end of the breath (``end_time``). The breaths are given as ``BreathEvent``s,
-so they can come from ``find_breaths``, from the EIT device, or from another
-modality.
-
-``pixel_end_expiratory_lung_impedance`` gives one map of EELI values per
-breath, one value for each pixel: the impedance of the pixel at
-the end of the global breath, or at the end of its own breath
-(``PixelBreaths``).
-
-The value is an EELI only when the breath end marks the end of expiration in
-the impedance. This is true for EIT breaths. Breaths of another modality can
-mark other moments.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -81,6 +66,12 @@ def end_expiratory_lung_impedance(
 ) -> IntervalData:
     """Return the end-expiratory lung impedance (EELI) of each breath.
 
+    The EELI of a breath is the impedance at the end of the breath
+    (``end_time``). The breaths can come from ``find_breaths``, from the EIT
+    device, or from another modality. The value is an EELI only when the breath
+    end marks the end of expiration in the impedance. This is true for EIT
+    breaths. Breaths of another modality can mark other moments.
+
     Args:
         signal (Signal): Impedance waveform, one value per sample, with time
             in seconds. Its ``category`` must be None or an impedance
@@ -141,6 +132,9 @@ def pixel_end_expiratory_lung_impedance(
     name: str = "pixel_eelis",
 ) -> IntervalData:
     """Return the EELI of each pixel, as one map per breath.
+
+    The value of a pixel is its impedance at the end of the global breath, or
+    at the end of its own breath (``PixelBreaths``).
 
     Args:
         pixels (Signal): Pixel impedance, values with shape (time, row, column),

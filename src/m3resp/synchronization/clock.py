@@ -1,56 +1,4 @@
-"""The shared clock of a session: the start time of each recording.
-
-Each device has its own clock. The session puts every loaded recording on one
-shared clock with one number per recording: its **start time**, the time in
-seconds on the shared clock at which the first sample of the recording was
-taken. Every recording keeps all its samples.
-
-`SessionClock` is at ``session.clock``. It holds the start times
-(``session.clock.start_times``), how each recording was put on the shared
-clock (``session.clock.sync_methods``), and the methods that use them.
-
-The results of each modality (breath times, signals) stay on the clock of
-their own recording. The start time is added only where modalities are
-compared: when breaths are moved or linked across modalities, and in the
-before/after synchronization plot:
-
-    time on the shared clock = own time - own first time + start time
-
-The "own first time" is the time of the first sample of the recording on its
-own clock. EIT files carry the time of day (a Draeger file can start at
-36528.6 s), and so does ventilator data from an EIT file, which has the EIT
-frame times. A ventilator reader can give the times of its recording in
-``metadata["time"]``. Without such times the samples are counted from 0 s.
-EMG samples are counted from the time of the first sample of the EMG
-recording (``metadata["first_time"]``), which is 0 s for a loaded file.
-A cut keeps the times of the kept samples, so these first times move later.
-
-The keys of ``start_times`` and ``sync_methods`` are:
-
-- ``"eit"`` and ``"emg"``: the loaded EIT and EMG recordings.
-- ``"ventilator"``: the start time of all standalone ventilator recordings
-  (loaded with ``source="ventilator"``, each with a clock of its own).
-- ``"ventilator:<name>"``: the start time of one standalone ventilator
-  recording, for example when a ventilator export and a monitor export were
-  started at different moments. ``sync_methods`` uses this key for every
-  standalone ventilator recording.
-
-Ventilator data that came inside the EIT or EMG file was recorded on the clock
-of that file, so it uses the start time and the record of that modality.
-
-Each ventilator breath names the loaded recording it was found in, in its
-metadata under ``"recording"``. `SessionClock.on_shared_clock` and
-`SessionClock.on_clock_of` move it by the start time and own first time of
-that recording. A breath made from a sample index without the times of the
-reader has ``"times_from_zero"`` set in its metadata: its own first time is
-0 s.
-
-The values of ``sync_methods`` come from the sync vocabulary of the data model
-(`m3resp.datamodel.entities.SyncMethod`): ``"manual"`` for an offset given by
-hand, ``"none"`` for recordings used as they are. A recording without a record
-was never synchronized; steps that compare it with a recording on another
-clock warn (`SessionClock.warn_if_not_synchronized`).
-"""
+"""The shared clock of a session: the start time of each recording."""
 
 from __future__ import annotations
 
@@ -95,6 +43,31 @@ NONE = "none"
 
 class SessionClock:
     """The start time of each recording of a session, and how it was found.
+
+    Each device has its own clock. The session puts every loaded recording on
+    one shared clock with one number per recording: its start time, the time in
+    seconds on the shared clock at which the first sample of the recording was
+    taken. Every recording keeps all its samples. The results of each modality
+    (breath times, signals) stay on the clock of their own recording. The start
+    time is added only where modalities are compared:
+
+        time on the shared clock = own time - own first time + start time
+
+    The "own first time" is the time of the first sample of the recording on its
+    own clock. EIT files carry the time of day, and so does ventilator data from
+    an EIT file. A ventilator reader can give the times of its recording in
+    ``metadata["time"]``; without such times the samples are counted from 0 s.
+    EMG samples are counted from ``metadata["first_time"]``, which is 0 s for a
+    loaded file. A cut keeps the times of the kept samples, so these first times
+    move later.
+
+    The keys of ``start_times`` and ``sync_methods`` are ``"eit"`` and
+    ``"emg"``, ``"ventilator"`` for all separate ventilator recordings, and
+    ``"ventilator:<name>"`` for one separate ventilator recording. Ventilator
+    data inside the EIT or EMG file uses the key of that file. Each ventilator
+    breath names its recording in ``metadata["recording"]``. A breath made from a
+    sample index without the times of the reader has ``"times_from_zero"`` in its
+    metadata: its own first time is 0 s.
 
     Args:
         session (M3Session): The session the clock belongs to. The clock reads
