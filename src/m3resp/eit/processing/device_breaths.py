@@ -2,7 +2,7 @@
 
 A Draeger or Timpel device marks the minimum and the maximum of each breath
 in the file. The readers keep these marks as ``EventData``, for example
-``"minvalues_(draeger)"`` and ``"maxvalues_(draeger)"``.
+``"minvalues_draeger"`` and ``"maxvalues_draeger"``.
 ``breaths_from_device_marks`` makes breaths from them: a breath runs from one
 minimum to the next, with the maximum between them as its extremum.
 
@@ -67,9 +67,9 @@ def breaths_from_device_marks(
 
     Args:
         minima (EventData): The breath minima of the device, for example
-            ``session.eit.events["minvalues_(draeger)"]``.
+            ``session.eit.events["minvalues_draeger"]``.
         maxima (EventData): The breath maxima of the device, for example
-            ``session.eit.events["maxvalues_(draeger)"]``.
+            ``session.eit.events["maxvalues_draeger"]``.
         signal (Signal): A waveform with one value per frame, used to compare
             the minima and the maxima, for example
             ``session.eit.raw_global_impedance``.

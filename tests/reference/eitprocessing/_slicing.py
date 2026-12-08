@@ -26,7 +26,11 @@ import numpy as np
 from m3resp.eit.io.file_data import EITFileData
 from m3resp.processing.slicing import slice_by_index
 
-from ._file_data import _with_eitprocessing_extras, sequence_to_file_data
+from ._file_data import (
+    _m3resp_key,
+    _with_eitprocessing_extras,
+    sequence_to_file_data,
+)
 from ._signals import continuous_data_to_signal, eit_data_to_signal
 
 
@@ -57,7 +61,9 @@ def sequence_from_sliced_data(
         Any: A new eitprocessing ``Sequence`` with the kept frames.
     """
 
-    if any(key not in original.intervals for key in sequence.interval_data):
+    if any(
+        _m3resp_key(key) not in original.intervals for key in sequence.interval_data
+    ):
         # Breaths that only eitprocessing gives (the Timpel breaths) are cut
         # from the full recording, as eitprocessing cuts them.
         original = _with_eitprocessing_extras(original)
@@ -84,7 +90,7 @@ def sequence_from_sliced_data(
 
     continuous = type(sequence.continuous_data)(sequence.continuous_data.data_type)
     for key, value in sequence.continuous_data.items():
-        signal = sliced.signals.get(key)
+        signal = sliced.signals.get(_m3resp_key(key))
         if signal is None:
             signal = slice_by_index(
                 continuous_data_to_signal(
@@ -142,8 +148,11 @@ def sequence_from_sliced_data(
 
     intervals = type(sequence.interval_data)(sequence.interval_data.data_type)
     for key, value in sequence.interval_data.items():
-        items = original.intervals[key].intervals
-        partial = original.intervals[key].metadata.get("partial", "drop") != "drop"
+        items = original.intervals[_m3resp_key(key)].intervals
+        partial = (
+            original.intervals[_m3resp_key(key)].metadata.get("partial", "drop")
+            != "drop"
+        )
         low, high = _upstream_interval_bounds(items, first, last)
         indices = _upstream_interval_indices(items, low, high, partial=partial)
         intervals.add(

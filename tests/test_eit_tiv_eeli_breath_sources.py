@@ -106,8 +106,8 @@ def test_timpel_device_breaths_give_the_impedance_at_their_samples() -> None:
         name="device_breaths",
         modality="eit",
         intervals=breaths_from_device_marks(
-            data.events["minvalues_(timpel)"],
-            data.events["maxvalues_(timpel)"],
+            data.events["minvalues_timpel"],
+            data.events["maxvalues_timpel"],
             waveform,
         ),
     )

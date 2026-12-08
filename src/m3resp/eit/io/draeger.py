@@ -36,7 +36,8 @@ Modified for M3RESP:
       `EITFileData` of m3resp types: the pixel impedance and the waveforms are
       `Signal`s, the breath minima and maxima and the event markers are
       `EventData`. The dictionary keys are labels such as
-      ``"minvalues_(draeger)"``.
+      ``"minvalues_draeger"``. The original writes the device maker in
+      brackets (``"minvalues_(draeger)"``).
     - An event marker is an `Event` with the text as `label` and the number
       in `EventData.values`.
     - The breath minima and maxima and the event markers get the time of
@@ -48,7 +49,7 @@ Modified for M3RESP:
     - The reader gives no global impedance waveform. The file holds none;
       ``global_impedance`` in ``m3resp.eit.processing`` sums the pixels.
     - The frames with a timing error are kept as the ``EventData``
-      ``"timing_errors_(draeger)"``, and the file gives one warning with
+      ``"timing_errors_draeger"``, and the file gives one warning with
       their number.
     - `_estimate_sample_frequency` is `estimate_sample_frequency` in
       `m3resp.data.time_axis`: 1 / the mean step of the frame times, rounded
@@ -102,7 +103,7 @@ MEDIBUS_CATEGORIES: dict[str, str] = {
 }
 
 #: The key of the frames with a timing error in ``EITFileData.events``.
-TIMING_ERRORS_KEY = "timing_errors_(draeger)"
+TIMING_ERRORS_KEY = "timing_errors_draeger"
 
 #: Medibus values below this number mean "not measured" and become NaN.
 NAN_VALUE_INDICATOR = -1e30
@@ -257,10 +258,10 @@ def read_draeger(
     )
 
     marks = {
-        "minvalues_(draeger)": _phase_events(phases, time, -1, "minvalue"),
-        "maxvalues_(draeger)": _phase_events(phases, time, 1, "maxvalue"),
-        "events_(draeger)": EventData(
-            name="events_(draeger)",
+        "minvalues_draeger": _phase_events(phases, time, -1, "minvalue"),
+        "maxvalues_draeger": _phase_events(phases, time, 1, "maxvalue"),
+        "events_draeger": EventData(
+            name="events_draeger",
             modality="eit",
             events=[
                 Event(
@@ -318,7 +319,7 @@ def _phase_events(
         EventData: One event at the time of each frame with this flag.
     """
     kind = "Minimum" if flag == -1 else "Maximum"
-    label = f"{category}s_(draeger)"
+    label = f"{category}s_draeger"
     return EventData(
         name=label,
         modality="eit",

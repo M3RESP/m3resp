@@ -70,7 +70,9 @@ For example, `window_integral(...)` in `m3resp.processing.metrics` calculates th
 
 ## Default names of results
 
-A function that makes a new `Signal` has the argument `name`. With `name=None`, the function makes the name from its input. For example, `global_impedance(pixels)` gives `"Global impedance (mdn_filtered)"` for pixel impedance with `metadata["label"]` `"mdn_filtered"`, and `regional_impedance(pixel impedance, mask=ventral)` gives `"ventral_impedance"`. Give `name` only when the result needs another name.
+A function that makes a new `Signal` has the argument `name`. With `name=None`, the function makes the name from its input. For example, `global_impedance(pixels)` gives `"global_impedance_mdn_filtered"` for pixel impedance with `metadata["label"]` `"mdn_filtered"`, and `regional_impedance(pixel impedance, mask=ventral)` gives `"ventral_impedance"`. Give `name` only when the result needs another name.
+
+Names of signals and keys of loaded data are in lower case, with the words joined by `_` and the processing label or the device maker at the end: `"global_impedance_raw"`, `"airway_pressure_timpel"`, `"minvalues_draeger"`. A result of a named variant or recording gets `:<name>` at the end, for example `"eit_breaths:strict"` or `"<channel>_moving_baseline:strict"`.
 
 ## Two arguments for one value
 

@@ -367,8 +367,8 @@ class TestPixelMaskApply:
             metadata={"label": "mdn_filtered"},
         )
 
-        assert global_impedance(signal).name == "Global impedance (images)"
-        assert global_impedance(labelled).name == "Global impedance (mdn_filtered)"
+        assert global_impedance(signal).name == "global_impedance_images"
+        assert global_impedance(labelled).name == "global_impedance_mdn_filtered"
         assert global_impedance(signal, name="sum").name == "sum"
 
     def test_global_impedance_of_unmasked_pixels_is_the_sum(self):

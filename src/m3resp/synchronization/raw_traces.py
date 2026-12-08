@@ -138,5 +138,5 @@ def _eit_raw_trace(recording: EITRecording) -> dict[str, Any] | None:
         "title": "EIT raw global impedance",
         "time": np.asarray(time, dtype=float).tolist(),
         "values": np.asarray(values, dtype=float).tolist(),
-        "ylabel": "global_impedance_(raw)",
+        "ylabel": "global_impedance_raw",
     }

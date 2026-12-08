@@ -33,8 +33,9 @@ Modified for M3RESP:
     - `load_from_single_path` is `read_timpel`. It returns an
       `EITFileData` of m3resp types: the pixel impedance and the waveforms are
       `Signal`s, and the minima, maxima and QRS complexes are `EventData`.
-      The dictionary keys are labels such as ``"airway_pressure_(timpel)"``
-      and ``"minvalues_(timpel)"``.
+      The dictionary keys are labels such as ``"airway_pressure_timpel"``
+      and ``"minvalues_timpel"``. The original writes the device maker in
+      brackets (``"minvalues_(timpel)"``).
     - The text is read with `numpy.loadtxt(..., ndmin=2)`, and the
       "no frames" check comes before the column check. So 0 frames left
       after `first_frame` give a ValueError, and 1 frame is read.
@@ -180,7 +181,7 @@ def read_timpel(
     )
 
     signals = {
-        "airway_pressure_(timpel)": _waveform(
+        "airway_pressure_timpel": _waveform(
             data[:, 1024],
             time,
             sample_frequency,
@@ -189,7 +190,7 @@ def read_timpel(
             category="airway_pressure",
             description="Airway pressure measured by Timpel device",
         ),
-        "flow_(timpel)": _waveform(
+        "flow_timpel": _waveform(
             data[:, 1025],
             time,
             sample_frequency,
@@ -198,7 +199,7 @@ def read_timpel(
             category="airflow",
             description="Flow measures by Timpel device",
         ),
-        "volume_(timpel)": _waveform(
+        "volume_timpel": _waveform(
             data[:, 1026],
             time,
             sample_frequency,
@@ -213,21 +214,21 @@ def read_timpel(
     max_indices = np.nonzero(data[:, 1028] == 1)[0]
     qrs_indices = np.nonzero(data[:, 1029] == 1)[0]
     events = {
-        "minvalues_(timpel)": _device_marks(
+        "minvalues_timpel": _device_marks(
             time[min_indices],
-            name="minvalues_(timpel)",
+            name="minvalues_timpel",
             category="minvalue",
             description="Minimum values detected by Timpel device.",
         ),
-        "maxvalues_(timpel)": _device_marks(
+        "maxvalues_timpel": _device_marks(
             time[max_indices],
-            name="maxvalues_(timpel)",
+            name="maxvalues_timpel",
             category="maxvalue",
             description="Maximum values detected by Timpel device.",
         ),
-        "qrscomplexes_(timpel)": _device_marks(
+        "qrscomplexes_timpel": _device_marks(
             time[qrs_indices],
-            name="qrscomplexes_(timpel)",
+            name="qrscomplexes_timpel",
             category="qrs_complex",
             description="QRS complexes detected by Timpel device",
         ),

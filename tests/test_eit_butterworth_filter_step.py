@@ -205,7 +205,7 @@ def test_preprocess_gives_the_eitprocessing_pixels_and_signal_captures(
     assert filtered.metadata["label"] == f"{mode}_filtered"
     assert result["filter_mode"] == mode
     assert result["filtered_global_impedance"].name == (
-        f"Global impedance ({mode}_filtered)"
+        f"global_impedance_{mode}_filtered"
     )
     captures = result["filter_captures"]
     assert captures["filtered_data"] is filtered

@@ -33,7 +33,7 @@ from m3resp.modalities.ventilator import VentilatorRecording
 DRAEGER_FILE = Path(__file__).parent / "data" / "draeger_synthetic_draeger_20Hz.bin"
 
 
-def _signal(name: str = "Global impedance (raw)", n: int = 1200) -> Signal:
+def _signal(name: str = "global_impedance_raw", n: int = 1200) -> Signal:
     return Signal(
         values=np.zeros(n),
         time=np.arange(n) / 20.0,
@@ -67,7 +67,7 @@ OBJECTS = {
     ),
     "signal": (
         _signal(),
-        "Signal('Global impedance (raw)', eit, 1200 samples, 20 Hz, 0 to 59.95 s)",
+        "Signal('global_impedance_raw', eit, 1200 samples, 20 Hz, 0 to 59.95 s)",
     ),
     "pixel signal": (
         Signal(
@@ -106,8 +106,8 @@ OBJECTS = {
         "IntervalData('continuous_tivs', eit, 13 intervals, 13 values)",
     ),
     "event data": (
-        EventData(name="events_(draeger)", modality="eit", events=[]),
-        "EventData('events_(draeger)', eit, 0 events)",
+        EventData(name="events_draeger", modality="eit", events=[]),
+        "EventData('events_draeger', eit, 0 events)",
     ),
     "pixel map": (
         PixelMap(name="pixel_tivs", values=np.ones((32, 32))),

@@ -175,7 +175,7 @@ def test_plotly_eit_summary_sums_the_raw_pixels_without_a_global_impedance():
     fig = plot_eit_processing_summary(session, backend="plotly")
 
     assert list(fig.data[0].y) == list(pixels.sum(axis=(1, 2)))
-    assert fig.layout.yaxis.title.text == "Global impedance (raw)"
+    assert fig.layout.yaxis.title.text == "global_impedance_raw"
 
 
 def rgba_of(text: str) -> tuple[float, ...]:

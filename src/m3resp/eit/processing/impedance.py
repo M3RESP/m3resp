@@ -69,7 +69,7 @@ def global_impedance(pixel_impedance: Signal, *, name: str | None = None) -> Sig
         pixel_impedance (Signal): Pixel impedance, values with shape (frames,
             rows, columns) and time in seconds.
         name (str | None): The name of the result. None gives
-            ``"Global impedance (<label>)"``, with the label of the pixel impedance in
+            ``"global_impedance_<label>"``, with the label of the pixel impedance in
             ``metadata["label"]`` (for example ``"mdn_filtered"``), else the
             name of the pixel impedance.
 
@@ -95,7 +95,7 @@ def global_impedance(pixel_impedance: Signal, *, name: str | None = None) -> Sig
         )
     if name is None:
         label = pixel_impedance.metadata.get("label", pixel_impedance.name)
-        name = f"Global impedance ({label})"
+        name = f"global_impedance_{label}"
     return _summed(
         pixel_impedance,
         np.asarray(pixel_impedance.values),

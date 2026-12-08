@@ -143,7 +143,7 @@ def test_top_level_and_modality_load_helpers_return_recordings():
     )
 
     assert isinstance(top_level, EITRecording)
-    assert modality_level.raw_global_impedance.name == "Global impedance (raw)"
+    assert modality_level.raw_global_impedance.name == "global_impedance_raw"
 
 
 def test_eit_real_data_workflow_uses_committed_sample():

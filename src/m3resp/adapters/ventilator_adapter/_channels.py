@@ -137,6 +137,10 @@ _CHANNEL_ALIASES: dict[str, str] = dict(_DEFAULT_CHANNEL_ALIASES)
 #: own.
 _VENDOR_TAGS = frozenset({"raw", "timpel", "draeger", "dräger", "sentec"})
 
+#: Device makers that the EIT readers add as the last word of a key, for
+#: example ``"airway_pressure_timpel"``. This word is dropped before matching.
+_VENDOR_WORDS = frozenset({"timpel", "draeger", "dräger", "sentec"})
+
 _WHITESPACE = re.compile(r"\s+")
 _TRAILING_TAG = re.compile(r"\(([^()]*)\)$")
 
@@ -144,9 +148,11 @@ _TRAILING_TAG = re.compile(r"\(([^()]*)\)$")
 def normalize_channel_label(label: Any) -> str:
     """Normalize a vendor channel label for alias matching.
 
-    Lowercases, treats underscores as spaces, and strips the provenance tag
-    vendors append (``"airway_pressure_(timpel)"`` -> ``"airway pressure"``)
-    while keeping tags that name a separate sensor, such as ``(pod)``.
+    Lowercases, treats underscores as spaces, and strips the device maker
+    at the end of the label, in brackets or as the last word
+    (``"airway_pressure_(timpel)"`` and ``"airway_pressure_timpel"`` ->
+    ``"airway pressure"``). A tag that names a separate sensor, such as
+    ``(pod)``, stays.
     """
 
     if label is None:
@@ -155,9 +161,14 @@ def normalize_channel_label(label: Any) -> str:
     text = _WHITESPACE.sub(" ", text)
     while True:
         match = _TRAILING_TAG.search(text)
-        if match is None or match.group(1).strip() not in _VENDOR_TAGS:
-            return text
-        text = text[: match.start()].strip()
+        if match is not None and match.group(1).strip() in _VENDOR_TAGS:
+            text = text[: match.start()].strip()
+            continue
+        head, _, last_word = text.rpartition(" ")
+        if head and last_word in _VENDOR_WORDS:
+            text = head
+            continue
+        return text
 
 
 def label_qualifier(label: Any) -> str | None:

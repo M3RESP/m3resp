@@ -22,7 +22,7 @@ def plot_session_overview(
     *,
     max_seconds: float | None = 120.0,
     emg_channel: int | None = None,
-    eit_waveform: str = "global_impedance_(raw)",
+    eit_waveform: str = "global_impedance_raw",
     backend: str = "matplotlib",
     max_points: int | None = 5000,
 ):
@@ -226,7 +226,7 @@ def plot_synchronization_comparison(
     *,
     max_seconds: float | None = 120.0,
     emg_channel: int | None = None,
-    eit_waveform: str = "global_impedance_(raw)",
+    eit_waveform: str = "global_impedance_raw",
     backend: str = "matplotlib",
     max_points: int | None = 5000,
 ):
@@ -414,7 +414,7 @@ def _plotted_global_impedance(processed: dict[str, Any]) -> Any | None:
         return None
     from m3resp.eit.processing import global_impedance
 
-    return global_impedance(raw_eit, name="Global impedance (raw)")
+    return global_impedance(raw_eit, name="global_impedance_raw")
 
 
 def _after_synchronization_events(
@@ -448,7 +448,7 @@ def _get_eit_rows(
     rows: list[tuple[str, str, np.ndarray, np.ndarray, str]] = []
     signal = (
         recording.raw_global_impedance
-        if waveform == "global_impedance_(raw)"
+        if waveform == "global_impedance_raw"
         else recording.signals.get(waveform)
     )
     if signal is None:

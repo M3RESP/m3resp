@@ -293,6 +293,8 @@ def test_recording_slice_equals_upstream_index_slice(recording, start, end):
 
 
 def test_session_device_marks_and_breaths_match_reader_golden(recording):
+    from reference.eitprocessing._file_data import _upstream_key
+
     from m3resp import M3Session
 
     dataset, data = recording
@@ -300,29 +302,31 @@ def test_session_device_marks_and_breaths_match_reader_golden(recording):
     session.load_eit(data.paths[0], vendor=data.vendor)
     with np.load(os.path.join(GOLDEN, dataset, "reader.npz")) as golden:
         for key, marks in session.eit.events.items():
-            if key == "timing_errors_(draeger)":
+            if key == "timing_errors_draeger":
                 # The golden reader results have no timing error events.
                 assert marks.events == []
                 continue
             np.testing.assert_array_equal(
-                [e.time for e in marks.events], golden[f"sparse/{key}/time"]
+                [e.time for e in marks.events],
+                golden[f"sparse/{_upstream_key(key)}/time"],
             )
             if marks.values is not None:
                 np.testing.assert_array_equal(
-                    marks.values, golden[f"sparse/{key}/marker"]
+                    marks.values, golden[f"sparse/{_upstream_key(key)}/marker"]
                 )
                 np.testing.assert_array_equal(
-                    [e.label for e in marks.events], golden[f"sparse/{key}/text"]
+                    [e.label for e in marks.events],
+                    golden[f"sparse/{_upstream_key(key)}/text"],
                 )
         for key, data in session.eit.intervals.items():
             breaths = data.intervals
             np.testing.assert_array_equal(
                 [(b.start_time, b.end_time) for b in breaths],
-                golden[f"interval/{key}/start_end"],
+                golden[f"interval/{_upstream_key(key)}/start_end"],
             )
             np.testing.assert_array_equal(
                 [(b.start_time, b.extremum_time, b.end_time) for b in breaths],
-                golden[f"interval/{key}/breaths"],
+                golden[f"interval/{_upstream_key(key)}/breaths"],
             )
 
 

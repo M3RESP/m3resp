@@ -6,6 +6,7 @@ import os
 
 import numpy as np
 import pytest
+from reference.eitprocessing._file_data import _m3resp_key
 
 from m3resp.core.exceptions import DeviceFileWarning
 from m3resp.data import EventData, Signal
@@ -103,8 +104,8 @@ def _device_breaths(ours):
     """The breaths that m3resp makes from the Timpel minima and maxima."""
 
     return breaths_from_device_marks(
-        ours.events["minvalues_(timpel)"],
-        ours.events["maxvalues_(timpel)"],
+        ours.events["minvalues_timpel"],
+        ours.events["maxvalues_timpel"],
         global_impedance(ours.pixel_impedance),
     )
 
@@ -123,20 +124,20 @@ def _assert_same_as_upstream(ours, sequence) -> None:
     np.testing.assert_array_equal(ours.pixel_impedance.time, raw.time)
     np.testing.assert_array_equal(ours.pixel_impedance.values, raw.pixel_impedance)
     assert list(ours.signals) == [
-        label for label in sequence.continuous_data if label != RAW_SUM_KEY
+        _m3resp_key(label) for label in sequence.continuous_data if label != RAW_SUM_KEY
     ]
     raw_sum = sequence.continuous_data[RAW_SUM_KEY]
     _assert_is_the_sum_of_the_pixels(ours, raw_sum.values, raw_sum.time)
     for label, data in sequence.continuous_data.items():
         if label == RAW_SUM_KEY:
             continue
-        signal = ours.signals[label]
+        signal = ours.signals[_m3resp_key(label)]
         assert signal.unit == data.unit
         np.testing.assert_array_equal(signal.time, data.time)
         np.testing.assert_array_equal(signal.values, data.values)
-    assert list(ours.events) == list(sequence.sparse_data)
+    assert list(ours.events) == [_m3resp_key(label) for label in sequence.sparse_data]
     for label, data in sequence.sparse_data.items():
-        times = [e.time for e in ours.events[label].events]
+        times = [e.time for e in ours.events[_m3resp_key(label)].events]
         np.testing.assert_array_equal(times, data.time)
     # The reference reader makes breaths from the device marks; m3resp makes
     # them with `breaths_from_device_marks`. The start and end of each breath
@@ -152,12 +153,8 @@ def _assert_same_as_upstream(ours, sequence) -> None:
     time = ours.pixel_impedance.time
     expected = _reference_breaths(
         time,
-        np.searchsorted(
-            time, [e.time for e in ours.events["minvalues_(timpel)"].events]
-        ),
-        np.searchsorted(
-            time, [e.time for e in ours.events["maxvalues_(timpel)"].events]
-        ),
+        np.searchsorted(time, [e.time for e in ours.events["minvalues_timpel"].events]),
+        np.searchsorted(time, [e.time for e in ours.events["maxvalues_timpel"].events]),
         global_impedance(ours.pixel_impedance).values,
     )
     assert _breath_rows(breaths) == _upstream_breath_rows(expected)
@@ -188,7 +185,7 @@ class TestGoldenFile:
             {key.split("/")[1] for key in golden if key.startswith("continuous/")}
         )
         assert sorted(ours.signals) == [
-            label for label in labels if label != RAW_SUM_KEY
+            _m3resp_key(label) for label in labels if label != RAW_SUM_KEY
         ]
         _assert_is_the_sum_of_the_pixels(
             ours,
@@ -198,7 +195,7 @@ class TestGoldenFile:
         for label in labels:
             if label == RAW_SUM_KEY:
                 continue
-            signal = ours.signals[label]
+            signal = ours.signals[_m3resp_key(label)]
             assert signal.unit == str(golden[f"continuous/{label}/unit"])
             np.testing.assert_array_equal(
                 signal.time, golden[f"continuous/{label}/time"]
@@ -211,10 +208,10 @@ class TestGoldenFile:
         labels = sorted(
             {key.split("/")[1] for key in golden if key.startswith("sparse/")}
         )
-        assert sorted(ours.events) == labels
+        assert sorted(ours.events) == [_m3resp_key(label) for label in labels]
         for label in labels:
             np.testing.assert_array_equal(
-                [e.time for e in ours.events[label].events],
+                [e.time for e in ours.events[_m3resp_key(label)].events],
                 golden[f"sparse/{label}/time"],
             )
 
@@ -460,7 +457,7 @@ def test_signals_are_tagged():
 
     assert ours.pixel_impedance.channel == "pixel_impedance"
     assert RAW_SUM_KEY not in ours.signals
-    assert ours.signals["airway_pressure_(timpel)"].category == "airway_pressure"
-    assert ours.signals["flow_(timpel)"].category == "airflow"
-    assert ours.signals["volume_(timpel)"].modality == "ventilator"
+    assert ours.signals["airway_pressure_timpel"].category == "airway_pressure"
+    assert ours.signals["flow_timpel"].category == "airflow"
+    assert ours.signals["volume_timpel"].modality == "ventilator"
     assert {s.source for s in ours.signals.values()} == {"timpel"}

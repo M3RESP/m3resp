@@ -66,7 +66,7 @@ def global_impedance(signal: Any) -> dict[str, Any]:
     """Sum the pixels of each image into one waveform.
 
     The sum is ``m3resp.eit.processing.global_impedance``. The waveform is
-    named ``"Global impedance (<label>)"``, where ``<label>`` is
+    named ``"global_impedance_<label>"``, where ``<label>`` is
     ``metadata["label"]`` of the pixel impedance (the ``label`` of the filter
     steps), else its name.
 

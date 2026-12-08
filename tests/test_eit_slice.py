@@ -213,7 +213,7 @@ def test_the_image_sum_is_computed_once_and_follows_a_slice():
 def test_the_raw_sync_trace_has_the_eitprocessing_label():
     traces = raw_synchronization_traces(_session(), "eit")
 
-    assert traces["eit"]["ylabel"] == "global_impedance_(raw)"
+    assert traces["eit"]["ylabel"] == "global_impedance_raw"
     assert len(traces["eit"]["values"]) == N_FRAMES
 
 
