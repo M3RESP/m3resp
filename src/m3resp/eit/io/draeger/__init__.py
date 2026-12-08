@@ -53,23 +53,26 @@ import os
 import sys
 import warnings
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Literal
 from warnings import catch_warnings
 
 import numpy as np
 import scipy as sp
 from numpy.typing import NDArray
 
-from m3resp.data.event_data import EventData
+from m3resp.data.event_data import EventData, IntervalData
 from m3resp.data.events import Event
 from m3resp.data.signals import Signal
+from m3resp.eit.io._shared import _make_breaths
 from m3resp.eit.io.binreader import BinReader
+from m3resp.eit.io.draeger._medibus import (
+    _convert_medibus_data,
+    _get_medibus_info,
+    _MedibusField,
+)
 from m3resp.eit.io.file_data import EITFileData
 
 VENDOR = "draeger"
-
-#: Medibus values below this number mean "not measured" and become NaN.
-NAN_VALUE_INDICATOR = -1e30
 
 #: The estimated sample frequency is rounded to this number of digits.
 SAMPLE_FREQUENCY_ESTIMATION_PRECISION = 4
@@ -123,13 +126,9 @@ def read_draeger(
     frame_size: int
     medibus_fields: list[_MedibusField]
 
-    # The file format is the one whose frame size divides the file size.
-    for _file_format_data in _bin_file_formats.values():
-        frame_size = _file_format_data["frame_size"]
-        if file_size % frame_size == 0:
-            medibus_fields = _file_format_data["medibus_fields"]
-            break
-    else:
+    try:
+        medibus_fields, frame_size = _get_medibus_info(file_size)
+    except ValueError as e:
         msg = (
             f"File size {file_size} of file {path!s} does not match the "
             "supported *.bin file formats.\n"
@@ -137,7 +136,8 @@ def read_draeger(
             "esophageal pressure or other non-standard data. "
             "Make sure this is a valid and uncorrupted Dräger data file."
         )
-        raise OSError(msg)
+        raise OSError(msg) from e
+
     total_frames = file_size // frame_size
 
     if (f0 := first_frame) > (fn := total_frames):
@@ -172,8 +172,9 @@ def read_draeger(
     pixel_impedance = np.zeros((n_frames, 32, 32))
     time = np.zeros((n_frames,))
     events: list[tuple[float, int, str]] = []
-    phases: list[tuple[float, int]] = []
-    medibus_data = np.zeros((len(medibus_fields), n_frames), dtype=np.float32)
+    min_indices: list[int] = []
+    max_indices: list[int] = []
+    medibus_data = np.zeros((n_frames, len(medibus_fields)), dtype=np.float32)
 
     with (
         open(path, "rb") as fo,
@@ -193,7 +194,8 @@ def read_draeger(
                 medibus_data,
                 len(medibus_fields),
                 events,
-                phases,
+                min_indices,
+                max_indices,
                 previous_marker,
             )
 
@@ -203,6 +205,9 @@ def read_draeger(
     if not np.all(np.diff(time) > 0):
         msg = "The time axis is not strictly monotonically increasing."
         raise ValueError(msg)
+
+    signals: dict[str, Signal] = {}
+    eventdata: dict[str, EventData] = {}
 
     sample_frequency = _estimate_sample_frequency(time, sample_frequency)
 
@@ -216,11 +221,10 @@ def read_draeger(
         channel="pixel_impedance",
         source=VENDOR,
     )
-    signals = _convert_medibus_data(
-        medibus_data, medibus_fields, time, sample_frequency
-    )
+
+    global_impedance = np.nansum(pixel_impedance, axis=(1, 2))
     signals["global_impedance_(raw)"] = Signal(
-        values=np.nansum(pixel_impedance, axis=(1, 2)),
+        values=global_impedance,
         time=time,
         sample_frequency=sample_frequency,
         unit="a.u.",
@@ -231,9 +235,27 @@ def read_draeger(
         source=VENDOR,
     )
 
-    marks = {
-        "minvalues_(draeger)": _phase_events(phases, -1, "minvalue"),
-        "maxvalues_(draeger)": _phase_events(phases, 1, "maxvalue"),
+    breaths = _make_breaths(
+        time,
+        np.array(min_indices),
+        np.array(max_indices),
+        global_impedance,
+        signal=signals["global_impedance_(raw)"],
+    )
+    eventdata["breaths_(draeger)"] = IntervalData(
+        name="breaths_(draeger)",
+        modality="eit",
+        intervals=list(breaths),
+        category="breaths",
+        metadata={
+            "description": "Breaths (Dräger)",
+            "default_partial_inclusion": False,
+        },
+    )
+
+    eventdata |= {
+        "minvalues_(draeger)": _phase_events(time[min_indices], "Minimum", "minvalue"),
+        "maxvalues_(draeger)": _phase_events(time[max_indices], "Maximum", "maxvalue"),
         "events_(draeger)": EventData(
             name="events_(draeger)",
             modality="eit",
@@ -247,30 +269,35 @@ def read_draeger(
         ),
     }
 
+    medibus_signals, medibus_events, medibus_intervals = _convert_medibus_data(
+        medibus_data, medibus_fields, time, sample_frequency, breaths
+    )
+    signals |= medibus_signals
+    eventdata |= medibus_events
+
     return EITFileData(
         vendor=VENDOR,
         paths=(path,),
         sample_frequency=sample_frequency,
         pixel_impedance=pixel_signal,
         signals=signals,
-        events=marks,
+        events=eventdata,
+        intervals=medibus_intervals,
     )
 
 
 def _phase_events(
-    phases: list[tuple[float, int]], flag: int, category: str
+    phase_times: list[float], kind: Literal["Minimum", "Maximum"], category: str
 ) -> EventData:
     """Return the times of one min/max flag value as ``EventData``."""
 
-    kind = "Minimum" if flag == -1 else "Maximum"
     label = f"{category}s_(draeger)"
     return EventData(
         name=label,
         modality="eit",
         events=[
             Event(name=category, modality="eit", time=float(phase_time))
-            for phase_time, phase_flag in phases
-            if phase_flag == flag
+            for phase_time in phase_times
         ],
         category=category,
         metadata={"description": f"{kind} values detected by Draeger device."},
@@ -354,50 +381,6 @@ def _estimate_sample_frequency(
     return float(sample_frequency)
 
 
-def _convert_medibus_data(
-    medibus_data: NDArray,
-    medibus_fields: list[_MedibusField],
-    time: NDArray,
-    sample_frequency: float,
-) -> dict[str, Signal]:
-    """Turn the Medibus waveforms into ``Signal``s.
-
-    Values below ``NAN_VALUE_INDICATOR`` become NaN, in ``medibus_data``
-    itself. Only the fields marked ``continuous`` are kept.
-
-    Args:
-        medibus_data (NDArray): One row of float32 values per Medibus field.
-        medibus_fields (list[_MedibusField]): Name, unit and kind of each row.
-        time (NDArray): The frame times in seconds.
-        sample_frequency (float): The sample frequency in Hz.
-
-    Returns:
-        dict[str, Signal]: One ``Signal`` per waveform, by field name.
-    """
-    signals: dict[str, Signal] = {}
-
-    for field_info, data in zip(medibus_fields, medibus_data, strict=True):
-        data[data < NAN_VALUE_INDICATOR] = np.nan
-        if field_info.continuous:
-            signals[field_info.signal_name] = Signal(
-                values=data,
-                time=time,
-                sample_frequency=sample_frequency,
-                unit=field_info.unit,
-                name=field_info.signal_name,
-                metadata={
-                    "description": (
-                        f"Continuous {field_info.signal_name} data loaded from file"
-                    )
-                },
-                modality="ventilator",
-                category=field_info.signal_name,
-                source=VENDOR,
-            )
-
-    return signals
-
-
 def _read_frame(
     reader: BinReader,
     index: int,
@@ -406,7 +389,8 @@ def _read_frame(
     medibus_data: NDArray,
     n_medibus_fields: int,
     events: list[tuple[float, int, str]],
-    phases: list[tuple[float, int]],
+    min_indices: list[int],
+    max_indices: list[int],
     previous_marker: int | None,
 ) -> int:
     """Read one frame and store its data at ``index``.
@@ -450,7 +434,7 @@ def _read_frame(
 
     time[index] = frame_time
     pixel_impedance[index, :, :] = frame_pixel_impedance
-    medibus_data[:, index] = frame_medibus_data
+    medibus_data[index, :] = frame_medibus_data
 
     # The event marker number stays the same until the next event. A higher
     # number than in the frame before starts a new event.
@@ -464,155 +448,10 @@ def _read_frame(
             RuntimeWarning,
             stacklevel=2,
         )
-    if min_max_flag in (1, -1):
-        phases.append((frame_time, min_max_flag))
+
+    if min_max_flag == 1:
+        max_indices.append(index)
+    elif min_max_flag == -1:
+        min_indices.append(index)
 
     return event_marker
-
-
-class _MedibusField(NamedTuple):
-    """Name, unit and kind of one Medibus value.
-
-    ``continuous`` is True for a waveform (a new value in each frame) and
-    False for a setting or a value per breath.
-    """
-
-    signal_name: str
-    unit: str
-    continuous: bool
-
-
-_bin_file_formats: dict[str, dict[str, Any]] = {
-    "original": {
-        "frame_size": 4358,
-        "medibus_fields": [
-            _MedibusField("airway pressure", "mbar", True),
-            _MedibusField("flow", "L/min", True),
-            _MedibusField("volume", "mL", True),
-            _MedibusField("CO2 (%)", "%", True),
-            _MedibusField("CO2 (kPa)", "kPa", True),
-            _MedibusField("CO2 (mmHg)", "mmHg", True),
-            _MedibusField("dynamic compliance", "mL/mbar", False),
-            _MedibusField("resistance", "mbar/L/s", False),
-            _MedibusField("r^2", "", False),
-            _MedibusField("spontaneous inspiratory time", "s", False),
-            _MedibusField("minimal pressure", "mbar", False),
-            _MedibusField("P0.1", "mbar", False),
-            _MedibusField("mean pressure", "mbar", False),
-            _MedibusField("plateau pressure", "mbar", False),
-            _MedibusField("PEEP", "mbar", False),
-            _MedibusField("intrinsic PEEP", "mbar", False),
-            _MedibusField("mandatory respiratory rate", "/min", False),
-            _MedibusField("mandatory minute volume", "L/min", False),
-            _MedibusField("peak inspiratory pressure", "mbar", False),
-            _MedibusField("mandatory tidal volume", "L", False),
-            _MedibusField("spontaneous tidal volume", "L", False),
-            _MedibusField("trapped volume", "mL", False),
-            _MedibusField("mandatory expiratory tidal volume", "mL", False),
-            _MedibusField("spontaneous expiratory tidal volume", "mL", False),
-            _MedibusField("mandatory inspiratory tidal volume", "mL", False),
-            _MedibusField("tidal volume", "mL", False),
-            _MedibusField("spontaneous inspiratory tidal volume", "mL", False),
-            _MedibusField("negative inspiratory force", "mbar", False),
-            _MedibusField("leak minute volume", "L/min", False),
-            _MedibusField("leak percentage", "%", False),
-            _MedibusField("spontaneous respiratory rate", "/min", False),
-            _MedibusField("percentage of spontaneous minute volume", "%", False),
-            _MedibusField("spontaneous minute volume", "L/min", False),
-            _MedibusField("minute volume", "L/min", False),
-            _MedibusField("airway temperature", "degrees C", False),
-            _MedibusField("rapid shallow breating index", "1/min/L", False),
-            _MedibusField("respiratory rate", "/min", False),
-            _MedibusField("inspiratory:expiratory ratio", "", False),
-            _MedibusField("CO2 flow", "mL/min", False),
-            _MedibusField("dead space volume", "mL", False),
-            _MedibusField(
-                "percentage dead space of expiratory tidal volume", "%", False
-            ),
-            _MedibusField("end-tidal CO2", "%", False),
-            _MedibusField("end-tidal CO2", "kPa", False),
-            _MedibusField("end-tidal CO2", "mmHg", False),
-            _MedibusField("fraction inspired O2", "%", False),
-            _MedibusField("spontaneous inspiratory:expiratory ratio", "", False),
-            _MedibusField("elastance", "mbar/L", False),
-            _MedibusField("time constant", "s", False),
-            _MedibusField(
-                "ratio between upper 20% pressure range and total dynamic compliance",
-                "",
-                False,
-            ),
-            _MedibusField("end-inspiratory pressure", "mbar", False),
-            _MedibusField("expiratory tidal volume", "mL", False),
-            _MedibusField("time at low pressure", "s", False),
-        ],
-    },
-    "pressure_pod": {
-        "frame_size": 4382,
-        "medibus_fields": [
-            _MedibusField("airway pressure", "mbar", True),
-            _MedibusField("flow", "L/min", True),
-            _MedibusField("volume", "mL", True),
-            _MedibusField("CO2 (%)", "%", True),
-            _MedibusField("CO2 (kPa)", "kPa", True),
-            _MedibusField("CO2 (mmHg)", "mmHg", True),
-            _MedibusField("dynamic compliance", "mL/mbar", False),
-            _MedibusField("resistance", "mbar/L/s", False),
-            _MedibusField("r^2", "", False),
-            _MedibusField("spontaneous inspiratory time", "s", False),
-            _MedibusField("minimal pressure", "mbar", False),
-            _MedibusField("P0.1", "mbar", False),
-            _MedibusField("mean pressure", "mbar", False),
-            _MedibusField("plateau pressure", "mbar", False),
-            _MedibusField("PEEP", "mbar", False),
-            _MedibusField("intrinsic PEEP", "mbar", False),
-            _MedibusField("mandatory respiratory rate", "/min", False),
-            _MedibusField("mandatory minute volume", "L/min", False),
-            _MedibusField("peak inspiratory pressure", "mbar", False),
-            _MedibusField("mandatory tidal volume", "L", False),
-            _MedibusField("spontaneous tidal volume", "L", False),
-            _MedibusField("trapped volume", "mL", False),
-            _MedibusField("mandatory expiratory tidal volume", "mL", False),
-            _MedibusField("spontaneous expiratory tidal volume", "mL", False),
-            _MedibusField("mandatory inspiratory tidal volume", "mL", False),
-            _MedibusField("tidal volume", "mL", False),
-            _MedibusField("spontaneous inspiratory tidal volume", "mL", False),
-            _MedibusField("negative inspiratory force", "mbar", False),
-            _MedibusField("leak minute volume", "L/min", False),
-            _MedibusField("leak percentage", "%", False),
-            _MedibusField("spontaneous respiratory rate", "/min", False),
-            _MedibusField("percentage of spontaneous minute volume", "%", False),
-            _MedibusField("spontaneous minute volume", "L/min", False),
-            _MedibusField("minute volume", "L/min", False),
-            _MedibusField("airway temperature", "degrees C", False),
-            _MedibusField("rapid shallow breating index", "1/min/L", False),
-            _MedibusField("respiratory rate", "/min", False),
-            _MedibusField("inspiratory:expiratory ratio", "", False),
-            _MedibusField("CO2 flow", "mL/min", False),
-            _MedibusField("dead space volume", "mL", False),
-            _MedibusField(
-                "percentage dead space of expiratory tidal volume", "%", False
-            ),
-            _MedibusField("end-tidal CO2", "%", False),
-            _MedibusField("end-tidal CO2", "kPa", False),
-            _MedibusField("end-tidal CO2", "mmHg", False),
-            _MedibusField("fraction inspired O2", "%", False),
-            _MedibusField("spontaneous inspiratory:expiratory ratio", "", False),
-            _MedibusField("elastance", "mbar/L", False),
-            _MedibusField("time constant", "s", False),
-            _MedibusField(
-                "ratio between upper 20% pressure range and total dynamic compliance",
-                "",
-                False,
-            ),
-            _MedibusField("end-inspiratory pressure", "mbar", False),
-            _MedibusField("expiratory tidal volume", "mL", False),
-            _MedibusField("high pressure", "mbar", False),
-            _MedibusField("low pressure", "mbar", False),
-            _MedibusField("time at low pressure", "s", False),
-            _MedibusField("airway pressure (pod)", "mbar", True),
-            _MedibusField("esophageal pressure (pod)", "mbar", True),
-            _MedibusField("transpulmonary pressure (pod)", "mbar", True),
-            _MedibusField("gastric pressure/auxiliary pressure (pod)", "mbar", True),
-        ],
-    },
-}
