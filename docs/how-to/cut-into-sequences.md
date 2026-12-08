@@ -118,7 +118,7 @@ The joined session holds:
 | Other parameter results (for example the respiratory rate), quality flags, linked breaths and pixel masks | one item for each window |
 | Signals | one signal with a gap in the time axis, for plots only |
 
-Each joined item has its window number (1 for the first window) in `metadata["window"]`, and a joined result has the number of values of each window in `metadata["window_lengths"]`. A mean or median of the joined values uses all breaths of all windows. `joined.parameters["windows"]` holds the start time, the end time and the parameters of each window.
+Each joined item has its window number (1 for the first window) in `metadata["window"]`, and a joined result has the number of values of each window in `metadata["window_lengths"]`. A mean or median of the joined values uses all breaths of all windows. `joined.parameters["windows"]` holds the start time, the end time and the parameters of each window. `joined.processing_history` and `joined.provenance` hold the entries of each window, with the window number in their `parameters`. A window without values per breath gets NaN (or None) values, so the joined values keep one value per breath.
 
 The breaths at the edges of each window follow the `partial` rule of a slice (see {doc}`../concepts/slicing`). Make each window long enough for the processing:
 
@@ -149,7 +149,7 @@ steps:
 
 The sequence holds the start times, so the workflow needs no synchronization step. A workflow runs one sequence; run it once for each name to analyse all of them. Load the EIT or EMG file before the ventilator data that comes from that file.
 
-For a sequence with several windows, the workflow runs the steps once for each window, from the first step that gets the sequence. Then it joins the outputs of the windows as `join_window_values` does: breaths, values per breath and tables (a `window` column) are joined, signals get a gap in the time axis, and any other output becomes a list with one item for each window. The session of the workflow gets the joined results, and `result.window_sessions` holds the session of each window. Each step record has its window number in `window`. The workflow gives a `ShortDataWarning` for a window shorter than the longest window setting of the steps (a setting whose name ends with `window_seconds`, or the 15 s of the wavelet ECG removal).
+For a sequence with several windows, the workflow runs the steps once for each window, from the first step that gets the sequence. Then it joins the outputs of the windows as `join_window_values` does: breaths, values per breath and tables (a `window` column) are joined, signals get a gap in the time axis, and any other output becomes a list with one item for each window. The session of the workflow gets the joined results and the processing history of each window, and `result.window_sessions` holds the session of each window. Each step record has its window number in `window`. The export steps (`export.*`) run once, after the join, so they write the joined results. Their inputs are the joined outputs, so an export of one number, such as `export.scalar_file`, gets a list with one value for each window and stops with an error. If you cancel the run, the outputs of the windows that finished are joined, and the export steps do not run. The workflow gives a `ShortDataWarning` for a window shorter than the longest window setting of the steps (a setting whose name ends with `window_seconds`, or the 15 s of the wavelet ECG removal).
 
 ## Limits
 

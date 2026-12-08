@@ -203,6 +203,59 @@ class TestJoinWindowSessions:
         assert joined is session
         assert set(session.events) == {"markers", "eit_breaths"}
 
+    def test_into_replaces_events_of_the_same_name(self):
+        session = M3Session()
+        session.events["eit_breaths"] = _breaths([100.0])
+
+        join_window_sessions(
+            [_window_session(1, [0.0]), _window_session(2, [30.0])], into=session
+        )
+
+        assert [item.start_time for item in session.events["eit_breaths"]] == [
+            0.0,
+            30.0,
+        ]
+
+    def test_a_window_without_values_gets_nan_values(self):
+        first, second = _window_session(1, [0.0, 4.0]), _window_session(2, [30.0])
+        (tiv,) = first.interval_data.for_name("tiv")
+        tiv.values = None
+
+        joined = join_window_sessions([first, second])
+
+        (joined_tiv,) = joined.interval_data.for_name("tiv")
+        assert len(joined_tiv.intervals) == 3
+        np.testing.assert_array_equal(joined_tiv.values, [np.nan, np.nan, 2.0])
+
+    def test_a_window_without_values_gets_none_in_a_list(self):
+        first, second = _window_session(1, [0.0, 4.0]), _window_session(2, [30.0])
+        (tiv,) = first.interval_data.for_name("tiv")
+        tiv.values = None
+        (other,) = second.interval_data.for_name("tiv")
+        other.values = ["high"]
+
+        joined = join_window_sessions([first, second])
+
+        (joined_tiv,) = joined.interval_data.for_name("tiv")
+        assert joined_tiv.values == [None, None, "high"]
+
+    def test_the_history_of_each_window_is_added(self):
+        sessions = [_window_session(1, [0.0]), _window_session(2, [30.0])]
+        for session in sessions:
+            session.processing_history.record("eit.detect_breaths")
+            session._record("detect_eit_breaths", "eit", parameters={"n": 1})
+
+        joined = join_window_sessions(sessions)
+
+        assert [
+            (step.name, step.parameters["window"]) for step in joined.processing_history
+        ] == [("eit.detect_breaths", 1), ("eit.detect_breaths", 2)]
+        assert [(item.action, item.parameters) for item in joined.provenance[:-1]] == [
+            ("detect_eit_breaths", {"n": 1, "window": 1}),
+            ("detect_eit_breaths", {"n": 1, "window": 2}),
+        ]
+        assert sessions[0].provenance[0].parameters == {"n": 1}
+
     def test_window_numbers_come_from_the_cut(self):
         sessions = [M3Session(), _window_session(2, [30.0])]
 

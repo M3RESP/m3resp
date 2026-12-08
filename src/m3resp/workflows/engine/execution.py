@@ -19,6 +19,7 @@ from m3resp.core.exceptions import (
 )
 from m3resp.core.session import M3Session
 from m3resp.data.categories import category_path, is_category
+from m3resp.data.processing import ProcessingHistory
 from m3resp.emg.processing.ecg import WAVELET_NOISE_WINDOW_SECONDS
 from m3resp.synchronization.sequences import RecordingSequence
 from m3resp.synchronization.window_join import (
@@ -372,20 +373,33 @@ def _run_windows(
     Each window starts from a copy of the session and of the context as they
     are before the first step that gets the sequence; that step and every
     step after it get a sequence with the one window. Then each output is
-    joined over the windows (`join_window_values`), and the results of the
-    window sessions are added to the session of the workflow
-    (`join_window_sessions`). The step records hold the window number.
+    joined over the windows (`join_window_values`), and the results, the
+    processing history and the provenance of the window sessions are added
+    to the session of the workflow (`join_window_sessions`). The step
+    records hold the window number.
+
+    The export steps (category ``"export"``) run once, after the join, in
+    their order in the workflow, so they write the joined values and the
+    joined session.
+
+    When the run is cancelled, the outputs of the windows that finished are
+    joined, and the export steps do not run. The steps that ran in a window
+    that did not finish keep their step records, but their outputs are left
+    out.
 
     Returns:
         tuple[WorkflowStatus, tuple[M3Session, ...]]: ``"succeeded"`` or
-            ``"cancelled"``, and the session of each window.
+            ``"cancelled"``, and the session of each window that finished.
     """
 
-    _warn_short_windows(steps, sequence)
+    window_steps = [item for item in steps if not _is_export_step(item)]
+    export_steps = [item for item in steps if _is_export_step(item)]
+    _warn_short_windows(window_steps, sequence)
     before_values = dict(ctx.values)
     before_counts = _result_counts(ctx.session)
     before_events = copy.deepcopy(ctx.session.events)
     contexts: list[WorkflowContext] = []
+    status: WorkflowStatus = "succeeded"
     for number, window in enumerate(sequence.windows, start=1):
         part = dataclasses.replace(sequence, windows=(window,))
         session = _session_copy(ctx.session)
@@ -404,11 +418,56 @@ def _run_windows(
         window_ctx = WorkflowContext(
             session=session, inputs=ctx.inputs, values=values, root=ctx.root
         )
-        for compiled_step in steps:
+        for compiled_step in window_steps:
             if run.cancelled():
-                return "cancelled", tuple(item.session for item in contexts)
+                status = "cancelled"
+                break
             _execute_step(compiled_step, window_ctx, run, window=number)
+        if status == "cancelled":
+            break
         contexts.append(window_ctx)
+
+    if contexts:
+        _join_windows(
+            contexts, ctx, sequence, before_values, before_counts, before_events
+        )
+    sessions = tuple(window_ctx.session for window_ctx in contexts)
+    if status == "cancelled":
+        return status, sessions
+    for compiled_step in export_steps:
+        if run.cancelled():
+            return "cancelled", sessions
+        _execute_step(compiled_step, ctx, run)
+    return status, sessions
+
+
+def _is_export_step(compiled_step: CompiledStep) -> bool:
+    """Return whether the step writes files (registered with category ``"export"``)."""
+
+    return get_step(compiled_step.operation_id).category == "export"
+
+
+def _join_windows(
+    contexts: Sequence[WorkflowContext],
+    ctx: WorkflowContext,
+    sequence: RecordingSequence,
+    before_values: dict[str, Any],
+    before_counts: dict[str, int],
+    before_events: dict[str, Any],
+) -> None:
+    """Join the outputs of the finished windows into the workflow context and session.
+
+    Args:
+        contexts (Sequence[WorkflowContext]): The context of each finished
+            window, in window order.
+        ctx (WorkflowContext): The context of the workflow.
+        sequence (RecordingSequence): The sequence with several windows.
+        before_values (dict[str, Any]): The context values before the windows ran.
+        before_counts (dict[str, int]): `_result_counts` of the workflow
+            session before the windows ran.
+        before_events (dict[str, Any]): A copy of the events of the workflow
+            session before the windows ran.
+    """
 
     numbers = list(range(1, len(contexts) + 1))
     keys: list[str] = []
@@ -433,12 +492,13 @@ def _run_windows(
                 [value for _, value in present], [number for number, _ in present]
             ),
         )
-    sessions = tuple(window_ctx.session for window_ctx in contexts)
     join_window_sessions(
-        [_new_results(session, before_counts, before_events) for session in sessions],
+        [
+            _new_results(window_ctx.session, before_counts, before_events)
+            for window_ctx in contexts
+        ],
         into=ctx.session,
     )
-    return "succeeded", sessions
 
 
 def _warn_short_windows(
@@ -509,6 +569,8 @@ def _result_counts(session: M3Session) -> dict[str, int]:
 
     counts = {name: len(getattr(session, name).items) for name in _RESULT_COLLECTIONS}
     counts["linked_breaths"] = len(session.linked_breaths)
+    counts["processing_history"] = len(session.processing_history)
+    counts["provenance"] = len(session.provenance)
     return counts
 
 
@@ -518,8 +580,8 @@ def _new_results(
     """Return a shallow copy of a window session with only the results of the window run.
 
     The window session started as a copy of the workflow session, so it also
-    holds the results from before the window runs; these stay in the workflow
-    session once.
+    holds the results, processing history and provenance from before the
+    window runs; these stay in the workflow session once.
     """
 
     view = copy.copy(session)
@@ -527,6 +589,10 @@ def _new_results(
         collection = getattr(session, name)
         setattr(view, name, type(collection)(items=collection.items[counts[name] :]))
     view.linked_breaths = session.linked_breaths[counts["linked_breaths"] :]
+    view.processing_history = ProcessingHistory(
+        steps=session.processing_history.steps[counts["processing_history"] :]
+    )
+    view.provenance = session.provenance[counts["provenance"] :]
     view.events = {
         name: value
         for name, value in session.events.items()

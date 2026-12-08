@@ -206,6 +206,12 @@ class TestRecordingSequence:
         assert sequence.start_times == START_TIMES
         assert sequence.sync_methods == dict.fromkeys(START_TIMES, "manual")
 
+    def test_a_sequence_can_be_a_dictionary_key(self):
+        one, same = _sequence(), _sequence()
+
+        assert {one: "PEEP 10"}[same] == "PEEP 10"
+        assert len({one, same, _sequence(name="PEEP 12")}) == 2
+
     def test_start_times_of_one_recording(self):
         sequence = RecordingSequence(
             name="s",
@@ -306,6 +312,19 @@ class TestCutSequence:
             cut.ventilator.data["array"], by_hand.ventilator.data["array"]
         )
         assert cut.clock.start_times == by_hand.clock.start_times
+
+    def test_a_sequence_without_start_times_keeps_those_of_the_session(self):
+        session = _session()
+        bare = RecordingSequence(
+            name="PEEP 10", windows=((10.0, 20.0),), modalities=("eit", "emg")
+        )
+
+        cut = session.cut_sequence(bare)
+
+        assert cut.clock.sync_methods == dict.fromkeys(START_TIMES, "manual")
+        assert _eit_shared_times(cut)[0] == pytest.approx(10.0)
+        assert _emg_shared_first_time(cut) == pytest.approx(10.0)
+        assert cut.emg.data["array"][0, 0] == pytest.approx(12.0)
 
     def test_the_session_itself_stays_whole(self):
         session = _session()
@@ -595,6 +614,112 @@ class TestWorkflow:
         assert len(result.context.get("sequence").windows) == 2
         assert session.eit is None
         assert [item["window"] for item in session.parameters["windows"]] == [1, 2]
+
+    def _two_window_spec(self, tmp_path, extra_steps):
+        RecordingSequence(
+            name="PEEP 12",
+            windows=((10.0, 20.0), (40.0, 45.0)),
+            modalities=("eit", "emg", "ventilator"),
+            start_times=START_TIMES,
+            sync_methods=dict.fromkeys(START_TIMES, "manual"),
+        ).save(tmp_path / "peep12.yaml")
+        for name in ("study.bin", "emg.txt"):
+            (tmp_path / name).write_bytes(b"")
+        return {
+            "name": "two_windows",
+            "steps": [
+                {"uses": "sync.read_sequence", "with": {"file_path": "peep12.yaml"}},
+                {"uses": "eit.load_custom", "with": {"file_path": "study.bin"}},
+                {"uses": "emg.load", "with": {"file_path": "emg.txt"}},
+                *extra_steps,
+            ],
+        }
+
+    def test_export_steps_run_once_after_the_join(self, tmp_path):
+        from m3resp.workflows import load_spec, run_workflow
+
+        spec = self._two_window_spec(
+            tmp_path,
+            [
+                {
+                    "uses": "export.session_summary",
+                    "with": {
+                        "output_dir": "out",
+                        "event_csvs": False,
+                        "parameters_csv": False,
+                        "postprocessing": False,
+                        "structured_export": False,
+                    },
+                }
+            ],
+        )
+
+        result = run_workflow(load_spec(spec, root=tmp_path), session=_new_session())
+
+        assert [(item.operation_id, item.window) for item in result.step_records] == [
+            ("sync.read_sequence", None),
+            ("eit.load_custom", 1),
+            ("emg.load", 1),
+            ("eit.load_custom", 2),
+            ("emg.load", 2),
+            ("export.session_summary", None),
+        ]
+        assert result.context.get("output_dir") == str(tmp_path / "out")
+
+    def test_the_session_holds_the_history_of_each_window(self, tmp_path):
+        from m3resp.workflows import load_spec, run_workflow
+
+        session = _new_session()
+
+        run_workflow(
+            load_spec(self._two_window_spec(tmp_path, []), root=tmp_path),
+            session=session,
+        )
+
+        assert [
+            (step.name, step.parameters.get("window"))
+            for step in session.processing_history
+        ] == [
+            ("sync.read_sequence", None),
+            ("eit.load_custom", 1),
+            ("emg.load", 1),
+            ("eit.load_custom", 2),
+            ("emg.load", 2),
+        ]
+        provenance = [
+            (item.action, item.parameters.get("window")) for item in session.provenance
+        ]
+        assert provenance[-1] == ("join_windows", None)
+        assert ("slice_eit", 1) in provenance
+        assert ("slice_emg", 2) in provenance
+
+    def test_a_cancel_keeps_the_joined_windows_that_finished(self, tmp_path):
+        from m3resp.workflows import load_spec, run_workflow
+        from m3resp.workflows.lifecycle import CancellationToken
+
+        token = CancellationToken()
+        finished_in_window_1 = []
+
+        def cancel_after_window_1(event):
+            if event["event"] == "step_completed" and event.get("window") == 1:
+                finished_in_window_1.append(event["step_id"])
+                if len(finished_in_window_1) == 2:
+                    token.cancel()
+
+        session = _new_session()
+        result = run_workflow(
+            load_spec(self._two_window_spec(tmp_path, []), root=tmp_path),
+            session=session,
+            event_sink=cancel_after_window_1,
+            cancellation_token=token,
+        )
+
+        assert result.status == "cancelled"
+        raw_eit = result.context.get("raw_eit")
+        assert raw_eit.values.shape[0] == 200
+        assert raw_eit.metadata["windows"] == [1]
+        assert [item["window"] for item in session.parameters["windows"]] == [1]
+        assert len(result.window_sessions) == 1
 
     def test_a_window_shorter_than_a_step_window_gives_a_warning(self):
         from types import SimpleNamespace

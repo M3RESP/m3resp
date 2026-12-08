@@ -13,7 +13,9 @@ windows. The functions here join the results of these window sessions:
   breaths and pixel masks are kept once for each window;
 - signals are put one after the other with a gap in the time axis. Use them
   for plots only: a filter or a rate estimate on a joined signal treats the
-  gap as one step in the data.
+  gap as one step in the data;
+- the processing history and the provenance of each window are added in
+  window order, with the window number in the ``parameters`` of each entry.
 
 Every joined item has the number of its window (1 for the first window) in
 ``metadata["window"]``. A joined signal or array has the window numbers in
@@ -78,7 +80,8 @@ def join_window_sessions(
         into (M3Session | None): The session that gets the joined results.
             None makes a new session with the loaders and the changed default
             settings of the first window session. The joined results are
-            added to the results it already holds.
+            added to the results it already holds; joined events replace
+            the events of the same name in ``into.events``.
 
     Returns:
         M3Session: The session with the joined results. It holds no
@@ -127,6 +130,8 @@ def join_window_sessions(
             target.quality.add(flag)
         target.linked_breaths.extend(item["linked_breaths"])
         target.pixel_masks.items.extend(item["pixel_masks"])
+    for session, number in zip(sessions, numbers, strict=True):
+        _add_history(target, session, number)
 
     if not target.clock.start_times:
         target.clock.start_times.update(first.clock.start_times)
@@ -218,6 +223,25 @@ def _join_copies(values: list[Any], numbers: list[int]) -> Any:
     return [
         _labelled(value, number) for value, number in zip(values, numbers, strict=True)
     ]
+
+
+def _add_history(target: M3Session, session: M3Session, number: int) -> None:
+    """Add the processing history and provenance of one window session to ``target``.
+
+    Each copied entry has the window number in its ``parameters``. The
+    provenance entries also go to the data-model recorder of ``target``.
+    """
+
+    for step in session.processing_history:
+        entry = copy.deepcopy(step)
+        entry.parameters = {**entry.parameters, WINDOW_KEY: number}
+        target.processing_history.steps.append(entry)
+    for provenance in session.provenance:
+        entry = copy.deepcopy(provenance)
+        entry.parameters = {**entry.parameters, WINDOW_KEY: number}
+        target.provenance.append(entry)
+        if target.datamodel is not None:
+            target.datamodel.record_provenance(entry)
 
 
 def _labelled_copy(session: M3Session, number: int) -> dict[str, Any]:
@@ -396,22 +420,52 @@ def _join_timed(items: list[Any], numbers: list[int]) -> Any:
 
     first = items[0]
     members = [entry for item in items for entry in item._items()]
-    values = [item.values for item in items]
-    joined_values: Any
-    if all(value is None for value in values):
-        joined_values = None
-    elif all(isinstance(value, np.ndarray) for value in values):
-        joined_values = np.concatenate(values, axis=0)
-    else:
-        joined_values = [
-            entry for value in values for entry in ([] if value is None else value)
-        ]
     return dataclasses.replace(
         first,
         **{first._items_field: members},
-        values=joined_values,
+        values=_join_timed_values(items),
         metadata=_joined_metadata(first, numbers, [len(item) for item in items]),
     )
+
+
+def _join_timed_values(items: list[Any]) -> Any:
+    """Put the values of several ``IntervalData`` or ``EventData`` one after the other.
+
+    A window without values (``values=None``) gets one missing value for
+    each of its intervals or events: NaN when the other windows hold
+    floating-point arrays of one row shape, None otherwise. So the joined
+    result keeps one value for each interval or event.
+
+    Returns:
+        Any: None when no window has values; one array when every window
+            has an array (or NaN rows fill the missing ones); a list
+            otherwise.
+    """
+
+    values = [item.values for item in items]
+    given = [value for value in values if value is not None]
+    if not given:
+        return None
+    if all(isinstance(value, np.ndarray) for value in given):
+        if len(given) == len(values):
+            return np.concatenate(values, axis=0)
+        shapes = {value.shape[1:] for value in given}
+        if len(shapes) == 1 and all(
+            np.issubdtype(value.dtype, np.floating) for value in given
+        ):
+            row_shape = shapes.pop()
+            return np.concatenate(
+                [
+                    np.full((len(item), *row_shape), np.nan) if value is None else value
+                    for item, value in zip(items, values, strict=True)
+                ],
+                axis=0,
+            )
+    return [
+        entry
+        for item, value in zip(items, values, strict=True)
+        for entry in ([None] * len(item) if value is None else list(value))
+    ]
 
 
 def _join_parameters(

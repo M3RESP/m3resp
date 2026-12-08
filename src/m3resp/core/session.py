@@ -1284,8 +1284,9 @@ class M3Session:
         The new session holds copies of the loaded recordings of the
         modalities of the sequence, cut to the window of the sequence
         (``start <= t < end``). It takes the start times and synchronization
-        methods of the sequence, so the kept samples have the same times on
-        the shared clock as in this session. It has the loaders and the
+        methods of this session, and those that the sequence holds replace
+        them, so the kept samples have the same times on the shared clock as
+        in this session. It has the loaders and the
         changed default settings of this session, and none of its results:
         run the processing on the new session.
 
@@ -1369,8 +1370,8 @@ class M3Session:
                 else next(iter(ventilators.values()))
             )
             set_ventilator_raw(new.raw, new.ventilator)
-        new.clock.start_times = dict(sequence.start_times)
-        new.clock.sync_methods = dict(sequence.sync_methods)
+        new.clock.start_times = {**self.clock.start_times, **sequence.start_times}
+        new.clock.sync_methods = {**self.clock.sync_methods, **sequence.sync_methods}
 
         window: dict[str, Any] = {
             "start_time": start,
