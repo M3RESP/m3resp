@@ -24,7 +24,7 @@ function wireLoadFileButton(card, mod){
       pill.textContent = 'Loaded';
       pill.classList.remove('busy'); pill.classList.add('ok');
       if(meta) meta.textContent = `${file.name} · ${sizeMb} MB · browsed just now`;
-      showEdgeNote(btn, `Selected "${file.name}" — this mockup shows the file picker, not a real parse. Add a backend endpoint to actually load it into the session.`);
+      showEdgeNote(btn, `Selected "${file.name}". This mockup shows the file picker, not a real parse. Add a backend endpoint to actually load it into the session.`);
     }, 600);
   });
 }
@@ -36,6 +36,8 @@ function refreshModCount(){
   const rows = document.querySelectorAll('#modList .mod-list-row');
   const loaded = document.querySelectorAll('#modList .mod-list-row:not(.unloaded)').length;
   document.getElementById('modCount').textContent = `${loaded} of ${rows.length}`;
+  const names = [...document.querySelectorAll('#modList .mod-list-row:not(.unloaded) .nm')].map(el=> el.textContent);
+  document.getElementById('recLoadedData').textContent = names.length ? names.join(' · ') : 'none';
 }
 
 // a removed built-in modality keeps its row, with a button to load it again
@@ -66,6 +68,14 @@ function setBuiltinLoaded(mod, loaded){
 }
 
 document.getElementById('modList').addEventListener('click', e=>{
+  // "Files · Merge · Review" under a modality: open that part of its card
+  const link = e.target.closest('.mod-part-links button');
+  if(link){
+    const row = link.closest('.mod-list-row');
+    showSection(row.dataset.target);
+    goToModPart(row.dataset.target, link.dataset.part);
+    return;
+  }
   const btn = e.target.closest('button[data-action]');
   if(!btn){
     const row = e.target.closest('.mod-list-row');
@@ -155,7 +165,7 @@ function addCustomModality(id, name, vendor){
           </div>
         </div>
         <div class="aux-panel">
-          <div class="card-head" style="padding:0 0 8px;border:none;"><h3 style="font-size:11.5px;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">Channel setup<span class="help-tip" tabindex="0" data-icon="help" aria-label="Help: channel setup"><span class="help-pop end" role="tooltip"><span class="hp-p">No step in the registry reads this modality yet. Add a <code>StepDefinition</code> for it to use it in <b>2 · Design</b>.</span></span></span></h3><span class="hint">unregistered step</span></div>
+          <div class="card-head" style="padding:0 0 8px;border:none;"><h3 style="font-size:var(--fs-xs);color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">Channel setup<span class="help-tip" tabindex="0" data-icon="help" aria-label="Help: channel setup"><span class="help-pop end" role="tooltip"><span class="hp-p">No step in the registry reads this modality yet. Add a <code>StepDefinition</code> for it to use it in <b>2 · Design</b>.</span></span></span></h3><span class="hint">unregistered step</span></div>
           <div class="field-grid">
             <div class="field"><label>Channels</label><input type="text" placeholder="e.g. 1"></div>
             <div class="field"><label>Sample rate</label><input type="text" placeholder="e.g. 100 Hz"></div>
@@ -206,6 +216,7 @@ const prepCrumb = document.getElementById('prepCrumb');
 const prepBackBtn = document.getElementById('prepBackBtn');
 const prepNextBtn = document.getElementById('prepNextBtn');
 const prepNextHint = document.getElementById('prepNextHint');
+const prepPagerPos = document.getElementById('prepPagerPos');
 let currentSectionId = null;
 
 // the sections in step order: the loaded modalities, then steps 2 and 3
@@ -236,7 +247,8 @@ function showSection(id){
     + `<span class="crumb-pos">${i+1} of ${order.length}</span>`;
   prepBackBtn.disabled = i===0;
   const next = order[i+1];
-  prepNextBtn.textContent = next ? 'Next' : 'Continue to 2 · Design';
+  prepNextBtn.querySelector('.pager-label').textContent = next ? 'Next' : 'Continue to 2 · Design';
+  prepPagerPos.textContent = `Step ${i+1} of ${order.length} · ${l.sub || l.step}`;
   prepNextHint.textContent = next ? 'Next: '+sectionText(next) : 'Saved sequences show on 2 · Design under Available data.';
   prepMainEl.scrollTop = 0;
 }
@@ -244,6 +256,14 @@ function showSection(id){
 function showPrepSection(card){ if(card) showSection(card.id); }
 
 stepsEl.addEventListener('click', e=>{
+  // "Recordings · Windows · Save" under 3 Working window: open that part
+  const link = e.target.closest('.step-part-links button');
+  if(link){
+    const target = link.parentElement.dataset.target;
+    showSection(target);
+    goToModPart(target, link.dataset.part);
+    return;
+  }
   const item = e.target.closest('.step-item');
   if(!item) return;
   showSection(item.dataset.section==='signals' ? sectionOrder()[0] : item.dataset.section);

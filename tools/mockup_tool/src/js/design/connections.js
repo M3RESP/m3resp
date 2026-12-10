@@ -146,7 +146,7 @@ function clearBoard(){
   GROUPS.length = 0;
   ANNOTATIONS.length = 0;
   resetCanvasState();
-  showEdgeNote(document.getElementById('clearBoardBtn'), 'Canvas cleared. Add steps from the palette, or open an example with Examples….');
+  showEdgeNote(document.getElementById('clearBoardBtn'), 'Canvas cleared. Add steps from the palette, or open an example with New or open….');
 }
 function resetToDefaultWorkflow(){
   NODES.length = 0;
@@ -187,18 +187,81 @@ wireSidePanelCollapse('inspector', 'inspectorCollapseBtn', 'l', 'r');
 function renderInspectorEmpty(){
   delete insp.dataset.selected;
   insp.innerHTML = `
-    <div class="insp-head"><h3>Inspector</h3><p>Select a node on the canvas to view its parameters, ports, and description — generated entirely from the step registry (<code>StepParameter</code> / <code>StepArtifact</code>), no per-operation UI code.</p></div>
+    <div class="insp-head"><h3>Inspector</h3><p>Click a step on the canvas to see what it does, its settings, and the data it gets and gives.</p></div>
   `;
 }
+// ---- links in the Inspector ----
+// Each input of the selected step has a list of the outputs (of other steps)
+// with a fitting data type. A choice links that output to the input; "none"
+// removes the link. The lists work with the keyboard, as the dots do with the
+// mouse. The 'session' input stays text: the shared session data links follow
+// from what the steps read and write.
+const LINK_SEP = '|';
+function inputLinkValue(n, name){
+  const e = EDGES.find(x=> !x.session && x.dst===n.id && x.key===name);
+  return e ? e.src+LINK_SEP+(e.srcKey||e.key) : '';
+}
+function inputLinkOptionsHtml(n, name, type){
+  const cur = inputLinkValue(n, name);
+  const opts = [];
+  NODES.forEach(src=>{
+    if(src.id===n.id) return;
+    src.outs.forEach(([out, t])=>{
+      if(t===type || t==='any' || type==='any') opts.push({value:src.id+LINK_SEP+out, label:`${src.id} · ${out}`});
+    });
+  });
+  if(cur && !opts.some(o=>o.value===cur)) opts.unshift({value:cur, label:cur.split(LINK_SEP).join(' · ')});
+  return `<option value="">none</option>` + opts.map(o=>
+    `<option value="${escHtml(o.value)}"${o.value===cur?' selected':''}>${escHtml(o.label)}</option>`).join('');
+}
+function inputLinkHtml(n, name, type){
+  if(name==='session' || n.isGroup){
+    return `<div class="port-line"><span>${name}</span><span class="type-chip">${type}</span></div>`;
+  }
+  const fid = 'insp-link-'+name;
+  return `<div class="port-link">
+    <label class="port-line" for="${escHtml(fid)}"><span>${escHtml(name)}</span><span class="type-chip">${escHtml(type)}</span></label>
+    <select id="${escHtml(fid)}" data-in="${escHtml(name)}" title="The output that gives ${escHtml(name)} its data">${inputLinkOptionsHtml(n, name, type)}</select>
+  </div>`;
+}
+// after any change of the links or the steps, the lists show the links as they are
+function refreshInspectorLinks(){
+  // also runs on the first drawing of the links, before `insp` below is set
+  const box = document.getElementById('inspectorBody');
+  const n = box.dataset.selected && nodeById(box.dataset.selected);
+  if(!n) return;
+  box.querySelectorAll('.port-link select[data-in]').forEach(sel=>{
+    const port = n.ins.find(p=>p[0]===sel.dataset.in);
+    if(port) sel.innerHTML = inputLinkOptionsHtml(n, port[0], port[1]);
+  });
+}
+function wireInputLinks(id){
+  insp.querySelectorAll('.port-link select[data-in]').forEach(sel=> sel.addEventListener('change', ()=>{
+    const name = sel.dataset.in;
+    if(sel.value){
+      const [src, port] = sel.value.split(LINK_SEP);
+      connectPorts(src, 'out', port, id, name);
+      return;
+    }
+    for(let i=EDGES.length-1;i>=0;i--){
+      const e = EDGES[i];
+      if(!e.session && e.dst===id && e.key===name) EDGES.splice(i,1);
+    }
+    drawEdges();
+    markStale(id);
+  }));
+}
+
 function selectNode(id){
   insp.dataset.selected = id;
   document.querySelectorAll('.node').forEach(el=>el.classList.toggle('selected', el.dataset.id===id));
   const n = nodeById(id);
-  let portsHtml = '<div class="insp-section-title">Inputs</div>';
-  n.ins.forEach(([name,type])=> portsHtml += `<div class="port-line"><span>${name}</span><span class="type-chip">${type}</span></div>`);
+  let portsHtml = '<div class="insp-section-title">Inputs and the data they get</div>';
+  n.ins.forEach(([name,type])=> portsHtml += inputLinkHtml(n, name, type));
   if(n.ins.length===0) portsHtml += `<div class="port-line" style="color:var(--text-faint);">none</div>`;
   portsHtml += '<div class="insp-section-title">Outputs</div>';
   n.outs.forEach(([name,type])=> portsHtml += `<div class="port-line"><span>${name}</span><span class="type-chip">${type}</span></div>`);
+  if(n.outs.length===0) portsHtml += `<div class="port-line" style="color:var(--text-faint);">none</div>`;
   // the parts of the shared session data (M3Session) the step reads and writes
   const shared = n.isGroup ? {reads:[], writes:[]} : sharedData(n.op);
   if(shared.reads.length || shared.writes.length){
@@ -212,7 +275,7 @@ function selectNode(id){
       <span class="op">${n.op}</span>
       <h3>${n.id}</h3>
       <p>${escHtml(nodeSummary(n))}</p>
-      ${n.isGroup ? '' : '<button class="insp-open-btn" type="button" title="Settings and a preview of the output (or double-click the step)">Open window ↗</button>'}
+      ${n.isGroup ? '' : '<button class="insp-open-btn" type="button" title="Settings and a preview of the output (or double-click the step)">Open window ' + prepIcon('external', 12) + '</button>'}
     </div>
     <div class="insp-scroll">
       <div class="insp-section-title">Parameters</div>
@@ -222,6 +285,7 @@ function selectNode(id){
   `;
   const openBtn = insp.querySelector('.insp-open-btn');
   if(openBtn) openBtn.addEventListener('click', ()=> openNodeWindow(id));
+  wireInputLinks(id);
 }
 renderInspectorEmpty();
 selectNode('emg_ecg_gating');

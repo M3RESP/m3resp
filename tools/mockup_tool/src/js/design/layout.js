@@ -135,6 +135,7 @@ function animateLayout(change, onDone){
   const to = snapshotLayout();
   const moved = from.nodes.some(([n, x, y], i)=> to.nodes[i] && (to.nodes[i][1]!==x || to.nodes[i][2]!==y));
   if(!moved){ updateCanvasSize(); if(onDone) onDone(); return; }
+  if(reduceMotion.matches){ applyLayoutDom(); updateCanvasSize(); if(onDone) onDone(); return; }
   const start = performance.now();
   const ease = t=> 1-Math.pow(1-t, 3);
   function frame(now){

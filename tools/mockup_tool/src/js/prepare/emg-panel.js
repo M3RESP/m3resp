@@ -16,12 +16,12 @@ function emgRand(i){ const s=Math.sin(i*12.9898)*43758.5453; return s-Math.floor
 //   sharp - higher = the muscle only fires near the top of each breath
 //   expir - true for muscles active during breathing out (abdominal)
 const EMG_MUSCLES = {
-  di:   {short:'EMGdi',   long:'diaphragm',          amp:0.62, ecg:1.00, lag: 0.00, sharp:1.6, color:'#d4825a'},
-  para: {short:'EMGpara', long:'parasternal',        amp:0.45, ecg:1.60, lag:-0.12, sharp:1.8, color:'#a85f4d'},
-  scm:  {short:'EMGscm',  long:'sternocleidomastoid',amp:0.30, ecg:0.35, lag: 0.10, sharp:3.2, color:'#c99a3e'},
-  scal: {short:'EMGscal', long:'scalene',            amp:0.34, ecg:0.50, lag: 0.05, sharp:2.4, color:'#7e473a'},
-  abd:  {short:'EMGabd',  long:'abdominal',          amp:0.40, ecg:0.40, lag: 0.00, sharp:2.0, color:'#e0a27f', expir:true},
-  alae: {short:'EMGan',   long:'alae nasi',          amp:0.26, ecg:0.20, lag:-0.30, sharp:1.4, color:'#9a7a5c'},
+  di:   {short:'EMGdi',   long:'diaphragm',          amp:0.62, ecg:1.00, lag: 0.00, sharp:1.6, color:'var(--emg)'},
+  para: {short:'EMGpara', long:'parasternal',        amp:0.45, ecg:1.60, lag:-0.12, sharp:1.8, color:'#c25e12'},
+  scm:  {short:'EMGscm',  long:'sternocleidomastoid',amp:0.30, ecg:0.35, lag: 0.10, sharp:3.2, color:'var(--ch-scm)'},
+  scal: {short:'EMGscal', long:'scalene',            amp:0.34, ecg:0.50, lag: 0.05, sharp:2.4, color:'#b8702e'},
+  abd:  {short:'EMGabd',  long:'abdominal',          amp:0.40, ecg:0.40, lag: 0.00, sharp:2.0, color:'var(--ch-abd)', expir:true},
+  alae: {short:'EMGan',   long:'alae nasi',          amp:0.26, ecg:0.20, lag:-0.30, sharp:1.4, color:'#a8795a'},
 };
 
 // raw EMG: breathing burst envelope * noise carrier, plus periodic ECG spikes
@@ -122,10 +122,10 @@ function renderEmgWindow(t0,t1){
   if(!shown.length){
     const empty=document.createElement('div');
     empty.className='slice-note';
-    empty.style.cssText='padding:28px;text-align:center;border:1px dashed var(--border);border-radius:7px;';
+    empty.style.cssText='padding:28px;text-align:center;border:1px dashed var(--border);border-radius:var(--r-card);';
     empty.textContent = EMG_CHANNELS.length
-      ? 'All EMG signals are hidden — tick one above to show it.'
-      : 'No EMG signals yet — add one above.';
+      ? 'All EMG signals are hidden. Tick one above to show it.'
+      : 'No EMG signals yet. Add one above.';
     emgStack.appendChild(empty);
   }
   if(band) emgStack.appendChild(band);
@@ -137,11 +137,11 @@ function renderEmgChecks(){
   EMG_CHANNELS.forEach(c=>{
     const lab=document.createElement('label');
     lab.className='vent-check'+(c.on?' on':'');
-    lab.title=`${c.name} — ${c.desc}, ${c.ch}`;
+    lab.title=`${c.name}: ${c.desc}, ${c.ch}`;
     lab.innerHTML=`<input type="checkbox" ${c.on?'checked':''} data-ch="${c.id}">
       <span class="sw" style="background:${c.color}"></span>${c.name}
       <span class="cat">${c.ch}</span>
-      <button class="rm" data-rm="${c.id}" title="Remove this signal">×</button>`;
+      <button class="rm" data-rm="${c.id}" title="Remove this signal" aria-label="Remove this signal">${prepIcon('close', 12)}</button>`;
     emgChecks.appendChild(lab);
   });
 }

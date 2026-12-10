@@ -1,53 +1,75 @@
 :root{
-  /* M3Resp colour palette (landing page tokens) */
-  --bone:#d9d8d5;          /* page ground */
-  --stone:#cdccc7;         /* alternate ground; also the hairline (ink 12 %) on light surfaces */
-  --ink:#17161a;           /* text, dark panels */
-  --muted:#6f6b65;         /* secondary text */
-  --clay:#a85f4d;          /* the accent */
-  --muted-strong:#5a5652;  /* secondary text at small sizes: 5.1:1 on bone */
-  --clay-strong:#7e473a;   /* clay text at small sizes: 5.17:1 on bone */
-  --muted-on-ink:#848078;  /* secondary text on ink: 4.58:1 */
-  --clay-on-ink:#b56e5d;   /* clay text on ink: 4.59:1 */
-  --slate-700:#485a71;     /* logo slate, for data colours */
-  --slate-500:#687e9a;
-  --slate-400:#8a96a1;
-  --slate-200:#c7d0d9;
+  /* M3Resp colour palette: the colours of the documentation website
+     (PyData Sphinx Theme with the M3Resp teal and orange) */
+  --teal:#0b7591;          /* the accent: links, buttons, the open tab (docs primary) */
+  --teal-strong:#085d6c;   /* teal text at small sizes: 7.0:1 on white */
+  --teal-bright:#00c0bf;   /* the light teal of the logo */
+  --teal-mid:#18a0b5;      /* the middle teal of the docs illustrations */
+  --orange:#ee9040;        /* the second colour: buttons under the pointer, notes (docs secondary) */
+  --orange-strong:#9c5210; /* orange text at small sizes: 5.6:1 on white */
+  --gray-50:#f9f9fa;
+  --gray-100:#f3f4f5;      /* docs surface */
+  --gray-200:#e5e7ea;
+  --gray-300:#d1d5da;      /* docs border */
+  --gray-400:#9ca4af;
+  --gray-500:#78828f;
+  --gray-600:#48566b;      /* docs muted text */
+  --gray-800:#222832;      /* docs text */
+  --gray-900:#14181e;
+
+  /* text sizes: one scale in rem, so the text-size setting of the browser
+     changes all text; 12 px is the smallest size */
+  --fs-xs:0.75rem;    /* 12 px: labels, captions, values in tables */
+  --fs-sm:0.8125rem;  /* 13 px: menus, notes, help text */
+  --fs-md:0.875rem;   /* 14 px: body text, panel titles */
+  --fs-lg:1.125rem;   /* 18 px: dialog titles, large numbers */
+  --fs-xl:2.25rem;    /* 36 px: the large number of a data preview */
 
   /* the GUI tokens, built from the palette */
-  --bg:#eeedec;            /* page ground: white 55 % over bone */
-  --surface:#f7f7f6;       /* cards, panels, top bar and plots: white 80 % over bone */
-  --surface-2:#f0efee;     /* fields, buttons, panel heads: white 60 % over bone */
-  --surface-3:#e6e5e3;     /* pressed buttons: white 35 % over bone */
-  --border:var(--bone);    /* lines: the hairline (ink 12 %) over these light grounds */
-  --text:var(--ink);
-  --text-dim:var(--muted-strong);
-  --text-faint:var(--muted);
-  --accent:var(--clay);
-  --accent-strong:var(--clay-strong);
-  --accent-soft:color-mix(in srgb, var(--clay) 14%, var(--surface));
+  --bg:#eceef0;            /* page ground: between gray 100 and gray 200 */
+  --surface:#ffffff;       /* cards, panels, top bar and plots */
+  --surface-2:var(--gray-100); /* fields, buttons, panel heads */
+  --surface-3:var(--gray-200); /* pressed buttons */
+  --border:var(--gray-300);
+  --field-border:#828a96;  /* edge of input fields: 3.5:1 on white, 3.2:1 on surface 2 */
+  --text:var(--gray-800);
+  --text-dim:var(--gray-600);
+  --text-faint:#636d7a;     /* small grey text: 4.5:1 on the page ground, 5.3:1 on white */
+  --accent:var(--teal);
+  --accent-strong:var(--teal-strong);
+  --accent-soft:color-mix(in srgb, var(--teal) 14%, var(--surface));
+  --accent-hover:var(--orange);
+  --on-fill:#ffffff;             /* text and icons on a coloured fill (accent, green, red, blue) */
+  --on-orange:var(--gray-900);   /* text on an orange fill: 8.0:1 */
   /* selections (current step, chosen file, sections, picked steps, the time cursor):
-     the green of the kept windows */
-  --select:#4f7a5a;
-  --select-strong:#3d6147;
+     the green of the kept windows (docs success) */
+  --select:#00843f;
+  --select-strong:#007036;
   --select-soft:color-mix(in srgb, var(--select) 14%, var(--surface));
-  /* modality colours: blue for EIT, orange clay for EMG, violet for the ventilator */
-  --eit:#4a78b5;
-  --emg:#d4825a;
-  --vent:#7b6ba6;
-  --generic:var(--muted);
-  --custom:var(--slate-500);
-  --type-signal:var(--slate-700);
-  --type-index:var(--slate-400);
-  --type-mask:var(--clay-strong);
-  --type-result:#4f7a5a;
-  --ok:#4f7a5a;
-  --warn:#c09a3a;
-  --warn-ink:#6b5214;      /* warning text on a light background */
-  --on-warn:#2e2306;       /* icon or text on a --warn fill */
-  --crit:#b5473f;
-  --canvas-dot:#d3d2ce;
-  --plot-grid:rgba(23,22,26,0.08);  /* grid lines inside signal plots: ink 8 % */
+  /* modality colours: blue for EIT (docs info), orange for EMG (docs secondary),
+     violet for the ventilator. The EMG orange is darker than --orange, so its plot
+     lines have 3.8:1 on white. The violet is darker than the blue (L* 37 and 48),
+     so the two also differ in a grey print. */
+  --eit:#276be9;
+  --emg:#c96a16;
+  --vent:#6a2fd0;
+  /* channel colours that need a second value in dark mode: plot lines have 3:1 or more */
+  --ch-scm:#a37a12;
+  --ch-abd:#a86a3c;
+  --ch-pga:#8a6ee8;
+  --generic:var(--gray-600);     /* white text on it: 7.4:1 */
+  --custom:var(--teal-mid);
+  --type-signal:var(--gray-600);
+  --type-index:var(--gray-400);
+  --type-mask:var(--accent-strong);
+  --type-result:var(--select);
+  --ok:var(--select);
+  --warn:#f66a0a;          /* docs warning */
+  --warn-ink:#a34505;      /* warning text on a light background */
+  --on-warn:var(--gray-900); /* icon or text on a --warn fill */
+  --crit:#d72d47;          /* docs danger */
+  --canvas-dot:var(--gray-300);
+  --plot-grid:rgba(34,40,50,0.08);  /* grid lines inside signal plots: text 8 % */
   /* plot area with 4 horizontal and 6 vertical grid bands; the
      vertical lines meet the 7 labels of the time axis under each plot */
   --plot-bg:
@@ -57,12 +79,29 @@
   --ctl-h:30px;            /* height of buttons, fields and switches */
   --side-w:270px;          /* width of the side panels, line included */
   --bar-h:47px;            /* height of the canvas toolbar and the side panel top bars, line included */
-  --r-ctl:4px;             /* corner radius of controls */
-  --r-card:6px;            /* corner radius of cards */
-  --r-chip:999px;          /* chips and tags */
-  --shadow: 0 1px 2px rgba(23,22,26,0.06), 0 4px 16px rgba(23,22,26,0.06);
+  /* corner radius: one scale for the whole mockup */
+  --r-mark:2px;            /* small data marks: colour swatches, bars, stripes */
+  --r-ctl:4px;             /* controls: buttons, fields, list rows, small badges */
+  --r-card:8px;            /* cards, panels, plots, steps and pop-ups */
+  --r-dialog:12px;         /* dialogs: welcome card, step window, data preview */
+  --r-chip:999px;          /* chips, tags and switches */
+  --shadow: 0 1px 2px rgba(20,24,30,0.06), 0 4px 16px rgba(20,24,30,0.06);
+  /* frosted glass: the parts that float over the 2 · Design canvas (toolbar,
+     zoom control, menus, pop-ups). The canvas shows through, blurred. */
+  --glass-bg:color-mix(in srgb, var(--surface) 66%, transparent);
+  --glass-bg-strong:color-mix(in srgb, var(--surface) 80%, transparent);  /* menus with much text */
+  --glass-blur:blur(14px) saturate(160%);
+  --glass-border:color-mix(in srgb, var(--gray-300) 75%, transparent);
+  --glass-shine:inset 0 1px 0 rgba(255,255,255,0.7);  /* a light top edge */
   --mono: ui-monospace, "SF Mono", "Cascadia Code", "Consolas", "Roboto Mono", monospace;
   --sans: "Roboto", -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+/* solid panels in browsers without the blur, and for users who ask for less transparency */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  :root{--glass-bg:var(--surface);--glass-bg-strong:var(--surface);}
+}
+@media (prefers-reduced-transparency: reduce){
+  :root{--glass-bg:var(--surface);--glass-bg-strong:var(--surface);}
 }
 /* Body font: Roboto (variable, 100 to 900), SIL Open Font License
    (src/fonts/OFL-Roboto.txt). The file holds the Latin letters only. */
@@ -72,14 +111,53 @@
   font-display:block;
   src:url("../fonts/roboto-latin.woff2") format("woff2");
 }
-/* Light mode only: this mockup has one theme. */
+html{color-scheme:light;}
+/* Dark mode: the dark colours of the documentation website. js/core/theme.js
+   sets data-theme on <html> from the saved choice or the system setting. */
+html[data-theme="dark"]{
+  color-scheme:dark;
+  --teal:#00c0bf;          /* docs dark primary */
+  --teal-strong:#5fd6d5;
+  --teal-mid:#3fb1c5;
+  --orange:#ee9040;
+  --orange-strong:#f4b27a;
+  --bg:#14181e;            /* docs dark background */
+  --surface:#222832;
+  --surface-2:#29313d;     /* docs dark surface */
+  --surface-3:#364150;
+  --border:#364150;
+  --field-border:#717d8c;  /* 3.5:1 on surface, 3.1:1 on surface 2 */
+  --text:#ced6dd;          /* docs dark text */
+  --text-dim:#9ca4af;      /* docs dark muted text */
+  --text-faint:#8f99a6;     /* 4.5:1 on surface 2, 5.1:1 on surface */
+  --on-fill:#14181e;       /* the dark fills are light, so their text is dark */
+  --select:#5fb488;        /* docs dark success */
+  --select-strong:#8fd0ad;
+  --eit:#79a3f2;           /* docs dark info */
+  --emg:#ee9040;
+  --vent:#c4b0fa;          /* lighter than the blue (L* 76 and 67) */
+  --ch-scm:#d9a21b;
+  --ch-abd:#f4b885;
+  --ch-pga:#a88ef0;
+  --generic:#9ca4af;
+  --type-signal:#9ca4af;
+  --type-index:#6b7685;
+  --warn:#ff9245;          /* docs dark warning */
+  --warn-ink:#ffb27a;
+  --crit:#e78894;          /* docs dark danger */
+  --canvas-dot:#2e3642;
+  --plot-grid:rgba(206,214,221,0.08);
+  --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 4px 16px rgba(0,0,0,0.3);
+  --glass-border:color-mix(in srgb, #48566b 70%, transparent);
+  --glass-shine:inset 0 1px 0 rgba(255,255,255,0.06);
+}
 *{box-sizing:border-box;}
 html,body{margin:0;padding:0;}
 body{
   background:var(--bg);
   color:var(--text);
   font-family:var(--sans);
-  font-size:14px;
+  font-size:var(--fs-md);
   line-height:1.45;
   -webkit-font-smoothing:antialiased;
   height:100vh;
@@ -120,33 +198,33 @@ em,i{font-style:normal;}
 .brand-mark{
   font-family:"Orbitron", var(--mono);
   font-weight:800;
-  font-size:16px;
+  font-size:1rem;
   line-height:1;
   letter-spacing:0.08em;
   color:var(--text);
 }
-.brand-3{color:var(--clay);}
+.brand-3{color:var(--accent);}
 /* ☰ menu left of the logo; its list uses .menu-pop (css/prepare.css) */
 .app-menu{position:relative;display:flex;}
 .app-menu-btn{
   appearance:none;border:1px solid transparent;background:transparent;color:var(--text-dim);cursor:pointer;
-  width:30px;height:30px;border-radius:6px;display:flex;align-items:center;justify-content:center;padding:0;
+  width:30px;height:30px;border-radius:var(--r-ctl);display:flex;align-items:center;justify-content:center;padding:0;
 }
 .app-menu-btn:hover, .app-menu-btn[aria-expanded="true"]{background:var(--surface-2);border-color:var(--border);color:var(--text);}
 .app-menu-pop{top:calc(100% + 8px);z-index:500;min-width:250px;}
-.app-menu-pop button{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:400;}
+.app-menu-pop button{display:flex;align-items:center;gap:8px;font-size:var(--fs-sm);font-weight:400;}
 .app-menu-pop button svg{display:block;flex:none;}
 .app-menu-head{
   display:flex;align-items:flex-start;gap:9px;padding:8px 10px 10px;margin-bottom:4px;
-  border-bottom:1px solid var(--border);font-size:12.5px;color:var(--text-dim);white-space:nowrap;
+  border-bottom:1px solid var(--border);font-size:var(--fs-sm);color:var(--text-dim);white-space:nowrap;
 }
 .app-menu-head .dot{width:7px;height:7px;margin-top:5px;border-radius:50%;background:var(--ok);flex:none;box-shadow:0 0 0 3px var(--accent-soft);}
 .app-menu-head b{color:var(--text);font-weight:500;}
-.app-menu-sub{font-size:11px;color:var(--text-faint);margin-top:2px;}
+.app-menu-sub{font-size:var(--fs-xs);color:var(--text-faint);margin-top:2px;}
 .brand-name{display:flex;align-items:baseline;gap:9px;}
 /* the tag: small capitals in the logo's letter spacing, on the logo's baseline */
 .brand-tag{
-  font-size:10.5px;
+  font-size:var(--fs-xs);
   font-weight:500;
   line-height:1;
   color:var(--text-faint);
@@ -156,21 +234,21 @@ em,i{font-style:normal;}
 .tabs{display:flex;gap:2px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-ctl);padding:2px;}
 .tab-btn{
   appearance:none;border:none;background:transparent;color:var(--text-dim);
-  padding:6px 14px;border-radius:3px;font-size:13px;font-weight:400;cursor:pointer;
+  padding:6px 14px;border-radius:var(--r-mark);font-size:var(--fs-sm);font-weight:400;cursor:pointer;
   letter-spacing:0.01em;
 }
-.tab-btn.active{background:var(--surface);color:var(--text);box-shadow:inset 0 -2px 0 var(--clay), 0 1px 2px rgba(23,22,26,0.06);}
+.tab-btn.active{background:var(--surface);color:var(--text);box-shadow:inset 0 -2px 0 var(--accent), 0 1px 2px rgba(20,24,30,0.06);}
 .tab-btn:not(.active):hover{color:var(--text);}
 .tab-btn.locked{color:var(--text-faint);cursor:not-allowed;}
 .tab-btn.locked:hover{color:var(--text-faint);}
 .tab-lock{display:inline-block;vertical-align:-1px;margin-left:6px;}
 .hidden{display:none !important;}
 .appbar-left{display:flex;align-items:center;gap:20px;flex:none;}
-.appbar-right{display:flex;align-items:center;justify-content:flex-end;flex:1;min-width:0;}
+.appbar-right{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex:1;min-width:0;}
 .appbar-right .mock-badge{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .mock-badge{
-  font-size:10.5px;font-weight:500;letter-spacing:0.08em;text-transform:uppercase;
-  color:var(--text-faint);border:1px dashed var(--border);border-radius:5px;padding:3px 7px;
+  font-size:var(--fs-xs);font-weight:500;letter-spacing:0.08em;text-transform:uppercase;
+  color:var(--text-faint);border:1px dashed var(--border);border-radius:var(--r-ctl);padding:3px 7px;
 }
 
 /* ---------- Shared controls (all tabs) ----------
@@ -178,7 +256,7 @@ em,i{font-style:normal;}
    .primary (filled accent), .icon (square, for an icon alone).
    .tb-seg: a row of joined buttons; .on marks the chosen one. */
 .tb-btn{
-  font-size:12px;font-weight:400;border:1px solid var(--border);background:var(--surface-2);color:var(--text);
+  font-size:var(--fs-xs);font-weight:400;border:1px solid var(--border);background:var(--surface-2);color:var(--text);
   padding:0 12px;border-radius:var(--r-ctl);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;
   height:var(--ctl-h);flex:none;white-space:nowrap;font-family:var(--sans);
   transition:border-color .12s, background-color .12s, transform .08s;
@@ -188,10 +266,10 @@ em,i{font-style:normal;}
 .tb-btn.quiet{background:transparent;border-color:transparent;color:var(--text-dim);}
 .tb-btn.quiet:hover{background:var(--surface-2);border-color:var(--border);color:var(--text);}
 .tb-btn.icon{width:var(--ctl-h);padding:0;}
-.tb-btn.small{--ctl-h:26px;font-size:11.5px;padding:0 9px;}
+.tb-btn.small{--ctl-h:26px;font-size:var(--fs-xs);padding:0 9px;}
 .tb-btn.small.icon{padding:0;}
-.tb-btn.primary{background:var(--clay);border-color:var(--clay);color:#fff;}
-.tb-btn.primary:hover{background:var(--clay-strong);border-color:var(--clay-strong);}
+.tb-btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-fill);}
+.tb-btn.primary:hover{background:var(--accent-hover);border-color:var(--accent-hover);color:var(--on-orange);}
 .tb-btn:disabled{opacity:0.45;cursor:not-allowed;}
 .tb-btn:disabled:hover{border-color:var(--border);background:var(--surface-2);}
 .tb-btn.quiet:disabled:hover{border-color:transparent;background:transparent;}
@@ -201,7 +279,7 @@ em,i{font-style:normal;}
 .tb-seg{display:flex;border:1px solid var(--border);border-radius:var(--r-ctl);overflow:hidden;height:var(--ctl-h);flex:none;}
 .tb-seg button{
   appearance:none;border:none;background:var(--surface-2);color:var(--text-dim);font-family:var(--sans);
-  font-size:12px;font-weight:400;padding:0 10px;cursor:pointer;white-space:nowrap;
+  font-size:var(--fs-xs);font-weight:400;padding:0 10px;cursor:pointer;white-space:nowrap;
   display:inline-flex;align-items:center;justify-content:center;gap:5px;transition:background-color .12s, color .12s;
 }
 .tb-seg button + button, .tb-seg button + .tb-seg-readout, .tb-seg .tb-seg-readout + button{border-left:1px solid var(--border);}
@@ -210,14 +288,17 @@ em,i{font-style:normal;}
 .tb-seg button:disabled{color:var(--text-faint);opacity:0.6;cursor:not-allowed;}
 .tb-seg button.on{background:var(--surface);color:var(--accent-strong);box-shadow:inset 0 -2px 0 var(--accent);}
 .tb-seg.small{--ctl-h:26px;}
-.tb-seg.small button{font-size:11.5px;padding:0 8px;}
+.tb-seg.small button{font-size:var(--fs-xs);padding:0 8px;}
 /* a value shown inside a .tb-seg, between its buttons */
 .tb-seg-readout{
   display:flex;align-items:center;padding:0 10px;background:var(--surface);
-  font-family:var(--mono);font-size:11px;color:var(--text-dim);white-space:nowrap;font-variant-numeric:tabular-nums;
+  font-family:var(--mono);font-size:var(--fs-xs);color:var(--text-dim);white-space:nowrap;font-variant-numeric:tabular-nums;
 }
 /* keyboard focus: one ring for every control */
 :where(button, input, select, textarea, [tabindex]):focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+/* edge of input fields: 3:1 against the panel; teal under the pointer */
+:is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), select, textarea){border-color:var(--field-border);}
+:is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), select, textarea):hover{border-color:var(--accent);}
 @media (prefers-reduced-motion: reduce){
   *, *::before, *::after{transition-duration:0s !important;animation-duration:0s !important;}
 }
@@ -226,3 +307,8 @@ em,i{font-style:normal;}
 .view{flex:1;min-height:0;display:none;}
 .view.active{display:flex;}
 
+/* buttons that hold only an icon: the icon sits in the middle */
+.wc-close, .annot-del, .node-remove, .nw-close, .data-viz-close, button.rm{
+  display:inline-flex;align-items:center;justify-content:center;padding:0;
+}
+.ok-pill svg, .tb-name svg, .key svg, .insp-open-btn svg{display:inline-block;vertical-align:-2px;}

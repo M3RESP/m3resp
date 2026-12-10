@@ -1,10 +1,7 @@
 // ================= "Available data" preview pop-up =================
-// Clicking any row visualizes it. The mockup has no backend to fetch real
-// values from, so each preview picks the most honest representation for that
-// artifact TYPE: the Prepare tab's own waveform generators where the type has
-// a natural shape, a clearly-labelled illustrative preview for
-// detection/result/mask types that don't, and a plain explanation for plumbing
-// types that were never meant to be plotted.
+// A click on an item of Available data opens a pop-up with the plot of that
+// output (js/design/preview-plots.js), or with the signals of a saved
+// sequence.
 let dataVizOverlay = null;
 function ensureDataVizOverlay(){
   if(dataVizOverlay) return dataVizOverlay;
@@ -15,7 +12,7 @@ function ensureDataVizOverlay(){
       <div class="data-viz-head">
         <span class="dvtitle" id="dvTitle"></span>
         <span class="dvsub" id="dvSub"></span>
-        <button class="data-viz-close" id="dvClose">×</button>
+        <button class="data-viz-close" id="dvClose" title="Close" aria-label="Close">${prepIcon('close', 14)}</button>
       </div>
       <div class="data-viz-body" id="dvBody"></div>
     </div>`;
@@ -35,136 +32,48 @@ function seededRand(seedStr){
   return ()=>{ s=(s*1103515245+12345)>>>0; return (s>>>8)/0x1000000; };
 }
 
-// pick one of the Prepare tab's generators based on the producing op's
-// modality, so the preview is a genuine representative shape rather than one
-// fabricated for this popup
-function signalGeneratorFor(op, seed){
-  const prefix = (op||'').split('.')[0];
-  if(prefix==='eit') return t=>eitOverviewAt(t % REC_SECONDS);
-  if(prefix==='emg') return (t,i)=>emgRawAt(t, i);
-  if(prefix==='ventilator') return t=>VENT_CHANNELS[0].fn(ventPhase(t));
-  // generic/session/export/sync producers: no natural per-op waveform, fall
-  // back to a gentle seeded oscillation so the shape still means "a signal",
-  // just not one tied to a specific modality
-  const rnd = seededRand(seed);
-  const phase = rnd()*Math.PI*2, wob = 0.85+rnd()*0.3;
-  return t => Math.sin(t*0.6*wob+phase);
-}
-
-function svgLineFromSamples(vals, {w=520,h=140,stroke='var(--accent)'}={}){
-  let lo=Math.min(...vals), hi=Math.max(...vals);
-  const span=(hi-lo)||1;
-  let pts='';
-  vals.forEach((v,i)=>{
-    const x=(i/(vals.length-1))*w;
-    const y=8+(1-(v-lo)/span)*(h-16);
-    pts+=`${x.toFixed(1)},${y.toFixed(1)} `;
-  });
-  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="width:100%;height:${h}px;display:block;">
-    <line x1="0" y1="${h/2}" x2="${w}" y2="${h/2}" stroke="var(--border)" stroke-width="1" stroke-dasharray="3 3"/>
-    <polyline points="${pts.trim()}" fill="none" stroke="${stroke}" stroke-width="2"/>
-  </svg>`;
-}
-
-// Preview of one output: {html, summary}. `seed` is a text made from the
-// step's settings, so a change of a setting gives a new (illustrative) shape.
+// Preview of one output: {html, summary}: a title, the plot of
+// js/design/preview-plots.js and a note on the example data. `seed` is a
+// text made from the step's settings, so a change of a setting changes the
+// example values.
 function keyPreview(key, type, nodeId, op, seed){
-  const color = tc(type);
-  const rnd = seededRand(seed ? key+'|'+seed : key);
-  // signal-like family: draw a real representative waveform
-  if(color==='var(--type-signal)'){
-    const gen = signalGeneratorFor(op, key);
-    const N=300, dur=Math.min(REC_SECONDS,60);
-    let vals=[]; for(let i=0;i<N;i++) vals.push(gen((i/N)*dur, i));
-    if(seed){
-      // a moving average and a slow drift that follow the settings (the plot
-      // is scaled to its own range, so a plain gain would not show)
-      const win = Math.floor(rnd()*10), drift = (rnd()-0.5)*1.2;
-      const lo = Math.min(...vals), span = (Math.max(...vals)-lo) || 1;
-      vals = vals.map((_, i)=>{
-        const part = vals.slice(Math.max(0, i-win), i+win+1);
-        return part.reduce((a, b)=>a+b, 0)/part.length + drift*span*(i/N);
-      });
-    }
-    return {
-      summary: `${dur.toFixed(1)} s of signal`,
-      html: `<div class="data-viz-plot">${svgLineFromSamples(vals,{stroke:color})}</div>
-      <p class="data-viz-note">Illustrative preview generated from ${op}'s signal shape over the working window — this mockup has no backend to fetch <code>${key}</code>'s real values from.</p>`,
-    };
-  }
-  // index/event-like: a timeline of representative tick marks
-  if(color==='var(--type-index)'){
-    const n = 6+Math.floor(rnd()*8);
-    const ticks=[]; let t=rnd()*3;
-    for(let i=0;i<n;i++){ t += 2+rnd()*4; ticks.push(Math.min(58,t)); }
-    const w=520;
-    const marks = ticks.map(tt=>`<line x1="${(tt/60*w).toFixed(1)}" y1="10" x2="${(tt/60*w).toFixed(1)}" y2="50" stroke="${color}" stroke-width="2.5"/>`).join('');
-    return {
-      summary: `${n} events`,
-      html: `<div class="data-viz-plot"><svg viewBox="0 0 ${w} 60" style="width:100%;height:60px;display:block;">
-        <line x1="0" y1="30" x2="${w}" y2="30" stroke="var(--border)" stroke-width="1"/>${marks}
-      </svg></div>
-      <p class="data-viz-note">Illustrative event markers — ${n} representative occurrences along the working window. <code>${key}</code> holds the real indices once this step actually runs.</p>`,
-    };
-  }
-  // mask-like: a small binary-ish grid, seeded so it always looks the same for this key
-  if(color==='var(--type-mask)'){
-    const cx=8, cy=8, r=6.2;
-    let cells='', count=0;
-    for(let y=0;y<16;y++) for(let x=0;x<16;x++){
-      const inCircle = Math.hypot(x-cx,y-cy) <= r;
-      const on = inCircle && rnd() > 0.35;
-      if(on) count++;
-      cells += `<div style="background:${on?color:'#0b1430'};"></div>`;
-    }
-    return {
-      summary: `${count} of 256 pixels in the mask`,
-      html: `<div class="data-viz-grid">${cells}</div>
-      <p class="data-viz-note">Illustrative ROI mask over a 16×16 grid — a stand-in for <code>${key}</code>'s real pixel selection.</p>`,
-    };
-  }
-  // result/scalar: a single representative number
-  if(color==='var(--type-result)'){
-    const val = (rnd()*40+2).toFixed(2);
-    return {
-      summary: `${val} a.u.`,
-      html: `<div class="data-viz-bignum">${val}<span class="unit">a.u.</span></div>
-      <p class="data-viz-note">Illustrative value — <code>${key}</code> is a computed result; its real number appears here once <b>${op}</b> has actually run.</p>`,
-    };
-  }
-  // generic/plumbing: honestly say there's nothing to plot
+  const pv = outputPlot(key, type, op, seed);
   return {
-    summary: 'no data to plot',
-    html: `<div class="data-viz-info">
-      <div style="font-size:26px;margin-bottom:8px;">⚙️</div>
-      <code>${key}</code> is plumbing/bookkeeping data (type <code>${type}</code>), not a scientific signal — there's nothing meaningful to chart here.
-    </div>`,
+    summary: pv.summary,
+    html: `<div class="pv-title">${pv.title}</div>
+      <div class="data-viz-plot">${pv.html}</div>
+      <p class="data-viz-note">Example data: the mockup has no backend. The plot shows what <code>${escHtml(key)}</code> holds after <b>${escHtml(op)}</b> runs.</p>`,
   };
 }
 function renderKeyPreview(key, type, nodeId, op){
   return keyPreview(key, type, nodeId, op).html;
 }
 
+// the windows of a saved sequence, one after the other, per modality
 function renderSequencePreview(seq){
   const lanes = [
-    {label:'EIT · global impedance', color:'var(--eit)', fn:eitOverviewAt},
-    {label:'EMGdi', color:'var(--emg)', fn:emgRawAt},
-    {label:'Ventilator · P_aw', color:'var(--vent)', fn:t=>VENT_CHANNELS[0].fn(ventPhase(t))},
+    {label:'EIT impedance (a.u.)', color:'var(--eit)', fn:eitOverviewAt},
+    {label:'EMGdi (µV)', color:'var(--emg)', fn:(t, i)=> pvEmg(t, i)},
+    {label:'P_aw (cmH₂O)', color:'var(--vent)', fn:t=>VENT_CHANNELS[0].fn(ventPhase(t))},
   ];
   const sorted=[...seq.windows].sort((a,b)=>a.start-b.start);
-  let html='';
-  lanes.forEach(l=>{
-    const vals=[];
+  // the times where one window ends and the next starts
+  const joins = [];
+  sorted.slice(0, -1).forEach((w, i)=> joins.push({t:(i ? joins[i-1].t : 0) + w.end - w.start, color:'var(--text-faint)'}));
+  let html = `<div class="pv-title">Saved sequence: ${sorted.length} window${sorted.length===1?'':'s'} joined in time order</div><div class="pv-sync">`;
+  lanes.forEach((l, k)=>{
+    const t=[], v=[];
+    let t0 = 0;
     sorted.forEach(w=>{
-      const n=Math.max(8, Math.round((w.end-w.start)*4));
-      for(let i=0;i<n;i++) vals.push(l.fn(w.start+(i/n)*(w.end-w.start), i));
+      const n=Math.max(8, Math.round((w.end-w.start)*20));
+      for(let i=0;i<n;i++){ const tt = w.start+(i/n)*(w.end-w.start); t.push(t0 + tt - w.start); v.push(l.fn(tt, i)); }
+      t0 += w.end - w.start;
     });
-    html += `<div style="margin-bottom:10px;">
-      <div style="font-size:10.5px;color:var(--text-faint);margin-bottom:4px;">${l.label}</div>
-      <div class="data-viz-plot">${svgLineFromSamples(vals,{h:80,stroke:l.color})}</div>
-    </div>`;
+    html += `<div class="data-viz-plot pv-lane">${pvLines({series:[{t, v, color:l.color}], yLabel:l.label, h:130,
+      xLabel: k===lanes.length-1 ? 'Time in the sequence (s)' : '',
+      marks: joins})}</div>`;
   });
-  html += `<p class="data-viz-note">Real per-window samples from each modality's own signal generator, concatenated in time order exactly as <b>Save as new sequence</b> would — ${sorted.length} window${sorted.length===1?'':'s'}, ${fmtDuration(seq.total)} total.</p>`;
+  html += `</div><p class="data-viz-note">The grey lines are the joins between two windows. Total length: ${fmtDuration(seq.total)}.</p>`;
   return html;
 }
 
@@ -195,7 +104,7 @@ function loadSequenceAsNode(seqId){
   if(existing){
     selectNode(existing.id);
     const el = inner.querySelector(`.node[data-id="${existing.id}"]`);
-    if(el) el.scrollIntoView({behavior:'smooth', block:'center', inline:'center'});
+    if(el) el.scrollIntoView({behavior:scrollMotion(), block:'center', inline:'center'});
     return;
   }
   // left of the load steps, in the nearest free place
@@ -232,11 +141,11 @@ function loadSequenceAsNode(seqId){
   selectNode(n.id);
   const el = inner.querySelector(`.node[data-id="${n.id}"]`);
   if(el){
-    el.scrollIntoView({behavior:'smooth', block:'center', inline:'center'});
-    const base = `Loaded "${seq.name}" — ${seq.windows.length} window${seq.windows.length===1?'':'s'}, ${fmtDuration(seq.total)}, saved in 1 · Prepare.`;
+    el.scrollIntoView({behavior:scrollMotion(), block:'center', inline:'center'});
+    const base = `Loaded "${seq.name}": ${seq.windows.length} window${seq.windows.length===1?'':'s'}, ${fmtDuration(seq.total)}, saved in 1 · Prepare.`;
     showEdgeNote(el, wiredTo.length
-      ? `${base} Wired into ${wiredTo.join(', ')} — each extracts its own channel from the sequence.`
-      : `${base} Its load steps already source from another sequence — drag from its port to switch one manually.`);
+      ? `${base} Wired into ${wiredTo.join(', ')}. Each extracts its own channel from the sequence.`
+      : `${base} Its load steps already source from another sequence. Drag from its port to switch one manually.`);
   }
 }
 

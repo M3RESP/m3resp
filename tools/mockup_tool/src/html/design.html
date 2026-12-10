@@ -23,8 +23,8 @@
             <div class="palette-search">
               <input type="search" placeholder="Search operations…" id="paletteSearchInput" />
               <div class="pal-view-seg" id="palViewSeg" role="group" aria-label="Palette view">
-                <button class="on" data-palview="grid" title="Show the steps as icons">▦</button>
-                <button data-palview="list" title="Show the steps as a list">☰</button>
+                <button class="on" data-palview="grid" title="Show the steps as icons" data-icon="grid" aria-label="Icons"></button>
+                <button data-palview="list" title="Show the steps as a list" data-icon="list" aria-label="List"></button>
               </div>
             </div>
             <div class="palette-scroll" id="palette"></div>
@@ -34,8 +34,8 @@
             <div class="palette-search">
               <input type="search" placeholder="Search workflows…" id="blocksSearchInput" />
               <div class="pal-view-seg" id="blocksViewSeg" role="group" aria-label="workflows view">
-                <button class="on" data-palview="grid" title="Show the workflows as icons">▦</button>
-                <button data-palview="list" title="Show the workflows as a list">☰</button>
+                <button class="on" data-palview="grid" title="Show the workflows as icons" data-icon="grid" aria-label="Icons"></button>
+                <button data-palview="list" title="Show the workflows as a list" data-icon="list" aria-label="List"></button>
               </div>
             </div>
             <div class="palette-scroll" id="blocksTab"></div>
@@ -53,8 +53,8 @@
           <div class="palette-search">
             <input type="search" placeholder="Search data…" id="dataSearchInput" />
             <div class="pal-view-seg" id="dataViewSeg" role="group" aria-label="data view">
-              <button data-palview="grid" title="Show the data as icons">▦</button>
-              <button class="on" data-palview="list" title="Show the data as a list">☰</button>
+              <button data-palview="grid" title="Show the data as icons" data-icon="grid" aria-label="Icons"></button>
+              <button class="on" data-palview="list" title="Show the data as a list" data-icon="list" aria-label="List"></button>
             </div>
           </div>
           <div class="palette-scroll" id="dataTab"></div>
@@ -64,25 +64,31 @@
 
     <div class="canvas-wrap" id="canvasWrap">
       <div class="canvas-toolbar">
-        <button class="tb-btn" id="examplesBtn" title="Start again: an empty canvas, a pipeline file, an example or a recent file">Examples…</button>
-        <button class="tb-btn" id="arrangeBtn" title="Put the steps in columns by graph order, with one lane per modality. Steps, links and settings stay the same.">⇶ Arrange</button>
-        <button class="tb-btn tb-icon-btn" id="noteBtn" title="Add a note: then click on the canvas, or drag to make a bigger box" aria-label="Add a note">✎</button>
-        <button class="tb-btn tb-icon-btn" id="arrowBtn" title="Draw an arrow: then drag on the canvas from where it starts to where it points" aria-label="Draw an arrow">↗</button>
-        <button class="tb-btn" id="clearBoardBtn" title="Remove every node and connection from the canvas. Does not affect saved sequences or anything already run.">🗑 Clear</button>
-        <button class="tb-btn" id="deleteSelectedBtn" disabled title="Remove every currently-selected node (and its connections) from the canvas. Shift/Ctrl-click nodes or drag a box over them to select more than one.">🗑 Delete</button>
+        <!-- the editing tools: they scroll sideways when the canvas is narrow -->
+        <div class="tb-main">
+        <button class="tb-btn" id="examplesBtn" title="Start again: an empty canvas, a pipeline file, an example or a recent file">New or open…</button>
+        <button class="tb-btn" id="arrangeBtn" data-icon="arrange" title="Put the steps in columns by graph order, with one lane per modality. Steps, links and settings stay the same." aria-label="Arrange"><span class="btn-label tb-shrink">Arrange</span></button>
+        <button class="tb-btn tb-icon-btn" id="noteBtn" data-icon="note" title="Add a note: then click on the canvas, or drag to make a bigger box" aria-label="Add a note"></button>
+        <button class="tb-btn tb-icon-btn" id="arrowBtn" data-icon="arrow" title="Draw an arrow: then drag on the canvas from where it starts to where it points" aria-label="Draw an arrow"></button>
+        <button class="tb-btn" id="clearBoardBtn" data-icon="trash" title="Remove every node and connection from the canvas. Does not affect saved sequences or anything already run." aria-label="Clear"><span class="btn-label tb-shrink">Clear</span></button>
+        <button class="tb-btn" id="deleteSelectedBtn" data-icon="trash" disabled title="Remove every currently-selected node (and its connections) from the canvas. Shift/Ctrl-click nodes or drag a box over them to select more than one."><span class="btn-label">Delete</span></button>
         <div class="tb-sep"></div>
         <div class="tb-seg" id="nodeViewSeg" role="group" aria-label="Node view">
-          <button class="on" data-nodeview="compact" title="Each step as a small circle">◯ Compact</button>
-          <button data-nodeview="detailed" title="Each step as a card that lists all its inputs and outputs">▭ Detailed</button>
+          <button class="on" data-nodeview="compact" data-icon="compact" title="Each step as a small circle" aria-label="Compact"><span class="btn-label tb-shrink">Compact</span></button>
+          <button data-nodeview="detailed" data-icon="detailed" title="Each step as a card that lists all its inputs and outputs" aria-label="Detailed"><span class="btn-label tb-shrink">Detailed</span></button>
         </div>
         <div class="tb-sep"></div>
-        <button class="tb-btn" id="validateBtn" title="Check the graph for missing bindings, artifact-type mismatches, and session-ordering issues without running it — validate_pipeline(). Every problem found appears in the Problems tab below, pinned to the node that caused it.">Validate</button>
-        <button class="tb-btn" title="Resolve the graph into the ordered, executable step list the engine will actually run — compile_pipeline(). Fails with the same diagnostics as Validate if the graph isn't runnable yet.">Compile</button>
+        <button class="tb-btn" id="validateBtn" title="Check the graph for missing bindings, artifact-type mismatches, and session-ordering issues without running it (validate_pipeline()). Every problem found appears in the Problems tab below, pinned to the node that caused it.">Validate</button>
+        <button class="tb-btn" title="Resolve the graph into the ordered, executable step list the engine will actually run (compile_pipeline()). Fails with the same diagnostics as Validate if the graph isn't runnable yet.">Compile</button>
+        </div>
+        <!-- the run controls: always visible at the right end -->
+        <div class="tb-run">
         <div class="tb-sep"></div>
         <label class="tb-toggle" title="Run the out-of-date steps again as soon as a setting or a link changes">
           <input type="checkbox" id="autoRunToggle"><span class="tb-toggle-track" aria-hidden="true"></span>Auto-run
         </label>
-        <button class="tb-btn primary" id="runPipelineBtn" title="Run all steps in graph order">▶ Run workflow</button>
+        <button class="tb-btn primary" id="runPipelineBtn" data-icon="play" title="Run all steps in graph order"><span class="btn-label">Run workflow</span></button>
+        </div>
       </div>
       <!-- the same control as the time range on 1 · Prepare (.tb-seg) -->
       <div class="canvas-hud tb-seg small">
@@ -102,10 +108,17 @@
             <span><b>Click</b> a step</span><span>show its settings in the Inspector</span>
             <span><b>Double-click</b> a step</span><span>open its window: settings and a preview</span>
             <span><b>Shift/Ctrl-click</b>, or <b>drag a box</b></span><span>select several steps</span>
-            <span><b>✎ Note</b> / <b>↗ Arrow</b>, then click or drag</span><span>add a note or an arrow</span>
+            <span><b>Note</b> or <b>Arrow</b> button, then click or drag</span><span>add a note or an arrow</span>
             <span><b>Delete</b></span><span>remove the selected steps, note or arrow</span>
             <span><b>Ctrl + scroll</b></span><span>zoom at the mouse</span>
             <span><b>Space + drag</b></span><span>move the view</span>
+            <b class="key-list-head">Keyboard</b>
+            <span><b>Tab</b> to the canvas, then <b>arrow keys</b></span><span>go from step to step (notes and arrows too)</span>
+            <span><b>Enter</b> · <b>Shift+Enter</b></span><span>show the step in the Inspector · open its window</span>
+            <span><b>Alt + arrow keys</b></span><span>move the step, note or arrow (with Shift: further)</span>
+            <span><b>Shift+F10</b> or the <b>Menu</b> key</span><span>add a step that takes the data of this step</span>
+            <span><b>Delete</b> · <b>Escape</b></span><span>remove it · go back to the toolbar</span>
+            <span>Lists under <b>Inputs</b> in the Inspector</span><span>link or unlink an input</span>
           </span>
         </span></span>
       </div>
@@ -118,7 +131,7 @@
       <div class="dock">
         <div class="dock-tabs">
           <div class="dock-tab active" data-dock="problems">Problems <span class="n">1</span></div>
-          <div class="dock-tab" data-dock="log">Run log <span class="n">—</span></div>
+          <div class="dock-tab" data-dock="log">Run log <span class="n">-</span></div>
         </div>
         <div class="dock-body" id="dockProblems" data-dock="problems">
         </div>
@@ -127,7 +140,7 @@
           <div class="log-line"><span class="t">12:04:01</span>load_emg → emg_recording (emg_recording)</div>
           <div class="log-line"><span class="t">12:04:01</span>load_ventilator → ventilator_raw (ventilator_recording)</div>
           <div class="log-line"><span class="t">12:04:02</span>sync_raw → offsets applied (eit 0.0s, emg −2.0s, vent 0.0s)</div>
-          <div class="log-line ok"><span class="t">12:04:07</span>16/16 steps completed — awaiting run</div>
+          <div class="log-line ok"><span class="t">12:04:07</span>16/16 steps completed, awaiting run</div>
         </div>
       </div>
     </div>
@@ -150,9 +163,9 @@
       </div>
 
 
-      <!-- what the marks on the canvas mean -->
-      <div class="pal-pane" id="legendPane" data-pane="legend" style="--grow:33">
-        <button type="button" class="pal-pane-head" title="Open or close this panel">
+      <!-- what the marks on the canvas mean; closed at start -->
+      <div class="pal-pane collapsed" id="legendPane" data-pane="legend" style="--grow:33">
+        <button type="button" class="pal-pane-head" aria-expanded="false" title="Open or close this panel">
           <span class="pal-pane-chevron"></span><span class="pal-pane-title">Edge legend</span>
         </button>
         <div class="pal-pane-body">
@@ -178,19 +191,19 @@
 
             <div class="lg-title">Steps</div>
             <div class="lg-row"><span class="lg-mods"><i style="background:var(--eit)"></i><i style="background:var(--emg)"></i><i style="background:var(--vent)"></i><i style="background:var(--generic)"></i></span><span>Step colour: EIT, EMG, ventilator, other.</span></div>
-            <div class="lg-row"><span class="lg-badge" style="background:var(--ok)">✓</span><span>Done</span></div>
-            <div class="lg-row"><span class="lg-badge" style="background:var(--warn);color:var(--on-warn)">!</span><span>Done, with a warning</span></div>
-            <div class="lg-row"><span class="lg-badge" style="background:var(--crit)">×</span><span>Failed</span></div>
-            <div class="lg-row"><span class="lg-badge lg-stale">↻</span><span>Out of date: run it again</span></div>
+            <div class="lg-row"><span class="lg-badge" style="background:var(--ok)" data-icon="check" data-icon-size="11"></span><span>Done</span></div>
+            <div class="lg-row"><span class="lg-badge" style="background:var(--warn);color:var(--on-warn)" data-icon="alert" data-icon-size="11"></span><span>Done, with a warning</span></div>
+            <div class="lg-row"><span class="lg-badge" style="background:var(--crit)" data-icon="close" data-icon-size="11"></span><span>Failed</span></div>
+            <div class="lg-row"><span class="lg-badge lg-stale" data-icon="reset" data-icon-size="11"></span><span>Out of date: run it again</span></div>
             <div class="lg-row"><span class="shared-badge"><svg width="10" height="10" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 5c0-1.4 2.7-2.5 6-2.5s6 1.1 6 2.5-2.7 2.5-6 2.5S4 6.4 4 5zM4 5v10c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V5M4 10c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Reads or writes the shared session data (M3Session). Point at it to see which data, and to mark the other steps that use the same data.</span></div>
           </div>
         </div>
       </div>
 
 
-      <!-- what the item under the mouse is -->
-      <div class="pal-pane" id="helpPane" data-pane="help" style="--grow:22">
-        <button type="button" class="pal-pane-head" title="Open or close this panel">
+      <!-- what the item under the mouse is; closed at start -->
+      <div class="pal-pane collapsed" id="helpPane" data-pane="help" style="--grow:22">
+        <button type="button" class="pal-pane-head" aria-expanded="false" title="Open or close this panel">
           <span class="pal-pane-chevron"></span><span class="pal-pane-title">Help</span>
         </button>
         <div class="pal-pane-body">

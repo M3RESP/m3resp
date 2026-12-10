@@ -1,3 +1,9 @@
+// a label in sentence case: the first letter as a capital ("roi" gives "ROI")
+function sentenceCase(text){
+  const s = String(text);
+  if(s.toLowerCase()==='roi') return 'ROI';
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
 // ---- saved sequences: each is a named, concatenated snapshot of the Prepare
 // working-window selection, kept around so several distinct sequences can
 // exist at once and show up as loadable data on 2 · Design's "Available data"

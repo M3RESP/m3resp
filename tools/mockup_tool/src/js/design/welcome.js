@@ -1,6 +1,6 @@
 // ---- welcome card: ways to start on 2 · Design ----
 // As the welcome screen of Orange, it opens on the first visit to 2 · Design
-// (the user can switch that off) and with "Examples…" in the toolbar. The
+// (the user can switch that off) and with "New or open…" in the toolbar. The
 // choices: an empty canvas, a pipeline file, an example, a recent file.
 const WELCOME_KEY = 'm3resp-mockup-welcome';
 // example entries for the Recent list of this mockup
@@ -33,7 +33,7 @@ function renderWelcome(){
     <div class="wc-card" role="dialog" aria-label="Start a workflow" tabindex="-1">
       <div class="wc-head">
         <h3>Start a workflow</h3>
-        <button type="button" class="wc-close" title="Close (Esc)">×</button>
+        <button type="button" class="wc-close" title="Close (Esc)" aria-label="Close">${prepIcon('close', 16)}</button>
       </div>
       <div class="wc-cols">
         <div class="wc-col">

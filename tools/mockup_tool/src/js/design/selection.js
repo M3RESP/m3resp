@@ -15,7 +15,7 @@ function refreshMultiSelectUI(){
   const btn = document.getElementById('deleteSelectedBtn');
   if(!btn) return;
   btn.disabled = multiSelected.size===0;
-  btn.textContent = multiSelected.size ? `🗑 Delete (${multiSelected.size})` : '🗑 Delete';
+  btn.querySelector('.btn-label').textContent = multiSelected.size ? `Delete (${multiSelected.size})` : 'Delete';
 }
 function deleteMultiSelected(){
   if(multiSelected.size===0) return;

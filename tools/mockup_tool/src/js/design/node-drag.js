@@ -121,6 +121,7 @@ function removeGroup(g){
 }
 
 function renderAllNodes(){
+  const hadFocus = inner.contains(document.activeElement);
   // members deleted individually (× on a node, or bulk delete) leave the group
   // behind — drop them from it, and drop the group once it is empty
   for(let i=GROUPS.length-1;i>=0;i--){
@@ -136,6 +137,7 @@ function renderAllNodes(){
   pruneNodeWindows();
   renderAnnotations();
   if(typeof renderDataTab==='function') renderDataTab();
+  if(typeof syncCanvasTabStop==='function') syncCanvasTabStop(hadFocus);
 }
 
 // Auto-wire a newly-added node's inputs to whichever existing node already
@@ -237,7 +239,8 @@ function drawEdges(){
     }
     const path = document.createElementNS('http://www.w3.org/2000/svg','path');
     path.setAttribute('d', d);
-    path.setAttribute('class', 'edge-path'+(session?' session':''));
+    // a link to a Debugger is dashed: it feeds no step of the pipeline
+    path.setAttribute('class', 'edge-path'+(session?' session':'')+(isDebugger(toNode)?' debug':''));
     path.setAttribute('stroke', color);
     // arrowhead at the input port — the only direction cue that survives when a
     // node sits left of the one feeding it
@@ -280,6 +283,7 @@ function drawEdges(){
     }
     svg.appendChild(g);
   });
+  if(typeof refreshInspectorLinks==='function') refreshInspectorLinks();
 }
 
 function removeEdge(edge){

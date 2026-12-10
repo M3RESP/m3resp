@@ -90,6 +90,9 @@ function commitParams(id, values, from){
   const insp = document.getElementById('inspectorBody');
   if(from!=='insp' && insp.dataset.selected===id) selectNode(id);
   if(from!=='win') refreshNodeWindow(id);
+  // the other open windows can show this step: in "Steps up to here" or as
+  // the grey input
+  NODE_WINDOWS.forEach((_, wid)=>{ if(wid!==id) renderNodeWindowPreview(wid); });
   markStale(id);
 }
 

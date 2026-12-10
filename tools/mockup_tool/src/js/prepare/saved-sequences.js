@@ -10,7 +10,7 @@ function defaultSequenceName(){
 })();
 
 let lastSavedSeqId = null;   // the row of the newest sequence lights up once
-// one list in the side panel and one at the bottom of the working window
+// one list in the side panel and one in "3 Save" of the working window
 const SEQ_LISTS = [
   {list:'savedSequencesList', count:'savedSequencesCount', countText:n=> n ? String(n) : '',
    empty:()=> `<div class="seq-empty">${prepIcon('seq', 20)}No sequences yet. Save one from the working window; 2 · Design lists it under Available data.</div>`},
@@ -21,23 +21,40 @@ const SEQ_LISTS = [
 function seqModalityText(seq){
   return (seq.modalities || []).map(m=> SLICE_MOD_NAMES[m] || m).join(', ');
 }
+// a sequence row: a click shows its windows on the lanes, a double-click or
+// the pencil opens it for edit (js/prepare/sequence-edit.js)
 function seqRow(seq){
   const row = document.createElement('div');
-  row.className = 'seq-row' + (seq.id===lastSavedSeqId ? ' is-new' : '');
-  row.title = `${seq.name}: ${seq.windows.length} window${seq.windows.length===1?'':'s'}, ${fmtDuration(seq.total)}`;
+  const editing = seqEdit && seqEdit.seqId===seq.id;
+  row.className = 'seq-row' + (seq.id===lastSavedSeqId ? ' is-new' : '') + (editing ? ' is-editing' : '') + (seq.id===focusSeqId ? ' is-focus' : '');
+  row.dataset.seq = seq.id;
+  row.title = `${seq.name}: ${seq.windows.length} window${seq.windows.length===1?'':'s'}, ${fmtDuration(seq.total)}. Click to show its windows, double-click to edit it.`;
   row.innerHTML = `
     <span class="seq-icon">${prepIcon('seq', 14)}</span>
-    <div class="seq-text"><div class="seq-name">${seq.name}</div>
+    <div class="seq-text"><div class="seq-name">${seq.name}${editing ? '<span class="seq-editing-tag">editing</span>' : ''}</div>
       <div class="seq-meta">${seq.windows.length} window${seq.windows.length===1?'':'s'} · ${fmtDuration(seq.total)}${seq.modalities ? ' · '+seqModalityText(seq) : ''}</div></div>
-    <button class="tb-btn small icon quiet remove" data-remove-seq title="Remove this sequence" aria-label="Remove this sequence">${prepIcon('close')}</button>`;
-  row.querySelector('[data-remove-seq]').addEventListener('click', ()=>{
-    SAVED_SEQUENCES = SAVED_SEQUENCES.filter(s=>s.id!==seq.id);
-    renderSavedSequences();
-    // the windows of a removed sequence are unlocked and can be saved again
-    windows.forEach(w=>{ if(w.seqId===seq.id) delete w.seqId; });
-    renderWindows();
-  });
+    <button class="tb-btn small icon quiet edit" data-edit-seq title="Edit this sequence" aria-label="Edit ${seq.name}">${prepIcon('note')}</button>
+    <button class="tb-btn small icon quiet remove" data-remove-seq title="Remove this sequence" aria-label="Remove ${seq.name}">${prepIcon('close')}</button>`;
+  row.querySelector('[data-edit-seq]').addEventListener('click', e=>{ e.stopPropagation(); startSeqEdit(seq.id); });
+  row.addEventListener('click', e=>{ if(!e.target.closest('button')) showSequenceWindows(seq.id); });
+  row.addEventListener('dblclick', e=>{ if(!e.target.closest('button')) startSeqEdit(seq.id); });
+  row.querySelector('[data-remove-seq]').addEventListener('click', ()=> removeSequence(seq.id));
   return row;
+}
+// the windows of a removed sequence are unlocked and can be saved again
+function removeSequence(id){
+  if(seqEdit && seqEdit.seqId===id) cancelSeqEdit();
+  SAVED_SEQUENCES = SAVED_SEQUENCES.filter(s=>s.id!==id);
+  if(focusSeqId===id) focusSeqId = null;
+  if(seqEdit){
+    // during an edit they join the windows put aside
+    windows.filter(w=> w.seqId===id).forEach(w=>{ delete w.seqId; seqEdit.parked.push(w); });
+    windows = windows.filter(w=> !seqEdit.parked.includes(w));
+  } else {
+    windows.forEach(w=>{ if(w.seqId===id) delete w.seqId; });
+  }
+  renderSavedSequences();
+  renderWindows();
 }
 function renderSavedSequences(){
   SEQ_LISTS.forEach(ids=>{
@@ -50,52 +67,66 @@ function renderSavedSequences(){
     list.innerHTML = '';
     SAVED_SEQUENCES.forEach(seq=> list.appendChild(seqRow(seq)));
   });
+  const n = SAVED_SEQUENCES.length;
+  document.getElementById('winSaveSummary').textContent = n ? `${n} saved` : 'nothing saved yet';
 }
 renderSavedSequences();
 
-document.getElementById('saveSequenceBtn').addEventListener('click', ()=>{
-  // what gets saved is the resolved selection of the windows without a
-  // sequence: kept spans minus removed spans
-  const sorted = resolvedSegments();
-  const cutCount = openCuts().length;
-  const summary = document.getElementById('saveSummary');
-  if(sorted.length===0){ summary.classList.add('hidden'); return; }
-  const nameInput = document.getElementById('sequenceNameInput');
-  let name = nameInput.value.trim() || defaultSequenceName();
-  // keep names unique so several saved sequences never collide in "Available data"
-  let uniqueName = name, i = 2;
-  while(SAVED_SEQUENCES.some(s=>s.name===uniqueName)){ uniqueName = name+'_'+i; i++; }
-  name = uniqueName;
-
-  const total = sorted.reduce((s,w)=>s+(w.end-w.start), 0);
-  seqSaveSeq++;
-  SAVED_SEQUENCES.push({
-    id: 'seq'+seqSaveSeq,
-    name,
-    windows: sorted.map(w=>({start:w.start, end:w.end})),
-    total,
+// a sequence name that no other sequence has, so several saved sequences
+// never collide in "Available data"; `ownId` is the sequence that may keep it
+function uniqueSequenceName(name, ownId=null){
+  let unique = name, i = 2;
+  while(SAVED_SEQUENCES.some(s=> s.name===unique && s.id!==ownId)){ unique = name+'_'+i; i++; }
+  return unique;
+}
+// what a save writes: the resolved segments of the windows without a
+// sequence (kept spans minus removed spans), the modalities, and the
+// recordings and synchronization they were cut from
+function sequenceRecord(segs){
+  return {
+    windows: segs.map(w=>({start:w.start, end:w.end})),
+    total: segs.reduce((s,w)=>s+(w.end-w.start), 0),
     modalities: sliceModalities(),
+    setup: sliceSetup(),
     savedAt: Date.now(),
-  });
-  lastSavedSeqId = 'seq'+seqSaveSeq;
-  renderSavedSequences();
-  lastSavedSeqId = null;
-  // the saved windows turn grey and are locked
-  openWindows().forEach(w=>{ w.seqId = 'seq'+seqSaveSeq; });
-  renderWindows();
-
-  const rows = sorted.map((w,idx)=>
+  };
+}
+function showSaveSummary(seq, verb, cutCount){
+  const summary = document.getElementById('saveSummary');
+  const rows = seq.windows.map((w,idx)=>
     `${idx+1}) ${fmtRange(w.start, w.end)} <span style="color:var(--text-dim);">(${fmtDuration(w.end-w.start)})</span>`
   ).join(' &nbsp;·&nbsp; ');
   summary.innerHTML = `
-    <div class="ok-pill">✓ Saved as <b>${name}</b></div>
-    <div><b>${sorted.length}</b> segment${sorted.length===1?'':'s'}, <b>${fmtDuration(total)}</b> combined${cutCount?` — after cutting out <b>${cutCount}</b> removed span${cutCount===1?'':'s'}`:''} — concatenated in time order via <code>Sequence.concatenate()</code>. Now listed under <b>Available data</b> on <b>2 · Design</b>, alongside any other sequences you save:</div>
+    <div class="ok-pill">${prepIcon('check', 13)} ${verb} <b>${seq.name}</b></div>
+    <div><b>${seq.windows.length}</b> segment${seq.windows.length===1?'':'s'}, <b>${fmtDuration(seq.total)}</b> combined${cutCount?`, after cutting out <b>${cutCount}</b> removed span${cutCount===1?'':'s'}`:''}, concatenated in time order via <code>Sequence.concatenate()</code>. Listed under <b>Available data</b> on <b>2 · Design</b>, alongside any other sequences you save:</div>
     <div style="margin-top:8px;">${rows}</div>`;
   summary.classList.remove('hidden');
+}
+// "Save as new sequence": a new sequence from the coloured windows, which
+// then turn grey and are locked; gives the new sequence
+function saveNewSequence(){
+  const segs = resolvedSegments();
+  if(segs.length===0) return null;
+  const cutCount = openCuts().length;
+  const nameInput = document.getElementById('sequenceNameInput');
+  seqSaveSeq++;
+  const seq = {id:'seq'+seqSaveSeq, name: uniqueSequenceName(nameInput.value.trim() || defaultSequenceName()), ...sequenceRecord(segs)};
+  SAVED_SEQUENCES.push(seq);
+  openWindows().forEach(w=>{ w.seqId = seq.id; });
+  lastSavedSeqId = seq.id;
+  renderSavedSequences();
+  lastSavedSeqId = null;
+  renderWindows();
+  showSaveSummary(seq, 'Saved as', cutCount);
   nameInput.value = defaultSequenceName();
+  return seq;
+}
+document.getElementById('saveSequenceBtn').addEventListener('click', ()=>{
+  if(seqEdit) updateEditedSequence();
+  else saveNewSequence();
 });
 
-// time axis under the working-window lanes, over the length of the ventilator recording
+// time axis under the working-window lanes, over the length of the reference recording
 function drawSliceAxis(){
   const el=document.getElementById('sliceAxis');
   let out='';

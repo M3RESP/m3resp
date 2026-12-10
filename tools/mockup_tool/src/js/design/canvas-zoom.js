@@ -14,6 +14,11 @@ const canvasScrollEl = document.getElementById('canvasScroll');
 // tall, so fitting by width usually leaves vertical slack) is split evenly above
 // and below / left and right, so the workflow sits centred instead of hugging
 // the top-left corner.
+// The canvas toolbar lies over the top of the canvas (padding-top of
+// .canvas-scroll), so the free height for the steps is the height below it.
+function canvasViewHeight(){
+  return canvasScrollEl.clientHeight - (parseFloat(getComputedStyle(canvasScrollEl).paddingTop) || 0);
+}
 function syncCanvasFootprint(recentre){
   const logicalW = parseFloat(inner.style.width) || inner.offsetWidth;
   const logicalH = parseFloat(inner.style.height) || inner.offsetHeight;
@@ -31,7 +36,7 @@ function syncCanvasFootprint(recentre){
     return Math.max(0, Math.min(wanted, room));
   };
   inner.style.marginLeft = centreOffset(canvasScrollEl.clientWidth, minX, maxX, logicalW)+'px';
-  inner.style.marginTop  = centreOffset(canvasScrollEl.clientHeight, minY, maxY, logicalH)+'px';
+  inner.style.marginTop  = centreOffset(canvasViewHeight(), minY, maxY, logicalH)+'px';
 }
 function applyCanvasZoom(){
   inner.style.transform = 'scale('+canvasZoom+')';
@@ -80,7 +85,7 @@ function fitCanvasToView(maxZoom){
   const contentW = Math.max(1, maxX-minX), contentH = Math.max(1, maxY-minY);
   const pad = 28;
   const availW = Math.max(1, canvasScrollEl.clientWidth-pad*2);
-  const availH = Math.max(1, canvasScrollEl.clientHeight-pad*2);
+  const availH = Math.max(1, canvasViewHeight()-pad*2);
   const ceiling = Math.min(CANVAS_ZOOM_MAX, maxZoom || CANVAS_ZOOM_MAX);
   canvasZoom = Math.max(CANVAS_ZOOM_MIN, Math.min(ceiling, Math.min(availW/contentW, availH/contentH)));
   applyCanvasZoom();
@@ -122,7 +127,7 @@ function nodeHtml(n){
         ${nodeIconSvg(n, 14)}
         <span class="id" title="${n.label || n.id}">${n.isGroup?'▸ ':''}${n.label || n.id}</span>
         ${sharedBadgeHtml(n)}
-        <button class="node-remove" title="${n.isGroup?'Remove this whole workflow':'Remove this node'}">×</button>
+        <button class="node-remove" title="${n.isGroup?'Remove this whole workflow':'Remove this node'}">${prepIcon('close', 12)}</button>
       </div>
       <span class="op" title="${n.op}">${n.op}</span>
     </div>
@@ -139,7 +144,14 @@ const RUN_BADGE = {
   error: {d:'M6.5 6.5l7 7M13.5 6.5l-7 7', title:'Failed'},
   stale: {d:'M15 9a5 5 0 1 0-1.5 4.5M15 5v4h-4', title:'Out of date: run it again'},
 };
-function nodeStatus(n){ return (n.isGroup ? groupStatus(n.group) : n.status) || 'pending'; }
+// a Debugger has the status of the step linked to its input
+function nodeStatus(n){
+  if(isDebugger(n)){
+    const e = EDGES.find(x=> x.dst===n.id), src = e && NODES.find(x=> x.id===e.src);
+    return src ? nodeStatus(src) : 'pending';
+  }
+  return (n.isGroup ? groupStatus(n.group) : n.status) || 'pending';
+}
 function runBadgeHtml(n){
   const b = RUN_BADGE[nodeStatus(n)];
   if(!b) return '<span class="run-badge"></span>';
@@ -186,29 +198,6 @@ function markSharedDataSteps(n){
   });
 }
 
-// one small line icon per step category, drawn in the modality colour
-const NODE_ICONS = {
-  loading:        'M10 3v9M6 8l4 4 4-4M4 13v4h12v-4',
-  preprocessing:  'M3 4h14l-5.5 6.5V16l-3 1.5v-7z',
-  detection:      'M2 15l3.5-6 3 4 3.5-9 3 8 3-3',
-  roi:            'M10 3a7 7 0 1 0 0 14a7 7 0 1 0 0-14M10 3v14M3 10h14',
-  baseline:       'M2 15h16M2 11c2.5-6 4.5-6 7 0s4.5 6 7 0',
-  parameters:     'M15 4H5l5 6-5 6h10',
-  features:       'M15 4H5l5 6-5 6h10',
-  quality:        'M10 2l6 2.5v5c0 4-3 6.5-6 8-3-1.5-6-4-6-8v-5zM7 10l2 2 4-4',
-  synchronization:'M3 7h12M12 4l3 3-3 3M17 13H5M8 10l-3 3 3 3',
-  export:         'M10 12V3M6 7l4-4 4 4M4 12v5h12v-5',
-  reducer:        'M3 4l7 7 7-7M10 11v6',
-  sequence:       'M3 5h14v10H3zM7 5v10M13 5v10',
-  workflow:       'M10 3l7 4-7 4-7-4zM3 11l7 4 7-4',
-  other:          'M10 6a4 4 0 1 0 0 8a4 4 0 1 0 0-8',
-};
-function categoryIconSvg(cat, size){
-  const d = NODE_ICONS[cat] || NODE_ICONS.other;
-  return `<svg class="cnode-icon" width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-    <path d="${d}" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-}
-function nodeIconSvg(n, size){ return categoryIconSvg(nodeCategory(n), size || 26); }
 // the light arc behind the dots of one side, so the input and output zones of
 // the circle are visible before the mouse is over them
 function compactArcPath(side, count){
@@ -239,7 +228,7 @@ function nodeCompactHtml(n){
       <svg class="run-progress" width="72" height="72" viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="34"/></svg>
       ${runBadgeHtml(n)}
       ${sharedBadgeHtml(n)}
-      <button class="node-remove" title="${n.isGroup?'Remove this whole workflow':'Remove this node'}">×</button>
+      <button class="node-remove" title="${n.isGroup?'Remove this whole workflow':'Remove this node'}">${prepIcon('close', 12)}</button>
     </div>
     ${dots}
     <div class="cnode-label">${label}</div>
@@ -254,6 +243,10 @@ function renderNode(n){
   el.style.left = n.x+'px'; el.style.top = n.y+'px';
   el.dataset.id = n.id;
   el.dataset.status = nodeStatus(n);
+  // for the keyboard (js/design/canvas-keys.js) and for screen readers
+  el.setAttribute('role', 'group');
+  el.setAttribute('aria-roledescription', n.isGroup ? 'packed workflow' : 'step');
+  el.setAttribute('aria-label', n.isGroup ? (n.label || n.id) : `${n.id} (${n.op})`);
   el.style.height = nodeHeight(n)+'px';
   el.innerHTML = compact ? nodeCompactHtml(n) : nodeHtml(n);
   // keep the selection mark when nodes are drawn again (the Inspector panel

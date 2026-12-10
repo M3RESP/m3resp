@@ -12,10 +12,17 @@ function setSpaceHeld(on){
   canvasScrollEl.classList.toggle('pan-ready', on);
 }
 
+// A control that has the keyboard focus (the browser shows its focus ring) keeps
+// Space for itself, so Space clicks a focused button. On the canvas, and on a
+// button last clicked with the mouse, Space starts the pan.
+function keepsSpace(el){
+  return !!(el && el.matches && el!==document.body && !canvasScrollEl.contains(el)
+    && el.matches(':focus-visible') && el.matches('button, [role="button"], a, summary'));
+}
 document.addEventListener('keydown', e=>{
   if(e.code!=='Space' || !document.getElementById('view-design').classList.contains('active')) return;
-  if(isTypingTarget(e.target)) return;
-  // stops the page from scrolling and a focused button from clicking
+  if(isTypingTarget(e.target) || keepsSpace(e.target)) return;
+  // stops the page from scrolling and a button clicked with the mouse from clicking again
   e.preventDefault();
   if(!spaceHeld) setSpaceHeld(true);
 });

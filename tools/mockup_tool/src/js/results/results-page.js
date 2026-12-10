@@ -4,8 +4,8 @@
 // walk the same order.
 // A click on a value opens its details: what it is, the step and settings
 // that made it, the file that holds it and, for values per breath, one bar
-// per breath. Breaths that failed a quality check of 3 · Check are yellow,
-// and the row shows how many there are.
+// per breath. Breaths that failed a quality check of 3 · Check are red with
+// a dot under them, and the row shows how many there are.
 
 const RES_ITEM_WORD = {breath:'breath', occlusion:'occlusion'};
 const resValuesOf = mod=> RES_VALUES.filter(v=> v.mod===mod);
@@ -45,17 +45,19 @@ function resFlagText(v, f){
   return `${f.n} of ${f.total} ${w}${f.total===1?'':'s'} failed a quality check`;
 }
 
-// one small bar per breath; failed breaths in yellow
+// one small bar per breath; a failed breath is a red bar with a dot under
+// the bars (the 6 px under the bars hold the dots)
 function resMiniBars(v, w=96, h=20){
   const vals = v.items.map(x=> x.value), f = resFlags(v);
   const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals), span = (hi-lo) || 1;
   const bw = w/vals.length, zero = h - (0-lo)/span*h;
   const bars = v.items.map((x, i)=>{
     const top = h - (Math.max(x.value, 0)-lo)/span*h, bot = h - (Math.min(x.value, 0)-lo)/span*h;
-    const cls = f && f.failedBy[x.id] ? 'flag' : '';
-    return `<rect class="${cls}" x="${(i*bw+bw*0.15).toFixed(1)}" y="${top.toFixed(1)}" width="${(bw*0.7).toFixed(1)}" height="${Math.max(1, bot-top).toFixed(1)}" rx="1"/>`;
+    const failed = f && f.failedBy[x.id];
+    const bar = `<rect class="${failed ? 'flag' : ''}" x="${(i*bw+bw*0.15).toFixed(1)}" y="${top.toFixed(1)}" width="${(bw*0.7).toFixed(1)}" height="${Math.max(1, bot-top).toFixed(1)}" rx="1"/>`;
+    return bar + (failed ? `<circle class="flag-dot" cx="${(i*bw+bw/2).toFixed(1)}" cy="${h+3.5}" r="1.6"/>` : '');
   }).join('');
-  return `<svg class="res-mini mod-${v.mod}" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true">${bars}<line x1="0" x2="${w}" y1="${zero}" y2="${zero}"/></svg>`;
+  return `<svg class="res-mini mod-${v.mod}" viewBox="0 0 ${w} ${h+6}" width="${w}" height="${h+6}" aria-hidden="true">${bars}<line x1="0" x2="${w}" y1="${zero}" y2="${zero}"/></svg>`;
 }
 
 // ---- side panel ----
@@ -238,7 +240,7 @@ function resDetail(v, f){
       </div>
       <div class="qc-pick" hidden></div>
       <table class="qc-fails res-table">
-        <thead><tr><th>${word}</th><th>Time</th><th>${v.name}</th><th>Failed checks</th><th></th></tr></thead>
+        <thead><tr><th>${word}</th><th>Time</th><th>${sentenceCase(v.name)}</th><th>Failed checks</th><th></th></tr></thead>
         <tbody>${v.items.map((x, k)=>`<tr data-item="${x.id}"${k>=RES_ROWS_SHOWN ? ' class="more"' : ''}>
           <td class="mono">${x.id}</td><td class="mono">${fmtRange(x.t0, x.t1)}</td>
           <td class="mono">${resNum(x.value, v.digits)}${v.unit ? ' '+v.unit : ''}</td>
@@ -355,7 +357,7 @@ function renderResPlotCards(){
 }
 
 function resPlotTag(p){
-  return p.kind==='img' ? `<span class="res-tag saved">saved</span>` : `<span class="res-tag">drawn</span>`;
+  return p.kind==='img' ? `<span class="res-tag saved">Saved</span>` : `<span class="res-tag">Drawn</span>`;
 }
 function resPlotTile(p){
   const tile = document.createElement('div');
@@ -521,11 +523,15 @@ function resPoccPlot(thumb){
     v.items.forEach((x, i)=>{
       const ok = v.dir==='min' ? x.value>=v.limit : x.value<=v.limit;
       const dy = i ? 9 : -9;
-      s += `<circle class="pt ${ok ? 'ok' : 'bad'}" cx="${X(x.value)}" cy="${y+dy}" r="${thumb ? 6 : 7}"><title>${x.id} · ${resNum(x.value, v.digits)} ${v.unit} · ${ok ? 'passes' : 'fails'}</title></circle>`;
+      const cx = X(x.value), cy = y+dy, pr = thumb ? 6 : 7, k = pr*0.45;
+      s += `<circle class="pt ${ok ? 'ok' : 'bad'}" cx="${cx}" cy="${cy}" r="${pr}"><title>${x.id} · ${resNum(x.value, v.digits)} ${v.unit} · ${ok ? 'passes' : 'fails'}</title></circle>`;
+      // a failed occlusion gets a cross inside its ring
+      if(!ok) s += `<path class="pt-x" d="M${cx-k} ${cy-k}L${cx+k} ${cy+k}M${cx+k} ${cy-k}L${cx-k} ${cy+k}"/>`;
       if(!thumb) s += `<text class="pt-lab" x="${X(x.value)+12}" y="${y+dy+4}">${x.id}: ${resNum(x.value, v.digits)}</text>`;
     });
   });
-  return `<svg class="res-plot mod-vent res-pocc" viewBox="0 0 ${W} ${H}" preserveAspectRatio="${thumb ? 'none' : 'xMinYMid meet'}" width="100%" height="${H}" role="img" aria-label="Pocc upslope criteria against the limits">${s}</svg>`;
+  return `<svg class="res-plot mod-vent res-pocc" viewBox="0 0 ${W} ${H}" preserveAspectRatio="${thumb ? 'none' : 'xMinYMid meet'}" width="100%" height="${H}" role="img" aria-label="Pocc upslope criteria against the limits">${s}</svg>`
+  + (thumb ? '' : `<div class="res-plot-key"><span><i class="k-pt k-pt-ok"></i>passes</span><span><i class="k-pt k-pt-bad"></i>fails</span><span><i class="k-win"></i>pass range</span></div>`);
 }
 
 // a lung mask: 32 × 32 EIT pixels, the px pixels closest to two lung shapes
@@ -594,6 +600,7 @@ const resCrumb = document.getElementById('resCrumb');
 const resBackBtn = document.getElementById('resBackBtn');
 const resNextBtn = document.getElementById('resNextBtn');
 const resNextHint = document.getElementById('resNextHint');
+const resPagerPos = document.getElementById('resPagerPos');
 const RES_PLOT_MODS = RES_MODS.filter(m=> m.plotCard);
 const RES_ORDER = ['resSummary', 'resValues', ...RES_MODS.map(m=> m.valCard), 'resPlots', ...RES_PLOT_MODS.map(m=> m.plotCard), 'resFiles'];
 let currentResPart = 'resSummary';
@@ -631,6 +638,7 @@ function showResPart(id, {keepScroll=false}={}){
   const next = RES_ORDER[i+1];
   resNextBtn.hidden = !next;
   resNextHint.textContent = next ? 'Next: '+resPartText(next) : '';
+  resPagerPos.textContent = `Step ${i+1} of ${RES_ORDER.length} · ${resPartText(id)}`;
   if(!keepScroll) resMainEl.scrollTop = 0;
 }
 
