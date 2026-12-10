@@ -191,7 +191,7 @@ class _CoreMixin:
         does not filter unless asked, so by default that is one ``"raw"``
         signal per channel; when a cutoff was requested the filtered version
         is emitted alongside it as ``"processed"``. The time axis is the
-        reader's own time axis (``metadata["time"]``) when it gives one, and
+        reader's own time axis (``"time"``) when it gives one, and
         ``index / fs`` otherwise. Each
         carries ``modality="ventilator"``, the channel's physical quantity in
         ``category``, its unique key in ``channel``, and the instrument it came

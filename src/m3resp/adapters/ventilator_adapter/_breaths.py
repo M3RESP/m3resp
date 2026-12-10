@@ -132,12 +132,10 @@ def infer_ventilator_fs(
 
 
 def infer_ventilator_time(ventilator: Any | None) -> np.ndarray | None:
-    """The time axis that the reader gave in ``metadata["time"]``, or None."""
+    """The time axis that the reader gave in ``ventilator["time"]``, or None."""
 
-    if isinstance(ventilator, Mapping):
-        metadata = ventilator.get("metadata", {})
-        if isinstance(metadata, Mapping) and metadata.get("time") is not None:
-            return np.asarray(metadata["time"], dtype=float)
+    if isinstance(ventilator, Mapping) and ventilator.get("time") is not None:
+        return np.asarray(ventilator["time"], dtype=float)
     return None
 
 

@@ -17,8 +17,8 @@ synchronization plot:
 "Own first time" is the time of the recording's first sample on its own
 clock. EIT files carry the time of day (a Draeger file can start at
 36528.6 s), and so does ventilator data from an EIT file, which has the EIT
-frame times. A reader can give the times of any recording in
-``metadata["time"]``. Without such times the samples are counted from 0 s.
+frame times. A ventilator reader can give its times in ``"time"``, next to
+``"array"``. Without such times the samples are counted from 0 s.
 The own first time is taken off before the start time is added.
 
 A ventilator recording that arrived inside the EIT or EMG file was taken on
@@ -101,10 +101,11 @@ def own_first_time(session: M3Session, modality: str, name: str | None = None) -
     """Time of the recording's first sample, on the recording's own clock (s).
 
     For EIT, the first value of the loaded time axis, which is often the time
-    of day. For EMG and ventilator data, the first value of the time axis that
-    the reader gave in ``metadata["time"]``, for example the EIT frame times
-    of ventilator data from an EIT file. Without such times the samples are
-    counted from 0, so the first time is 0.0.
+    of day. For ventilator data, the first value of the time axis that the
+    reader gave in ``"time"``, for example the EIT frame times of ventilator
+    data from an EIT file. For EMG data, the first value of
+    ``metadata["time"]``. Without such times the samples are counted from 0,
+    so the first time is 0.0.
 
     Args:
         session (M3Session): The session with the recordings.
@@ -128,10 +129,11 @@ def own_first_time(session: M3Session, modality: str, name: str | None = None) -
     if modality == VENTILATOR:
         recording, _ = ventilator_recording(session, name)
         payload = ventilator_payload(recording) if recording is not None else None
-        metadata = (payload or {}).get("metadata") or {}
+        time = (payload or {}).get("time")
     else:
         metadata = getattr(getattr(session, "emg", None), "metadata", None) or {}
-    first = _first_time(metadata.get("time"))
+        time = metadata.get("time")
+    first = _first_time(time)
     return 0.0 if first is None else first
 
 

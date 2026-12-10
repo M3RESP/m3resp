@@ -47,13 +47,13 @@ def register_ventilator_loader(
     readers read the file.
 
     For ``source="ventilator"`` or ``"emg"``, ``loader(path, **kwargs)``
-    returns ``{"array": ..., "metadata": {"fs": ..., "labels": [...],
-    "units": [...]}}``: the samples with one row per channel, the samples per
-    second in Hz, and one label and one unit per row. The labels give the
-    channels, for example ``"Paw"`` the airway pressure. The metadata can
-    also hold ``"time"``: the time of each sample in seconds, one value per
-    sample, starting at any value. m3resp then uses these times as the time
-    axis of the ventilator signals and breaths, and checks them: the steps
+    returns ``{"array": ..., "time": ..., "metadata": {"fs": ..., "labels":
+    [...], "units": [...]}}``: the samples with one row per channel, the time
+    of each sample in seconds, the samples per second in Hz, and one label
+    and one unit per row. The labels give the channels, for example ``"Paw"``
+    the airway pressure. ``"time"`` is optional and can start at any value.
+    m3resp then uses these times as the time axis of the ventilator signals
+    and breaths, and checks them: the steps
     must be even within 0.1 %, and ``"fs"`` must match them within 0.1 %.
     Without ``"fs"``, the sample frequency is 1 / the median step. For
     ``source="eit"``, it returns an ``EITRecording`` or ``EITFileData`` with

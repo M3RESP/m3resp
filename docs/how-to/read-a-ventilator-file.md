@@ -6,10 +6,11 @@ M3Resp reads the ventilator waveforms of Draeger and Timpel EIT files (`.bin`) a
 
 ## Write the reader
 
-The reader gets the path of the file and returns a dictionary with two keys:
+The reader gets the path of the file and returns a dictionary with these keys:
 
 - `"array"`: the samples, with one row per channel (channels, samples).
-- `"metadata"`: a dictionary with `"labels"` (one name per row), `"units"` (one unit per row), and `"fs"` (the samples per second, in Hz) or `"time"` (the time of each sample, in seconds), or both.
+- `"time"`: the time of each sample, in seconds. Leave it out when the file has no times.
+- `"metadata"`: a dictionary with `"labels"` (one name per row), `"units"` (one unit per row) and `"fs"` (the samples per second, in Hz). `"fs"` is optional when the reader gives `"time"`.
 
 This reader reads a CSV file with a header line and the columns time (s), airway pressure (cmH2O), flow (L/min) and volume (mL):
 
@@ -21,8 +22,8 @@ def read_ventilator_csv(path, **kwargs):
     data = np.loadtxt(path, delimiter=",", skiprows=1)
     return {
         "array": data[:, 1:].T,  # one row per channel
+        "time": data[:, 0],
         "metadata": {
-            "time": data[:, 0],
             "labels": ["Paw", "Flow", "Volume"],
             "units": ["cmH2O", "L/min", "mL"],
         },
