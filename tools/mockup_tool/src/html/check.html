@@ -43,7 +43,7 @@
     </div>
 
     <!-- what the dots and pills mean -->
-    <div class="pal-pane" data-pane="legend">
+    <div class="pal-pane collapsed" data-pane="legend">
       <button type="button" class="pal-pane-head" title="Open or close this panel">
         <span class="pal-pane-chevron"></span><span class="pal-pane-title">Legend</span>
       </button>
@@ -58,9 +58,9 @@
           <div class="qc-legend-row"><span class="sev-pill warn">warning</span>check the result before you use it</div>
           <div class="qc-legend-row"><span class="sev-pill crit">error</span>the result is not usable</div>
           <div class="qc-legend-title">Side panel dot</div>
-          <div class="qc-legend-row"><span class="st on"></span>all checks passed</div>
-          <div class="qc-legend-row"><span class="st part"></span>an info check has fails</div>
-          <div class="qc-legend-row"><span class="st fail"></span>a warning or error check has fails</div>
+          <div class="qc-legend-row"><span class="st on"></span>circle: all checks passed</div>
+          <div class="qc-legend-row"><span class="st part"></span>triangle: an info check has fails</div>
+          <div class="qc-legend-row"><span class="st fail"></span>square: a warning or error check has fails</div>
         </div>
       </div>
     </div>
@@ -187,12 +187,13 @@
     </div>
   </div>
 
-  <!-- Back / Next -->
+  <!-- Back / Next: a bar under the last card -->
   <div class="prep-pager">
-    <button class="tb-btn" id="checkBackBtn">Back</button>
+    <button class="tb-btn pager-back" id="checkBackBtn" data-icon="back">Back</button>
+    <span class="pager-pos" id="checkPagerPos"></span>
     <div class="tb-spacer"></div>
     <span class="pager-hint" id="checkNextHint"></span>
-    <button class="tb-btn primary" id="checkNextBtn">Next</button>
+    <button class="tb-btn primary pager-next" id="checkNextBtn"><span class="pager-label">Next</span></button>
   </div>
 
   </div>

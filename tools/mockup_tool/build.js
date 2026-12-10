@@ -24,7 +24,7 @@ const ROOT = __dirname;
 const SRC = path.join(ROOT, 'src');
 const OUT = path.join(ROOT, 'stage3_gui_mockup.html');
 
-const TITLE = '<title>m3resp — Stage 3 GUI mockup</title>';
+const TITLE = '<title>m3resp: Stage 3 GUI mockup</title>';
 
 const CSS_FILES = [
   'css/base.css',
@@ -52,7 +52,10 @@ const JS_FILES = [
   'js/data/review-figures.js',
   'js/data/step-info.js',
   'js/core/tabs.js',
+  'js/prepare/icons.js',
+  'js/core/theme.js',
   'js/design/graph-data.js',
+  'js/design/step-icons.js',
   'js/design/selection.js',
   'js/design/canvas-zoom.js',
   'js/design/node-drag.js',
@@ -65,19 +68,23 @@ const JS_FILES = [
   'js/design/help-box.js',
   'js/design/palette-panes.js',
   'js/design/toolbox.js',
+  'js/design/preview-plots.js',
   'js/design/data-preview.js',
   'js/design/param-form.js',
   'js/design/node-window.js',
+  'js/design/debugger.js',
   'js/design/workflow-blocks.js',
   'js/design/connections.js',
   'js/design/quick-menu.js',
+  'js/design/canvas-keys.js',
   'js/design/run-state.js',
   'js/design/welcome.js',
-  'js/prepare/icons.js',
   'js/prepare/time-format.js',
   'js/prepare/signal-lanes.js',
   'js/prepare/window-slicer.js',
+  'js/prepare/sequence-edit.js',
   'js/prepare/saved-sequences.js',
+  'js/prepare/mod-parts.js',
   'js/prepare/sidebar.js',
   'js/prepare/eit-workspace.js',
   'js/prepare/file-merge.js',

@@ -4,15 +4,18 @@
 // A modality card can hold more than one file. A drag on the lane of a file
 // selects a section of it; a drag on a section slides it, a drag on its edge
 // changes its length. The sections, in the order of the "Merge order" list,
-// join into one recording ("Merge sections"). The plots under the Files block
-// show one file or the merged recording ("Show" in the toolbar, or a click on
-// a file name or on the merged preview).
-// A click on the "Merge order" head opens or closes the merge block;
-// "Merge sections" closes it, and a change of the sections after a merge
-// opens it again.
+// join into one recording ("Merge sections"). The plots of the Review part
+// show one file or the merged recording ("Show" in the Review head, or a
+// click on a file name or on the merged preview).
+// The card has three parts: 1 Files, 2 Merge and 3 Review
+// (js/prepare/mod-parts.js). "Merge sections" closes Files and Merge and
+// opens Review; a change of the sections after a merge opens Merge again.
+// The head of each part shows a summary: the files and sections, the merge
+// state, and the recording that Review shows.
 //
 // makeFileMerger(cfg) reads these settings:
-//   prefix      start of the element ids: <prefix>FileList, <prefix>MergeBtn, …
+//   prefix      start of the element ids: <prefix>Files, <prefix>Merge,
+//               <prefix>Review (the three parts), <prefix>FileList, …
 //   name        modality name in the text ("EIT", "EMG")
 //   color       colour of the lanes
 //   files       [{id, name, dur (s), fs (Hz), …}]; the list changes in place
@@ -64,14 +67,14 @@ function makeFileMerger(cfg){
     files: cfg.files, sections: cfg.sections,
     shown: cfg.files[0].id,        // file id or 'merged'
     merged: false,                 // true after "Merge sections", until the next change
-    collapsed: false,              // true when the merge block is closed
     active: cfg.sections[0] ? cfg.sections[0].id : null,
     sectionSeq: cfg.sections.length, fileSeq: cfg.files.length,
   };
   const list = $('FileList'), secList = $('SectionList'), preview = $('MergePreview');
   const summary = $('MergeSummary'), warn = $('MergeWarn'), mergeBtn = $('MergeBtn');
   const sourceSelect = $('SourceSelect');
-  const mergeBox = mergeBtn.closest('.ef-merge'), mergeHead = mergeBox.querySelector('.ef-merge-head');
+  const parts = {files:$('Files'), merge:$('Merge'), review:$('Review')};
+  const reviewSummary = $('ReviewSummary');
 
   M.file = id=> M.files.find(f=>f.id===id);
   const tracesOf = f=>{ const r = cfg.laneFn(f); return Array.isArray(r) ? r : [{fn:r, color:cfg.color}]; };
@@ -81,7 +84,7 @@ function makeFileMerger(cfg){
   const pl = n=> n===1 ? '' : 's';
 
   function changed(){
-    if(M.merged) setCollapsed(false);
+    if(M.merged) setModPartOpen(parts.merge, true);
     M.merged = false;
     render();
     // the merged recording on screen follows the sections
@@ -91,7 +94,8 @@ function makeFileMerger(cfg){
   }
 
   function render(){
-    $('FileCount').textContent = String(M.files.length);
+    const nf = M.files.length, ns = M.sections.length;
+    $('FilesSummary').textContent = `${nf} file${pl(nf)} · ${ns} section${pl(ns)}`;
     list.innerHTML = '';
     M.files.forEach((f, fi)=>{
       const row = document.createElement('div');
@@ -305,7 +309,8 @@ function makeFileMerger(cfg){
     });
 
     const n = M.sections.length, files = M.fileCount();
-    summary.textContent = n ? `${n} section${pl(n)} from ${files} file${pl(files)} → ${fmtSec(M.mergedLength())}${M.merged ? ' · merged' : ''}` : '';
+    summary.textContent = n ? `${n} section${pl(n)} from ${files} file${pl(files)} → ${fmtSec(M.mergedLength())} · ${M.merged ? 'merged' : 'not merged yet'}` : 'no sections yet';
+    parts.merge.classList.toggle('needs-merge', n>0 && !M.merged);
     const rates = [...new Set(M.sections.map(s=>M.file(s.fileId).fs))];
     warn.hidden = rates.length<2;
     warn.textContent = rates.length<2 ? '' : `Sampling rates differ (${rates.join(' Hz, ')} Hz). Merged sections need one rate.`;
@@ -320,6 +325,13 @@ function makeFileMerger(cfg){
       `<option value="${f.id}">File ${i+1} · ${fmtSec(f.dur)}</option>`).join('')
       + (M.sections.length ? `<option value="merged">Merged${M.merged?'':' (preview)'} · ${fmtSec(M.mergedLength())}</option>` : '');
     sourceSelect.value = M.shown;
+    renderReviewSummary();
+  }
+  function renderReviewSummary(){
+    if(M.shown==='merged' ? !M.sections.length : !M.file(M.shown)) return;   // showSource follows
+    reviewSummary.textContent = 'shows ' + (M.shown==='merged'
+      ? `the merged recording${M.merged ? '' : ' (preview)'} · ${fmtSec(M.mergedLength())}`
+      : `file ${M.fileNo(M.shown)} · ${fmtSec(M.file(M.shown).dur)}`);
   }
   sourceSelect.addEventListener('change', ()=> showSource(sourceSelect.value));
   preview.addEventListener('click', ()=> showSource('merged'));
@@ -333,26 +345,12 @@ function makeFileMerger(cfg){
     list.querySelectorAll('.ef-file').forEach((row,i)=> row.classList.toggle('shown', M.files[i] && M.files[i].id===id));
     preview.classList.toggle('shown', id==='merged');
     sourceSelect.value = id;
+    renderReviewSummary();
   }
-
-  // ---- open and close the merge block ----
-  const toggle = document.createElement('button');
-  toggle.type = 'button';
-  toggle.className = 'ef-merge-toggle';
-  toggle.innerHTML = prepIcon('chevron-down');
-  mergeHead.prepend(toggle);
-  function setCollapsed(c){
-    M.collapsed = c;
-    mergeBox.classList.toggle('collapsed', c);
-    toggle.setAttribute('aria-expanded', String(!c));
-    toggle.setAttribute('aria-label', c ? 'Open merge order' : 'Close merge order');
-    mergeHead.title = c ? 'Show the merge order' : 'Hide the merge order';
-  }
-  mergeHead.addEventListener('click', ()=> setCollapsed(!M.collapsed));
-  setCollapsed(false);
 
   // "Merge sections": the card head and the side panel show the merged recording,
-  // the synchronization row of this modality uses it, and the merge block closes
+  // the synchronization row of this modality uses it; Files and Merge close
+  // and Review opens
   mergeBtn.addEventListener('click', ()=>{
     M.merged = true;
     const total = M.mergedLength(), files = M.fileCount(), card = document.getElementById(cfg.cardId);
@@ -362,7 +360,9 @@ function makeFileMerger(cfg){
     document.querySelector(`#${cfg.modRowId} .file`).textContent = `${cfg.mergedName} · ${fmtSec(total)}`;
     renderSections();
     showSource('merged');
-    setCollapsed(true);
+    setModPartOpen(parts.files, false);
+    setModPartOpen(parts.merge, false);
+    setModPartOpen(parts.review, true);
     if(typeof syncFilesChanged==='function') syncFilesChanged(cfg.prefix, 'merged');
     showEdgeNote(summary, `Merged ${M.sections.length} sections into one ${cfg.name} recording of ${fmtSec(total)}. The plots below show it now.`);
   });
@@ -396,7 +396,8 @@ function makeFileMerger(cfg){
   M.snapshot = ()=>({
     files: M.files.map(f=>({id:f.id, name:f.name})),
     sections: M.sections.map(s=>({id:s.id, fileId:s.fileId, start:s.start, end:s.end})),
-    shown: M.shown, merged: M.merged, active: M.active, collapsed: M.collapsed,
+    shown: M.shown, merged: M.merged, active: M.active,
+    open: Object.fromEntries(Object.entries(parts).map(([k, part])=> [k, modPartIsOpen(part)])),
     sectionSeq: M.sectionSeq, fileSeq: M.fileSeq,
   });
   M.restore = st=>{
@@ -417,7 +418,7 @@ function makeFileMerger(cfg){
     M.fileSeq = +st.fileSeq || M.files.length;
     render();
     showSource(st.shown);
-    setCollapsed(!!st.collapsed);
+    Object.entries(parts).forEach(([k, part])=> setModPartOpen(part, st.open?.[k] ?? true));
   };
 
   M.render = render;

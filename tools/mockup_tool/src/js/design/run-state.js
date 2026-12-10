@@ -1,10 +1,12 @@
 // ---- run state on the canvas ----
-// "▶ Run workflow" plays a fake run: the steps run one at a time in graph
+// "Run workflow" plays a fake run: the steps run one at a time in graph
 // order, each with a progress ring, and the Run log fills line by line. A
 // step with no linked input fails, and the steps after it are skipped. A
 // change to a step's settings or links marks it and every step after it
 // "out of date"; with Auto-run on, those steps run again at once. The first
-// run of the whole pipeline to its end opens the 3 · Check tab.
+// run of the whole pipeline to its end opens the 3 · Check tab. A Debugger
+// does not run: it has the status of the step linked to it, and its window
+// is updated each time a step changes state.
 let runStepScale = 1;      // multiplies the time each fake step takes
 let autoRun = false;
 let currentRun = null;     // {stop} while a run is going on
@@ -13,12 +15,12 @@ let currentRun = null;     // {stop} while a run is going on
 let PROBLEMS = [];
 // warnings the fake run always reports for these steps (taken from a real run)
 const KNOWN_WARNINGS = {
-  emg_ecg_gating: {code:'session_dependency_reordered',
-    msg:'reads <code>session.processed.emg</code>; confirm this runs after <b>emg_preprocess</b> writes it.'},
+  emg_ecg_gating: {code:'session_dependency_reordered', title:'Step order',
+    msg:'this step uses the processed EMG that <b>emg_preprocess</b> makes. Check that <b>emg_preprocess</b> runs first.'},
 };
 
 const runBtn = document.getElementById('runPipelineBtn');
-const RUN_BTN_TEXT = runBtn.textContent;
+const RUN_BTN_HTML = runBtn.innerHTML;
 
 // ---- graph order ----
 // every node that gets data from `id`, directly or through other nodes
@@ -64,6 +66,9 @@ function refreshNodeState(id){
   el.dataset.status = nodeStatus(n);
   el.querySelector('.run-badge').outerHTML = runBadgeHtml(n);
   updateNodeWindowStatus(id);
+  if(isDebugger(n)) return;
+  EDGES.forEach(e=>{ if(e.src===id && isDebugger(NODES.find(x=> x.id===e.dst))) refreshNodeState(e.dst); });
+  refreshDebuggerWindows();
 }
 function setNodeProgress(id, p){
   const g = collapsedGroupOf(id);
@@ -75,7 +80,7 @@ function focusNode(id){
   const g = collapsedGroupOf(id);
   const el = inner.querySelector(`.node[data-id="${g ? g.id : id}"]`);
   if(!el) return;
-  el.scrollIntoView({behavior:'smooth', block:'center', inline:'center'});
+  el.scrollIntoView({behavior:scrollMotion(), block:'center', inline:'center'});
   if(!g) selectNode(id);
   el.classList.remove('blink');
   void el.offsetWidth;   // restart the animation
@@ -88,9 +93,12 @@ function markStale(id){
   const ids = [id, ...downstreamOf(id)];
   ids.forEach(nid=>{
     const n = NODES.find(x=>x.id===nid);
-    if(n && ['ok','warn','error'].includes(n.status)){ n.status = 'stale'; refreshNodeState(nid); }
+    if(isDebugger(n)) refreshNodeState(nid);
+    else if(n && ['ok','warn','error'].includes(n.status)){ n.status = 'stale'; refreshNodeState(nid); }
   });
-  if(autoRun && !currentRun) runPipeline(ids);
+  refreshDebuggerWindows();
+  const steps = ids.filter(nid=> !isDebugger(NODES.find(x=> x.id===nid)));
+  if(autoRun && !currentRun && steps.length) runPipeline(steps);
 }
 
 // ---- checks ----
@@ -99,10 +107,11 @@ function markStale(id){
 // session; some steps also give a known warning
 function checkNode(n){
   const out = [];
+  if(isDebugger(n)) return out;
   const ins = n.ins.filter(([name])=>name!=='session');
   if(nodeCategory(n)!=='loading' && ins.length && !ins.some(([name])=>portHasLink(n.id, 'in', name))){
-    out.push({node:n.id, sev:'error', code:'missing_binding',
-      msg:`no input is linked; it needs ${ins.map(([name])=>`<code>${name}</code>`).join(' or ')}.`});
+    out.push({node:n.id, sev:'error', code:'missing_binding', title:'No input linked',
+      msg:`it needs ${ins.map(([name])=>`<code>${name}</code>`).join(' or ')}.`});
   }
   const known = KNOWN_WARNINGS[n.id];
   if(known) out.push({node:n.id, sev:'warn', ...known});
@@ -117,7 +126,7 @@ function renderProblems(){
     ? PROBLEMS.map(p=>`
       <div class="diag-row" data-node="${p.node}" title="Click to show this step on the canvas">
         <div class="sev-stripe ${p.sev}"></div>
-        <div><b>${p.node}</b><div class="msg">${p.code} (${p.sev==='error'?'error':'warning'}): ${p.msg}</div></div>
+        <div><b>${p.node}</b><div class="msg" data-code="${p.code}">${p.sev==='error'?'Error':'Warning'} · ${p.title ? p.title+': ' : ''}${p.msg}</div></div>
       </div>`).join('')
     : '<div class="dock-empty">No problems.</div>';
   const tab = document.querySelector('#view-design .dock-tab[data-dock="problems"]');
@@ -158,9 +167,9 @@ async function playProgress(id, ms){
 async function runPipeline(ids){
   if(currentRun) return;
   const full = !ids;
-  const order = runOrder(ids).filter(id=>NODES.some(n=>n.id===id));
+  const order = runOrder(ids).filter(id=>NODES.some(n=>n.id===id && !isDebugger(n)));
   currentRun = {stop:false};
-  runBtn.textContent = '■ Stop';
+  runBtn.innerHTML = prepIcon('stop') + '<span class="btn-label">Stop</span>';
   runBtn.title = 'Stop the run';
   if(full) dockLogEl.innerHTML = '';
   showDockTab('log');
@@ -209,7 +218,7 @@ async function runPipeline(ids){
     (failed.size ? ` · ${failed.size} failed or skipped` : ''), failed.size ? 'crit' : 'ok');
   renderProblems();
   currentRun = null;
-  runBtn.textContent = RUN_BTN_TEXT;
+  runBtn.innerHTML = RUN_BTN_HTML;
   runBtn.title = 'Run all steps in graph order';
   const checkTab = document.getElementById('checkTab');
   if(full && !stopped && checkTab.classList.contains('locked')){

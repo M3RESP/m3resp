@@ -37,10 +37,10 @@ function buildSignalSvg(svgEl, {stroke, freqHz, amp, baseline, noise, wobble, re
 // ---- working-window overview lanes ----
 // Each lane is the SAME generator its modality card uses, plotted over the
 // full session — not a separate, lower-fidelity stand-in.
-// The working window spans the ventilator recording chosen for the
-// synchronization (js/prepare/sync-strip.js): its length in seconds.
+// The working window spans the reference recording of the synchronization
+// (js/prepare/sync-strip.js): its length in seconds.
 function sliceDur(){
-  return (typeof syncSource==='function') ? syncSource('vent').dur : REC_SECONDS;
+  return (typeof syncSource==='function') ? syncSource(syncRef()).dur : REC_SECONDS;
 }
 // fn(t, i) gives null where the recording has no data; the lane is empty there
 function overviewLaneSvg(fn, color, W, H){
@@ -127,7 +127,7 @@ function breathPhaseAt(t){
 
 // The lanes use the recordings and the offsets of the synchronization
 // (js/prepare/sync-strip.js): a recording that starts `o` seconds after the
-// reference is read at t − o. Time 0 is the start of the ventilator recording.
+// reference is read at t − o. Time 0 is the start of the reference recording.
 // the modalities in the working window: the ones whose Recording is not None
 const SLICE_MOD_NAMES = {eit:'EIT', emg:'EMG', vent:'ventilator'};
 function sliceModalities(){
@@ -187,8 +187,8 @@ function renderSliceLanes(){
 // ---- working-window state ----
 let sliceMode = 'time';
 const EIT_HZ = 50;
-// window colour coding: clay (--win-neutral, CSS: the accent) is the plain
+// window colour coding: teal (--win-neutral, CSS: the accent) is the plain
 // band, green (--ok) = kept, red = removed
-const NEUTRAL_COLOR = '#a85f4d';
-const KEEP_COLOR = '#4f7a5a';
+const NEUTRAL_COLOR = 'var(--accent)';
+const KEEP_COLOR = 'var(--ok)';
 

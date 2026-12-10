@@ -37,7 +37,7 @@ function showStepHelp(op){
     : '';
   helpBoxEl.innerHTML = `
     <div class="hb-head">
-      <span class="hb-icon mod-${mod}">${categoryIconSvg(cat, 16)}</span>
+      <span class="hb-icon mod-${mod}">${stepIconSvg(op, 16)}</span>
       <div class="hb-title">
         <div class="hb-name">${escHtml(stepShortName(op))}</div>
         <div class="hb-sub">${modLabel} · ${cat} · <code>${escHtml(op)}</code></div>

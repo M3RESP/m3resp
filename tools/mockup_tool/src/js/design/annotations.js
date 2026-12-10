@@ -1,6 +1,6 @@
 // ---- notes and arrows on the canvas, as the annotations of Orange ----
-// "✎ Note" in the toolbar, then a click (or a drag for a bigger box) on the
-// canvas: a note appears, ready for text. "↗ Arrow", then a drag: an arrow
+// "Note" in the toolbar, then a click (or a drag for a bigger box) on the
+// canvas: a note appears, ready for text. "Arrow", then a drag: an arrow
 // from the press to the release. Notes move by their top bar and resize at
 // their lower right corner; arrows move as a whole or by their end points.
 // Delete (or ×) removes the selected note or arrow. They are part of the
@@ -47,7 +47,7 @@ function renderNotes(){
       el.dataset.id = a.id;
       el.innerHTML = `
         <div class="annot-bar" title="Drag to move the note"><span>Note</span>
-          <button type="button" class="annot-del" title="Remove the note">×</button></div>
+          <button type="button" class="annot-del" title="Remove the note" aria-label="Remove the note">${prepIcon('close', 12)}</button></div>
         <div class="annot-text" contenteditable="true" data-placeholder="Type a note…"></div>`;
       el.querySelector('.annot-text').textContent = a.text;
       // notes go under the steps
@@ -63,8 +63,10 @@ function renderNotes(){
   });
 }
 function renderAnnotations(){
+  const hadFocus = inner.contains(document.activeElement);
   renderArrows();
   renderNotes();
+  if(typeof syncCanvasTabStop==='function') syncCanvasTabStop(hadFocus);
 }
 // the size a user gives a note at its corner is kept
 const noteResizeWatch = new ResizeObserver(entries=> entries.forEach(en=>{

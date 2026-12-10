@@ -1,5 +1,18 @@
 <!-- ============ 4. RESULTS ============ -->
 <div class="view" id="view-results">
+  <!-- the stripes that mark failed breaths in the plots (fill:url(#res-fail-stripes));
+       the size is 0, so the shapes take no room on the page -->
+  <svg class="res-defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <pattern id="res-fail-stripes" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect class="res-stripe-ground" width="6" height="6"/>
+        <rect class="res-stripe" width="3" height="6"/>
+      </pattern>
+      <pattern id="res-fail-stripes-light" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect class="res-stripe-light" width="5" height="10"/>
+      </pattern>
+    </defs>
+  </svg>
 
   <div class="palette prep-sidebar res-sidebar" id="resultsSidebar">
     <div class="side-panel-topbar">
@@ -42,7 +55,7 @@
     </div>
 
     <!-- what the marks and tags mean -->
-    <div class="pal-pane" data-pane="legend">
+    <div class="pal-pane collapsed" data-pane="legend">
       <button type="button" class="pal-pane-head" title="Open or close this panel">
         <span class="pal-pane-chevron"></span><span class="pal-pane-title">Legend</span>
       </button>
@@ -50,10 +63,10 @@
         <div class="qc-legend">
           <div class="qc-legend-title">Values</div>
           <div class="qc-legend-row"><span class="res-flag">2 / 19</span>breaths of this value failed a quality check</div>
-          <div class="qc-legend-row"><span class="res-legend-bars"><i></i><i></i><i class="flag"></i><i></i></span>one bar per breath; a yellow bar failed a check</div>
+          <div class="qc-legend-row"><span class="res-legend-bars"><i></i><i></i><i class="flag"></i><i></i></span>one bar per breath; a red bar with a dot under it failed a check</div>
           <div class="qc-legend-title">Plots</div>
-          <div class="qc-legend-row"><span class="res-tag saved">saved</span><span>a figure the run wrote to <code>figures/</code></span></div>
-          <div class="qc-legend-row"><span class="res-tag">drawn</span>drawn here from a saved file</div>
+          <div class="qc-legend-row"><span class="res-tag saved">Saved</span><span>a figure the run wrote to <code>figures/</code></span></div>
+          <div class="qc-legend-row"><span class="res-tag">Drawn</span>drawn here from a saved file</div>
         </div>
       </div>
     </div>
@@ -104,12 +117,13 @@
     </div>
   </div>
 
-  <!-- Back / Next -->
+  <!-- Back / Next: a bar under the last card -->
   <div class="prep-pager">
-    <button class="tb-btn" id="resBackBtn">Back</button>
+    <button class="tb-btn pager-back" id="resBackBtn" data-icon="back">Back</button>
+    <span class="pager-pos" id="resPagerPos"></span>
     <div class="tb-spacer"></div>
     <span class="pager-hint" id="resNextHint"></span>
-    <button class="tb-btn primary" id="resNextBtn">Next</button>
+    <button class="tb-btn primary pager-next" id="resNextBtn"><span class="pager-label">Next</span></button>
   </div>
 
   </div>

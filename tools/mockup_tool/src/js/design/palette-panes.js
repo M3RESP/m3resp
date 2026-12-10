@@ -1,10 +1,9 @@
 // ---- parts of the side panels: Steps and Available data on the left;
 // Inspector, Edge legend and Help on the right; Recording, Steps and Saved
 // sequences on 1 · Prepare; Run, Report and Legend on 3 · Check.
-// A click on a part head closes or opens the part. Open parts sit at the top
-// in their first order; closed parts go to the bottom of the panel. A bar
-// between two open parts changes their sizes (a double-click makes the two
-// equal). The open parts share the height of the panel by their --grow
+// A click on a part head closes or opens the part. All parts keep their
+// first order; a closed part shows only its head. A bar between two open
+// parts changes their sizes (a double-click makes the two equal). The open parts share the height of the panel by their --grow
 // values, so one open part alone fills the panel. ----
 const SIDE_PANELS = [document.getElementById('palettePanel'), document.getElementById('inspector'), document.getElementById('prepSidebar'), document.getElementById('checkSidebar'), document.getElementById('resultsSidebar')];
 const PANE_MIN_PX = 70;   // smallest height of an open part while a bar is dragged
@@ -17,23 +16,23 @@ function paneIsOpen(pane){ return !pane.classList.contains('collapsed'); }
 function paneGrow(pane){ return parseFloat(getComputedStyle(pane).getPropertyValue('--grow')) || 50; }
 const panesOf = panel=> [...panel.querySelectorAll(':scope > .pal-pane')];
 
-// open parts first, in their first order, then the closed parts; one bar
-// between each two open parts
+// all parts in their first order; one bar under each open part that has
+// another open part below it
 function arrangePanes(panel){
   const items = [...panel.children].filter(el=> el.matches('.pal-pane, .pal-splitter'));
   if(!items.length) return;
   const ref = items[items.length-1].nextSibling;
   items.filter(el=> el.matches('.pal-splitter')).forEach(el=> el.remove());
   const panes = panesOf(panel).sort((x, y)=> x.dataset.paneOrder - y.dataset.paneOrder);
-  const open = panes.filter(paneIsOpen), closed = panes.filter(p=> !paneIsOpen(p));
-  [...open, ...closed].forEach((pane, i)=>{
-    if(i>0 && i<open.length){
+  const lastOpen = panes.filter(paneIsOpen).pop();
+  panes.forEach(pane=>{
+    panel.insertBefore(pane, ref);
+    if(paneIsOpen(pane) && pane!==lastOpen){
       const bar = document.createElement('div');
       bar.className = 'pal-splitter';
       bar.title = 'Drag to change the size of the panels; double-click to make them equal';
       panel.insertBefore(bar, ref);
     }
-    panel.insertBefore(pane, ref);
   });
 }
 // the first change of a panel: every open part keeps the height it has on
@@ -47,9 +46,12 @@ function fixPaneSizes(panel){
   });
   panel.dataset.sized = '1';
 }
-// the two parts a bar resizes: the parts just above and just below it
+// the two parts a bar resizes: the open part just above it and the next
+// open part below it
 function splitterPanes(bar){
-  return {above: bar.previousElementSibling, below: bar.nextElementSibling};
+  let below = bar.nextElementSibling;
+  while(below && !(below.matches('.pal-pane') && paneIsOpen(below))) below = below.nextElementSibling;
+  return {above: bar.previousElementSibling, below};
 }
 
 SIDE_PANELS.forEach(panel=>{

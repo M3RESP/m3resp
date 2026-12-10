@@ -1,5 +1,6 @@
 // ---- Operations tab: every registry step, grouped by modality and then by
-// category, as a grid of icons or as a list. ----
+// category, as a grid of icons or as a list. Each category has a head with
+// its icon, and its steps sit on a line under that icon. ----
 const paletteEl = document.getElementById('palette');
 const paletteSearchEl = document.getElementById('paletteSearchInput');
 let paletteView = 'grid';
@@ -26,10 +27,10 @@ function paletteGroups(query){
 function paletteItemHtml(op, cat){
   const off = MOCK_UNAVAILABLE.has(op);
   const name = stepShortName(op);
-  const attrs = `data-op="${op}" draggable="${off?'false':'true'}" title="${off?'Not available: an optional package is missing':'Click to add, or drag onto the canvas'}"`;
+  const attrs = `data-op="${op}" draggable="${off?'false':'true'}" role="button" tabindex="0"${off?' aria-disabled="true"':''} title="${off?'Not available: an optional package is missing':'Click to add, or drag onto the canvas'}"`;
   if(paletteView==='grid'){
     return `<div class="tb-tile${off?' unavailable':''}" ${attrs}>
-      <span class="tb-icon mod-${stepMod(op)}">${categoryIconSvg(cat, 18)}</span>
+      <span class="tb-icon mod-${stepMod(op)}">${stepIconSvg(op, 18)}</span>
       <span class="tb-name">${name.replace(/_/g, '_<wbr>')}</span>
     </div>`;
   }
@@ -50,8 +51,14 @@ function renderPalette(){
     key: g.mod, label: g.label, dot: `var(--${g.mod})`, count: g.count,
     open: searching || g.mod===paletteOpenMod,
     body: g.cats.map(c=>`
-      <div class="tb-cat-title">${c.cat}</div>
-      <div class="${paletteView==='grid'?'tb-grid':'tb-list'}">${c.ops.map(op=>paletteItemHtml(op, c.cat)).join('')}</div>`).join(''),
+      <div class="tb-cat mod-${g.mod}">
+        <div class="tb-cat-head">
+          <span class="tb-cat-icon">${categoryIconSvg(c.cat, 15)}</span>
+          <span class="tb-cat-name">${sentenceCase(c.cat)}</span>
+          <span class="tb-cat-count">${c.ops.length}</span>
+        </div>
+        <div class="tb-cat-body ${paletteView==='grid'?'tb-grid':'tb-list'}">${c.ops.map(op=>paletteItemHtml(op, c.cat)).join('')}</div>
+      </div>`).join(''),
   })).join('');
 }
 
@@ -62,15 +69,17 @@ paletteEl.addEventListener('click', e=>{
     paletteOpenMod = nextOpenSection(paletteOpenMod, head.dataset.sec);
     paletteSearchEl.value = '';
     renderPalette();
+    refocusPaletteItem(paletteEl, e, paletteKeySelector(head));
     return;
   }
   const item = e.target.closest('[data-op]');
   if(item && !MOCK_UNAVAILABLE.has(item.dataset.op)) addNodeFromPalette(item.dataset.op);
 });
-paletteEl.addEventListener('mouseover', e=>{
+// the help box shows the step under the mouse or with the keyboard focus
+['mouseover', 'focusin'].forEach(type=> paletteEl.addEventListener(type, e=>{
   const item = e.target.closest('[data-op]');
   if(item) showStepHelp(item.dataset.op);
-});
+}));
 paletteEl.addEventListener('dragstart', e=>{
   const item = e.target.closest('[data-op]');
   if(!item) return;

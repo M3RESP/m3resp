@@ -40,15 +40,19 @@ function addNodeFromPalette(op, at){
     status: 'pending',
   };
   NODES.push(n);
-  const wired = autoWireNode(n);
+  let wired = autoWireNode(n);
+  // a Debugger placed next to the selected step is linked to its first output
+  const selOut = sel && previewOuts(sel)[0];
+  if(isDebugger(n) && selOut){ EDGES.push({src:sel.id, dst:n.id, key:'step', srcKey:selOut[0]}); wired++; }
   renderAllNodes();
   drawEdges();
   selectNode(n.id);
   const el = inner.querySelector(`.node[data-id="${n.id}"]`);
   if(el){
     el.classList.add('node-new');
-    if(!at) el.scrollIntoView({behavior:'smooth', block:'center', inline:'center'});
-    if(wired>0) showEdgeNote(el, `Auto-wired ${wired} input${wired===1?'':'s'} to existing data on the canvas.`);
+    if(!at) el.scrollIntoView({behavior:scrollMotion(), block:'center', inline:'center'});
+    if(isDebugger(n) && wired>0) showEdgeNote(el, `Linked to ${sel.id}: the Debugger shows the results up to that step.`);
+    else if(wired>0) showEdgeNote(el, `Auto-wired ${wired} input${wired===1?'':'s'} to existing data on the canvas.`);
   }
   return n;
 }
@@ -69,7 +73,7 @@ let dataOpenSec = null;      // null until the first draw: then the first sectio
 const dataSearchEl = document.getElementById('dataSearchInput');
 
 function dataOutputItemHtml(n, name, type){
-  const attrs = `data-key="${escHtml(name)}" data-type="${escHtml(type)}" data-node="${escHtml(n.id)}" data-op="${escHtml(n.op)}" title="Click to see ${escHtml(name)} (${escHtml(type)})"`;
+  const attrs = `data-key="${escHtml(name)}" data-type="${escHtml(type)}" data-node="${escHtml(n.id)}" data-op="${escHtml(n.op)}" role="button" tabindex="0" title="Click to see ${escHtml(name)} (${escHtml(type)})"`;
   if(dataView==='grid'){
     return `<div class="tb-tile" ${attrs}>
       <span class="tb-icon type-icon" style="--mod:${tc(type)}">${typeIconSvg(type, 17)}</span>
@@ -82,15 +86,15 @@ function dataSequenceItemHtml(seq){
   const onCanvas = !!nodeById(seq.name);
   const title = onCanvas ? 'Already on the canvas: click to go to it' : `Click to put '${escHtml(seq.name)}' on the canvas`;
   if(dataView==='grid'){
-    return `<div class="tb-tile seq-tile" data-seq="${seq.id}" title="${title}">
+    return `<div class="tb-tile seq-tile" data-seq="${seq.id}" role="button" tabindex="0" title="${title}">
       <span class="tb-icon type-icon" style="--mod:var(--accent)">${categoryIconSvg('sequence', 17)}</span>
-      <span class="tb-name">${escHtml(seq.name)}${onCanvas?' ✓':''}</span>
+      <span class="tb-name">${escHtml(seq.name)}${onCanvas?' '+prepIcon('check', 12):''}</span>
       <button class="seq-preview-btn" data-preview-seq="${seq.id}" title="See this sequence">👁</button>
     </div>`;
   }
-  return `<div class="data-row seq-data-row" data-seq="${seq.id}" title="${title}">
+  return `<div class="data-row seq-data-row" data-seq="${seq.id}" role="button" tabindex="0" title="${title}">
     <span class="type-dot" style="background:var(--accent)"></span>
-    <span class="key">${escHtml(seq.name)}${onCanvas?' ✓':''}</span>
+    <span class="key">${escHtml(seq.name)}${onCanvas?' '+prepIcon('check', 12):''}</span>
     <span class="type">${seq.windows.length}w · ${fmtDuration(seq.total)}</span>
     <button class="seq-preview-btn" data-preview-seq="${seq.id}" title="See this sequence">👁</button>
   </div>`;
@@ -140,6 +144,7 @@ dataTabEl.addEventListener('click', e=>{
     dataOpenSec = nextOpenSection(dataOpenSec, head.dataset.sec) || '';
     dataSearchEl.value = '';
     renderDataTab();
+    refocusPaletteItem(dataTabEl, e, paletteKeySelector(head));
     return;
   }
   const sequences = (typeof SAVED_SEQUENCES!=='undefined') ? SAVED_SEQUENCES : [];
@@ -150,7 +155,11 @@ dataTabEl.addEventListener('click', e=>{
     return;
   }
   const seqItem = e.target.closest('[data-seq]');
-  if(seqItem){ loadSequenceAsNode(seqItem.dataset.seq); return; }
+  if(seqItem){
+    loadSequenceAsNode(seqItem.dataset.seq);
+    refocusPaletteItem(dataTabEl, e, paletteKeySelector(seqItem));
+    return;
+  }
   const item = e.target.closest('[data-key]');
   if(item) openDataViz({kind:'key', key:item.dataset.key, type:item.dataset.type, node:item.dataset.node, op:item.dataset.op});
 });

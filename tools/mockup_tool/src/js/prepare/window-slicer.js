@@ -4,14 +4,16 @@
 // windows at all the whole recording is treated as kept, so cut windows on
 // their own mean "save everything except these".
 // A saved window has seqId, the id of its sequence: it is grey and locked, and
-// "Save as new sequence" uses only the windows without a sequence. ----
+// "Save as new sequence" uses only the windows without a sequence. A saved
+// sequence opened for edit (js/prepare/sequence-edit.js) has its windows
+// without seqId until the edit ends. ----
 let winSeq = 1;
 let windows = [{id:'w1', start:4, end:22, type:'keep'}];
 let activeWindowId = 'w1';
-const CUT_COLOR = '#b5473f'; // --crit, needed as a literal for SVG fill/stroke
-const SAVED_COLOR = 'var(--text-faint)';   // windows of a saved sequence
+const CUT_COLOR = 'var(--crit)';  // set as style.fill / style.stroke, so CSS colours work
+const SAVED_COLOR = 'var(--text-dim)';     // windows of a saved sequence
 
-// times are seconds on the time line of the ventilator recording, from 0 to sliceDur()
+// times are seconds on the time line of the reference recording of the synchronization, from 0 to sliceDur()
 function clampSeconds(v){ return Math.min(Math.max(v,0), sliceDur()); }
 function sortedWindows(){ return [...windows].sort((a,b)=>a.start-b.start); }
 function isCut(w){ return w.type==='cut'; }
@@ -35,7 +37,7 @@ function windowColor(w){
   if(!w) return NEUTRAL_COLOR;
   if(isCut(w)) return CUT_COLOR;                 // removed → red
   if(w.type==='keep') return KEEP_COLOR;         // kept → green
-  return NEUTRAL_COLOR;                          // plain, unclassified band → blue
+  return NEUTRAL_COLOR;                          // plain, unclassified band → teal
 }
 
 // Merge the keep spans (or the whole recording, if only cuts were drawn), then
@@ -65,16 +67,25 @@ function resolvedSegments(){
 }
 function resolvedTotal(){ return resolvedSegments().reduce((s,x)=>s+(x.end-x.start), 0); }
 
-// ---- Save button: off while there is nothing new to save ----
+// ---- Save button: off while there is nothing new to save; "Update <name>"
+// while a saved sequence is open for edit ----
 function updateSaveState(){
   const open = openWindows(), locked = windows.filter(isLocked);
   const btn = document.getElementById('saveSequenceBtn');
   const allSaved = open.length===0 && locked.length>0;
-  btn.disabled = resolvedSegments().length===0 || sliceModalities().length===0;
-  btn.querySelector('.save-label').textContent = allSaved ? 'Saved' : 'Save as new sequence';
-  btn.title = allSaved
-    ? 'All windows are saved. Add a window to start a new sequence.'
-    : 'Save the coloured windows as one sequence';
+  const nothing = resolvedSegments().length===0 || sliceModalities().length===0;
+  btn.disabled = nothing;
+  document.getElementById('saveAsNewSeqBtn').disabled = nothing;
+  const editSeq = seqEdit && SAVED_SEQUENCES.find(s=> s.id===seqEdit.seqId);
+  if(editSeq){
+    btn.querySelector('.save-label').textContent = `Update ${editSeq.name}`;
+    btn.title = `Write the coloured windows into ${editSeq.name}`;
+  } else {
+    btn.querySelector('.save-label').textContent = allSaved ? 'Saved' : 'Save as new sequence';
+    btn.title = allSaved
+      ? 'All windows are saved. Add a window to start a new sequence.'
+      : 'Save the coloured windows as one sequence';
+  }
   if(open.length) document.getElementById('saveSummary').classList.add('hidden');
 }
 
@@ -105,13 +116,13 @@ function updateMasks(){
       const rect=document.createElementNS('http://www.w3.org/2000/svg','rect');
       rect.setAttribute('class','slice-mask'); rect.setAttribute('x',x1); rect.setAttribute('y',0);
       rect.setAttribute('width', Math.max(0,x2-x1)); rect.setAttribute('height', h);
-      rect.setAttribute('fill', cutColor); rect.style.opacity = 0.20;
+      rect.style.fill = cutColor; rect.style.opacity = 0.20;
       svgEl.appendChild(rect);
       [x1,x2].forEach(x=>{
         const ln=document.createElementNS('http://www.w3.org/2000/svg','line');
         ln.setAttribute('class','slice-mask-edge'); ln.setAttribute('x1',x); ln.setAttribute('x2',x);
         ln.setAttribute('y1',0); ln.setAttribute('y2',h);
-        ln.setAttribute('stroke', cutColor); ln.setAttribute('stroke-dasharray','4 3');
+        ln.style.stroke = cutColor; ln.setAttribute('stroke-dasharray','4 3');
         svgEl.appendChild(ln);
       });
     });
@@ -121,13 +132,13 @@ function updateMasks(){
       const rect=document.createElementNS('http://www.w3.org/2000/svg','rect');
       rect.setAttribute('class','slice-mask'); rect.setAttribute('x',x1); rect.setAttribute('y',0);
       rect.setAttribute('width', Math.max(0,x2-x1)); rect.setAttribute('height', h);
-      rect.setAttribute('fill', color); rect.style.opacity = 0.14;
+      rect.style.fill = color; rect.style.opacity = 0.14;
       const l=document.createElementNS('http://www.w3.org/2000/svg','line');
       l.setAttribute('class','slice-mask-edge'); l.setAttribute('x1',x1); l.setAttribute('x2',x1); l.setAttribute('y1',0); l.setAttribute('y2',h);
-      l.setAttribute('stroke', color);
+      l.style.stroke = color;
       const r=document.createElementNS('http://www.w3.org/2000/svg','line');
       r.setAttribute('class','slice-mask-edge'); r.setAttribute('x1',x2); r.setAttribute('x2',x2); r.setAttribute('y1',0); r.setAttribute('y2',h);
-      r.setAttribute('stroke', color);
+      r.style.stroke = color;
       svgEl.appendChild(rect); svgEl.appendChild(l); svgEl.appendChild(r);
     });
   });
@@ -158,7 +169,7 @@ function updateActiveFields(){
     startInput.disabled = endInput.disabled = false;
     durationChip.classList.remove('locked');
     activeHint.textContent = windows.length ? 'click a window to edit it' : 'no windows selected';
-    durationChip.textContent = '—';
+    durationChip.textContent = '-';
     durationChip.classList.remove('cut');
     return;
   }
@@ -234,9 +245,10 @@ function buildWindowEl(w, seq){
   const cut = isCut(w);
   const el=document.createElement('div');
   const locked = isLocked(w);
-  el.className='slice-select'+(w.id===activeWindowId?' active':'')+(cut?' cut':'')+(locked?' locked':'');
+  el.className='slice-select'+(w.id===activeWindowId?' active':'')+(cut?' cut':'')+(locked?' locked':'')
+    +(locked && w.seqId===focusSeqId?' seq-focus':'');
   el.dataset.id=w.id;
-  if(locked) el.title = `Saved in ${seqNameOf(w)}. Remove the sequence below to edit this window.`;
+  if(locked) el.title = `Saved in ${seqNameOf(w)}. Double-click ${seqNameOf(w)} under Saved sequences to edit it.`;
   el.style.setProperty('--win-color', windowColor(w));
   positionWindowEl(el, w);
   el.innerHTML = `
@@ -263,6 +275,7 @@ function renderWindowsList(sorted){
   if(segs.length) parts.push(`${segs.length} segment${segs.length===1?'':'s'}, ${fmtDuration(resolvedTotal())} to save`);
   if(locked.length) parts.push(`${locked.length} saved`);
   document.getElementById('windowsCount').textContent = parts.join(' · ');
+  document.getElementById('winWindowsSummary').textContent = parts.length ? parts.join(' · ') : 'no windows yet';
   if(sorted.length===0){
     list.innerHTML = '<div class="windows-empty">Nothing selected. Click "Whole signal" to keep all of it, or "Keep window" or "Remove window", or drag on a lane above.</div>';
     return;
@@ -273,15 +286,16 @@ function renderWindowsList(sorted){
     const cut = isCut(w), lockedRow = isLocked(w);
     const seq = seqIndexOf(w.id);
     const row=document.createElement('div');
-    row.className='window-row'+(w.id===activeWindowId?' active':'')+(cut?' cut':'')+(lockedRow?' locked':'');
+    row.className='window-row'+(w.id===activeWindowId?' active':'')+(cut?' cut':'')+(lockedRow?' locked':'')
+      +(lockedRow && w.seqId===focusSeqId?' seq-focus':'');
     row.dataset.id=w.id;
     row.style.setProperty('--win-color', windowColor(w));
     const end = lockedRow
-      ? `<span class="win-seq" title="Remove the sequence below to edit this window">${prepIcon('seq', 12)}${seqNameOf(w)}</span>`
+      ? `<span class="win-seq" title="Double-click ${seqNameOf(w)} under Saved sequences to edit it">${prepIcon('seq', 12)}${seqNameOf(w)}</span>`
       : `<button class="tb-btn small icon quiet remove" data-remove title="Delete this ${cut?'removed span':'window'}" aria-label="Delete this ${cut?'removed span':'window'}">${prepIcon('close')}</button>`;
     row.innerHTML = `
       <span class="badge">${cut?'−':seq}</span>
-      <button class="win-kind" data-kind ${lockedRow?'disabled title="Saved windows are locked"':'title="Switch this span between kept and removed"'}>${cut?'remove':'keep'}</button>
+      <button class="win-kind" data-kind ${lockedRow?'disabled title="Saved windows are locked"':'title="Switch this span between kept and removed"'}>${cut?'Remove':'Keep'}</button>
       <span class="range">${fmtRange(w.start, w.end)}</span>
       <span class="dur">${fmtDuration(w.end-w.start)}</span>
       ${end}`;
@@ -305,7 +319,7 @@ function renderWindowsList(sorted){
     const note=document.createElement('div');
     note.className='windows-empty';
     note.style.textAlign='left';
-    note.innerHTML = 'No keep windows — the <b>whole recording minus the removed spans</b> will be saved.';
+    note.innerHTML = 'No keep windows: the <b>whole recording minus the removed spans</b> will be saved.';
     list.appendChild(note);
   }
 }
@@ -324,8 +338,8 @@ function renderWindows(){
   const isFull = openKeeps().length===1 && openKeeps().some(isFullSpan);
   fullBtn.disabled = isFull;
   fullBtn.title = isFull
-    ? 'The whole recording is already kept'+(openCuts().length ? ' — minus the remove windows below.' : '.')
-    : 'Keep the whole signal — one keep window spanning the entire recording. Any remove windows stay, so this means "everything except the removed spans".';
+    ? 'The whole recording is already kept'+(openCuts().length ? ', minus the remove windows below.' : '.')
+    : 'Keep the whole signal: one keep window spanning the entire recording. Any remove windows stay, so this means "everything except the removed spans".';
   updateSaveState();
 }
 
@@ -413,7 +427,7 @@ endInput.addEventListener('input', ()=>{
 });
 
 
-// ---- a new ventilator recording for the synchronization: a new time line ----
+// ---- a new reference recording for the synchronization: a new time line ----
 // The windows without a sequence move inside the new length (at least 1 s
 // long); the windows of a saved sequence stay as saved.
 let sliceDurShown = REC_SECONDS;

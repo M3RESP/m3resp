@@ -239,7 +239,7 @@ PANELS.forEach(pn=>{
       <span class="mx"></span>
     </div>
     <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
-      <polyline fill="none" stroke="${pn.key==='global'?'var(--eit)':'var(--slate-500)'}" stroke-width="1.7" vector-effect="non-scaling-stroke"/>
+      <polyline fill="none" stroke="${pn.key==='global'?'var(--eit)':'var(--gray-500)'}" stroke-width="1.7" vector-effect="non-scaling-stroke"/>
     </svg>`;
   stack.insertBefore(div, cursorEl);
   eitPolys[pn.key]=div.querySelector('polyline');
@@ -287,7 +287,7 @@ function setEitDetail(d, note){
     eitHeads[pn.key].querySelector('.mx').textContent = d.hi[pn.key].toFixed(3);
   });
   minPolys.forEach((p,i)=>{ if(p) p.setAttribute('fill', eitColor(d.minute[i])); });
-  document.getElementById('eitRate').textContent = d.rate ? d.rate.toFixed(1)+' br/min' : '— br/min';
+  document.getElementById('eitRate').textContent = d.rate ? d.rate.toFixed(1)+' br/min' : '- br/min';
   document.getElementById('eitDetailNote').innerHTML = note || '';
   if(ZOOM.eit) ZOOM.eit.setFullDur(d.dur);
   setEitTime(keepTime);

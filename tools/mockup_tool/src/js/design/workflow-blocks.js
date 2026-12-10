@@ -23,9 +23,9 @@ const PREDEFINED_BLOCKS = [
   },
 ];
 const REFERENCE_WORKFLOWS = [
-  {name:'eit_full_preprocessing', desc:'Full single-modality EIT chain — examples/eit_full_preprocessing'},
-  {name:'emg_full_preprocessing', desc:'Full single-modality EMG chain — examples/emg_full_preprocessing'},
-  {name:'annemijn_multimodal', desc:'Real EIT + diaphragm sEMG + airway pressure recording — examples/annemijn_multimodal'},
+  {name:'eit_full_preprocessing', desc:'Full single-modality EIT chain (examples/eit_full_preprocessing)'},
+  {name:'emg_full_preprocessing', desc:'Full single-modality EMG chain (examples/emg_full_preprocessing)'},
+  {name:'annemijn_multimodal', desc:'Real EIT + diaphragm sEMG + airway pressure recording (examples/annemijn_multimodal)'},
 ];
 
 // ---- "Workflows" tab: sections "Ready to insert" and "Reference only" ----
@@ -35,13 +35,13 @@ const blocksSearchEl = document.getElementById('blocksSearchInput');
 
 function blockItemHtml(b){
   if(blocksView==='grid'){
-    return `<div class="tb-tile" data-block="${b.id}" title="Click to add this workflow as one box">
+    return `<div class="tb-tile" data-block="${b.id}" role="button" tabindex="0" title="Click to add this workflow as one box">
       <span class="tb-icon mod-${b.mod}">${categoryIconSvg('workflow', 18)}</span>
       <span class="tb-name">${escHtml(b.name)}</span>
       <span class="tb-sub">${b.ops.length} steps</span>
     </div>`;
   }
-  return `<div class="block-item" data-block="${b.id}" title="Click to add this workflow as one box">
+  return `<div class="block-item" data-block="${b.id}" role="button" tabindex="0" title="Click to add this workflow as one box">
     <div class="bname"><span class="block-swatches"><span style="background:var(--${b.mod})"></span></span>${escHtml(b.name)}<span class="bcount">${b.ops.length} steps</span></div>
     <div class="bdesc">${escHtml(b.desc)}</div>
     <div class="bsteps">${b.ops.map(o=>stepShortName(o)).join(' → ')}</div>
@@ -49,13 +49,13 @@ function blockItemHtml(b){
 }
 function referenceItemHtml(w, i){
   if(blocksView==='grid'){
-    return `<div class="tb-tile unavailable" data-ref="${i}" title="Full example pipeline, not in this mockup yet">
+    return `<div class="tb-tile unavailable" data-ref="${i}" role="button" tabindex="0" aria-disabled="true" title="Full example pipeline, not in this mockup yet">
       <span class="tb-icon mod-generic">${categoryIconSvg('workflow', 18)}</span>
       <span class="tb-name">${escHtml(w.name).replace(/_/g, '_<wbr>')}</span>
       <span class="tb-sub">yaml</span>
     </div>`;
   }
-  return `<div class="block-item unavailable" data-ref="${i}" title="Full example pipeline, not in this mockup yet">
+  return `<div class="block-item unavailable" data-ref="${i}" role="button" tabindex="0" aria-disabled="true" title="Full example pipeline, not in this mockup yet">
     <div class="bname">${escHtml(w.name)}<span class="bcount">yaml</span></div>
     <div class="bdesc">${escHtml(w.desc)}</div>
   </div>`;
@@ -86,6 +86,7 @@ blocksTabEl.addEventListener('click', e=>{
     blocksOpenSec = nextOpenSection(blocksOpenSec, head.dataset.sec);
     blocksSearchEl.value = '';
     renderBlocksTab();
+    refocusPaletteItem(blocksTabEl, e, paletteKeySelector(head));
     return;
   }
   const item = e.target.closest('[data-block]');
@@ -130,9 +131,9 @@ function insertBlock(blockId){
   drawEdges();
   const el = inner.querySelector(`.node[data-id="${group.id}"]`);
   if(el){
-    el.scrollIntoView({behavior:'smooth', block:'center', inline:'center'});
+    el.scrollIntoView({behavior:scrollMotion(), block:'center', inline:'center'});
     const {ins, outs} = computeGroupPorts(group);
-    showEdgeNote(el, `Added "${block.name}" as one box — ${added.length} steps, ${ins.length} inputs / ${outs.length} outputs on its boundary, ${wired} auto-wired. Click the box to see inside.`);
+    showEdgeNote(el, `Added "${block.name}" as one box: ${added.length} steps, ${ins.length} inputs / ${outs.length} outputs on its boundary, ${wired} auto-wired. Click the box to see inside.`);
   }
 }
 

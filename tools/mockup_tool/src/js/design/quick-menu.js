@@ -122,14 +122,16 @@ function quickMenuItems(from, query){
         group: (MODALITIES.find(m=>m.mod===stepMod(op))||{}).label,
         value: op,
         title: STEP_INFO[op].summary,
-        html: `<span class="tb-icon pl-icon mod-${stepMod(op)}">${categoryIconSvg(cat, 13)}</span>
+        html: `<span class="tb-icon pl-icon mod-${stepMod(op)}">${stepIconSvg(op, 13)}</span>
           <span class="pl-name">${stepShortName(op)}</span><span class="pl-meta">${cat}</span>`,
       };
     });
 }
 
 // opts: clientX, clientY, at (canvas point for the new step),
-// from (optional {nodeId, side, portName, type}), dragPath (optional)
+// from (optional {nodeId, side, portName, type}), dragPath (optional),
+// onAdded(node) (optional), returnFocus (optional: the element that gets the
+// focus back when the menu closes, for a menu opened with the keyboard)
 function openQuickMenu(opts){
   const {from} = opts;
   const typeHtml = from ? `<span class="type-dot" style="background:${tc(from.type)}"></span><code>${escHtml(from.type)}</code>` : '';
@@ -144,18 +146,24 @@ function openQuickMenu(opts){
       ? `No step matches “${escHtml(q.trim())}”.`
       : `No step ${from && from.side==='out'?'takes':'makes'} ${typeHtml}.`,
     onPick: op=> addStepFromQuickMenu(op, opts),
-    onClose: ()=>{ if(opts.dragPath) opts.dragPath.remove(); },
+    onClose: ()=>{
+      if(opts.dragPath) opts.dragPath.remove();
+      if(opts.returnFocus) opts.returnFocus.focus();
+    },
   });
 }
-function addStepFromQuickMenu(op, {at, from}){
+function addStepFromQuickMenu(op, {at, from, onAdded}){
   const n = addNodeFromPalette(op, at);
-  if(!n || !from) return;
-  // connect the link to a matching port of the new step, preferably one that
-  // the automatic wiring left free
-  const otherSide = from.side==='out' ? 'in' : 'out';
-  const fits = matchingPorts(n, from.side, from.type);
-  const pick = fits.find(p=> !portHasLink(n.id, otherSide, p[0])) || fits[0];
-  if(pick) connectPorts(from.nodeId, from.side, from.portName, n.id, pick[0]);
+  if(!n) return;
+  if(from){
+    // connect the link to a matching port of the new step, preferably one that
+    // the automatic wiring left free
+    const otherSide = from.side==='out' ? 'in' : 'out';
+    const fits = matchingPorts(n, from.side, from.type);
+    const pick = fits.find(p=> !portHasLink(n.id, otherSide, p[0])) || fits[0];
+    if(pick) connectPorts(from.nodeId, from.side, from.portName, n.id, pick[0]);
+  }
+  if(onAdded) onAdded(n);
 }
 
 // ---- link chooser ----

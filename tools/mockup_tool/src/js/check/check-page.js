@@ -22,8 +22,9 @@ const qcChecksOf = mod=> QC_CHECKS.filter(c=> c.mod===mod);
 const QC_FAILS_SHOWN = 6;            // failed rows in the table before "Show all"
 const pl = (n, w)=> `${n} ${w}${n===1?'':'s'}`;
 
-// side panel dot of a modality: green all passed, yellow only info checks
-// failed, red a warning or error check failed, grey no checks
+// side panel mark of a modality: green circle all passed, orange triangle only
+// info checks failed, red square a warning or error check failed, grey ring
+// no checks
 function qcModState(mod){
   const cs = qcChecksOf(mod);
   if(!cs.length) return 'none';
@@ -31,17 +32,18 @@ function qcModState(mod){
   if(!failing.length) return 'on';
   return failing.some(c=> c.severity!=='info') ? 'fail' : 'part';
 }
+// counts checks, not breaths: a check passes when every one of its breaths
+// or items passed
 function qcCounts(cs){
-  const total = cs.reduce((s,c)=> s + c.items.length, 0);
-  const passed = cs.reduce((s,c)=> s + qcPassed(c), 0);
-  return {total, passed, review: cs.filter(c=> qcStatus(c)!=='pass').length};
+  const passed = cs.filter(c=> qcStatus(c)==='pass').length;
+  return {total: cs.length, passed, review: cs.length - passed};
 }
-// the passed share as a bar
+// the share of passed checks as a bar
 function qcBar(passed, total, cls=''){
   const pct = total ? passed/total*100 : 0;
-  return `<span class="qc-bar ${cls}" role="img" aria-label="${passed} of ${total} passed"><span style="width:${pct.toFixed(1)}%"></span></span>`;
+  return `<span class="qc-bar ${cls}" role="img" aria-label="${passed} of ${total} checks passed"><span style="width:${pct.toFixed(1)}%"></span></span>`;
 }
-const qcFmt = (c, v)=> v===null || v===undefined ? '–' : `${(+v).toFixed(c.digits)}${c.unit && c.unit!=='%' ? ' '+c.unit : c.unit}`;
+const qcFmt = (c, v)=> v===null || v===undefined ? '-' : `${(+v).toFixed(c.digits)}${c.unit && c.unit!=='%' ? ' '+c.unit : c.unit}`;
 const qcLimit = c=> c.limit===null ? c.limitText : `${c.dir==='max' ? '≤' : '≥'} ${qcFmt({...c, digits: c.limitDigits ?? c.digits}, c.limit)}`;
 
 // ---- side panel: one row per modality under "1 Quality checks" ----
@@ -51,12 +53,12 @@ function renderCheckSidePanel(){
   document.getElementById('checkAllCount').textContent = `${all.passed}/${all.total}`;
   checkModList.innerHTML = QC_MODS.map(m=>{
     const cs = qcChecksOf(m.id), n = qcCounts(cs), st = qcModState(m.id);
-    const sub = cs.length ? `${pl(cs.length, 'check')} · ${n.passed}/${n.total} passed` : 'no checks';
+    const sub = cs.length ? `${n.passed} of ${pl(n.total, 'check')} passed` : 'no checks';
     const tip = {on:'All checks passed', part:'Info checks have fails', fail:'A warning or error check has fails', none:'No checks'}[st];
     return `<div class="mod-list-row" data-target="${m.card}" title="Show the ${m.name} checks">
       <span class="swatch ${m.id}"></span>
       <div class="info"><div class="nm">${m.name}</div><div class="file">${sub}</div></div>
-      <span class="st ${st}" title="${tip}"></span>
+      <span class="st ${st}" role="img" aria-label="${tip}" title="${tip}"></span>
     </div>`;
   }).join('');
 }
@@ -83,7 +85,7 @@ function renderCheckCards(){
             <div class="meta">${cs.length ? `${pl(cs.length, 'check')} · ${n.review} to review` : 'no checks in this run'}</div>
           </div>
         </div>
-        ${cs.length ? `<div class="qc-head-sum">${qcBar(n.passed, n.total, 'wide')}<span class="qc-head-num"><b>${n.passed}</b> of ${n.total} passed</span></div>` : ''}
+        ${cs.length ? `<div class="qc-head-sum">${qcBar(n.passed, n.total, 'wide')}<span class="qc-head-num"><b>${n.passed}</b> of ${pl(n.total, 'check')} passed</span></div>` : ''}
       </div>
       <div class="card-body"></div>`;
     const body = card.querySelector('.card-body');
@@ -177,7 +179,7 @@ function qcDetail(c){
       <div class="qc-pick" hidden></div>`;
     if(failed.length){
       html += `<table class="qc-fails">
-        <thead><tr><th>Failed ${word}</th><th>Time</th><th>${c.valueName}</th><th>Limit</th><th>Message</th><th></th></tr></thead>
+        <thead><tr><th>Failed ${word}</th><th>Time</th><th>${sentenceCase(c.valueName)}</th><th>Limit</th><th>Message</th><th></th></tr></thead>
         <tbody>${failed.map((x, k)=>`<tr data-item="${x.id}"${k>=QC_FAILS_SHOWN ? ' class="more"' : ''}>
           <td class="mono">${x.id}</td><td class="mono">${fmtRange(x.t0, x.t1)}</td>
           <td class="mono">${qcFmt(c, x.value)}</td><td class="mono">${qcLimit(c)}</td><td>${x.message}</td>
@@ -253,6 +255,7 @@ const checkCrumb = document.getElementById('checkCrumb');
 const checkBackBtn = document.getElementById('checkBackBtn');
 const checkNextBtn = document.getElementById('checkNextBtn');
 const checkNextHint = document.getElementById('checkNextHint');
+const checkPagerPos = document.getElementById('checkPagerPos');
 const CHECK_ORDER = ['checkAll', ...QC_MODS.map(m=>m.card), 'checkLog', 'checkProv', 'checkConfirm'];
 let currentCheckPart = 'checkAll';
 
@@ -285,6 +288,7 @@ function showCheckPart(id, {keepScroll=false}={}){
   const next = CHECK_ORDER[i+1];
   checkNextBtn.hidden = !next;
   checkNextHint.textContent = next ? 'Next: '+checkPartText(next) : '';
+  checkPagerPos.textContent = `Step ${i+1} of ${CHECK_ORDER.length} · ${checkPartText(id)}`;
   if(!keepScroll) checkMainEl.scrollTop = 0;
 }
 
@@ -343,7 +347,7 @@ function renderConfirmSummary(){
   }).join('');
   document.getElementById('confirmSummary').innerHTML = `
     <div class="confirm-nums">
-      <div><span class="v">${all.passed}<small> / ${all.total}</small></span><span class="k">passed</span></div>
+      <div><span class="v">${all.passed}<small> / ${all.total}</small></span><span class="k">checks passed</span></div>
       <div><span class="v">${all.review}</span><span class="k">checks to review</span></div>
       <div class="${warn?'warn':''}"><span class="v">${warn}</span><span class="k">warning${warn===1?'':'s'}</span></div>
     </div>

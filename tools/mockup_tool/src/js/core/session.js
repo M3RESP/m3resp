@@ -47,7 +47,7 @@ function prepareSnapshot(){
     };
   });
   return {
-    subjectType: document.getElementById('recSubjectType').value,
+    details: Object.fromEntries([...document.querySelectorAll('#sessionDetails [data-detail]')].map(el=> [el.dataset.detail, el.value])),
     builtins,
     custom: Object.entries(customModalities).map(([id, m])=>({id, name:m.name, vendor:m.vendor})),
     customSeq,
@@ -64,6 +64,7 @@ function prepareSnapshot(){
     winSeq, activeWindowId, sliceMode,
     sequences: JSON.parse(JSON.stringify(SAVED_SEQUENCES)),
     seqSaveSeq,
+    seqEdit: seqEdit ? JSON.parse(JSON.stringify(seqEdit)) : null,
     section: currentSectionId,
   };
 }
@@ -103,7 +104,10 @@ function sessionSnapshot(){
 
 // ---------------- put a kept state back ----------------
 function restorePrepare(p){
-  document.getElementById('recSubjectType').value = p.subjectType;
+  document.querySelectorAll('#sessionDetails [data-detail]').forEach(el=>{
+    const v = p.details?.[el.dataset.detail];
+    if(v!==undefined) el.value = v;
+  });
 
   // EMG signals first: the sync row and the file lanes use them. Each signal
   // gets its old number back, so its id and its noise stay the same.
@@ -137,7 +141,9 @@ function restorePrepare(p){
     document.getElementById(SYNC_IDS[mod].input).value = SYNC_STATE[mod].typed===null ? '' : String(SYNC_STATE[mod].typed);
   });
   document.getElementById('syncMethod').value = p.syncMethod;
-  document.getElementById('syncReference').value = p.syncReference;
+  // the reference stays the ventilator when the session names no known modality
+  const refSel = document.getElementById('syncReference');
+  if([...refSel.options].some(o=> o.value===p.syncReference)) refSel.value = p.syncReference;
   updateSyncEstimateButton();
   Object.assign(SYNC_SRC, p.syncSources || {});
   Object.assign(SLICE_OFF, p.sliceOff || {});
@@ -150,8 +156,11 @@ function restorePrepare(p){
   windows = p.windows;
   winSeq = p.winSeq;
   activeWindowId = p.activeWindowId;
+  seqEdit = p.seqEdit || null;
   renderSavedSequences();
-  document.getElementById('sequenceNameInput').value = defaultSequenceName();
+  renderSeqEdit();
+  const editSeq = seqEdit && SAVED_SEQUENCES.find(s=> s.id===seqEdit.seqId);
+  document.getElementById('sequenceNameInput').value = editSeq ? editSeq.name : defaultSequenceName();
   if(p.sliceMode!==sliceMode) document.querySelector(`#sliceMode button[data-mode="${p.sliceMode}"]`)?.click();
   renderWindows();
   renderSliceLanes();

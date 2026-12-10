@@ -1,18 +1,26 @@
 // ---- raw synchronization: strip, match, estimate, alignment check ----
-// The ventilator is the reference. Each other recording has an offset in
-// seconds: the time of its first sample on the reference time line (a
-// negative offset starts before the reference). A recording read at
-// reference time t gives its own sample at t − offset.
+// "Reference modality" chooses the reference recording: the ventilator, EIT
+// or EMG. Each other recording has an offset in seconds: the time of its
+// first sample on the reference time line (a negative offset starts before
+// the reference). A recording read at reference time t gives its own sample
+// at t − offset. The reference row has offset 0.
 //
 // Each row chooses its recording: one loaded file of that card, or the merged
 // recording of its sections (the Files blocks, js/prepare/file-merge.js).
 // Each row also chooses its signal (EIT: global impedance or one ROI; EMG:
 // one of the loaded EMG signals, as its envelope: RMS over 0.3 s, ECG
-// removed) and the ventilator signal it is compared with. The estimate is
+// removed) and the signal of the reference it is compared with. The estimate is
 // the cross-correlation of the two over −5.0 to +5.0 s in steps of 0.1 s, on
 // the reference times where both recordings have data.
 // "Match" is the correlation at the offset in use (1 = the same shape).
 const SYNC_SEARCH = {lo:-5, hi:5, step:0.1};
+const SYNC_MOD_KEYS = ['vent', 'eit', 'emg'];
+// the reference modality: 'vent', 'eit' or 'emg'
+const syncRef = ()=> document.getElementById('syncReference').value;
+// the modalities that take part: EMG only with at least one EMG signal
+const syncActiveMods = ()=> SYNC_MOD_KEYS.filter(m=> m!=='emg' || EMG_CHANNELS.length);
+// the rows that have an offset: all modalities except the reference
+const syncRows = ()=> syncActiveMods().filter(m=> m!==syncRef());
 // edge: seconds left out at each end of the common part; dt: step of the
 // comparison; min: shortest common part (s) that gives a match
 const SYNC_TEST = {edge:1.0, dt:0.1, min:3.0};
@@ -90,7 +98,7 @@ function syncSourceName(mod){
 // recording and the offset of its row; null where the recording has no data.
 // The working-window lanes use it (js/prepare/signal-lanes.js).
 function syncAtRef(mod, fn){
-  const S = syncSource(mod), o = mod==='vent' ? 0 : syncOffsetOf(mod);
+  const S = syncSource(mod), o = syncOffsetOf(mod);
   return (t, i)=>{
     const tau = t - o;
     if(tau<0 || tau>S.dur) return null;
@@ -100,15 +108,18 @@ function syncAtRef(mod, fn){
 }
 
 const ventChan = id=> VENT_CHANNELS.find(c=>c.id===id);
-// ventilator signals read from a file channel (P_es and P_ga are unmapped here)
-const syncRefChoices = ()=> VENT_CHANNELS.filter(c=> /^ch /.test(c.ch)).map(c=>({id:c.id, name:c.name}));
 // ventilator signal `id` of recording R at recording time t
-function syncRefAt(R, id, t){
+function ventSigAt(R, id, t){
   const p = R.at(t);
   return ventChan(id).fn(ventPhase(ventFileAt(p.file, p.t).tau));
 }
+// choices(): the signals of a modality that a row can compare;
 // at(S, t, sig): signal sig of recording S at recording time t
 const SYNC_MODS = {
+  // ventilator signals read from a file channel (P_es and P_ga are unmapped here)
+  vent: {name:'Ventilator',
+        choices:()=> VENT_CHANNELS.filter(c=> /^ch /.test(c.ch)).map(c=>({id:c.id, name:c.name})),
+        at:(S, t, sig)=> ventSigAt(S, sig, t)},
   eit: {name:'EIT',
         choices:()=> [{id:'global', name:'Global impedance'}, ...ROI_KEYS.map((k,i)=>({id:k, name:`ROI ${i+1}`}))],
         at:(S, t, sig)=>{
@@ -124,16 +135,28 @@ const SYNC_MODS = {
           return q.gain * emgEnvelopeAt(q.tau, sig);
         }},
 };
-// sig: the signal of the row; ref: the ventilator signal it is compared with
-const SYNC_STATE = {eit:{est:0, typed:null, sig:'global', ref:'volume'},
-                    emg:{est:0, typed:null, sig:EMG_CHANNELS[0] && EMG_CHANNELS[0].id, ref:'paw'}};
-function syncSigName(mod){
-  const c = SYNC_MODS[mod].choices().find(x=>x.id===SYNC_STATE[mod].sig);
+// The signals that a row compares, for each pair of row and reference: the
+// ventilator volume goes with the EIT global impedance, and the airway
+// pressure with the EMG envelope.
+function syncPairSignal(mod, other){
+  if(mod==='vent') return other==='eit' ? 'volume' : 'paw';
+  if(mod==='eit') return 'global';
+  return EMG_CHANNELS[0] ? EMG_CHANNELS[0].id : null;
+}
+// sig: the signal of the row; ref: the signal of the reference it is
+// compared with; est: the estimated offset (s); typed: the offset typed or
+// dragged (s), or null
+const SYNC_STATE = Object.fromEntries(SYNC_MOD_KEYS.map(m=> [m, {est:0, typed:null,
+  sig:syncPairSignal(m, m==='vent' ? 'eit' : 'vent'), ref:syncPairSignal('vent', m)}]));
+function syncSigName(mod, sig=SYNC_STATE[mod].sig){
+  const c = SYNC_MODS[mod].choices().find(x=>x.id===sig);
   return c ? c.name : '';
 }
+// the name of the reference signal that row `mod` is compared with
+const syncRefSigName = mod=> syncSigName(syncRef(), SYNC_STATE[mod].ref);
 function syncOffsetOf(mod){
   const s = SYNC_STATE[mod];
-  return !s ? 0 : (s.typed!==null ? s.typed : s.est);
+  return (!s || mod===syncRef()) ? 0 : (s.typed!==null ? s.typed : s.est);
 }
 
 function correlation(a, b){
@@ -147,10 +170,11 @@ function correlation(a, b){
 // the reference signal and the modality on the reference times where both
 // recordings have data, for one offset
 function syncSeries(mod, offset){
-  const m = SYNC_MODS[mod], st = SYNC_STATE[mod], R = syncSource('vent'), S = syncSource(mod), a=[], b=[];
+  const m = SYNC_MODS[mod], st = SYNC_STATE[mod], ref = SYNC_MODS[syncRef()];
+  const R = syncSource(syncRef()), S = syncSource(mod), a=[], b=[];
   const lo = Math.max(0, offset) + SYNC_TEST.edge, hi = Math.min(R.dur, offset + S.dur) - SYNC_TEST.edge;
   for(let t=lo; t<=hi; t+=SYNC_TEST.dt){
-    a.push(syncRefAt(R, st.ref, t));
+    a.push(ref.at(R, t, st.ref));
     b.push(m.at(S, t - offset, st.sig));
   }
   return [a, b];
@@ -187,16 +211,20 @@ function drawSyncStrip(){
   let out = '';
   for(let t=0; t<=SYNC_VIEW.t1-6; t+=step) out += `<span style="left:${(syncFrac(t)*100).toFixed(2)}%">${fmtSec(t)}</span>`;
   document.getElementById('syncRuler').innerHTML = out;
-  placeSyncBar(document.getElementById('syncBarVent'), 0, syncSource('vent').dur);
 }
 
-const SYNC_IDS = {eit:{input:'syncOffsetEit', bar:'syncBarEit', match:'syncMatchEit'},
+const SYNC_IDS = {vent:{input:'syncOffsetVent', bar:'syncBarVent', match:'syncMatchVent'},
+                  eit:{input:'syncOffsetEit', bar:'syncBarEit', match:'syncMatchEit'},
                   emg:{input:'syncOffsetEmg', bar:'syncBarEmg', match:'syncMatchEmg'}};
 function fmtOffset(sec){ return `${sec>0?'+':sec<0?'−':''}${Math.abs(sec).toFixed(1)} s`; }
 
+// the reference row shows "Reference" and a bar at 0 s; the other rows show
+// their signals, offset, bar and match
 function updateSyncRow(mod){
-  const ids = SYNC_IDS[mod], st = SYNC_STATE[mod];
+  const ids = SYNC_IDS[mod], st = SYNC_STATE[mod], isRef = mod===syncRef();
   const input = document.getElementById(ids.input), bar = document.getElementById(ids.bar);
+  bar.closest('.sync-row').classList.toggle('is-ref', isRef);
+  bar.tabIndex = isRef ? -1 : 0;
   const sec = syncOffsetOf(mod), typed = st.typed!==null;
   input.placeholder = st.est.toFixed(1);
   placeSyncBar(bar, sec, syncSource(mod).dur);
@@ -204,13 +232,15 @@ function updateSyncRow(mod){
   const tag = bar.querySelector('.tag');
   tag.textContent = typed ? 'typed' : 'estimated';
   tag.classList.toggle('typed', typed);
-  const r = syncMatch(mod, sec), m = document.getElementById(ids.match);
+  const m = document.getElementById(ids.match);
+  if(isRef){ m.textContent = ''; m.className = 'sync-match'; m.title = ''; return; }
+  const r = syncMatch(mod, sec), ref = syncRef();
   m.textContent = r.toFixed(2);
   m.className = 'sync-match ' + (r>=0.8 ? 'good' : r>=0.5 ? 'fair' : 'poor');
-  m.title = `Correlation of ${SYNC_MODS[mod].name} ${syncSigName(mod)} (${syncSourceName(mod)}) with ventilator ${ventChan(st.ref).name} (${syncSourceName('vent')}) at ${fmtOffset(sec)}`;
+  m.title = `Correlation of ${SYNC_MODS[mod].name} ${syncSigName(mod)} (${syncSourceName(mod)}) with ${SYNC_MODS[ref].name} ${syncRefSigName(mod)} (${syncSourceName(ref)}) at ${fmtOffset(sec)}`;
 }
 
-// ---- alignment check: the ventilator signals, EIT and the EMG envelope on one time line ----
+// ---- alignment check: the compared signals and the ticked ventilator signals on one time line ----
 // The lanes show the whole reference recording at first; the zoom view 'sync'
 // (js/prepare/zoom-engine.js) sets the time range shown. A lane is empty
 // where its recording has no data.
@@ -233,37 +263,42 @@ function syncLaneSvg(fn, t0, t1, color, starts){
   const polys = runs.map(p=> `<polyline points="${p.trim()}" fill="none" stroke="${color}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`).join('');
   return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${lines}${polys}</svg>`;
 }
-// breath starts of the reference recording in reference time: the places
-// where the breath clock of its ventilator signals starts a new breath
-function syncBreathStarts(R, t0, t1){
+// breath starts of the ventilator recording V in reference time (V starts
+// at offset o): the places where the breath clock of its signals starts a
+// new breath
+function syncBreathStarts(V, o, t0, t1){
   const out=[]; let prev=null;
-  for(let t=Math.max(0, t0); t<=Math.min(R.dur, t1); t+=0.05){
-    const p = R.at(t), ph = breathPhaseAt(ventFileAt(p.file, p.t).tau).p;
+  for(let t=Math.max(o, t0); t<=Math.min(o + V.dur, t1); t+=0.05){
+    const p = V.at(t - o), ph = breathPhaseAt(ventFileAt(p.file, p.t).tau).p;
     if(prev!==null && ph < prev-0.5) out.push(t);
     prev = ph;
   }
   return out;
 }
 function renderSyncWindow(t0, t1){
-  const oEit = syncOffsetOf('eit'), oEmg = syncOffsetOf('emg');
-  const R = syncSource('vent'), sEit = syncSource('eit'), sEmg = syncSource('emg');
-  const hasEmg = EMG_CHANNELS.length>0;
+  const ref = syncRef(), mods = syncActiveMods(), rows = syncRows();
   // the value fn() of recording S at its time tau, or null outside the recording
   const within = (S, tau, fn)=> (tau>=0 && tau<=S.dur) ? fn() : null;
-  // one lane for each ticked ventilator signal and each ventilator signal a
-  // row is compared with, in the order of the ventilator card
-  const refs = ['eit', ...(hasEmg ? ['emg'] : [])].map(m=>SYNC_STATE[m].ref);
-  const lanes = VENT_CHANNELS.filter(c=> c.on || refs.includes(c.id)).map(c=>{
-    const users = ['eit','emg'].filter(m=> SYNC_STATE[m].ref===c.id && (m!=='emg' || hasEmg)).map(m=>SYNC_MODS[m].name);
-    return {mod:'vent', color:c.color, label:'Ventilator',
-            sig:`${syncSourceName('vent')} · ${c.name}${users.length ? ` · reference for ${users.join(' and ')}` : ''}`,
-            fn:t=> within(R, t, ()=> syncRefAt(R, c.id, t))};
+  // the signals shown of each modality: the reference shows the signals the
+  // rows are compared with, another row shows its own signal; the
+  // ventilator also shows its ticked channels, in the order of its card
+  const shown = mod=> mod===ref ? rows.map(m=> SYNC_STATE[m].ref) : [SYNC_STATE[mod].sig];
+  const lanes = [];
+  mods.forEach(mod=>{
+    const S = syncSource(mod), o = syncOffsetOf(mod), sigs = shown(mod);
+    const ids = mod==='vent'
+      ? VENT_CHANNELS.filter(c=> c.on || sigs.includes(c.id)).map(c=> c.id)
+      : [...new Set(sigs)].filter(Boolean);
+    ids.forEach(sig=>{
+      const users = mod===ref ? rows.filter(m=> SYNC_STATE[m].ref===sig).map(m=> SYNC_MODS[m].name) : [];
+      const where = mod===ref ? `reference${users.length ? ` for ${users.join(' and ')}` : ''}` : fmtOffset(o);
+      const name = mod==='emg' ? `${syncSigName(mod, sig)}, ECG removed` : syncSigName(mod, sig) || ventChan(sig)?.name || sig;
+      lanes.push({mod, label:SYNC_MODS[mod].name, color: mod==='vent' ? ventChan(sig)?.color : null,
+                  sig:`${syncSourceName(mod)} · ${name} · ${where}`,
+                  fn:t=> within(S, t-o, ()=> SYNC_MODS[mod].at(S, t-o, sig))});
+    });
   });
-  lanes.push({mod:'eit', label:'EIT', sig:`${syncSourceName('eit')} · ${syncSigName('eit')} · ${fmtOffset(oEit)}`,
-              fn:t=> within(sEit, t-oEit, ()=> SYNC_MODS.eit.at(sEit, t-oEit, SYNC_STATE.eit.sig))});
-  if(hasEmg) lanes.push({mod:'emg', label:'EMG', sig:`${syncSourceName('emg')} · ${syncSigName('emg')}, ECG removed · ${fmtOffset(oEmg)}`,
-              fn:t=> within(sEmg, t-oEmg, ()=> SYNC_MODS.emg.at(sEmg, t-oEmg, SYNC_STATE.emg.sig))});
-  const starts = syncBreathStarts(R, t0, t1);
+  const starts = syncBreathStarts(syncSource('vent'), syncOffsetOf('vent'), t0, t1);
   const plot = document.getElementById('syncCheckPlot');
   const band = plot.querySelector('.zoom-band');
   // each lane: its name above, then the plot
@@ -311,11 +346,10 @@ function setSyncOffset(mod, sec, {lanes=true}={}){
 }
 Object.keys(SYNC_IDS).forEach(mod=>{
   const bar = document.getElementById(SYNC_IDS[mod].bar);
-  bar.tabIndex = 0;
-  bar.title = 'Drag to move this recording on the ventilator time line; arrow keys move it by 0.1 s (with Shift: 1.0 s)';
+  bar.title = 'Drag to move this recording on the time line of the reference; arrow keys move it by 0.1 s (with Shift: 1.0 s)';
   bar.setAttribute('aria-label', `${SYNC_MODS[mod].name} offset: drag or use the arrow keys`);
   bar.addEventListener('mousedown', e=>{
-    if(e.button!==0) return;
+    if(e.button!==0 || mod===syncRef()) return;
     e.preventDefault();
     const track = bar.parentElement.getBoundingClientRect();
     const secPerPx = (SYNC_VIEW.t1 - SYNC_VIEW.t0) / track.width;
@@ -337,7 +371,7 @@ Object.keys(SYNC_IDS).forEach(mod=>{
     document.addEventListener('mouseup', up);
   });
   bar.addEventListener('keydown', e=>{
-    if(e.key!=='ArrowLeft' && e.key!=='ArrowRight') return;
+    if((e.key!=='ArrowLeft' && e.key!=='ArrowRight') || mod===syncRef()) return;
     e.preventDefault();
     const step = (e.shiftKey ? 1.0 : 0.1) * (e.key==='ArrowLeft' ? -1 : 1);
     setSyncOffset(mod, syncOffsetOf(mod) + step);
@@ -351,31 +385,36 @@ function updateSyncEstimateButton(){
 }
 document.getElementById('syncMethod').addEventListener('change', updateSyncEstimateButton);
 syncEstimateBtn.addEventListener('click', ()=>{
-  const mods = Object.keys(SYNC_IDS).filter(mod=> mod!=='emg' || EMG_CHANNELS.length);
+  const mods = syncRows();
   mods.forEach(mod=>{
     SYNC_STATE[mod].est = estimateOffset(mod);
     SYNC_STATE[mod].typed = null;
     document.getElementById(SYNC_IDS[mod].input).value = '';
     syncChanged(mod);
   });
-  showEdgeNote(syncEstimateBtn, mods.map(mod=> `${SYNC_MODS[mod].name} ${syncSigName(mod)} against ${ventChan(SYNC_STATE[mod].ref).name}: best match at ${fmtOffset(SYNC_STATE[mod].est)} (correlation ${syncMatch(mod, SYNC_STATE[mod].est).toFixed(2)}).`).join(' '));
+  showEdgeNote(syncEstimateBtn, mods.map(mod=> `${SYNC_MODS[mod].name} ${syncSigName(mod)} against ${SYNC_MODS[syncRef()].name} ${syncRefSigName(mod)}: best match at ${fmtOffset(SYNC_STATE[mod].est)} (correlation ${syncMatch(mod, SYNC_STATE[mod].est).toFixed(2)}).`).join(' '));
 });
 
-// ---- the signal of each row and the ventilator signal it is compared with ----
-const SYNC_SELECTS = {eit:{sig:'syncSigEit', ref:'syncRefEit'}, emg:{sig:'syncSigEmg', ref:'syncRefEmg'}};
+// ---- the signal of each row and the signal of the reference it is compared with ----
+const SYNC_SELECTS = {vent:{sig:'syncSigVent', ref:'syncRefVent'}, eit:{sig:'syncSigEit', ref:'syncRefEit'}, emg:{sig:'syncSigEmg', ref:'syncRefEmg'}};
 function fillSyncSelect(sel, choices, value){
   sel.innerHTML = choices.map(c=> `<option value="${c.id}"${c.title ? ` title="${c.title}"` : ''}>${c.name}</option>`).join('');
   sel.value = value;
   sel.disabled = !choices.length;
 }
 function renderSyncSelects(){
+  const ref = syncRef(), refName = SYNC_MODS[ref].name;
   Object.keys(SYNC_SELECTS).forEach(mod=>{
-    const st = SYNC_STATE[mod], ids = SYNC_SELECTS[mod];
-    const sigs = SYNC_MODS[mod].choices(), refs = syncRefChoices();
+    const st = SYNC_STATE[mod], ids = SYNC_SELECTS[mod], name = SYNC_MODS[mod].name;
+    const sigs = SYNC_MODS[mod].choices(), refs = SYNC_MODS[ref].choices();
     if(!sigs.some(c=>c.id===st.sig)) st.sig = sigs[0] ? sigs[0].id : null;
-    if(!refs.some(c=>c.id===st.ref)) st.ref = refs[0].id;
-    fillSyncSelect(document.getElementById(ids.sig), sigs, st.sig);
-    fillSyncSelect(document.getElementById(ids.ref), refs, st.ref);
+    if(!refs.some(c=>c.id===st.ref)) st.ref = refs[0] ? refs[0].id : null;
+    const sigSel = document.getElementById(ids.sig), refSel = document.getElementById(ids.ref);
+    fillSyncSelect(sigSel, sigs, st.sig);
+    fillSyncSelect(refSel, refs, st.ref);
+    sigSel.title = `${name} signal used for the match` + (mod==='emg' ? ' (its envelope after ECG removal)' : '');
+    refSel.title = `${refName} signal compared with the ${name} signal`;
+    refSel.setAttribute('aria-label', `${refName} signal compared with ${name}`);
   });
 }
 // a new signal gives a new estimate; a typed offset stays as typed
@@ -391,13 +430,24 @@ Object.keys(SYNC_SELECTS).forEach(mod=>{
     });
   });
 });
-// EMG signals added or removed: new choices, and a new estimate if the chosen one is gone
+// EMG signals added or removed: new choices, and a new estimate for each
+// row whose chosen signal is gone
 function syncEmgChannelsChanged(){
-  const before = SYNC_STATE.emg.sig;
+  // EMG can be the reference only with at least one EMG signal
+  const refSel = document.getElementById('syncReference');
+  refSel.querySelector('option[value="emg"]').disabled = !EMG_CHANNELS.length;
+  if(!EMG_CHANNELS.length && refSel.value==='emg'){
+    refSel.value = 'vent';
+    refSel.dispatchEvent(new Event('change'));
+  }
+  const before = JSON.stringify(SYNC_STATE);
+  const pairs = Object.fromEntries(SYNC_MOD_KEYS.map(m=> [m, SYNC_STATE[m].sig + '|' + SYNC_STATE[m].ref]));
   renderSyncSelects();
-  if(SYNC_STATE.emg.sig!==before && SYNC_STATE.emg.sig) SYNC_STATE.emg.est = estimateOffset('emg');
-  updateSyncRow('emg');
-  renderSyncCheck();
+  syncRows().forEach(m=>{
+    if(SYNC_STATE[m].sig + '|' + SYNC_STATE[m].ref !== pairs[m]) SYNC_STATE[m].est = estimateOffset(m);
+  });
+  if(JSON.stringify(SYNC_STATE)!==before) refreshSync();
+  else { SYNC_MOD_KEYS.forEach(updateSyncRow); renderSyncCheck(); }
 }
 
 // ---- the recording of each row ----
@@ -419,6 +469,15 @@ function renderSyncSources(){
       choices.concat({id:'none', name:'None', title:'Leave this modality out of the working window'}),
       SLICE_OFF[mod] ? 'none' : SYNC_SRC[mod]);
   });
+  renderWinRecordingsSummary();
+}
+// the head of "1 Recordings" on the working window, for example
+// "Ventilator: merged · EIT: file 1 · EMG: none"
+function renderWinRecordingsSummary(){
+  document.getElementById('winRecordingsSummary').textContent = SYNC_MOD_KEYS.map(mod=>{
+    const sel = document.getElementById(SLICE_SRC_SELECTS[mod]);
+    return `${SYNC_MODS[mod].name}: ${(sel.options[sel.selectedIndex]?.text || '').toLowerCase()}`;
+  }).join(' · ');
 }
 // draws the strip, the rows, the check and the working window again
 let syncRefDur = REC_SECONDS;
@@ -426,19 +485,47 @@ function refreshSync(){
   renderSyncSources();
   drawSyncStrip();
   Object.keys(SYNC_IDS).forEach(updateSyncRow);
-  const dur = syncSource('vent').dur;
+  SYNC_PREV_REF.mod = syncRef();
+  const dur = syncSource(syncRef()).dur;
   if(ZOOM.sync && dur!==syncRefDur) ZOOM.sync.setFullDur(dur);
   else renderSyncCheck();
   syncRefDur = dur;
   if(typeof renderSliceLanes==='function') renderSliceLanes();
   if(typeof sliceDurChanged==='function') sliceDurChanged();
 }
-// a new recording gives a new estimate: for its own row, or for both rows
-// when the reference changes; a typed offset stays as typed
+// a new recording gives a new estimate: for its own row, or for all rows
+// when it is the reference recording; a typed offset stays as typed
 function syncSourceChanged(mod){
-  (mod==='vent' ? Object.keys(SYNC_IDS) : [mod]).forEach(m=>{ SYNC_STATE[m].est = estimateOffset(m); });
+  (mod===syncRef() ? syncRows() : [mod]).forEach(m=>{ SYNC_STATE[m].est = estimateOffset(m); });
   refreshSync();
 }
+
+// ---- the reference modality ----
+// A new reference keeps the alignment of typed offsets: each one is moved to
+// the time line of the new reference. The old reference row gets a typed
+// offset when the new reference had one. Each row then compares the signals
+// that go with the new pair (syncPairSignal; a row keeps its own EIT or EMG
+// signal), and gets a new estimate.
+const SYNC_PREV_REF = {mod:syncRef()};
+document.getElementById('syncReference').addEventListener('change', ()=>{
+  const old = SYNC_PREV_REF.mod, now = syncRef();
+  if(old===now) return;
+  // the offsets on the time line of the old reference
+  const off = m=> m===old ? 0 : (SYNC_STATE[m].typed!==null ? SYNC_STATE[m].typed : SYNC_STATE[m].est);
+  const isTyped = m=> m===old ? SYNC_STATE[now].typed!==null : SYNC_STATE[m].typed!==null;
+  const typed = Object.fromEntries(SYNC_MOD_KEYS.map(m=> [m, isTyped(m) ? Math.round((off(m) - off(now))*10)/10 : null]));
+  SYNC_MOD_KEYS.forEach(m=>{
+    const st = SYNC_STATE[m];
+    st.typed = m===now ? null : typed[m];
+    if(m===old || m==='vent') st.sig = syncPairSignal(m, now);
+    st.ref = syncPairSignal(now, m);
+    document.getElementById(SYNC_IDS[m].input).value = st.typed===null ? '' : st.typed.toFixed(1);
+  });
+  renderSyncSelects();
+  syncRows().forEach(m=>{ SYNC_STATE[m].est = estimateOffset(m); });
+  refreshSync();
+  showEdgeNote(document.getElementById('syncReference'), `The other recordings now move against the ${SYNC_MODS[now].name} recording.`);
+});
 Object.keys(SYNC_SRC_SELECTS).forEach(mod=>{
   document.getElementById(SYNC_SRC_SELECTS[mod]).addEventListener('change', e=>{
     SYNC_SRC[mod] = e.target.value;
@@ -448,6 +535,7 @@ Object.keys(SYNC_SRC_SELECTS).forEach(mod=>{
     const v = e.target.value;
     SLICE_OFF[mod] = v==='none';
     if(v!=='none' && v!==SYNC_SRC[mod]){ SYNC_SRC[mod] = v; syncSourceChanged(mod); return; }
+    renderWinRecordingsSummary();
     if(typeof renderSliceLanes==='function') renderSliceLanes();
   });
 });
@@ -465,6 +553,7 @@ function syncFilesChanged(mod, pick){
 renderSyncSources();
 renderSyncSelects();
 drawSyncStrip();
-Object.keys(SYNC_STATE).forEach(mod=>{ SYNC_STATE[mod].est = estimateOffset(mod); updateSyncRow(mod); });
+syncRows().forEach(mod=>{ SYNC_STATE[mod].est = estimateOffset(mod); });
+Object.keys(SYNC_IDS).forEach(updateSyncRow);
 updateSyncEstimateButton();
 renderSyncCheck();

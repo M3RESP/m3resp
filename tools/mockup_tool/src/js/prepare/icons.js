@@ -1,4 +1,4 @@
-// ---- small line icons for 1 · Prepare ----
+// ---- small line icons for the whole mockup ----
 // Same drawing rules as the step icons on 2 · Design: a 20 × 20 grid, round
 // line ends, stroke width 1.6, drawn in the text colour of the parent.
 // An element with data-icon="name" gets the icon put in front of its text.
@@ -24,6 +24,19 @@ const PREP_ICONS = {
   dot:     'M10 8.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3',
   'chevron-down': 'M6 8l4 4 4-4',
   fit:     'M4 7.5V4h3.5M12.5 4H16v3.5M16 12.5V16h-3.5M7.5 16H4v-3.5',
+  grid:    'M4 4h5v5H4zM11 4h5v5h-5zM4 11h5v5H4zM11 11h5v5h-5z',
+  list:    'M7.5 5.5H16M7.5 10H16M7.5 14.5H16M4 5.5h.01M4 10h.01M4 14.5h.01',
+  arrange: 'M3.5 5h4v4h-4zM3.5 11h4v4h-4zM12.5 8h4v4h-4zM7.5 7h2.5v6H7.5M10 10h2.5',
+  note:    'M12.5 4.5l3 3L8 15H5v-3zM11 6l3 3',
+  arrow:   'M5.5 14.5l9-9M8 5.5h6.5V12',
+  trash:   'M4.5 6h11M8 6V4.5h4V6M6 6l.7 9.5h6.6L14 6M8.5 9v4M11.5 9v4',
+  compact: 'M10 4a6 6 0 1 0 0 12a6 6 0 1 0 0-12',
+  detailed:'M3.5 5h13v10h-13zM3.5 8.5h13',
+  external:'M11.5 4.5h4v4M15.5 4.5L9 11M13.5 11.5v4h-9v-9h4',
+  alert:   'M10 5v6M10 14.5v.5',
+  stop:    'M5.5 5.5h9v9h-9z',
+  sun:     'M10 6.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7M10 2.5v1.5M10 16v1.5M2.5 10H4M16 10h1.5M4.7 4.7l1 1M14.3 14.3l1 1M4.7 15.3l1-1M14.3 5.7l1-1',
+  moon:    'M15.5 12.5A6 6 0 0 1 7.5 4.5a6 6 0 1 0 8 8z',
 };
 function prepIcon(name, size=14){
   return `<svg width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="${PREP_ICONS[name]}" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -35,5 +48,4 @@ function placeIcons(root){
   });
 }
 placeIcons(document.getElementById('view-prepare'));
-// the zoom control on the canvas of 2 · Design
-placeIcons(document.querySelector('.canvas-hud'));
+placeIcons(document.getElementById('view-design'));
