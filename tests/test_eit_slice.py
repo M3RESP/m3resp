@@ -129,7 +129,7 @@ def test_a_ventilator_from_the_same_eit_file_is_cut_at_the_same_frames():
     payload = session.ventilator.data
     assert payload["array"].shape == (3, 60)
     assert payload["array"][0, 0] == pytest.approx(FIRST_TIME + 2.0)
-    assert payload["metadata"]["time"][0] == pytest.approx(FIRST_TIME + 2.0)
+    assert payload["time"][0] == pytest.approx(FIRST_TIME + 2.0)
     assert session.raw["vent"] is session.raw["ventilator"]
     assert summary["ventilator_recordings_cut"] == 1
 

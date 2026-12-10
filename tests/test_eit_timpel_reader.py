@@ -59,6 +59,8 @@ def _upstream():
 
 def _upstream_load(path, **kwargs):
     loading = pytest.importorskip("eitprocessing.datahandling.loading")
+    if "max_n_frames" in kwargs:
+        kwargs["max_frames"] = kwargs.pop("max_n_frames")
     return loading.load_eit_data(path, vendor="timpel", **kwargs)
 
 
@@ -167,34 +169,33 @@ class TestSameAsEitprocessing:
         assert len(ours.intervals["breaths_(timpel)"]) == 3
 
     @pytest.mark.parametrize(
-        ("first_frame", "max_frames"), [(0, 30), (10, None), (20, 40), (50, 100)]
+        ("first_frame", "max_n_frames"), [(0, 30), (10, None), (20, 40), (50, 100)]
     )
-    def test_first_frame_and_max_frames(self, tmp_path, first_frame, max_frames):
+    def test_first_frame_and_max_n_frames(self, tmp_path, first_frame, max_n_frames):
         path = _write_txt(tmp_path)
-        options = {"first_frame": first_frame, "max_frames": max_frames}
+        options = {"first_frame": first_frame, "max_n_frames": max_n_frames}
 
         ours = read_timpel(path, **options)
 
         _assert_same_as_upstream(ours, _upstream_load(path, **options))
-        assert ours.pixel_impedance.time[0] == first_frame / 50
+        n_frames = ours.pixel_impedance.n_samples
+        expected_time = np.arange(first_frame, first_frame + n_frames) / 50
+        np.testing.assert_array_equal(ours.pixel_impedance.time, expected_time)
 
-    @pytest.mark.parametrize("sample_frequency", [20.0, 0, None])
-    def test_sample_frequency(self, tmp_path, sample_frequency):
+    def test_sample_frequency_is_50_hz(self, tmp_path):
         path = _write_txt(tmp_path)
 
-        ours = read_timpel(path, sample_frequency=sample_frequency)
+        ours = read_timpel(path)
 
-        expected = sample_frequency or 50.0
-        assert ours.sample_frequency == expected
-        _assert_same_as_upstream(
-            ours, _upstream_load(path, sample_frequency=sample_frequency)
-        )
+        assert ours.sample_frequency == 50.0
+        np.testing.assert_allclose(np.diff(ours.pixel_impedance.time), 0.02)
+        _assert_same_as_upstream(ours, _upstream_load(path))
 
     def test_too_many_frames_warns(self, tmp_path):
         path = _write_txt(tmp_path)
 
         with pytest.warns(RuntimeWarning, match="70 frames have been loaded"):
-            ours = read_timpel(path, first_frame=10, max_frames=100)
+            ours = read_timpel(path, first_frame=10, max_n_frames=100)
 
         assert ours.pixel_impedance.n_samples == 70
 
@@ -263,12 +264,14 @@ class TestFewFrames:
         with pytest.raises(IndexError):
             _upstream_load(path, first_frame=10)
 
-    @pytest.mark.parametrize(("first_frame", "max_frames"), [(9, None), (0, 1), (4, 1)])
-    def test_one_frame_is_read(self, tmp_path, first_frame, max_frames):
+    @pytest.mark.parametrize(
+        ("first_frame", "max_n_frames"), [(9, None), (0, 1), (4, 1)]
+    )
+    def test_one_frame_is_read(self, tmp_path, first_frame, max_n_frames):
         path = _write_txt(tmp_path, n_frames=10)
         whole = read_timpel(path)
 
-        ours = read_timpel(path, first_frame=first_frame, max_frames=max_frames)
+        ours = read_timpel(path, first_frame=first_frame, max_n_frames=max_n_frames)
 
         assert ours.pixel_impedance.n_samples == 1
         np.testing.assert_array_equal(
@@ -277,7 +280,7 @@ class TestFewFrames:
         assert ours.pixel_impedance.time[0] == whole.pixel_impedance.time[first_frame]
         assert len(ours.intervals["breaths_(timpel)"]) == 0
         with pytest.raises(IndexError):
-            _upstream_load(path, first_frame=first_frame, max_frames=max_frames)
+            _upstream_load(path, first_frame=first_frame, max_n_frames=max_n_frames)
 
 
 class TestChecks:

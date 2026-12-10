@@ -170,14 +170,13 @@ def load_eit_file_as_sequence(
     label: str | None = None,
     name: str | None = None,
     description: str = "",
-    sample_frequency: float | None = None,
     first_frame: int | None = 0,
     max_frames: int | None = None,
 ) -> Any:
     """Read one EIT file with the m3resp reader and return its ``Sequence``.
 
     It takes the arguments of eitprocessing 1.8.7's ``load_eit_data`` for
-    one file and gives the same ``Sequence``.
+    one file, without ``sample_frequency``.
 
     Args:
         path (str | os.PathLike[str]): The file.
@@ -185,8 +184,6 @@ def load_eit_file_as_sequence(
         label (str | None): The label of the ``Sequence``.
         name (str | None): The name of the ``Sequence``.
         description (str): The description of the ``Sequence``.
-        sample_frequency (float | None): The sample frequency in Hz, see
-            ``m3resp.eit.io.read_eit_file``.
         first_frame (int | None): The index of the first frame to read.
         max_frames (int | None): The largest number of frames to read.
 
@@ -201,9 +198,8 @@ def load_eit_file_as_sequence(
     file_data = read_eit_file(
         path,
         vendor,
-        sample_frequency=sample_frequency,
         first_frame=first_frame,
-        max_frames=max_frames,
+        max_n_frames=max_frames,
     )
     return file_data_to_sequence(
         file_data, label=label, name=name, description=description

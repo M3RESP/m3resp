@@ -84,7 +84,7 @@ With a default other than `None`, the function cannot tell if the caller set the
 
 ## Checks of argument values
 
-The workflow checks the type and the limits of each step setting before the step runs, so the GUI gives a clear message for a wrong value. A function trusts its type hints. It checks only the values that would otherwise give a wrong result or an unclear error, for example a negative `first_frame` or a `max_frames` below 1 in `read_eit_file(...)`.
+The workflow checks the type and the limits of each step setting before the step runs, so the GUI gives a clear message for a wrong value. A function trusts its type hints. It checks only the values that would otherwise give a wrong result or an unclear error, for example a negative `first_frame` or a `max_n_frames` below 1 in `read_eit_file(...)`.
 
 ## Settings of a workflow step
 

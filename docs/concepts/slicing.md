@@ -19,7 +19,7 @@ The step names show this: `*.slice_recording` slices a recording, and `*.slice_s
 | 2 | `session.slice_eit(start, end)`, step `eit.slice_recording` | The EIT recording (pixel data, global impedance, other channels, markers), and the ventilator data in the same `.bin` file | Seconds from the first image | Yes: the EIT start time moves later |
 | 3 | `session.slice_ventilator(start, end, name=None)`, step `ventilator.slice_recording` | The separate ventilator recordings (loaded with `source="ventilator"`): the one with this name, or all | Seconds from the first sample | Yes: the start time of each sliced recording moves later |
 | 4 | Step `eit.slice_signal` | One M3Resp `Signal` in a workflow. The loaded recording does not change. | Sample numbers (`mode: index`), or the time values of the signal (`mode: time`) | No |
-| 5 | `session.load_eit(..., first_frame=, max_frames=)`, step `eit.load` | Reads only a part of the EIT file | Image numbers | Not needed: it happens before the synchronization |
+| 5 | `session.load_eit(..., first_frame=, max_n_frames=)`, step `eit.load` | Reads only a part of the EIT file | Image numbers | Not needed: it happens before the synchronization |
 
 - Ways 1 to 4 keep the samples from `start` up to the sample before `end`.
 - Ways 1 to 3 keep all samples from `start` to the end of the recording if you leave out `end`. `eit.slice_signal` always needs `end`.

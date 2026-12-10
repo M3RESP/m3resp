@@ -67,7 +67,12 @@ def _recording_dict_trace(
     if array.ndim > 1 and channel >= array.shape[0]:
         return None
     values = array[channel] if array.ndim > 1 else array
-    time = np.arange(len(values), dtype=float) / float(fs)
+    reader_time = recording.get("time")
+    time = (
+        np.asarray(reader_time, dtype=float)
+        if reader_time is not None and len(reader_time) == len(values)
+        else np.arange(len(values), dtype=float) / float(fs)
+    )
     return {
         "title": title,
         "time": time.tolist(),

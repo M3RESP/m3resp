@@ -11,9 +11,9 @@ split by commas:
 - column 1028: 1 marks a breath maximum found by the device;
 - column 1029: 1 marks a QRS complex (a heart beat) found by the device.
 
-The file holds no time. The time is the frame number divided by the sample
-frequency (50 Hz). The reader also makes breaths from the minima and
-maxima of the device.
+The file holds no time. A Timpel frame is 0.02 s, so the time is the frame
+number divided by the sample frequency of 50 Hz. The reader also makes
+breaths from the minima and maxima of the device.
 
 ---------------------------------------------------------------------------
 Provenance
@@ -46,6 +46,8 @@ Modified for M3RESP:
       with a ValueError (an empty list is unpacked); it returns no breaths
       when the file has fewer than 2 minima from the start.
     - The results for all other inputs are unchanged by the two fixes.
+    - The sample frequency is always 50 Hz. `read_timpel` has no
+      `sample_frequency` argument.
     - Docstrings and comments are reworded.
 
 The original copyright and license notices are retained per Apache-2.0 §4.
@@ -65,6 +67,7 @@ from numpy.typing import NDArray
 from m3resp.data.event_data import EventData, IntervalData
 from m3resp.data.events import BreathEvent, Event
 from m3resp.data.signals import Signal
+from m3resp.data.time_axis import check_loaded_time_axis
 from m3resp.eit.io.file_data import EITFileData
 
 VENDOR = "timpel"
@@ -75,27 +78,27 @@ _COLUMN_WIDTH = 1030
 #: An image value that means "no value".
 _NAN_VALUE = -1000
 
-#: The sample frequency in Hz when none is given.
+#: The sample frequency in Hz: a Timpel frame is 0.02 s.
 TIMPEL_SAMPLE_FREQUENCY = 50
 
 
 def read_timpel(
     path: str | os.PathLike[str],
     *,
-    sample_frequency: float | None = TIMPEL_SAMPLE_FREQUENCY,
     first_frame: int = 0,
-    max_frames: int | None = None,
+    max_n_frames: int | None = None,
 ) -> EITFileData:
     """Read one Timpel ``.txt`` file.
 
+    The sample frequency is 50 Hz (``TIMPEL_SAMPLE_FREQUENCY``): a Timpel
+    frame is 0.02 s.
+
     Args:
         path (str | os.PathLike[str]): The ``.txt`` file.
-        sample_frequency (float | None): The sample frequency in Hz. ``None``
-            or 0 uses 50 Hz.
         first_frame (int): The index of the first frame (line) to read,
-            counted from 0. The time of that frame is
-            ``first_frame / sample_frequency``.
-        max_frames (int | None): The largest number of frames to read.
+            counted from 0. The time of that frame is ``first_frame / 50``
+            seconds.
+        max_n_frames (int | None): The largest number of frames to read.
             ``None`` reads up to the end of the file.
 
     Returns:
@@ -112,11 +115,11 @@ def read_timpel(
             (see ``_make_breaths``).
 
     Warns:
-        RuntimeWarning: If fewer than ``max_frames`` frames are left after
+        RuntimeWarning: If fewer than ``max_n_frames`` frames are left after
             ``first_frame``.
     """
     path = Path(path)
-    sample_frequency = float(sample_frequency or TIMPEL_SAMPLE_FREQUENCY)
+    sample_frequency = float(TIMPEL_SAMPLE_FREQUENCY)
 
     try:
         # Bug fix (see Provenance): ndmin=2 keeps 0 or 1 lines as a table.
@@ -125,7 +128,7 @@ def read_timpel(
             dtype=float,
             delimiter=",",
             skiprows=first_frame,
-            max_rows=max_frames,
+            max_rows=max_n_frames,
             ndmin=2,
         )
     except UnicodeDecodeError as e:
@@ -149,12 +152,12 @@ def read_timpel(
         )
         raise OSError(msg)
 
-    if max_frames and data.shape[0] == max_frames:
-        nframes = max_frames
+    if max_n_frames and data.shape[0] == max_n_frames:
+        nframes = max_n_frames
     else:
-        if max_frames:
+        if max_n_frames:
             warnings.warn(
-                f"The number of frames requested ({max_frames}) is larger "
+                f"The number of frames requested ({max_n_frames}) is larger "
                 f"than the available number ({data.shape[0]}) of frames after "
                 f"the first frame selected ({first_frame}).\n"
                 f"{data.shape[0]} frames have been loaded.",
@@ -163,11 +166,8 @@ def read_timpel(
             )
         nframes = data.shape[0]
 
-    # The time is made for all frames from the first line on, then cut.
-    # Adding first_frame / sample_frequency to a shorter range gives other
-    # rounding errors in the last digits.
-    time = np.arange(nframes + first_frame) / sample_frequency
-    time = time[first_frame:]
+    # Frame k of the file is at k / sample_frequency seconds.
+    time = (np.arange(nframes) + first_frame) / sample_frequency
 
     pixel_impedance = data[:, :1024]
     pixel_impedance = np.reshape(pixel_impedance, (-1, 32, 32), order="C")
@@ -265,6 +265,8 @@ def read_timpel(
             },
         )
     }
+
+    check_loaded_time_axis(time, sample_frequency, name=path.name)
 
     return EITFileData(
         vendor=VENDOR,
