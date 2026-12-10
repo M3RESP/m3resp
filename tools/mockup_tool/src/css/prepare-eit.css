@@ -94,6 +94,11 @@
 /* Merge: sections that are not merged yet */
 .mod-part.needs-merge .mod-part-no{border-color:var(--warn);color:var(--warn-ink);}
 .mod-part.needs-merge .mod-part-sum{color:var(--warn-ink);}
+/* Merge with one file (js/prepare/file-merge.js): closed and greyed out */
+.mod-part.off > .mod-part-head{cursor:default;}
+.mod-part.off > .mod-part-head > *{opacity:.5;}
+.mod-part.off .mod-part-toggle{visibility:hidden;}
+.mod-part.off > .mod-part-head:hover .mod-part-toggle{background:none;}
 
 /* ---- files of one modality: one lane per file, sections, merge order (js/prepare/file-merge.js) ---- */
 .ef-list{display:flex;flex-direction:column;gap:8px;}

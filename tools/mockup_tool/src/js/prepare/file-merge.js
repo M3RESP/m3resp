@@ -12,6 +12,9 @@
 // opens Review; a change of the sections after a merge opens Merge again.
 // The head of each part shows a summary: the files and sections, the merge
 // state, and the recording that Review shows.
+// Merge needs two or more files. With one file, the Merge part is closed and
+// greyed out, and the merged recording is not a choice in "Show" or in the
+// synchronization rows.
 //
 // makeFileMerger(cfg) reads these settings:
 //   prefix      start of the element ids: <prefix>Files, <prefix>Merge,
@@ -81,6 +84,8 @@ function makeFileMerger(cfg){
   M.fileNo = id=> M.files.findIndex(f=>f.id===id)+1;
   M.mergedLength = ()=> M.sections.reduce((sum, s)=> sum + (s.end-s.start), 0);
   M.fileCount = ()=> new Set(M.sections.map(s=>s.fileId)).size;
+  // true with two or more files: only then can sections merge
+  M.canMerge = ()=> M.files.length > 1;
   const pl = n=> n===1 ? '' : 's';
 
   function changed(){
@@ -88,7 +93,7 @@ function makeFileMerger(cfg){
     M.merged = false;
     render();
     // the merged recording on screen follows the sections
-    if(M.shown==='merged') showSource(M.sections.length ? 'merged' : M.files[0].id);
+    if(M.shown==='merged') showSource(M.sections.length && M.canMerge() ? 'merged' : M.files[0].id);
     // the recording choices of the synchronization rows (js/prepare/sync-strip.js)
     if(typeof syncFilesChanged==='function') syncFilesChanged(cfg.prefix);
   }
@@ -308,22 +313,55 @@ function makeFileMerger(cfg){
       preview.appendChild(seg);
     });
 
-    const n = M.sections.length, files = M.fileCount();
-    summary.textContent = n ? `${n} section${pl(n)} from ${files} file${pl(files)} → ${fmtSec(M.mergedLength())} · ${M.merged ? 'merged' : 'not merged yet'}` : 'no sections yet';
-    parts.merge.classList.toggle('needs-merge', n>0 && !M.merged);
+    const n = M.sections.length, files = M.fileCount(), canMerge = M.canMerge();
+    summary.textContent = !canMerge ? 'needs two or more files'
+      : n ? `${n} section${pl(n)} from ${files} file${pl(files)} → ${fmtSec(M.mergedLength())} · ${M.merged ? 'merged' : 'not merged yet'}` : 'no sections yet';
+    parts.merge.classList.toggle('needs-merge', canMerge && n>0 && !M.merged);
     const rates = [...new Set(M.sections.map(s=>M.file(s.fileId).fs))];
     warn.hidden = rates.length<2;
     warn.textContent = rates.length<2 ? '' : `Sampling rates differ (${rates.join(' Hz, ')} Hz). Merged sections need one rate.`;
-    mergeBtn.disabled = !n || rates.length>1 || M.merged;
+    mergeBtn.disabled = !canMerge || !n || rates.length>1 || M.merged;
     mergeBtn.lastChild.textContent = M.merged ? 'Merged' : 'Merge sections';
+    renderMergeAvailable();
     renderSourceSelect();
+  }
+
+  // with one file the Merge part is off: closed, greyed out, and its link in
+  // the side panel is greyed out too. The card head goes back to the file.
+  // A second file turns the part on and opens it.
+  const mergeLink = document.querySelector(`#${cfg.modRowId} .mod-part-links [data-part="merge"]`);
+  function renderMergeAvailable(){
+    const off = !M.canMerge();
+    const wasOff = parts.merge.classList.contains('off');
+    parts.merge.classList.toggle('off', off);
+    parts.merge.setAttribute('aria-disabled', String(off));
+    parts.merge.title = off ? 'Merge needs two or more files. Add files to merge their sections.' : '';
+    if(mergeLink){
+      mergeLink.disabled = off;
+      mergeLink.title = off ? 'Merge needs two or more files' : '';
+    }
+    if(off && !wasOff){
+      setModPartOpen(parts.merge, false);
+      if(headBefore) showHead(headBefore);
+      headBefore = null;
+    }
+    if(!off && wasOff) setModPartOpen(parts.merge, true);
+  }
+  // the card head and the side panel row before "Merge sections"
+  let headBefore = null;
+  const cardHead = ()=> document.getElementById(cfg.cardId).querySelector('.card-head');
+  const modRowFile = ()=> document.querySelector(`#${cfg.modRowId} .file`);
+  function showHead(h){
+    cardHead().querySelector('.meta').textContent = h.meta;
+    cardHead().querySelector('.pill').textContent = h.pill;
+    modRowFile().textContent = h.row;
   }
 
   // ---- which recording the plots show ----
   function renderSourceSelect(){
     sourceSelect.innerHTML = M.files.map((f,i)=>
       `<option value="${f.id}">File ${i+1} · ${fmtSec(f.dur)}</option>`).join('')
-      + (M.sections.length ? `<option value="merged">Merged${M.merged?'':' (preview)'} · ${fmtSec(M.mergedLength())}</option>` : '');
+      + (M.sections.length && M.canMerge() ? `<option value="merged">Merged${M.merged?'':' (preview)'} · ${fmtSec(M.mergedLength())}</option>` : '');
     sourceSelect.value = M.shown;
     renderReviewSummary();
   }
@@ -334,11 +372,11 @@ function makeFileMerger(cfg){
       : `file ${M.fileNo(M.shown)} · ${fmtSec(M.file(M.shown).dur)}`);
   }
   sourceSelect.addEventListener('change', ()=> showSource(sourceSelect.value));
-  preview.addEventListener('click', ()=> showSource('merged'));
+  preview.addEventListener('click', ()=>{ if(M.canMerge()) showSource('merged'); });
   preview.title = 'Show the merged recording in the plots below';
 
   function showSource(id){
-    if(id==='merged' && !M.sections.length) id = M.files[0].id;
+    if(id==='merged' && (!M.sections.length || !M.canMerge())) id = M.files[0].id;
     if(id!=='merged' && !M.file(id)) id = M.files[0].id;
     M.shown = id;
     cfg.show(id, M);
@@ -352,12 +390,14 @@ function makeFileMerger(cfg){
   // the synchronization row of this modality uses it; Files and Merge close
   // and Review opens
   mergeBtn.addEventListener('click', ()=>{
+    if(!M.canMerge()) return;
     M.merged = true;
-    const total = M.mergedLength(), files = M.fileCount(), card = document.getElementById(cfg.cardId);
-    card.querySelector('.card-head .meta').textContent =
-      `${cfg.mergedName} · ${fmtSec(total)} · ${M.file(M.sections[0].fileId).fs} Hz · ${M.sections.length} sections from ${files} file${pl(files)}`;
-    card.querySelector('.card-head .pill').textContent = 'Merged';
-    document.querySelector(`#${cfg.modRowId} .file`).textContent = `${cfg.mergedName} · ${fmtSec(total)}`;
+    const total = M.mergedLength(), files = M.fileCount();
+    headBefore ??= {meta:cardHead().querySelector('.meta').textContent,
+      pill:cardHead().querySelector('.pill').textContent, row:modRowFile().textContent};
+    showHead({
+      meta:`${cfg.mergedName} · ${fmtSec(total)} · ${M.file(M.sections[0].fileId).fs} Hz · ${M.sections.length} sections from ${files} file${pl(files)}`,
+      pill:'Merged', row:`${cfg.mergedName} · ${fmtSec(total)}`});
     renderSections();
     showSource('merged');
     setModPartOpen(parts.files, false);
@@ -413,12 +453,13 @@ function makeFileMerger(cfg){
     M.sections = (st.sections || []).filter(s=> M.file(s.fileId))
       .map(s=>({id:String(s.id), fileId:s.fileId, start:+s.start, end:+s.end}));
     M.active = st.active || null;
-    M.merged = !!st.merged && M.sections.length>0;
+    M.merged = !!st.merged && M.sections.length>0 && M.files.length>1;
     M.sectionSeq = +st.sectionSeq || M.sections.length;
     M.fileSeq = +st.fileSeq || M.files.length;
     render();
     showSource(st.shown);
     Object.entries(parts).forEach(([k, part])=> setModPartOpen(part, st.open?.[k] ?? true));
+    if(!M.canMerge()) setModPartOpen(parts.merge, false);
   };
 
   M.render = render;
