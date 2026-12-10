@@ -89,7 +89,7 @@ def load(
     is_dict = isinstance(recording, dict)
     metadata = recording.get("metadata") if is_dict else None
     if isinstance(metadata, dict):
-        _fill_sample_frequency_from_time(metadata)
+        _fill_sample_frequency_from_time(metadata, recording.get("time"))
     sample_frequency = metadata.get("fs") if isinstance(metadata, dict) else None
     return VentilatorRecording(
         data=recording,
@@ -102,14 +102,18 @@ def load(
     )
 
 
-def _fill_sample_frequency_from_time(metadata: dict[str, Any]) -> None:
-    """Set ``metadata["fs"]`` to 1 / the median step of ``metadata["time"]``.
+def _fill_sample_frequency_from_time(metadata: dict[str, Any], time: Any) -> None:
+    """Set ``metadata["fs"]`` to 1 / the median step of the reader's times.
 
     Only when the reader gave times and no sample frequency. The times are
     checked when the recording is preprocessed.
+
+    Args:
+        metadata (dict[str, Any]): The metadata of the recording. ``"fs"`` is
+            set here.
+        time (Any): The time of each sample in seconds, or None.
     """
 
-    time = metadata.get("time")
     if metadata.get("fs") is not None or time is None:
         return
     steps = np.diff(np.asarray(time, dtype=float))
@@ -221,7 +225,7 @@ def sample_window(
         raise ValueError(msg)
     fs = float(payload["metadata"]["fs"])
     n_samples = np.asarray(payload["array"]).shape[-1]
-    reader_time = payload["metadata"].get("time")
+    reader_time = payload.get("time")
     # Seconds from the first sample: from the reader's times when it gave
     # them, else from the sample frequency.
     since_first = (
@@ -260,8 +264,8 @@ def keep_samples(recording: Any, start_index: int, end_index: int) -> None:
 
     The samples are the last axis of the array (channels by samples); a list
     stays a list. The payload dict is changed rather than replaced, so both
-    `session.raw` keys (which point at the same object) see the cut. A time
-    axis stored in the metadata is cut too.
+    `session.raw` keys (which point at the same object) see the cut. The
+    times of the reader, ``payload["time"]``, are cut too.
     """
 
     payload = ventilator_payload(recording)
@@ -270,9 +274,8 @@ def keep_samples(recording: Any, start_index: int, end_index: int) -> None:
     array = payload["array"]
     kept = np.asarray(array)[..., start_index:end_index]
     payload["array"] = kept.tolist() if isinstance(array, list) else kept
-    metadata = payload.get("metadata") or {}
-    if metadata.get("time") is not None:
-        metadata["time"] = np.asarray(metadata["time"])[start_index:end_index]
+    if payload.get("time") is not None:
+        payload["time"] = np.asarray(payload["time"])[start_index:end_index]
     data = getattr(recording, "data", None)
     if isinstance(data, dict):
         recording.raw = data.get("array")

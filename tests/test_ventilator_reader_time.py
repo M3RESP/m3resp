@@ -1,4 +1,4 @@
-"""The time axis that a ventilator reader gives in ``metadata["time"]``.
+"""The time axis that a ventilator reader gives in ``"time"``.
 
 Ventilator data from an EIT file has the EIT frame times, and a reader of
 another format can give its own times. The ventilator signals, breaths,
@@ -41,8 +41,8 @@ def _reader(time: np.ndarray, **metadata: object):
     def read(path, **kwargs):
         return {
             "array": _waveforms(time),
+            "time": time,
             "metadata": {
-                "time": time,
                 "labels": ["Paw", "Flow", "Volume"],
                 "units": ["cmH2O", "L/min", "mL"],
                 **metadata,
@@ -132,7 +132,7 @@ def test_slicing_keeps_the_times_and_the_clock_shift(load_with, times) -> None:
 
     session.slice_ventilator(2.0, 5.0)
 
-    kept = session.ventilator.data["metadata"]["time"]
+    kept = session.ventilator.data["time"]
     assert kept[0] == pytest.approx(FIRST_TIME + 2.0)
     assert len(kept) == 150
     assert shared_clock_shift(session, "ventilator") == pytest.approx(shift_before)
@@ -143,12 +143,12 @@ def test_a_wrong_number_of_times_raises(load_with, times) -> None:
 
     def read_one_time_short(path, **kwargs):
         recording = read_full(path, **kwargs)
-        recording["metadata"]["time"] = times[:-1]
+        recording["time"] = times[:-1]
         return recording
 
     session = load_with(read_one_time_short)
 
-    with pytest.raises(ValueError, match="1499 times in metadata"):
+    with pytest.raises(ValueError, match="1499 times in 'time'"):
         session.preprocess_ventilator()
 
 

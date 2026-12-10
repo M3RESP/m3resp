@@ -307,7 +307,7 @@ def test_m3resp_ventilator_waveforms_from_the_eit_file_match_golden(
         assert unit == str(golden[f"continuous/{label}/unit"]), label
         assert_matches(row, golden[f"continuous/{label}/values"], f"{label}/values")
         assert_matches(
-            metadata["time"], golden[f"continuous/{label}/time"], f"{label}/time"
+            payload["time"], golden[f"continuous/{label}/time"], f"{label}/time"
         )
     assert len(metadata["labels"]) == 3
 
