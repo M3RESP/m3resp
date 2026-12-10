@@ -65,8 +65,8 @@ def read_eit_file(
     """Read one EIT file of a Draeger, Sentec or Timpel device.
 
     The sample frequency of a Draeger or Sentec file comes from its frame
-    times. A Timpel file holds no times, so its frames are 1 / 50 s apart; to
-    read a Timpel file at another sample frequency, call ``read_timpel``.
+    times. A Timpel file holds no times, and its frames are 0.02 s apart
+    (50 Hz).
 
     Args:
         path (str | os.PathLike[str]): The file.

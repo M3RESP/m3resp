@@ -47,7 +47,7 @@ The EIT functions take their data as the first argument and every other argument
 
 - `m3resp.eit.roi`: `breaths` and `signal` of `tiv_lungspace`, `amplitude_lungspace` and `watershed_lungspace`; `shape` of `geometric_mask`.
 - `m3resp.eit.processing`: `settings` of `find_breaths` and `detect_rates`; `breaths` of `tidal_impedance_variation`, `end_expiratory_lung_impedance`, `pixel_tidal_impedance_variation`, `pixel_end_expiratory_lung_impedance` and `mean_breath_image`; `signal` and `breaths` of `find_pixel_breaths`; `mask` of `regional_impedance`; `lung_space` of `functional_impedance`. The parts of `find_breaths` in `m3resp.eit.processing.breath_detection` follow the same rule.
-- `m3resp.eit.io`: `sample_frequency`, `first_frame` and `max_n_frames` of `read_eit_file`, `read_draeger`, `read_sentec` and `read_timpel`.
+- `m3resp.eit.io`: `first_frame` and `max_n_frames` of `read_eit_file`, `read_draeger`, `read_sentec` and `read_timpel`.
 - `m3resp.visualization`: `ax` of `plot_pixel_map`; `ax` and `labels` of `add_region_labels`; `time` of `eit_image_plot_data`; `start`, `end` and `step` of `eit_images_plot_data`; `settings` of `rate_spectrum_plot_data`; `session` of `save_eit_figures`; `values` of `scale_limits`, `pixel_colors` and `style_plot_data`.
 - `m3resp.data`: `mask_name` of `masked_metadata`. `PixelBreaths` and `PixelMapStyle` take all fields by name.
 
@@ -111,7 +111,7 @@ A recording loaded with `M3Session().load_eit` holds the m3resp data next to the
 - The error for `first_frame` or `max_n_frames` with several EIT files says that they cannot be used, and how to cut the joined recording (#164).
 - The largest number of frames to read is `max_n_frames` (it was `max_frames`) in `read_eit_file`, `read_draeger`, `read_sentec`, `read_timpel`, `session.load_eit` and the step `eit.load`. A workflow file with `max_frames` gets the error for an unknown setting (#160).
 - The Draeger, Sentec and Timpel readers check the time axis with `m3resp.data.time_axis.check_loaded_time_axis`. Times that do not increase, steps that differ from the median step by more than 0.1 %, and a sample frequency that differs from 1 / median step by more than 0.1 % raise a `ValueError`. A gap (a step longer than 1.5 median steps) gives a `UserWarning` with its place and length (#150).
-- `read_eit_file`, `read_draeger`, `read_sentec`, `session.load_eit` and the step `eit.load` have no `sample_frequency` argument. The Draeger and Sentec readers take the sample frequency from the frame times: 1 / the mean step without the gaps, rounded to 6 significant digits (`m3resp.data.time_axis.estimate_sample_frequency`). The Sentec test files give 50.8626 Hz, and the value in the file (50.86 Hz) must match it within 0.1 %. One frame gives a `ValueError`, except in a Sentec file that states its sample frequency. A Timpel file holds no times, so `read_timpel` keeps `sample_frequency` (50 Hz by default). Files whose sample frequencies differ by at most 0.1 % can be joined (#158).
+- `read_eit_file`, `read_draeger`, `read_sentec`, `read_timpel`, `session.load_eit` and the step `eit.load` have no `sample_frequency` argument. The Draeger and Sentec readers take the sample frequency from the frame times: 1 / the mean step without the gaps, rounded to 6 significant digits (`m3resp.data.time_axis.estimate_sample_frequency`). The Sentec test files give 50.8626 Hz, and the value in the file (50.86 Hz) must match it within 0.1 %. One frame gives a `ValueError`, except in a Sentec file that states its sample frequency. A Timpel file holds no times. Its frames are 0.02 s apart, so its sample frequency is 50 Hz (#161). Files whose sample frequencies differ by at most 0.1 % can be joined (#158).
 - The EIT Butterworth filter, `mdn_filter` and `detect_rates` give one `UserWarning` when the time axis has gaps or uneven steps, for example after a join of files with a pause. They treat the samples as evenly spaced (#188).
 - Ventilator signals and breaths use the time axis that the reader gives in `metadata["time"]`, after the check of the time axis. Ventilator data from an EIT file has the EIT frame times, so it starts at the time of day as the EIT data does. Without `metadata["fs"]`, the sample frequency is 1 / the median step. The synchronization reads the first time of each recording from its time axis, also for EMG and ventilator data. The ventilator slicing and the synchronization traces use the same times (#187).
 
@@ -258,7 +258,7 @@ Changes that a user can see:
 
 ### Changed: Timpel sample frequency
 
-- Timpel: the pixel impedance and the waveforms have the same sample frequency, a float (50.0 Hz by default). eitprocessing 1.8.7 gives the pixel impedance 50.0 and the waveforms the whole number 50.
+- Timpel: the pixel impedance and the waveforms have the same sample frequency, a float (50.0 Hz). eitprocessing 1.8.7 gives the pixel impedance 50.0 and the waveforms the whole number 50.
 
 ### Fixed: equal signals with NaN values
 

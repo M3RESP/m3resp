@@ -182,17 +182,14 @@ class TestSameAsEitprocessing:
         expected_time = np.arange(first_frame, first_frame + n_frames) / 50
         np.testing.assert_array_equal(ours.pixel_impedance.time, expected_time)
 
-    @pytest.mark.parametrize("sample_frequency", [20.0, 0, None])
-    def test_sample_frequency(self, tmp_path, sample_frequency):
+    def test_sample_frequency_is_50_hz(self, tmp_path):
         path = _write_txt(tmp_path)
 
-        ours = read_timpel(path, sample_frequency=sample_frequency)
+        ours = read_timpel(path)
 
-        expected = sample_frequency or 50.0
-        assert ours.sample_frequency == expected
-        _assert_same_as_upstream(
-            ours, _upstream_load(path, sample_frequency=sample_frequency)
-        )
+        assert ours.sample_frequency == 50.0
+        np.testing.assert_allclose(np.diff(ours.pixel_impedance.time), 0.02)
+        _assert_same_as_upstream(ours, _upstream_load(path))
 
     def test_too_many_frames_warns(self, tmp_path):
         path = _write_txt(tmp_path)
