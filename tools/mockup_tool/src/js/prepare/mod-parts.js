@@ -29,7 +29,7 @@ function setModPartOpen(part, open){
 // open one part of a card and scroll the main column to it
 function goToModPart(cardId, name){
   const part = document.getElementById(cardId)?.querySelector(`.mod-part[data-part="${name}"]`);
-  if(!part) return;
+  if(!part || part.classList.contains('off')) return;
   setModPartOpen(part, true);
   part.scrollIntoView({block:'start', behavior:scrollMotion()});
 }
@@ -39,6 +39,7 @@ document.querySelectorAll('#view-prepare .mod-part').forEach(part=>{
   head.querySelector('.mod-part-toggle').innerHTML = prepIcon('chevron-down');
   head.addEventListener('click', e=>{
     if(e.target.closest(MOD_PART_CONTROLS)) return;
+    if(part.classList.contains('off')) return;   // Merge with one file (file-merge.js)
     setModPartOpen(part, !modPartIsOpen(part));
   });
   setModPartOpen(part, true);

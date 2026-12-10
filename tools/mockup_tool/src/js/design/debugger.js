@@ -1,10 +1,12 @@
 // ---- Debugger: a step of the GUI that shows the results the pipeline has
 // calculated up to the step linked to its input. Its window has two tables:
 //   Results so far: every output of the steps up to the linked step, with
-//     its size and a summary of its values. The rows of the linked step are
-//     marked "new at this step". A click on a row shows all its values.
-//   Steps that ran: the steps in run order, with status, settings and
-//     warnings.
+//     its size and a summary of its values. The rows of the linked step have
+//     a green background. A click on a row shows all its values.
+//   Steps that ran: the steps in run order, with operation, status,
+//     settings and warnings.
+// Both tables have the same column widths (DBG_COLS), so their columns line
+// up. Each step is one group of rows, with a line between the groups.
 // "Copy as text" and "Save as JSON" give the same report. The values come
 // from the example data of the plots (js/design/preview-plots.js). ----
 
@@ -127,6 +129,13 @@ function dbgSettingsText(n){
 function dbgWarnings(n){ return PROBLEMS.filter(p=> p.node===n.id).map(p=> `${p.title ? p.title+': ' : ''}${dbgPlain(p.msg)}`); }
 
 // ---- the window ----
+const DBG_COLS = '<colgroup><col class="dbg-c-step"><col class="dbg-c-out"><col class="dbg-c-size"><col></colgroup>';
+function dbgStepCell(s, span, isNew){
+  return `<td class="dbg-step"${span>1 ? ` rowspan="${span}"` : ''}>
+    <div class="dbg-step-in"><span class="dbg-num">${s.num}</span><button type="button" class="dbg-open" data-open="${escHtml(s.n.id)}" title="Open the window of ${escHtml(s.n.id)}${isNew ? ' (new at this step)' : ''}">${escHtml(s.n.id)}</button></div>
+    ${s.status==='stale' ? '<span class="dbg-stale">out of date</span>' : ''}
+  </td>`;
+}
 function debuggerBodyHtml(n, st){
   const rep = debuggerReport(n);
   if(!rep) return {
@@ -135,37 +144,35 @@ function debuggerBodyHtml(n, st){
   };
   const notRun = rep.steps.filter(s=> !DBG_HAS_RESULTS.includes(s.status)).length;
   const stale = rep.steps.filter(s=> s.status==='stale').length;
-  let rows = '';
-  rep.steps.forEach(s=>{
+  // one group of rows for each step: its outputs, and the values of the
+  // outputs that are open
+  const groups = rep.steps.map(s=>{
     const res = rep.results.filter(r=> r.step===s);
     const span = res.length + res.filter(r=> r.has && st.open.has(s.n.id+'|'+r.key)).length;
+    const isNew = s.n.id===rep.link.src.id;
+    let rows = '';
     res.forEach((r, i)=>{
       const k = s.n.id+'|'+r.key, open = r.has && st.open.has(k);
       const values = r.has ? r.summary.map(t=> `<div>${escHtml(t)}</div>`).join('')
         : `<span class="dbg-none">${DBG_STATUS[s.status]}</span>`;
-      rows += `<tr class="dbg-row${r.isNew ? ' new' : ''}${r.has ? ' has' : ''}${open ? ' open' : ''}" data-k="${escHtml(k)}"${r.has ? ' title="Click to show all values"' : ''}>
-        ${i===0 ? `<td class="dbg-step" rowspan="${span}">
-          <span class="dbg-num">${s.num}</span>
-          <button type="button" class="dbg-open" data-open="${escHtml(s.n.id)}" title="Open the window of ${escHtml(s.n.id)}">${escHtml(s.n.id)}</button>
-          ${r.isNew ? '<span class="dbg-new">new at this step</span>' : ''}
-          ${s.status==='stale' ? '<span class="dbg-stale">out of date</span>' : ''}
-        </td>` : ''}
-        <td class="dbg-out"><span class="dbg-caret">${r.has ? (open ? '▾' : '▸') : ''}</span><span><code>${escHtml(r.key)}</code><span class="dbg-desc">${escHtml(r.title)}</span></span></td>
+      rows += `<tr class="dbg-row${r.has ? ' has' : ''}${open ? ' open' : ''}" data-k="${escHtml(k)}"${r.has ? ' title="Click to show all values"' : ''}>
+        ${i===0 ? dbgStepCell(s, span, isNew) : ''}
+        <td><div class="dbg-out"><span class="dbg-caret">${r.has ? (open ? '▾' : '▸') : ''}</span><div><code>${escHtml(r.key)}</code><span class="dbg-desc">${escHtml(r.title)}</span></div></div></td>
         <td class="dbg-size">${r.has ? escHtml(r.size) : ''}</td>
         <td class="dbg-sum">${values}</td>
       </tr>`;
-      if(open) rows += `<tr class="dbg-detail-row${r.isNew ? ' new' : ''}"><td colspan="3"><div class="dbg-detail">${r.parts.map(dbgPartDetail).join('')}</div></td></tr>`;
+      if(open) rows += `<tr class="dbg-detail-row"><td colspan="3"><div class="dbg-detail">${r.parts.map(dbgPartDetail).join('')}</div></td></tr>`;
     });
-  });
+    return `<tbody class="dbg-group${isNew ? ' new' : ''}">${rows}</tbody>`;
+  }).join('');
   const stepRows = rep.steps.map(s=>{
-    const w = dbgWarnings(s.n);
-    return `<tr${s.n.id===rep.link.src.id ? ' class="new"' : ''}>
-      <td class="dbg-num-cell"><span class="dbg-num">${s.num}</span></td>
-      <td><b>${escHtml(s.n.id)}</b><div class="dbg-desc"><code>${escHtml(s.n.op)}</code></div></td>
-      <td><span class="nw-status" data-status="${s.status}">${DBG_STATUS[s.status]}</span></td>
-      <td class="dbg-settings">${escHtml(dbgSettingsText(s.n))}</td>
-      <td class="dbg-warn">${w.map(t=> `<div>${escHtml(t)}</div>`).join('')}</td>
-    </tr>`;
+    const w = dbgWarnings(s.n), settings = dbgSettingsText(s.n);
+    return `<tbody class="dbg-group${s.n.id===rep.link.src.id ? ' new' : ''}"><tr>
+      ${dbgStepCell(s, 1, s.n.id===rep.link.src.id)}
+      <td><code class="dbg-op">${escHtml(s.n.op)}</code></td>
+      <td><span class="dbg-status" data-status="${s.status}">${DBG_STATUS[s.status]}</span></td>
+      <td><div class="dbg-settings${s.n.params && Object.keys(s.n.params).length ? '' : ' none'}">${escHtml(settings)}</div>${w.map(t=> `<div class="dbg-warn">${escHtml(t)}</div>`).join('')}</td>
+    </tr></tbody>`;
   }).join('');
   const notes = [];
   if(notRun) notes.push(`${notRun} step${notRun===1 ? ' has' : 's have'} no results yet. Run the workflow to fill ${notRun===1 ? 'its' : 'their'} rows.`);
@@ -176,14 +183,14 @@ function debuggerBodyHtml(n, st){
       <div class="dbg-intro">Results after <b>${escHtml(rep.link.src.id)}</b><span class="nw-arrow">·</span>linked output <code>${escHtml(rep.link.key)}</code></div>
       ${notes.map(t=> `<p class="dbg-note">${t}</p>`).join('')}
       <div class="nw-section">Results so far</div>
-      <table class="dbg-table dbg-results">
+      <table class="dbg-table dbg-results">${DBG_COLS}
         <thead><tr><th>Step</th><th>Output</th><th>Size</th><th>Values</th></tr></thead>
-        <tbody>${rows}</tbody>
+        ${groups}
       </table>
       <div class="nw-section">Steps that ran, in run order</div>
-      <table class="dbg-table dbg-steps">
-        <thead><tr><th></th><th>Step</th><th>Status</th><th>Settings</th><th>Warnings</th></tr></thead>
-        <tbody>${stepRows}</tbody>
+      <table class="dbg-table dbg-steps">${DBG_COLS}
+        <thead><tr><th>Step</th><th>Operation</th><th>Status</th><th>Settings and warnings</th></tr></thead>
+        ${stepRows}
       </table>
       <p class="data-viz-note">Example data: the mockup has no backend.</p>
     </div>`,

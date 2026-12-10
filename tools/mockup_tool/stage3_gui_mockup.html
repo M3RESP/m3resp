@@ -165,7 +165,7 @@
       <div class="mod-part" data-part="files" id="eitFiles">
         <div class="mod-part-head">
           <button type="button" class="mod-part-toggle" aria-expanded="true"></button><span class="mod-part-no">1</span><span class="mod-part-title">Files</span><span class="mod-part-sum" id="eitFilesSummary"></span>
-          <span class="help-tip" tabindex="0" data-icon="help" aria-label="Help: files"><span class="help-pop" role="tooltip"><span class="hp-li">Drag on a file to select a section.</span><span class="hp-li">Drag a section to slide it, or drag its edge to change its length. The arrow keys move a selected section by 0.1 s (with Shift: 1.0 s). The × removes it.</span><span class="hp-li"><b>Merge order</b> sets the order of the sections. <b>Merge sections</b> joins them into one recording.</span></span></span>
+          <span class="help-tip" tabindex="0" data-icon="help" aria-label="Help: files"><span class="help-pop" role="tooltip"><span class="hp-li">Drag on a file to select a section.</span><span class="hp-li">Drag a section to slide it, or drag its edge to change its length. The arrow keys move a selected section by 0.1 s (with Shift: 1.0 s). The × removes it.</span><span class="hp-li"><b>Merge order</b> sets the order of the sections. <b>Merge sections</b> joins them into one recording. Merge needs two or more files.</span></span></span>
           <div class="tb-spacer"></div>
           <div class="tb-seg small" role="group" aria-label="Load EIT files">
             <button id="eitAddFilesBtn" title="Choose one or more .bin / .stp / .zip files"><span data-icon="plus"></span>Add files…</button>
@@ -284,7 +284,7 @@
       <div class="mod-part" data-part="files" id="emgFiles">
         <div class="mod-part-head">
           <button type="button" class="mod-part-toggle" aria-expanded="true"></button><span class="mod-part-no">1</span><span class="mod-part-title">Files</span><span class="mod-part-sum" id="emgFilesSummary"></span>
-          <span class="help-tip" tabindex="0" data-icon="help" aria-label="Help: files"><span class="help-pop" role="tooltip"><span class="hp-li">Drag on a file to select a section.</span><span class="hp-li">Drag a section to slide it, or drag its edge to change its length. The arrow keys move a selected section by 0.1 s (with Shift: 1.0 s). The × removes it.</span><span class="hp-li"><b>Merge order</b> sets the order of the sections. <b>Merge sections</b> joins them into one recording.</span></span></span>
+          <span class="help-tip" tabindex="0" data-icon="help" aria-label="Help: files"><span class="help-pop" role="tooltip"><span class="hp-li">Drag on a file to select a section.</span><span class="hp-li">Drag a section to slide it, or drag its edge to change its length. The arrow keys move a selected section by 0.1 s (with Shift: 1.0 s). The × removes it.</span><span class="hp-li"><b>Merge order</b> sets the order of the sections. <b>Merge sections</b> joins them into one recording. Merge needs two or more files.</span></span></span>
           <div class="tb-spacer"></div>
           <div class="tb-seg small" role="group" aria-label="Load EMG files">
             <button id="emgAddFilesBtn" title="Choose one or more .Poly5 files"><span data-icon="plus"></span>Add files…</button>
@@ -389,7 +389,7 @@
       <div class="mod-part" data-part="files" id="ventFiles">
         <div class="mod-part-head">
           <button type="button" class="mod-part-toggle" aria-expanded="true"></button><span class="mod-part-no">1</span><span class="mod-part-title">Files</span><span class="mod-part-sum" id="ventFilesSummary"></span>
-          <span class="help-tip" tabindex="0" data-icon="help" aria-label="Help: files"><span class="help-pop" role="tooltip"><span class="hp-li">Drag on a file to select a section.</span><span class="hp-li">Drag a section to slide it, or drag its edge to change its length. The arrow keys move a selected section by 0.1 s (with Shift: 1.0 s). The × removes it.</span><span class="hp-li"><b>Merge order</b> sets the order of the sections. <b>Merge sections</b> joins them into one recording.</span></span></span>
+          <span class="help-tip" tabindex="0" data-icon="help" aria-label="Help: files"><span class="help-pop" role="tooltip"><span class="hp-li">Drag on a file to select a section.</span><span class="hp-li">Drag a section to slide it, or drag its edge to change its length. The arrow keys move a selected section by 0.1 s (with Shift: 1.0 s). The × removes it.</span><span class="hp-li"><b>Merge order</b> sets the order of the sections. <b>Merge sections</b> joins them into one recording. Merge needs two or more files.</span></span></span>
           <div class="tb-spacer"></div>
           <div class="tb-seg small" role="group" aria-label="Load ventilator files">
             <button id="ventAddFilesBtn" title="Choose one or more .Poly5 files"><span data-icon="plus"></span>Add files…</button>
@@ -502,7 +502,7 @@
       <div class="sync-check">
         <div class="sync-check-head" data-zoom-toolbar="sync">
           <span class="ct-label">Check alignment</span>
-          <span class="help-tip" tabindex="0" data-icon="help" aria-label="Help: check alignment"><span class="help-pop" role="tooltip"><span class="hp-p">The lanes show the signals that the rows compare (EMG as its envelope) and the ventilator signals ticked on the ventilator card, on the time line of the reference, with the offsets above applied.</span><span class="hp-p">The dashed lines are the breath starts of the ventilator recording. With a good offset, each signal starts its breath on a line.</span></span></span>
+          <span class="help-tip" tabindex="0" data-icon="help" aria-label="Help: check alignment"><span class="help-pop" role="tooltip"><span class="hp-p">The lanes show the signals that the rows compare and the ventilator signals ticked on the ventilator card, on the time line of the reference, with the offsets above applied. EMG shows raw, with its ECG; the match uses its envelope.</span><span class="hp-p">The dashed lines are the breath starts of the ventilator recording. With a good offset, each signal starts its breath on a line.</span></span></span>
           <div class="tb-spacer"></div>
           <div class="tb-seg small view-seg" role="group" aria-label="Time range">
             <button data-z="out" title="Zoom out" aria-label="Zoom out"><span data-icon="minus"></span></button>

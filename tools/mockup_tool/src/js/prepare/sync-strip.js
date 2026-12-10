@@ -13,6 +13,7 @@
 // the cross-correlation of the two over −5.0 to +5.0 s in steps of 0.1 s, on
 // the reference times where both recordings have data.
 // "Match" is the correlation at the offset in use (1 = the same shape).
+// "Check alignment" draws each EMG signal raw, with its ECG.
 const SYNC_SEARCH = {lo:-5, hi:5, step:0.1};
 const SYNC_MOD_KEYS = ['vent', 'eit', 'emg'];
 // the reference modality: 'vent', 'eit' or 'emg'
@@ -66,7 +67,7 @@ function syncMerger(mod){
 function syncSource(mod){
   const M = syncMerger(mod);
   if(!M) return {dur:REC_SECONDS, at:t=>({file:null, t:Math.max(0, Math.min(REC_SECONDS, t))})};
-  if(SYNC_SRC[mod]==='merged' && M.sections.length){
+  if(SYNC_SRC[mod]==='merged' && M.sections.length && M.canMerge()){
     const pieces = M.mergedPieces(), last = pieces[pieces.length-1];
     return {
       dur: last.from + (last.end-last.start),
@@ -84,7 +85,7 @@ function syncSourceChoices(mod){
   const M = syncMerger(mod);
   if(!M) return [{id:'f1', name:'File 1'}];
   const files = M.files.map((f, i)=>({id:f.id, name:`File ${i+1}`, title:`${f.name} · ${fmtSec(f.dur)}`}));
-  if(!M.sections.length) return files;
+  if(!M.sections.length || !M.canMerge()) return files;
   const n = M.sections.length;
   return files.concat({id:'merged', name: M.merged ? 'Merged' : 'Merged (preview)',
     title:`${n} section${n===1?'':'s'} joined in merge order · ${fmtSec(M.mergedLength())}`});
@@ -243,10 +244,11 @@ function updateSyncRow(mod){
 // ---- alignment check: the compared signals and the ticked ventilator signals on one time line ----
 // The lanes show the whole reference recording at first; the zoom view 'sync'
 // (js/prepare/zoom-engine.js) sets the time range shown. A lane is empty
-// where its recording has no data.
+// where its recording has no data. fn(t, i) gives the value at reference
+// time t; i is the point number.
 function syncLaneSvg(fn, t0, t1, color, starts){
   const N=1200, W=1000, H=54, PAD=5, vals=[];
-  for(let i=0;i<N;i++) vals.push(fn(t0+(i/(N-1))*(t1-t0)));
+  for(let i=0;i<N;i++) vals.push(fn(t0+(i/(N-1))*(t1-t0), i));
   const known = vals.filter(v=> v!==null);
   const lo=Math.min(...known), hi=Math.max(...known), span=(hi-lo)||1;
   // one polyline for each stretch with data
@@ -275,13 +277,20 @@ function syncBreathStarts(V, o, t0, t1){
   }
   return out;
 }
+// raw EMG signal `chan` (with its ECG) of recording S at recording time t;
+// i is the sample number of the noise
+function emgRawOf(S, t, chan, i){
+  const p = S.at(t), q = p.file ? emgFileAt(p.file, p.t) : {tau:p.t, gain:1};
+  return q.gain * chan.fn(q.tau, i);
+}
 function renderSyncWindow(t0, t1){
   const ref = syncRef(), mods = syncActiveMods(), rows = syncRows();
   // the value fn() of recording S at its time tau, or null outside the recording
   const within = (S, tau, fn)=> (tau>=0 && tau<=S.dur) ? fn() : null;
   // the signals shown of each modality: the reference shows the signals the
   // rows are compared with, another row shows its own signal; the
-  // ventilator also shows its ticked channels, in the order of its card
+  // ventilator also shows its ticked channels, in the order of its card.
+  // An EMG signal shows raw, with its ECG; the match uses its envelope.
   const shown = mod=> mod===ref ? rows.map(m=> SYNC_STATE[m].ref) : [SYNC_STATE[mod].sig];
   const lanes = [];
   mods.forEach(mod=>{
@@ -292,10 +301,13 @@ function renderSyncWindow(t0, t1){
     ids.forEach(sig=>{
       const users = mod===ref ? rows.filter(m=> SYNC_STATE[m].ref===sig).map(m=> SYNC_MODS[m].name) : [];
       const where = mod===ref ? `reference${users.length ? ` for ${users.join(' and ')}` : ''}` : fmtOffset(o);
-      const name = mod==='emg' ? `${syncSigName(mod, sig)}, ECG removed` : syncSigName(mod, sig) || ventChan(sig)?.name || sig;
+      const emgChan = mod==='emg' ? EMG_CHANNELS.find(c=> c.id===sig) : null;
+      const name = emgChan ? `${emgChan.name} raw` : syncSigName(mod, sig) || ventChan(sig)?.name || sig;
       lanes.push({mod, label:SYNC_MODS[mod].name, color: mod==='vent' ? ventChan(sig)?.color : null,
                   sig:`${syncSourceName(mod)} · ${name} · ${where}`,
-                  fn:t=> within(S, t-o, ()=> SYNC_MODS[mod].at(S, t-o, sig))});
+                  fn: emgChan
+                    ? (t, i)=> within(S, t-o, ()=> emgRawOf(S, t-o, emgChan, i))
+                    : t=> within(S, t-o, ()=> SYNC_MODS[mod].at(S, t-o, sig))});
     });
   });
   const starts = syncBreathStarts(syncSource('vent'), syncOffsetOf('vent'), t0, t1);
