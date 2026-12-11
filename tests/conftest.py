@@ -32,14 +32,14 @@ import pytest
 
 #: Text that shows that code needs eitprocessing.
 _NEEDS_EITPROCESSING = re.compile(
-    r"^\s*(?:import|from)\s+(?:eitprocessing|reference)\b"
-    r"|importorskip\(\s*[\"']eitprocessing[\w.]*[\"']",
+    r"^\s*(?:import|from)\s+(?:eitprocessing|resurfemg|reference)\b"
+    r"|importorskip\(\s*[\"'](?:eitprocessing|resurfemg)[\w.]*[\"']",
     re.MULTILINE,
 )
 #: Text of a direct need for eitprocessing at the top level of a file.
 _FILE_NEEDS_EITPROCESSING = re.compile(
-    r"^\s*(?:import|from)\s+eitprocessing\b"
-    r"|importorskip\(\s*[\"']eitprocessing[\w.]*[\"']",
+    r"^\s*(?:import|from)\s+(?:eitprocessing|resurfemg)\b"
+    r"|importorskip\(\s*[\"'](?:eitprocessing|resurfemg)[\w.]*[\"']",
     re.MULTILINE,
 )
 
