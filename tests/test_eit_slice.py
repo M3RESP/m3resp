@@ -75,6 +75,8 @@ def _session() -> M3Session:
     return session
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 def test_slice_keeps_only_the_window():
     session = _session()
 
@@ -98,6 +100,8 @@ def test_slice_keeps_only_the_window():
     assert session.provenance[-1].action == "slice_eit"
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 def test_without_an_end_the_rest_of_the_recording_is_kept():
     session = _session()
 
@@ -107,6 +111,8 @@ def test_without_an_end_the_rest_of_the_recording_is_kept():
     assert session.eit.pixel_impedance.time[-1] == pytest.approx(FIRST_TIME + 9.95)
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 def test_the_eit_stays_lined_up_with_the_other_recordings():
     # Frame times keep their time-of-day values, and the EIT start time moves
     # later by the part cut off, so an EIT breath lands on the same place on
@@ -120,6 +126,8 @@ def test_the_eit_stays_lined_up_with_the_other_recordings():
     assert shared_clock_shift(session, "eit") == pytest.approx(shift_before)
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 def test_a_ventilator_from_the_same_eit_file_is_cut_at_the_same_frames():
     session = _session()
     session.load_ventilator("study.bin", source="eit")
@@ -134,6 +142,8 @@ def test_a_ventilator_from_the_same_eit_file_is_cut_at_the_same_frames():
     assert summary["ventilator_recordings_cut"] == 1
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 def test_frames_are_chosen_by_their_time_stamps():
     # Draeger time stamps are not perfectly even, so counting frames from the
     # sampling rate would drift. The first kept frame is the first one at or
@@ -148,6 +158,8 @@ def test_frames_are_chosen_by_their_time_stamps():
     assert session.eit.pixel_impedance.values[0, 0, 0] == 40.0
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 def test_slice_must_run_before_preprocessing():
     session = _session()
     session.processed_variants["eit"]["default"] = {}
@@ -156,6 +168,8 @@ def test_slice_must_run_before_preprocessing():
         session.slice_eit(2.0, 5.0)
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 @pytest.mark.parametrize(("start", "end"), [(-1.0, 5.0), (5.0, 2.0), (2.0, 11.0)])
 def test_a_window_outside_the_recording_is_refused(start, end):
     session = _session()
@@ -164,11 +178,14 @@ def test_a_window_outside_the_recording_is_refused(start, end):
         session.slice_eit(start, end)
 
 
+@pytest.mark.eit
 def test_slice_needs_a_loaded_recording():
     with pytest.raises(MissingModalityDataError):
         M3Session().slice_eit(1.0)
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 def test_the_image_sum_is_computed_once_and_follows_a_slice():
     session = _session()
     recording = session.eit
@@ -185,6 +202,8 @@ def test_the_image_sum_is_computed_once_and_follows_a_slice():
     assert recording.raw_global_impedance.values[0] == 40.0 * 32 * 32
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 def test_the_raw_sync_trace_has_the_eitprocessing_label():
     traces = raw_synchronization_traces(_session(), "eit")
 
@@ -192,6 +211,8 @@ def test_the_raw_sync_trace_has_the_eitprocessing_label():
     assert len(traces["eit"]["values"]) == N_FRAMES
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 def test_step_delegates_to_the_session():
     session = _session()
 
@@ -200,6 +221,8 @@ def test_step_delegates_to_the_session():
     assert result["eit_slice"] == session.parameters["eit_slice"]
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 def test_steps_after_the_slice_step_read_the_cut_recording(tmp_path):
     from m3resp.workflows import load_spec, run_workflow
 

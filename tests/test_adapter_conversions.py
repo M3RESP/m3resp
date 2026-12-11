@@ -55,6 +55,7 @@ def _breaths(start_middle_end):
     )
 
 
+@pytest.mark.eit
 class TestEITAdapterConversions:
     def test_to_signals_converts_raw_and_filtered_global_impedance(self):
         adapter = EITProcessingAdapter()
@@ -188,6 +189,7 @@ class TestEITAdapterConversions:
         assert all(f.passed is False for f in flags)
 
 
+@pytest.mark.eit
 def test_as_pixel_mask_names_the_wrong_type_clearly():
     adapter = EITProcessingAdapter()
     not_a_mask = ParameterResult(name="mask", value=np.ones((2, 2)), modality="eit")
@@ -196,6 +198,7 @@ def test_as_pixel_mask_names_the_wrong_type_clearly():
         adapter.as_pixel_mask(not_a_mask)
 
 
+@pytest.mark.eit
 def test_as_pixel_mask_passes_weight_zero_on_to_eitprocessing():
     pytest.importorskip("eitprocessing")
     adapter = EITProcessingAdapter()
@@ -208,6 +211,7 @@ def test_as_pixel_mask_passes_weight_zero_on_to_eitprocessing():
     np.testing.assert_array_equal(upstream.mask, [[np.nan, 0.0], [1.0, 0.5]])
 
 
+@pytest.mark.eit
 def test_roi_mask_from_eitprocessing_keeps_weight_zero():
     roi = pytest.importorskip("eitprocessing.roi")
     from reference.eitprocessing import _as_m3resp_pixel_mask
@@ -220,6 +224,7 @@ def test_roi_mask_from_eitprocessing_keeps_weight_zero():
     assert mask.included_pixel_count == 3
 
 
+@pytest.mark.eit
 class TestSparseDataToIntervalData:
     """`sparse_data_to_interval_data()` stores one value per breath next to
     the breath, for numbers and for pixel maps alike."""
@@ -286,6 +291,7 @@ class TestSparseDataToIntervalData:
 
 
 class TestReSurfEMGAdapterConversions:
+    @pytest.mark.emg
     def test_to_signals_converts_raw_filtered_and_envelope(self):
         adapter = ReSurfEMGAdapter()
         processed_emg = {
@@ -306,6 +312,7 @@ class TestReSurfEMGAdapterConversions:
         assert all(s.modality == "emg" and s.channel == "0" for s in signals)
         assert all(s.sample_frequency == 100.0 for s in signals)
 
+    @pytest.mark.emg
     def test_to_parameters_converts_feature_values_scalar_and_array(self):
         adapter = ReSurfEMGAdapter()
         postprocessed = {
@@ -329,6 +336,7 @@ class TestReSurfEMGAdapterConversions:
         }
         assert not by_name["time_to_peak"].is_scalar
 
+    @pytest.mark.emg
     def test_to_parameters_splits_respiratory_rate_into_median_and_per_breath(self):
         """The respiratory rate arrives as (median rate, rate of each breath).
         The two parts have different shapes, so they become two results."""
@@ -361,6 +369,8 @@ class TestReSurfEMGAdapterConversions:
         assert per_breath.unit == "breaths/min"
         assert per_breath.method == "resurfemg.respiratory_rate"
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_to_quality_flags_converts_results_and_skipped_functions(self):
         adapter = ReSurfEMGAdapter()
         postprocessed = {

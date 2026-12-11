@@ -14,6 +14,8 @@ from m3resp.io import load_eit
 from m3resp.modalities.eit import EITRecording
 from m3resp.modalities.eit import load as load_eit_recording
 
+pytestmark = pytest.mark.eit
+
 
 class FakeCollection(dict):
     def add(self, value: Any, overwrite: bool = False) -> None:

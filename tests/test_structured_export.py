@@ -49,6 +49,8 @@ def _populated_session() -> M3Session:
     return session
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 def test_structured_export_writes_all_new_files(tmp_path):
     session = _populated_session()
 
@@ -66,6 +68,8 @@ def test_structured_export_writes_all_new_files(tmp_path):
         assert (output_dir / filename).exists(), f"missing {filename}"
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 def test_signals_manifest_csv_has_one_row_per_signal(tmp_path):
     session = _populated_session()
 
@@ -79,6 +83,8 @@ def test_signals_manifest_csv_has_one_row_per_signal(tmp_path):
     assert rows[0]["unit"] == "a.u."
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 def test_linked_breaths_csv_flattens_both_modalities(tmp_path):
     session = _populated_session()
 
@@ -132,6 +138,8 @@ def test_processing_history_json_contains_provenance(tmp_path):
     assert payload["provenance"][0]["action"] == "demo_action"
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 def test_structured_export_false_skips_new_files(tmp_path):
     from m3resp.export.session_export import export_session_summary
 
@@ -166,6 +174,7 @@ def _read_parameter_results_csv(output_dir) -> list[dict]:
         return list(csv.DictReader(f))
 
 
+@pytest.mark.eit
 def test_scalar_only_run_produces_the_same_csv_content_as_before(tmp_path):
     session = M3Session()
     session.parameter_results.add(
@@ -197,6 +206,7 @@ def test_scalar_only_run_produces_the_same_csv_content_as_before(tmp_path):
     ]
 
 
+@pytest.mark.eit
 def test_array_result_round_trips_shape_dtype_nan_pattern_and_values(tmp_path):
     session = M3Session()
     value = np.array([[1.0, np.nan, 3.0], [np.nan, 5.0, 6.0]], dtype=np.float32)
@@ -234,6 +244,7 @@ def test_array_result_round_trips_shape_dtype_nan_pattern_and_values(tmp_path):
         np.testing.assert_array_equal(reloaded, value)  # NaN-aware
 
 
+@pytest.mark.eit
 def test_non_scalar_metadata_time_moves_into_the_archive_with_a_reference(tmp_path):
     session = M3Session()
     value = np.array([1.0, 2.0, np.nan])
@@ -260,6 +271,7 @@ def test_non_scalar_metadata_time_moves_into_the_archive_with_a_reference(tmp_pa
         np.testing.assert_array_equal(archive["continuous_eelis_0_time"], time)
 
 
+@pytest.mark.eit
 def test_repeated_result_names_get_distinct_stable_archive_keys(tmp_path):
     session = M3Session()
     for _ in range(2):
@@ -280,6 +292,7 @@ def test_repeated_result_names_get_distinct_stable_archive_keys(tmp_path):
         assert {"tiv_lungspace_mask_0", "tiv_lungspace_mask_1"} <= set(archive.keys())
 
 
+@pytest.mark.eit
 def test_manual_export_without_a_processing_run_still_writes_the_archive_but_does_not_link_it(
     tmp_path,
 ):
@@ -312,6 +325,7 @@ def _two_breaths() -> list[BreathEvent]:
     ]
 
 
+@pytest.mark.eit
 def test_numbers_per_breath_are_written_one_row_per_breath(tmp_path):
     session = M3Session()
     session.interval_data.add(
@@ -337,6 +351,7 @@ def test_numbers_per_breath_are_written_one_row_per_breath(tmp_path):
     assert not (output_dir / "interval_data_arrays.npz").exists()
 
 
+@pytest.mark.eit
 def test_pixel_maps_per_breath_are_stacked_into_the_archive(tmp_path):
     first = np.array([[1.0, np.nan], [2.0, 3.0]])
     second = np.array([[4.0, 5.0], [np.nan, 6.0]])
@@ -365,6 +380,7 @@ def test_pixel_maps_per_breath_are_stacked_into_the_archive(tmp_path):
     np.testing.assert_array_equal(stacked[1], second)
 
 
+@pytest.mark.eit
 def test_arrays_of_different_shapes_in_one_result_are_refused():
     from m3resp.export.tables import interval_data_to_rows_and_archive
 
@@ -379,6 +395,7 @@ def test_arrays_of_different_shapes_in_one_result_are_refused():
         interval_data_to_rows_and_archive([item])
 
 
+@pytest.mark.eit
 def test_pixel_masks_are_written_with_their_grids(tmp_path):
     grid = np.array([[1.0, np.nan], [np.nan, 1.0]])
     session = M3Session()
@@ -396,6 +413,7 @@ def test_pixel_masks_are_written_with_their_grids(tmp_path):
         np.testing.assert_array_equal(archive["tiv_lungspace_mask_0"], grid)
 
 
+@pytest.mark.eit
 def test_no_interval_data_or_masks_means_no_files(tmp_path):
     output_dir = M3Session().export_summary(tmp_path)
 
@@ -408,6 +426,7 @@ def test_no_interval_data_or_masks_means_no_files(tmp_path):
         assert not (output_dir / filename).exists()
 
 
+@pytest.mark.eit
 def test_names_that_clean_up_to_the_same_key_do_not_overwrite_each_other():
     from m3resp.export.tables import (
         interval_data_to_rows_and_archive,
@@ -442,6 +461,7 @@ def test_names_that_clean_up_to_the_same_key_do_not_overwrite_each_other():
     assert sorted(parameter_archive) == ["a_b_0", "a_b_1"]
 
 
+@pytest.mark.eit
 def test_metadata_of_values_per_breath_and_masks_is_exported(tmp_path):
     session = M3Session()
     session.interval_data.add(
@@ -478,6 +498,7 @@ def test_metadata_of_values_per_breath_and_masks_is_exported(tmp_path):
     assert ast.literal_eval(mask_row["metadata"]) == {"parameters": {"threshold": 0.15}}
 
 
+@pytest.mark.eit
 def test_a_missing_value_next_to_arrays_is_written_as_an_empty_row(tmp_path):
     session = M3Session()
     session.interval_data.add(
@@ -503,6 +524,7 @@ def test_a_missing_value_next_to_arrays_is_written_as_an_empty_row(tmp_path):
     assert (output_dir / "quality_flags.csv").exists()
 
 
+@pytest.mark.eit
 def test_a_result_that_cannot_be_stored_stops_the_export_before_any_file(tmp_path):
     session = M3Session()
     session.parameter_results.add(
@@ -524,6 +546,8 @@ def test_a_result_that_cannot_be_stored_stops_the_export_before_any_file(tmp_pat
     assert not (tmp_path / "session_metadata.json").exists()
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 def test_linked_breaths_csv_has_the_turning_point_time_and_index(tmp_path):
     session = M3Session()
     session.linked_breaths.append(

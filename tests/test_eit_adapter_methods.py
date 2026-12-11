@@ -44,6 +44,8 @@ from m3resp.eit.roi import (
     watershed_lungspace,
 )
 
+pytestmark = pytest.mark.eit
+
 pytest.importorskip("eitprocessing")
 
 

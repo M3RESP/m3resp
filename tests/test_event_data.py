@@ -22,6 +22,7 @@ def _breaths() -> list[BreathEvent]:
     ]
 
 
+@pytest.mark.eit
 def test_interval_data_keeps_one_value_per_breath():
     data = IntervalData(
         name="tidal_impedance_variation",
@@ -37,6 +38,7 @@ def test_interval_data_keeps_one_value_per_breath():
     assert data.values[1] == 1.7
 
 
+@pytest.mark.eit
 def test_interval_data_holds_one_pixel_map_per_breath():
     maps = np.arange(2 * 4 * 4, dtype=float).reshape(2, 4, 4)
     maps[0, 0, 0] = np.nan
@@ -55,16 +57,19 @@ def test_interval_data_holds_one_pixel_map_per_breath():
     assert data.to_dict()["values"][1] == maps[1].tolist()
 
 
+@pytest.mark.eit
 def test_interval_data_needs_one_value_per_interval():
     with pytest.raises(ValueError, match="one value per item"):
         IntervalData(name="x", modality="eit", intervals=_breaths(), values=[1.0])
 
 
+@pytest.mark.eit
 def test_interval_data_rejects_items_that_are_not_intervals():
     with pytest.raises(TypeError, match="coerce_intervals"):
         IntervalData(name="x", modality="eit", intervals=[(0.0, 1.0)])
 
 
+@pytest.mark.ventilator
 def test_interval_data_may_hold_intervals_without_values():
     occlusions = [Interval("ventilator", 10.0, 11.0, name="occlusion")]
 
@@ -74,6 +79,8 @@ def test_interval_data_may_hold_intervals_without_values():
     assert data.to_dict()["values"] is None
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 def test_interval_data_tidies_unit_and_category():
     data = IntervalData(
         name="x",
@@ -88,6 +95,7 @@ def test_interval_data_tidies_unit_and_category():
     assert data.category == "impedance"
 
 
+@pytest.mark.eit
 def test_interval_data_to_dict_is_json_ready():
     data = IntervalData(
         name="tidal_impedance_variation",
@@ -103,6 +111,7 @@ def test_interval_data_to_dict_is_json_ready():
     assert restored["intervals"][0]["name"] == "breath"
 
 
+@pytest.mark.eit
 def test_interval_data_writes_parameter_results_as_dictionaries():
     results = [
         ParameterResult(name="tidal_impedance_variation", value=1.5, modality="eit"),
@@ -121,6 +130,7 @@ def test_interval_data_writes_parameter_results_as_dictionaries():
     assert restored["values"][0] == results[0].to_dict()
 
 
+@pytest.mark.emg
 def test_event_data_keeps_one_value_per_event():
     peaks = [
         Event(name="ecg_peak", modality="emg", time=0.8),
@@ -137,11 +147,13 @@ def test_event_data_keeps_one_value_per_event():
         EventData(name="x", modality="emg", events=peaks, values=[1, 2, 3])
 
 
+@pytest.mark.eit
 def test_event_data_rejects_intervals():
     with pytest.raises(TypeError, match="Event objects"):
         EventData(name="x", modality="eit", events=_breaths())
 
 
+@pytest.mark.eit
 def test_values_may_not_be_a_dictionary():
     with pytest.raises(TypeError, match="got dict"):
         IntervalData(
@@ -149,6 +161,7 @@ def test_values_may_not_be_a_dictionary():
         )
 
 
+@pytest.mark.emg
 def test_values_may_not_be_a_single_number():
     event = Event(name="ecg_peak", modality="emg", time=0.8)
 
@@ -158,6 +171,8 @@ def test_values_may_not_be_a_single_number():
         EventData(name="x", modality="emg", events=[event], values=5.0)
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 def test_values_may_come_from_another_device_than_the_breaths():
     ventilator_breaths = [BreathEvent("ventilator", 0.0, 3.0)]
 

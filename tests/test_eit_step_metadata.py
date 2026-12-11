@@ -10,8 +10,12 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 import m3resp.workflows.steps  # noqa: F401 - ensure built-in steps are registered
 from m3resp.workflows.registry import describe_step, describe_steps
+
+pytestmark = pytest.mark.eit
 
 _EIT_STEP_NAMES = [
     "eit.load",

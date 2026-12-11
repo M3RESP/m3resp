@@ -22,6 +22,8 @@ from m3resp.eit.processing._breath_samples import (
     nearest_samples,
 )
 
+pytestmark = pytest.mark.eit
+
 GOLDEN_DIR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "regression", "golden", "eit"
 )

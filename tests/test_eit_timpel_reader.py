@@ -94,6 +94,7 @@ def _assert_same_as_upstream(ours, sequence) -> None:
         assert _breath_rows(intervals) == _upstream_breath_rows(data.values)
 
 
+@pytest.mark.eit
 class TestGoldenFile:
     """The Timpel test file against the saved eitprocessing 1.8.7 results."""
 
@@ -154,6 +155,7 @@ class TestGoldenFile:
         assert len(breaths) == 9
 
 
+@pytest.mark.eit
 class TestSameAsEitprocessing:
     """Small written files, read by both readers."""
 
@@ -199,6 +201,7 @@ class TestSameAsEitprocessing:
         assert ours.pixel_impedance.n_samples == 70
 
 
+@pytest.mark.eit
 class TestMakeBreaths:
     """`_make_breaths` gives the breaths of eitprocessing's `_make_breaths`."""
 
@@ -252,6 +255,7 @@ class TestMakeBreaths:
         assert _make_breaths(time, np.array([2, 6]), np.array([]), np.zeros(10)) == []
 
 
+@pytest.mark.eit
 class TestFewFrames:
     """Bug fix: eitprocessing 1.8.7 raises IndexError with 0 or 1 frames left."""
 
@@ -280,6 +284,7 @@ class TestFewFrames:
             _upstream_load(path, first_frame=first_frame, max_frames=max_frames)
 
 
+@pytest.mark.eit
 class TestChecks:
     def test_wrong_number_of_columns_raises(self, tmp_path):
         path = os.fspath(tmp_path / "narrow.txt")
@@ -298,6 +303,8 @@ class TestChecks:
             read_timpel(path)
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 def test_signals_are_tagged():
     ours = read_timpel(TIMPEL_FILE)
 

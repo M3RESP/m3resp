@@ -102,6 +102,7 @@ def test_true_is_not_taken_as_a_sample_frequency() -> None:
         )
 
 
+@pytest.mark.eit
 def test_eit_filter_step_offers_the_same_filter_types() -> None:
     step = get_step("eit.butterworth_filter")
     mode = next(p for p in step.parameters if p.name == "mode")

@@ -68,6 +68,7 @@ class TestNormalization:
     def test_unit_none_stays_none(self):
         assert units.normalize_unit(None) is None
 
+    @pytest.mark.eit
     @pytest.mark.parametrize(
         ("raw", "expected"),
         [

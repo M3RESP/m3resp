@@ -26,6 +26,8 @@ from m3resp.workflows.registry import describe_step
 from m3resp.workflows.spec import StepSpec, load_spec
 from m3resp.workflows.steps.eit import geometric_mask as geometric_mask_step
 
+pytestmark = pytest.mark.eit
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EIT_FULL_SPEC = os.path.join(
     REPO_ROOT, "examples", "eit_full_preprocessing", "eit-full.workflow.yaml"

@@ -13,6 +13,8 @@ from m3resp.eit.io import join_eit_file_data, read_eit_file
 from m3resp.workflows import load_spec, run_workflow, validate_workflow
 from m3resp.workflows.steps.eit import load
 
+pytestmark = pytest.mark.eit
+
 np = pytest.importorskip("numpy")
 
 REPO_ROOT = Path(__file__).resolve().parents[1]

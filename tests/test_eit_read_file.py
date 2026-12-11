@@ -15,6 +15,8 @@ from reference.eitprocessing import (
 
 from m3resp.eit.io import EITFileData, read_eit_file
 
+pytestmark = pytest.mark.eit
+
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 TEST_FILES = {
     "draeger": os.path.join(DATA_DIR, "draeger_synthetic_draeger_20Hz.bin"),

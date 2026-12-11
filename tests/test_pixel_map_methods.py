@@ -25,6 +25,8 @@ import m3resp
 from m3resp.data import PixelMap, PixelMask, PixelMaskCollection, Signal
 from m3resp.data.pixel_maps import PIXEL_MAP_KINDS
 
+pytestmark = pytest.mark.eit
+
 upstream_pixelmap = pytest.importorskip("eitprocessing.datahandling.pixelmap")
 upstream_roi = pytest.importorskip("eitprocessing.roi")
 upstream_collection = pytest.importorskip("eitprocessing.roi.pixelmaskcollection")

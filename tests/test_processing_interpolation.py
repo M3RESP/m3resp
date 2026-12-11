@@ -27,6 +27,7 @@ def _ramp(time) -> Signal:
     )
 
 
+@pytest.mark.emg
 def test_reads_values_off_a_finer_time_axis():
     signal = _ramp([0.0, 1.0, 2.0])
 
@@ -37,6 +38,7 @@ def test_reads_values_off_a_finer_time_axis():
     assert result.sample_frequency == pytest.approx(2.0)
 
 
+@pytest.mark.emg
 def test_follows_an_uneven_time_axis_exactly():
     signal = _ramp(np.arange(0.0, 10.0, 0.1))
     new_time = np.array([0.0, 0.31, 0.65, 1.02, 1.33, 1.71])
@@ -47,6 +49,8 @@ def test_follows_an_uneven_time_axis_exactly():
     np.testing.assert_allclose(result.values, new_time)
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 def test_onto_another_signals_time_points():
     emg = _ramp(np.arange(0.0, 5.0, 0.001))
     eit_time = np.arange(0.0, 4.0, 0.05) + 0.0123
@@ -58,6 +62,7 @@ def test_onto_another_signals_time_points():
     np.testing.assert_allclose(result.values, eit_time)
 
 
+@pytest.mark.emg
 def test_keeps_the_signal_description_and_marks_the_interpolation():
     signal = _ramp([0.0, 1.0, 2.0])
 
@@ -79,6 +84,7 @@ def test_interpolates_each_channel_of_2d_values():
     np.testing.assert_allclose(result.values, [[0.5, 5.0], [1.0, 10.0], [1.5, 15.0]])
 
 
+@pytest.mark.eit
 def test_interpolates_each_pixel_of_eit_frames():
     time = np.array([0.0, 1.0, 2.0, 3.0])
     pixels = np.arange(6.0).reshape(2, 3)
@@ -91,6 +97,7 @@ def test_interpolates_each_pixel_of_eit_frames():
     np.testing.assert_allclose(result.values[0], 0.5 * pixels)
 
 
+@pytest.mark.emg
 def test_time_points_outside_the_recording_get_nan_and_a_warning():
     signal = _ramp([1.0, 2.0, 3.0])
 
@@ -100,6 +107,7 @@ def test_time_points_outside_the_recording_get_nan_and_a_warning():
     np.testing.assert_allclose(result.values, [np.nan, 1.0, 2.0, 3.0, np.nan])
 
 
+@pytest.mark.emg
 def test_no_warning_when_every_time_point_is_inside():
     signal = _ramp([1.0, 2.0, 3.0])
 
@@ -110,6 +118,7 @@ def test_no_warning_when_every_time_point_is_inside():
     np.testing.assert_allclose(result.values, [1.0, 3.0])
 
 
+@pytest.mark.emg
 def test_a_single_time_point_has_no_sample_frequency():
     result = interpolate_to_time(_ramp([0.0, 1.0]), [0.25])
 
@@ -117,6 +126,7 @@ def test_a_single_time_point_has_no_sample_frequency():
     assert result.sample_frequency is None
 
 
+@pytest.mark.emg
 @pytest.mark.parametrize(
     ("time", "message"),
     [
@@ -132,6 +142,7 @@ def test_refuses_an_unusable_new_time_axis(time, message):
         interpolate_to_time(_ramp([0.0, 1.0, 2.0]), time)
 
 
+@pytest.mark.eit
 def test_refuses_a_signal_with_one_sample():
     signal = Signal(values=[3.0], time=[7.0], modality="eit")
 
@@ -139,6 +150,7 @@ def test_refuses_a_signal_with_one_sample():
         interpolate_to_time(signal, [7.0])
 
 
+@pytest.mark.eit
 def test_refuses_a_signal_whose_time_goes_back():
     signal = Signal(values=[0.0, 1.0, 2.0], time=[0.0, 2.0, 1.0], modality="eit")
 
@@ -146,6 +158,8 @@ def test_refuses_a_signal_whose_time_goes_back():
         interpolate_to_time(signal, [0.5])
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 def test_the_sample_frequency_of_an_even_axis_is_exact():
     eit_time = np.arange(0.0, 60.0, 0.05)
 

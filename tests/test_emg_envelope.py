@@ -14,6 +14,8 @@ from m3resp.processing.windows import (
     rolling_rms_ci,
 )
 
+pytestmark = pytest.mark.emg
+
 FS = 2048
 WINDOW_LENGTH = FS // 5
 

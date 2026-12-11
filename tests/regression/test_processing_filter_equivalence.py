@@ -37,6 +37,7 @@ def _synthetic_signal(fs: float = 1000.0, duration_seconds: float = 3.0):
     )
 
 
+@pytest.mark.eit
 def test_butterworth_filter_reproduces_eitprocessing_lowpass_exactly():
     pytest.importorskip("eitprocessing")
     from eitprocessing.filters.butterworth_filters import ButterworthFilter
@@ -69,6 +70,7 @@ def test_butterworth_filter_reproduces_eitprocessing_lowpass_exactly():
     assert captures["low_pass_frequency"] == 1.0
 
 
+@pytest.mark.emg
 def test_resurfemg_bandpass_filter_matches_shared_bandpass_exactly():
     _add_sibling_checkout_to_path("ReSurfEMG")
 
@@ -94,6 +96,7 @@ def test_resurfemg_bandpass_filter_matches_shared_bandpass_exactly():
     np.testing.assert_array_equal(actual, expected)
 
 
+@pytest.mark.emg
 def test_resurfemg_lowpass_and_highpass_filters_match_shared_filters_exactly():
     _add_sibling_checkout_to_path("ReSurfEMG")
 
@@ -125,6 +128,7 @@ def test_resurfemg_lowpass_and_highpass_filters_match_shared_filters_exactly():
     )
 
 
+@pytest.mark.emg
 def test_resurfemg_notch_filter_matches_shared_notch_exactly():
     _add_sibling_checkout_to_path("ReSurfEMG")
 

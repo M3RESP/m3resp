@@ -42,6 +42,7 @@ def _register_scaling_step(registered: list[str], **options: Any):
     return scale
 
 
+@pytest.mark.emg
 def test_a_direct_call_adds_one_record_with_the_step_details(registered):
     scale = _register_scaling_step(registered)
     session = M3Session()
@@ -62,6 +63,7 @@ def test_a_direct_call_adds_one_record_with_the_step_details(registered):
     }
 
 
+@pytest.mark.emg
 def test_a_session_passed_by_position_is_found(registered):
     scale = _register_scaling_step(registered)
     session = M3Session()
@@ -71,6 +73,7 @@ def test_a_session_passed_by_position_is_found(registered):
     assert [entry.action for entry in session.provenance] == ["record_test.scale"]
 
 
+@pytest.mark.emg
 def test_a_workflow_run_records_once_and_keeps_the_details_out_of_its_outputs(
     registered,
 ):
@@ -90,6 +93,7 @@ def test_a_workflow_run_records_once_and_keeps_the_details_out_of_its_outputs(
     assert step_records[0].parameters["parameters"] == {"factor": 2.0}
 
 
+@pytest.mark.emg
 def test_upstream_version_is_the_first_optional_package_version(registered):
     scale = _register_scaling_step(registered, optional_packages=("numpy", "scipy"))
     session = M3Session()
@@ -99,6 +103,7 @@ def test_upstream_version_is_the_first_optional_package_version(registered):
     assert session.provenance[0].parameters["upstream_version"] == version("numpy")
 
 
+@pytest.mark.emg
 def test_upstream_version_is_none_for_a_package_that_is_not_installed(registered):
     scale = _register_scaling_step(
         registered, optional_packages=("m3resp_test_package_absent",)
@@ -122,6 +127,7 @@ def test_record_needs_the_step_to_read_session(registered):
     assert "record_test.no_session" not in STEP_REGISTRY
 
 
+@pytest.mark.emg
 def test_a_call_without_a_session_raises(registered):
     scale = _register_scaling_step(registered)
 
@@ -129,6 +135,7 @@ def test_a_call_without_a_session_raises(registered):
         scale(session=None, values=[1.0])
 
 
+@pytest.mark.emg
 def test_the_registry_holds_the_recording_function(registered):
     scale = _register_scaling_step(registered)
 

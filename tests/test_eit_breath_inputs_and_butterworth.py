@@ -25,6 +25,8 @@ from m3resp.eit.processing.butterworth import (
 )
 from m3resp.processing.filters import butterworth_filter
 
+pytestmark = pytest.mark.eit
+
 
 def _breaths() -> list[BreathEvent]:
     return [

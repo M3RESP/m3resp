@@ -34,15 +34,18 @@ def _signal(**kwargs):
 
 
 class TestCategoryNormalization:
+    @pytest.mark.ventilator
     def test_known_alias_is_canonicalized(self):
         assert _signal(modality="ventilator", category="paw").category == (
             "airway_pressure"
         )
         assert _signal(modality="ventilator", category="flow").category == "airflow"
 
+    @pytest.mark.ventilator
     def test_matching_is_case_and_whitespace_insensitive(self):
         assert normalize_category("  PAW ") == "airway_pressure"
 
+    @pytest.mark.ventilator
     def test_unknown_category_is_kept_verbatim(self):
         # The vocabulary is open, and unlike ParameterResult.metric_type there
         # is no second field preserving the caller's original label - so an
@@ -50,15 +53,18 @@ class TestCategoryNormalization:
         signal = _signal(modality="ventilator", category="jet_driving_pressure")
         assert signal.category == "jet_driving_pressure"
 
+    @pytest.mark.eit
     def test_absent_category_stays_none(self):
         assert _signal(modality="eit").category is None
 
+    @pytest.mark.ventilator
     def test_esophageal_pressure_is_not_collapsed_into_airway(self):
         # Bare "pressure" resolving to airway is a convenience; a named
         # non-airway pressure must never be silently relabelled.
         assert normalize_category("pressure") == "airway_pressure"
         assert normalize_category("pes") == "esophageal_pressure"
 
+    @pytest.mark.ventilator
     def test_category_applies_to_parameters_and_flags_too(self):
         parameter = ParameterResult(
             name="pocc_time_product", value=1.0, modality="ventilator", category="paw"
@@ -87,6 +93,7 @@ class TestCustomVocabulary:
         reset_category_aliases()
         assert normalize_category("pdi") is None
 
+    @pytest.mark.ventilator
     def test_round_trips_through_a_yaml_file(self, tmp_path):
         # This is the route for adopting an externally-maintained taxonomy
         # (e.g. eitprocessing's shared catalogue) without vendoring a copy.
@@ -130,17 +137,25 @@ class TestFilteringByEitherAxis:
         collection.add(_signal(modality="eit", category="impedance"))
         return collection
 
+    @pytest.mark.eit
+    @pytest.mark.ventilator
     def test_for_modality_returns_every_channel_of_that_device(self):
         assert len(self._collection().for_modality("ventilator")) == 3
 
+    @pytest.mark.eit
+    @pytest.mark.ventilator
     def test_for_category_selects_one_quantity(self):
         selected = self._collection().for_category("airway_pressure")
         assert len(selected) == 1
         assert selected[0].modality == "ventilator"
 
+    @pytest.mark.eit
+    @pytest.mark.ventilator
     def test_for_category_accepts_an_alias(self):
         assert len(self._collection().for_category("paw")) == 1
 
+    @pytest.mark.eit
+    @pytest.mark.ventilator
     def test_the_two_axes_are_independent(self):
         # One device spans several categories, and one category can be reached
         # without naming the device at all.
@@ -148,6 +163,7 @@ class TestFilteringByEitherAxis:
         assert len(collection.for_modality("eit")) == 1
         assert len(collection.for_category("impedance")) == 1
 
+    @pytest.mark.ventilator
     def test_parameters_and_flags_filter_by_category(self):
         parameters = ParameterResultCollection()
         parameters.add(
@@ -180,6 +196,7 @@ class TestPersistedStreamTypeResolution:
     """Layer 2 keys streams by a name fusing device and quantity, so resolving
     one needs both Layer 1 axes."""
 
+    @pytest.mark.ventilator
     @pytest.mark.parametrize(
         ("category", "expected"),
         [
@@ -195,6 +212,7 @@ class TestPersistedStreamTypeResolution:
         signal = _signal(modality="ventilator", category=category)
         assert _signal_type_for(signal) == expected
 
+    @pytest.mark.ventilator
     def test_ventilator_volume_is_reachable(self):
         # Regression: with modality as the only axis, every ventilator signal
         # resolved to "ventilator_pressure" and this vocabulary entry could
@@ -202,14 +220,18 @@ class TestPersistedStreamTypeResolution:
         signal = _signal(modality="ventilator", category="volume")
         assert _signal_type_for(signal) == "ventilator_volume"
 
+    @pytest.mark.ventilator
     def test_uncategorized_ventilator_signal_is_skipped_not_guessed(self):
         # Guessing pressure here is what silently mislabelled volume and flow.
         assert _signal_type_for(_signal(modality="ventilator")) is None
 
+    @pytest.mark.emg
+    @pytest.mark.eit
     def test_eit_and_emg_resolve_without_a_category(self):
         assert _signal_type_for(_signal(modality="eit")) == "eit_waveform"
         assert _signal_type_for(_signal(modality="emg")) == "emg_raw"
 
+    @pytest.mark.emg
     def test_emg_splits_on_processing_state_not_category(self):
         # Raw trace and envelope are both electrical potentials.
         raw = _signal(modality="emg", category="electrical_potential")
@@ -225,6 +247,7 @@ class TestPersistedStreamTypeResolution:
         assert _signal_type_for(_signal()) is None
 
 
+@pytest.mark.ventilator
 class TestRecordingMultiChannelDevices:
     """A ventilator emits several streams from one device, so the recorder must
     key them by both axes."""
@@ -286,6 +309,7 @@ class TestRecordingMultiChannelDevices:
 
 
 class TestStreamKey:
+    @pytest.mark.ventilator
     def test_both_axes_produce_distinct_keys(self):
         keys = {
             _stream_key("ventilator", category)
@@ -293,6 +317,7 @@ class TestStreamKey:
         }
         assert len(keys) == 3
 
+    @pytest.mark.eit
     def test_falls_back_to_bare_modality_without_a_category(self):
         # Keeps the pre-category keys for EIT/EMG, which have one stream each.
         assert _stream_key("eit", None) == "eit"

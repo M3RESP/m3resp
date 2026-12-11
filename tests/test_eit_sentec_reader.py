@@ -10,6 +10,8 @@ import pytest
 
 from m3resp.eit.io.sentec import read_sentec
 
+pytestmark = pytest.mark.eit
+
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 SENTEC_FILE = os.path.join(TESTS_DIR, "data", "sentec_healthy_volunteer_1b.zri")
 GOLDEN_READER = os.path.join(

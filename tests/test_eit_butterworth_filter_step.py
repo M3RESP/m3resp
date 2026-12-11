@@ -21,6 +21,8 @@ from m3resp.eit.io import read_eit_file
 from m3resp.workflows.engine.spec_runner import _infer_filter_mode
 from m3resp.workflows.registry import get_step
 
+pytestmark = pytest.mark.eit
+
 pytest.importorskip("eitprocessing")
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

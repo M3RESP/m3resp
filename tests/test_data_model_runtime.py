@@ -22,6 +22,7 @@ from m3resp.data import (
 from m3resp.data.events import BreathEvent
 
 
+@pytest.mark.eit
 def test_breath_event_exposes_duration_and_sample_indices():
     breath = BreathEvent(
         modality="eit",
@@ -96,6 +97,7 @@ class TestTimeSeries:
 
 
 class TestSignal:
+    @pytest.mark.eit
     def test_create_with_modality_and_channel(self):
         signal = Signal(
             values=[1.0, 2.0],
@@ -112,6 +114,8 @@ class TestSignal:
         assert row["modality"] == "eit"
         assert row["source"] == "subject.eit"
 
+    @pytest.mark.emg
+    @pytest.mark.eit
     def test_eit_pixels_with_missing_values_are_equal(self):
         frames = np.full((3, 2, 2), np.nan)
         frames[:, 0, 0] = [1.0, 2.0, 3.0]
@@ -128,6 +132,7 @@ class TestSignal:
         signal = Signal(values=[1.0], time=[0.0], modality="not_a_known_modality")
         assert signal.modality == "not_a_known_modality"
 
+    @pytest.mark.emg
     def test_rejects_unknown_processing_state(self):
         with pytest.raises(ValueError, match="processing_state"):
             Signal(
@@ -138,6 +143,7 @@ class TestSignal:
             )
 
 
+@pytest.mark.eit
 class TestParameterResult:
     def test_nan_value_counts_as_equal(self):
         first = ParameterResult(name="tiv", value=float("nan"), modality="eit")
@@ -186,6 +192,7 @@ class TestQualityFlag:
         with pytest.raises(ValueError, match="severity"):
             QualityFlag(name="snr_check", passed=False, severity="catastrophic")
 
+    @pytest.mark.eit
     def test_one_flag_covers_several_breaths(self):
         flag = QualityFlag(
             name="stable_stretch",
@@ -235,6 +242,7 @@ class TestQualityFlag:
             QualityFlag(name="check", passed=True, severity="info", breath_ids=[])
 
 
+@pytest.mark.eit
 class TestProcessingHistoryAndStep:
     def test_record_appends_and_serializes_steps(self):
         history = ProcessingHistory()
