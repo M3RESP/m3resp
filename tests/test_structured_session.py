@@ -9,6 +9,7 @@ outputs, so these tests check how the session stores them.
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -19,7 +20,6 @@ from m3resp.core.exceptions import VariantAlreadyExistsError
 from m3resp.data import (
     BreathEvent,
     IntervalData,
-    ParameterResult,
     QualityFlag,
     Signal,
 )
@@ -38,7 +38,8 @@ def _waveform(values: list[float], name: str) -> Signal:
     )
 
 
-from m3resp.emg import ReSurfEMG
+REPO_ROOT = Path(__file__).resolve().parents[1]
+EMG_PATH = REPO_ROOT / "tests" / "data" / "m3resp_multimodal_1_emg.Poly5"
 
 
 def _fake_eit_preprocessed() -> dict[str, Any]:
@@ -65,16 +66,23 @@ def _use_fake_eit_preprocessing(monkeypatch, make_result) -> None:
     )
 
 
-def _fake_emg_preprocessed() -> dict[str, Any]:
-    return {
-        "fs": 100.0,
-        "channel": 0,
-        "raw_channel": [0.0, 1.0],
-        "filtered": [0.1, 0.2],
-        "envelope": [0.05, 0.15],
-    }
+def _emg_session() -> M3Session:
+    """A session with one synthetic EMG channel of 100 Hz noise, loaded."""
+    import numpy as np
+
+    fs = 1000.0
+    values = np.random.default_rng(0).normal(size=5000)
+    session = M3Session(
+        emg_loader=lambda *args, **kwargs: {
+            "array": values[np.newaxis, :],
+            "metadata": {"fs": fs, "labels": ["EMGdi"], "units": ["uV"]},
+        }
+    )
+    session.load_emg("subject.Poly5")
+    return session
 
 
+@pytest.mark.eit
 def test_preprocess_eit_populates_typed_collections_on_default_adapter_path(
     monkeypatch,
 ):
@@ -93,6 +101,7 @@ def test_preprocess_eit_populates_typed_collections_on_default_adapter_path(
     assert all(isinstance(flag, QualityFlag) for flag in session.quality)
 
 
+@pytest.mark.eit
 def test_preprocess_eit_with_custom_callable_does_not_populate_collections():
     session = M3Session()
     session.raw["eit"] = SimpleNamespace(data=object(), path="subject.eit")
@@ -104,75 +113,59 @@ def test_preprocess_eit_with_custom_callable_does_not_populate_collections():
     assert len(session.quality) == 0
 
 
-def test_preprocess_emg_populates_signals_on_default_adapter_path():
-    emg_adapter = ReSurfEMG()
-    emg_adapter.preprocess = lambda *args, **kwargs: _fake_emg_preprocessed()  # type: ignore[method-assign]
-    session = M3Session(emg_adapter=emg_adapter)
-    session.raw["emg"] = SimpleNamespace(data=object())
+@pytest.mark.emg
+def test_preprocess_emg_populates_signals_on_the_default_path():
+    session = _emg_session()
 
-    session.preprocess_emg()
+    session.preprocess_emg(remove_ecg=False)
 
-    assert len(session.signals) == 3
+    names = {s.name for s in session.signals}
+    assert names == {"EMGdi", "EMGdi_bandpass_filtered", "EMGdi_envelope"}
     processing_states = {s.processing_state for s in session.signals}
-    assert processing_states == {"raw", "intermediate", "processed"}
+    assert "raw" in processing_states
     assert all(s.modality == "emg" for s in session.signals)
 
 
-def test_postprocess_emg_populates_parameter_results_and_quality():
-    emg_adapter = ReSurfEMG()
-    emg_adapter.preprocess = lambda *args, **kwargs: _fake_emg_preprocessed()  # type: ignore[method-assign]
-    emg_adapter.postprocess = lambda *args, **kwargs: {  # type: ignore[method-assign]
-        "computed": {
-            "baseline": {},
-            "event_detection": {},
-            "features": {"amplitude": 1.5},
-            "quality_assessment": {"snr_pseudo": 12.0},
-        },
-        "skipped": {"pocc_quality": "missing ventilator pressure"},
-    }
-    session = M3Session(emg_adapter=emg_adapter)
-    session.raw["emg"] = SimpleNamespace(data=object())
-    session.preprocess_emg()
+@pytest.mark.emg
+@pytest.mark.ventilator
+def test_postprocess_emg_populates_interval_data_and_quality():
+    session = M3Session()
+    session.load_emg(str(EMG_PATH), verbose=False)
+    session.preprocess_emg(channel=1)
+    baseline = session.emg_moving_baseline()
+    assert session.detect_emg_breaths(baseline=baseline)
 
-    session.postprocess_emg()
+    result = session.postprocess_emg(ventilator=False)
 
-    parameters = list(session.parameter_results)
-    assert len(parameters) == 1
-    assert isinstance(parameters[0], ParameterResult)
-    assert parameters[0].name == "amplitude"
-
-    quality_by_name = {flag.name: flag for flag in session.quality}
-    # snr_pseudo is a measurement, not a criterion - no upstream threshold
-    # was configured, so it is not evaluated as a pass, but it is also not a
-    # failed clinical check (see quality_flag_from_result's docstring).
-    assert quality_by_name["snr_pseudo"].passed is False
-    assert quality_by_name["snr_pseudo"].metadata["measurement_only"] is True
-    assert quality_by_name["pocc_quality"].passed is False
-    assert "measurement_only" not in quality_by_name["pocc_quality"].metadata
-    assert sorted(flag.name for flag in session.quality.failed()) == [
-        "pocc_quality",
-        "snr_pseudo",
-    ]
+    interval_data = list(session.interval_data.for_modality("emg"))
+    assert interval_data
+    assert all(isinstance(item, IntervalData) for item in interval_data)
+    assert {"time_product", "amplitude"} <= {item.name for item in interval_data}
+    emg_flags = [flag for flag in session.quality if flag.modality == "emg"]
+    assert emg_flags
+    assert all(isinstance(flag, QualityFlag) for flag in emg_flags)
+    # Steps that need the ventilator are skipped, with the reason recorded.
+    assert result.skipped
+    assert session.parameters["emg_postprocessing"]["skipped"] == result.skipped
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 def test_session_stores_eit_and_emg_signals_in_the_same_collection(monkeypatch):
     """The Milestone 2.2 acceptance criterion, verbatim."""
 
     _use_fake_eit_preprocessing(monkeypatch, _fake_eit_preprocessed)
-    emg_adapter = ReSurfEMG()
-    emg_adapter.preprocess = lambda *args, **kwargs: _fake_emg_preprocessed()  # type: ignore[method-assign]
-
-    session = M3Session(emg_adapter=emg_adapter)
+    session = _emg_session()
     session.raw["eit"] = SimpleNamespace(data=object(), path="subject.eit")
-    session.raw["emg"] = SimpleNamespace(data=object())
 
     session.preprocess_eit()
-    session.preprocess_emg()
+    session.preprocess_emg(remove_ecg=False)
 
     modalities = {s.modality for s in session.signals}
     assert modalities == {"eit", "emg"}
 
 
+@pytest.mark.eit
 def test_preprocess_eit_raises_on_duplicate_variant(monkeypatch):
     """Second write to an already-populated variant must not silently overwrite it.
 
@@ -194,6 +187,7 @@ def test_preprocess_eit_raises_on_duplicate_variant(monkeypatch):
         session.preprocess_eit(variant="default")
 
 
+@pytest.mark.eit
 def test_preprocess_eit_overwrite_true_replaces_existing_variant(monkeypatch):
     _use_fake_eit_preprocessing(monkeypatch, _fake_eit_preprocessed)
     session = M3Session()
@@ -207,6 +201,7 @@ def test_preprocess_eit_overwrite_true_replaces_existing_variant(monkeypatch):
     assert session.processed_variants["eit"]["default"] is second
 
 
+@pytest.mark.eit
 def test_session_allow_overwrite_lets_repeated_preprocess_calls_through(monkeypatch):
     """`allow_overwrite` lets notebook code opt in once instead of passing
     `overwrite=True` on every call, without weakening the default guard for
@@ -223,6 +218,7 @@ def test_session_allow_overwrite_lets_repeated_preprocess_calls_through(monkeypa
     assert session.processed["eit"] is second
 
 
+@pytest.mark.eit
 def test_session_allow_overwrite_defaults_to_false(monkeypatch):
     _use_fake_eit_preprocessing(monkeypatch, _fake_eit_preprocessed)
     session = M3Session()
@@ -234,6 +230,7 @@ def test_session_allow_overwrite_defaults_to_false(monkeypatch):
         session.preprocess_eit()
 
 
+@pytest.mark.eit
 def test_preprocess_eit_distinct_variants_coexist_without_touching_default(monkeypatch):
     _use_fake_eit_preprocessing(monkeypatch, _fake_eit_preprocessed)
     session = M3Session()
@@ -251,16 +248,14 @@ def test_preprocess_eit_distinct_variants_coexist_without_touching_default(monke
     assert set(session.processed_variants["eit"]) == {"mdn", "lowpass", "default"}
 
 
+@pytest.mark.emg
 def test_preprocess_emg_raises_on_duplicate_variant():
-    emg_adapter = ReSurfEMG()
-    emg_adapter.preprocess = lambda *args, **kwargs: _fake_emg_preprocessed()  # type: ignore[method-assign]
-    session = M3Session(emg_adapter=emg_adapter)
-    session.raw["emg"] = SimpleNamespace(data=object())
+    session = _emg_session()
 
-    session.preprocess_emg(variant="mdn")
+    session.preprocess_emg(variant="mdn", remove_ecg=False)
 
     with pytest.raises(VariantAlreadyExistsError):
-        session.preprocess_emg(variant="mdn")
+        session.preprocess_emg(variant="mdn", remove_ecg=False)
 
 
 def _fake_eit_preprocessed_with_tiv() -> dict[str, Any]:
@@ -282,6 +277,7 @@ def _fake_eit_preprocessed_with_tiv() -> dict[str, Any]:
     return preprocessed
 
 
+@pytest.mark.eit
 def test_breaths_detected_after_preprocessing_are_the_breaths_of_the_tiv_values(
     monkeypatch,
 ):
@@ -296,6 +292,7 @@ def test_breaths_detected_after_preprocessing_are_the_breaths_of_the_tiv_values(
     assert all(stored is used for stored, used in zip(breaths, tiv.intervals))
 
 
+@pytest.mark.eit
 def test_tiv_values_computed_after_breath_detection_use_the_stored_breaths(monkeypatch):
     _use_fake_eit_preprocessing(monkeypatch, _fake_eit_preprocessed_with_tiv)
     session = M3Session()

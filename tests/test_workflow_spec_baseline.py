@@ -120,6 +120,10 @@ def test_workflows_public_api_is_stable():
     assert WorkflowSpec is not None
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_available_steps_covers_every_modality_prefix():
     steps = set(available_steps())
     prefixes = {name.split(".", 1)[0] for name in steps}
@@ -159,6 +163,10 @@ def test_workflow_result_value_reads_produced_context_key():
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 @pytest.mark.parametrize("example_name", sorted(EXAMPLE_SPECS))
 def test_example_spec_loads_and_validates(example_name: str):
     spec = load_spec(EXAMPLE_SPECS[example_name])
@@ -166,6 +174,10 @@ def test_example_spec_loads_and_validates(example_name: str):
     validate_spec(spec)
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 @pytest.mark.parametrize("example_name", sorted(EXAMPLE_SPECS))
 def test_example_spec_dir_resolves_against_spec_root(example_name: str):
     """``outputs.dir`` must resolve relative to the spec file, not the cwd."""
@@ -181,6 +193,10 @@ def test_example_spec_dir_resolves_against_spec_root(example_name: str):
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 @pytest.mark.parametrize("example_name", sorted(EXAMPLE_SPECS))
 def test_example_spec_matches_frozen_snapshot(example_name: str):
     """Fails loudly if a parser/engine change alters step order, resolved

@@ -3,13 +3,14 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import numpy as np
+import pytest
+from emg_array_api import emg_recording
 
 from m3resp.core.session import M3Session
-from m3resp.modalities.emg import EMGRecording
 from m3resp.synchronization.raw_traces import raw_synchronization_traces
+
+pytestmark = pytest.mark.emg
 
 
 class TestRawSynchronizationTraces:
@@ -20,13 +21,7 @@ class TestRawSynchronizationTraces:
     def test_emg_trace_includes_time_and_values(self):
         session = M3Session()
         array = np.array([[0.0, 1.0, 2.0, 3.0]])
-        session.emg = EMGRecording(
-            data={
-                "array": array,
-                "metadata": {"fs": 2.0, "labels": ["ch0"], "units": ["mV"]},
-            },
-            path=Path("synthetic.npy"),
-        )
+        session.emg = emg_recording(array, 2.0, labels=["ch0"], units=["mV"])
 
         traces = raw_synchronization_traces(session, "emg")
 

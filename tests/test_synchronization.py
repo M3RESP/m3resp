@@ -24,6 +24,10 @@ from m3resp.synchronization import (
 
 
 class TestComputeOffsetsFromTimestamps:
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     def test_offsets_are_relative_to_the_reference_modality(self):
         offsets = compute_offsets_from_timestamps(
             "eit", {"eit": 100.0, "emg": 105.0, "vent": 98.0}
@@ -31,12 +35,16 @@ class TestComputeOffsetsFromTimestamps:
 
         assert offsets == {"eit": 0.0, "emg": 5.0, "vent": -2.0}
 
+    @pytest.mark.emg
+    @pytest.mark.eit
     def test_raises_when_reference_modality_is_missing(self):
         with pytest.raises(KeyError):
             compute_offsets_from_timestamps("eit", {"emg": 1.0})
 
 
 class TestLinkBreathsByTime:
+    @pytest.mark.emg
+    @pytest.mark.eit
     def test_matches_close_breaths_across_modalities(self):
         eit_breath = BreathEvent(
             modality="eit", start_time=1.0, end_time=2.0, extremum_time=1.5
@@ -54,6 +62,8 @@ class TestLinkBreathsByTime:
         assert linked[0].breaths["emg"] is emg_breath
         assert linked[0].confidence == pytest.approx(0.8)  # 1 - 0.1/0.5
 
+    @pytest.mark.emg
+    @pytest.mark.eit
     def test_keeps_out_of_tolerance_breaths_as_separate_links(self):
         eit_breath = BreathEvent(
             modality="eit", start_time=1.0, end_time=2.0, extremum_time=1.5
@@ -70,6 +80,10 @@ class TestLinkBreathsByTime:
         assert sorted(link.modalities for link in linked) == [["eit"], ["emg"]]
         assert all(link.confidence is None for link in linked)
 
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     def test_links_all_three_modalities(self):
         eit_breath = BreathEvent(
             modality="eit", start_time=1.0, end_time=2.0, extremum_time=1.5
@@ -93,6 +107,8 @@ class TestLinkBreathsByTime:
         assert len(linked) == 1
         assert linked[0].modalities == ["eit", "emg", "ventilator"]
 
+    @pytest.mark.emg
+    @pytest.mark.eit
     def test_does_not_double_assign_a_breath_to_two_links(self):
         eit_breath = BreathEvent(
             modality="eit", start_time=1.0, end_time=2.0, extremum_time=1.5
@@ -124,6 +140,8 @@ class TestLinkBreathsByTime:
 
 
 class TestSessionLinkBreaths:
+    @pytest.mark.emg
+    @pytest.mark.eit
     def test_link_breaths_uses_raw_event_lists_by_default(self):
         session = M3Session()
         eit_breath = BreathEvent(
@@ -142,6 +160,10 @@ class TestSessionLinkBreaths:
         assert linked[0].modalities == ["eit", "emg"]
         assert session.provenance[-1].action == "link_breaths"
 
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     def test_link_breaths_prefers_aligned_events_over_raw_ones(self):
         session = M3Session()
         eit_breath = BreathEvent(
@@ -161,6 +183,8 @@ class TestSessionLinkBreaths:
         assert len(linked) == 2
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 class TestComputeTimingDelay:
     def test_positive_delay_when_target_is_later(self):
         linked = LinkedBreath(
@@ -208,6 +232,8 @@ class TestComputeTimingDelay:
             compute_timing_delay(linked, "emg", "eit", anchor="peak")
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 class TestComputeBreathDurationDifference:
     def test_computes_signed_difference(self):
         linked = LinkedBreath(
@@ -230,6 +256,8 @@ class TestComputeBreathDurationDifference:
 
 
 class TestComputeEventAgreement:
+    @pytest.mark.emg
+    @pytest.mark.eit
     def test_fraction_of_fully_linked_breaths(self):
         both = LinkedBreath(
             breaths={
@@ -243,9 +271,15 @@ class TestComputeEventAgreement:
 
         assert compute_event_agreement([both, eit_only], ("eit", "emg")) == 0.5
 
+    @pytest.mark.emg
+    @pytest.mark.eit
     def test_empty_list_returns_zero(self):
         assert compute_event_agreement([], ("eit", "emg")) == 0.0
 
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     def test_breaths_from_another_modality_do_not_count(self):
         # Ten breaths both EIT and EMG found, and ten ventilator breaths
         # neither of them found: EIT and EMG still agree on every breath.
@@ -271,6 +305,10 @@ class TestComputeEventAgreement:
 
         assert compute_event_agreement(both + ventilator_only, ("eit", "emg")) == 1.0
 
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     def test_no_breath_from_either_modality_returns_zero(self):
         ventilator_only = LinkedBreath(
             breaths={
@@ -284,6 +322,10 @@ class TestComputeEventAgreement:
 
 
 class TestComputeBreathTimingParameters:
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     def test_default_pairs_come_from_observed_modalities(self):
         linked = [
             LinkedBreath(
@@ -309,6 +351,8 @@ class TestComputeBreathTimingParameters:
     def test_no_linked_breaths_returns_empty_list(self):
         assert compute_breath_timing_parameters([]) == []
 
+    @pytest.mark.emg
+    @pytest.mark.eit
     def test_no_linked_breaths_with_given_pairs_returns_empty_list(self):
         assert compute_breath_timing_parameters([], delay_pairs=[("eit", "emg")]) == []
 
@@ -316,6 +360,10 @@ class TestComputeBreathTimingParameters:
         with pytest.raises(ValueError, match="anchor"):
             compute_breath_timing_parameters([], anchor="peak")
 
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     def test_all_results_are_recognised_as_breath_timing_results(self):
         linked = [
             LinkedBreath(
@@ -336,6 +384,8 @@ class TestComputeBreathTimingParameters:
 
 
 class TestSessionComputeBreathTimingParameters:
+    @pytest.mark.emg
+    @pytest.mark.eit
     def test_adds_results_to_parameter_results_and_provenance(self):
         session = M3Session()
         session.add_events(
@@ -367,6 +417,10 @@ class TestSessionComputeBreathTimingParameters:
 
         assert session.compute_breath_timing_parameters() == []
 
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     def test_second_call_replaces_earlier_results(self):
         session = M3Session()
         session.add_events(
@@ -390,6 +444,8 @@ class TestSessionComputeBreathTimingParameters:
         assert other in session.parameter_results.items
         assert all(r in session.parameter_results.items for r in second)
 
+    @pytest.mark.emg
+    @pytest.mark.eit
     def test_provenance_keeps_the_pairs(self):
         session = M3Session()
 

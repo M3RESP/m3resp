@@ -1,4 +1,4 @@
-"""`Ventilator`: the first adapter with no upstream library behind it.
+"""`m3resp.ventilator`: ventilator processing with no upstream library behind it.
 
 Neither `eitprocessing` nor `resurfemg` implements ventilator preprocessing, so
 these defaults are native (`m3resp.processing.filters`/`.peaks`) rather than a
@@ -10,11 +10,11 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+import m3resp.ventilator as vent
 from m3resp.core.exceptions import UnsupportedWorkflowError
 from m3resp.modalities.ventilator import VentilatorRecording
 from m3resp.ventilator import (
     SUGGESTED_LOWPASS_HZ,
-    Ventilator,
     split_channels,
 )
 
@@ -41,11 +41,7 @@ def _payload(fs: float = FS) -> dict:
     }
 
 
-def _adapter(payload: dict | None = None) -> Ventilator:
-    data = payload if payload is not None else _payload()
-    return Ventilator(loader=lambda path, **kwargs: data)
-
-
+@pytest.mark.ventilator
 class TestSplitChannels:
     def test_names_the_three_quantities(self):
         bundle = split_channels(_payload())
@@ -90,53 +86,52 @@ class TestSplitChannels:
             split_channels(_payload(), volume_channel=9)
 
 
+@pytest.mark.ventilator
 class TestPreprocess:
     def test_does_not_filter_unless_asked(self):
         # Low-passing ventilator waveforms is not standard practice, so
         # loading a recording must return what the ventilator recorded.
-        processed = _adapter().preprocess(_payload())
+        processed = vent.preprocess(_payload())
         assert processed["filter"]["lowpass_hz"] is None
         assert processed["filtered"] == {}
         assert np.allclose(processed["volume"], processed["raw"]["volume"])
 
     def test_attenuates_out_of_band_noise_when_a_cutoff_is_given(self):
-        processed = _adapter().preprocess(_payload(), lowpass_hz=SUGGESTED_LOWPASS_HZ)
+        processed = vent.preprocess(_payload(), lowpass_hz=SUGGESTED_LOWPASS_HZ)
         clean = np.sin(2 * np.pi * 0.25 * np.arange(N) / FS)
         raw_error = np.abs(processed["raw"]["volume"] - clean).mean()
         filtered_error = np.abs(processed["volume"] - clean).mean()
         assert filtered_error < raw_error / 2
 
     def test_keeps_the_unfiltered_channels_available(self):
-        processed = _adapter().preprocess(_payload(), lowpass_hz=SUGGESTED_LOWPASS_HZ)
+        processed = vent.preprocess(_payload(), lowpass_hz=SUGGESTED_LOWPASS_HZ)
         assert set(processed["raw"]) == {"airway_pressure", "flow", "volume"}
         assert not np.allclose(processed["raw"]["volume"], processed["volume"])
 
     def test_plain_keys_expose_the_processed_signal(self):
-        processed = _adapter().preprocess(_payload(), lowpass_hz=SUGGESTED_LOWPASS_HZ)
+        processed = vent.preprocess(_payload(), lowpass_hz=SUGGESTED_LOWPASS_HZ)
         assert np.allclose(processed["volume"], processed["filtered"]["volume"])
 
     def test_records_the_filter_it_applied(self):
-        processed = _adapter().preprocess(_payload(), lowpass_hz=SUGGESTED_LOWPASS_HZ)
+        processed = vent.preprocess(_payload(), lowpass_hz=SUGGESTED_LOWPASS_HZ)
         assert processed["filter"]["lowpass_hz"] == SUGGESTED_LOWPASS_HZ
         assert processed["filter"]["filter_order"] == 4
 
     def test_cutoff_is_clamped_below_nyquist(self):
         # A low-rate export must stay usable rather than raise.
-        processed = _adapter().preprocess(_payload(fs=20.0), lowpass_hz=50.0)
+        processed = vent.preprocess(_payload(fs=20.0), lowpass_hz=50.0)
         assert processed["filter"]["lowpass_hz"] == pytest.approx(9.5)
 
     def test_a_custom_callable_bypasses_the_default(self):
         sentinel = {"custom": True}
-        result = _adapter().preprocess(
-            _payload(), preprocess=lambda rec, **kw: sentinel
-        )
+        result = vent.preprocess(_payload(), preprocess=lambda rec, **kw: sentinel)
         assert result is sentinel
 
 
+@pytest.mark.ventilator
 class TestToSignals:
     def _signals(self, **kwargs):
-        adapter = _adapter()
-        return adapter.to_signals(adapter.preprocess(_payload(), **kwargs))
+        return vent.to_signals(vent.preprocess(_payload(), **kwargs))
 
     def test_emits_one_raw_signal_per_channel_by_default(self):
         signals = self._signals()
@@ -177,56 +172,44 @@ class TestToSignals:
 
     def test_rejects_a_bundle_it_did_not_produce(self):
         with pytest.raises(UnsupportedWorkflowError, match="preprocess_ventilator"):
-            _adapter().to_signals({"not": "a bundle"})
+            vent.to_signals({"not": "a bundle"})
 
 
+@pytest.mark.ventilator
 class TestDetectBreaths:
     def test_detects_breaths_on_the_volume_channel(self):
-        adapter = _adapter()
-        breaths = adapter.detect_breaths(adapter.preprocess(_payload()))
+        breaths = vent.detect_breaths(vent.preprocess(_payload()))
         # 1000 samples at 100 Hz = 10 s of 0.25 Hz breathing.
         assert 2 <= len(breaths) <= 3
 
     def test_breaths_carry_the_canonical_modality(self):
-        adapter = _adapter()
-        breaths = adapter.detect_breaths(adapter.preprocess(_payload()))
+        breaths = vent.detect_breaths(vent.preprocess(_payload()))
         assert {breath.modality for breath in breaths} == {"ventilator"}
 
     def test_breaths_have_real_times_not_just_indices(self):
-        adapter = _adapter()
-        breaths = adapter.detect_breaths(adapter.preprocess(_payload()))
+        breaths = vent.detect_breaths(vent.preprocess(_payload()))
         assert all(breath.extremum_time is not None for breath in breaths)
         assert all(breath.end_time > breath.start_time for breath in breaths)
 
     def test_a_custom_detector_is_used_when_given(self):
-        adapter = _adapter()
-        processed = adapter.preprocess(_payload())
-        breaths = adapter.detect_breaths(processed, detector=lambda bundle, **kw: [5])
+        processed = vent.preprocess(_payload())
+        breaths = vent.detect_breaths(processed, detector=lambda bundle, **kw: [5])
         assert len(breaths) == 1
         assert breaths[0].extremum_time == pytest.approx(5 / FS)
 
     def test_rejects_a_bundle_it_did_not_produce(self):
         with pytest.raises(UnsupportedWorkflowError, match="detector"):
-            _adapter().detect_breaths({"not": "a bundle"})
-
-
-class TestConversionSurfaceMatchesOtherAdapters:
-    """Present so `M3Session` can call the same conversions on every adapter."""
-
-    def test_no_parameters_are_produced_by_preprocessing(self):
-        adapter = _adapter()
-        assert adapter.to_parameters(adapter.preprocess(_payload())) == []
-
-    def test_no_quality_flags_are_produced_by_preprocessing(self):
-        adapter = _adapter()
-        assert adapter.to_quality_flags(adapter.preprocess(_payload())) == []
+            vent.detect_breaths({"not": "a bundle"})
 
 
 class TestLoad:
+    @pytest.mark.ventilator
     def test_uses_an_injected_loader(self):
         payload = _payload()
-        assert _adapter(payload).load("v.txt") is payload
+        assert vent.load("v.txt", loader=lambda path, **kwargs: payload) is payload
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_falls_back_to_the_emg_file_loader(self, monkeypatch):
         # No injected loader: ventilator files share the sEMG's formats, so
         # loading delegates rather than reimplementing readers.
@@ -234,4 +217,4 @@ class TestLoad:
 
         payload = _payload()
         monkeypatch.setattr(emg_io, "load", lambda path, **kwargs: payload)
-        assert Ventilator().load("v.txt") is payload
+        assert vent.load("v.txt") is payload

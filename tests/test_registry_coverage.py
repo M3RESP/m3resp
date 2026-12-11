@@ -13,6 +13,8 @@ import inspect
 import json
 from pathlib import Path
 
+import pytest
+
 import m3resp.workflows.steps  # noqa: F401 - ensure built-in steps are registered
 from m3resp.workflows.registry import STEP_REGISTRY, describe_steps
 
@@ -35,6 +37,10 @@ _STEPS_DIR = (
 )
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_every_step_name_has_a_stable_id_and_known_prefix():
     for name in STEP_REGISTRY:
         prefix, _, operation = name.partition(".")
@@ -82,6 +88,8 @@ def test_every_declared_alternative_is_a_real_registered_step():
             )
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 def test_eit_and_emg_steps_declare_their_optional_package_accurately():
     """EIT steps run on m3resp code and need no optional package; EMG steps
     that call their upstream package declare resurfemg.
@@ -151,6 +159,8 @@ def _iter_step_module_paths() -> list[Path]:
     return sorted(p for p in _STEPS_DIR.glob("*.py") if p.name != "__init__.py")
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 def test_no_step_module_eagerly_imports_an_optional_package():
     """Phase 1.4/8.4: an optional package may only be imported inside a
     function body (deferred), never at module scope, so listing/describing

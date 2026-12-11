@@ -55,6 +55,7 @@ def _run(spec):
         return run_workflow(spec, session=M3Session())
 
 
+@pytest.mark.eit
 def test_the_type_check_accepts_a_pixel_mask_and_refuses_other_data() -> None:
     accepted = _spec_with(
         EIT_FULL_SPEC,
@@ -81,6 +82,7 @@ def test_the_type_check_accepts_a_pixel_mask_and_refuses_other_data() -> None:
     assert "'mask'" in diagnostic.message
 
 
+@pytest.mark.eit
 def test_the_eit_breaths_of_a_workflow_give_the_same_masks() -> None:
     """In the EIT full example, 'eit.detect_breaths' uses the default
     settings, so its breaths give the masks of the steps without 'breaths'."""
@@ -112,6 +114,10 @@ def test_the_eit_breaths_of_a_workflow_give_the_same_masks() -> None:
         assert given.metadata["parameters"]["breaths"] == "input"
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_the_tiv_mask_takes_breaths_of_another_modality() -> None:
     pytest.importorskip("eitprocessing")
 
@@ -144,6 +150,10 @@ def test_the_tiv_mask_takes_breaths_of_another_modality() -> None:
     assert mask.metadata["parameters"]["breaths"] == "input"
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 @pytest.mark.parametrize(
     "operation", ["eit.roi_amplitude_lungspace", "eit.roi_watershed"]
 )

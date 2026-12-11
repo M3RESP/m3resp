@@ -14,6 +14,7 @@ import pytest
 from loguru import logger
 
 from m3resp import M3Session
+from m3resp.data import Signal
 from m3resp.workflows import summaries, utils
 
 
@@ -32,19 +33,33 @@ def _eit_session(**overrides) -> M3Session:
     return session
 
 
+def _emg_trace(n_samples: int, name: str) -> Signal:
+    return Signal(
+        values=np.zeros(n_samples),
+        time=np.arange(n_samples) / 2048.0,
+        sample_frequency=2048.0,
+        modality="emg",
+        name=name,
+        channel="EMGdi",
+    )
+
+
 def _emg_session(**overrides) -> M3Session:
+    """A session holding a `preprocess_emg` result; overrides give sample counts."""
     session = M3Session()
     session.processed["emg"] = {
-        "channel": 1,
-        "fs": 2048.0,
-        "filter": {"high_pass_hz": 20.0},
-        "raw_channel": np.zeros(10),
-        "filtered": np.zeros(10),
-        **overrides,
+        "raw": _emg_trace(10, "EMGdi"),
+        "filtered": _emg_trace(10, "EMGdi_bandpass_filtered"),
+        "ecg_cleaned": None,
+        "envelope": None,
+        "ecg_peaks": None,
     }
+    for key, n_samples in overrides.items():
+        session.processed["emg"][key] = _emg_trace(n_samples, f"EMGdi_{key}")
     return session
 
 
+@pytest.mark.eit
 class TestSummarizeEIT:
     def test_minimal_summary_has_only_filter_mode(self):
         assert summaries.summarize_eit(_eit_session()) == {"filter_mode": "lowpass"}
@@ -80,14 +95,15 @@ class TestSummarizeEIT:
         assert summary["pixel_tiv_shape_per_breath"] is None
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 class TestSummarizeEMG:
     def test_minimal_summary(self):
         summary = summaries.summarize_emg(_emg_session())
 
         assert summary == {
-            "channel": 1,
+            "channel": "EMGdi",
             "fs": 2048.0,
-            "filter": {"high_pass_hz": 20.0},
             "n_raw_samples": 10,
             "n_filtered_samples": 10,
             "n_ecg_cleaned_samples": None,
@@ -96,13 +112,13 @@ class TestSummarizeEMG:
         }
 
     def test_full_summary_with_events_and_postprocessing(self):
-        session = _emg_session(ecg_cleaned=np.zeros(8), envelope=np.zeros(6))
+        session = _emg_session(ecg_cleaned=8, envelope=6)
         session.events["emg_breaths"] = [1, 2]
         session.events["ventilator_breaths"] = [1, 2, 3]
         session.parameters["emg_postprocessing"] = {
-            "available": {"features": {"amplitude": True, "time_product": True}},
-            "computed": {"features": {"amplitude": [1.0]}, "quality_assessment": {}},
+            "computed": {"features": ["amplitude"], "quality_assessment": []},
             "skipped": {"quality_assessment.snr_pseudo": "no baseline"},
+            "settings": {},
         }
 
         summary = summaries.summarize_emg(session)
@@ -111,7 +127,6 @@ class TestSummarizeEMG:
         assert summary["n_envelope_samples"] == 6
         assert summary["n_emg_breaths"] == 2
         assert summary["n_ventilator_breaths"] == 3
-        assert summary["postprocessing_available"] == {"features": 2}
         # Categories with no results are left out.
         assert summary["postprocessing_computed"] == {"features": ["amplitude"]}
         assert summary["postprocessing_skipped"] == {
@@ -119,6 +134,10 @@ class TestSummarizeEMG:
         }
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 class TestSummarizeMultimodal:
     def test_nothing_included_gives_empty_summary(self):
         assert (
@@ -133,9 +152,9 @@ class TestSummarizeMultimodal:
         session.processed["eit"] = {"filter_mode": "none"}
         session.events["emg_breaths"] = [1]
         session.parameters["emg_postprocessing"] = {
-            "available": {"features": {"amplitude": True}},
             "computed": {},
             "skipped": {},
+            "settings": {},
         }
 
         summary = summaries.summarize_multimodal(
@@ -146,7 +165,6 @@ class TestSummarizeMultimodal:
             "filter_mode": "none",
             "n_emg_breaths": 1,
             "n_ventilator_breaths": 0,
-            "emg_postprocessing_available": {"features": 1},
             "emg_postprocessing_computed": {},
             "emg_postprocessing_skipped": {},
         }
@@ -170,6 +188,7 @@ class TestOutputPaths:
     def test_default_run_timestamp_format(self):
         assert re.fullmatch(r"\d{8}_\d{6}", utils.default_run_timestamp())
 
+    @pytest.mark.ventilator
     @pytest.mark.parametrize(
         ("timepoint", "expected"),
         [
@@ -195,6 +214,7 @@ class TestOutputPaths:
 
 
 class TestLogWorkflowSummary:
+    @pytest.mark.emg
     def test_logs_title_output_dir_and_plain_keys(self, log_lines, tmp_path):
         utils.log_workflow_summary("EMG run", tmp_path, {"n_emg_breaths": 12})
 
@@ -203,6 +223,8 @@ class TestLogWorkflowSummary:
         assert str(tmp_path) in joined
         assert "12" in joined
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_postprocessing_entries_are_expanded(self, log_lines, tmp_path):
         utils.log_workflow_summary(
             "EMG run",

@@ -18,6 +18,8 @@ import yaml
 from m3resp import M3Session
 from m3resp.workflows import load_spec, run_workflow
 
+pytestmark = pytest.mark.emg
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPEC = os.path.join(
     REPO_ROOT, "examples", "multidomain_recording1", "recording1_a2.workflow.yaml"
@@ -43,8 +45,11 @@ def test_recording1_a2_gives_the_multidomain_numbers():
         )
 
     context = result.context
-    fs = float(context.get("processed_emg")["fs"])
-    peak_times = np.asarray(context.get("peak_indices")) / fs + 140.0
-    assert len(context.get("ecg_peak_indices")) == 77
+    fs = float(context.get("emg_envelope").sample_frequency)
+    peaks = [breath.extremum_index for breath in context.get("emg_breath_events")]
+    peak_times = np.asarray(peaks) / fs + 140.0
+    assert len(context.get("ecg_peaks")) == 77
     np.testing.assert_allclose(peak_times, EXPECTED_BREATH_TIMES_S, atol=1e-6)
-    assert context.get("respiratory_rate")[0] == pytest.approx(9.719749582217148)
+    rate = context.get("respiratory_rate")
+    assert rate.unit == "Hz"
+    assert rate.value * 60 == pytest.approx(9.719749582217148)

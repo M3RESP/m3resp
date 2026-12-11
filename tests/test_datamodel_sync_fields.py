@@ -4,12 +4,12 @@ session's synchronization (`session.sync_methods`, `session.start_times`)."""
 from __future__ import annotations
 
 import numpy as np
+import pytest
 from eit_file_data_cases import stand_in_eit_loader
 
 from m3resp.core.session import M3Session
 from m3resp.data.signals import Signal
 from m3resp.datamodel import DataModelRecorder, DataModelStore
-from m3resp.emg import ReSurfEMG
 
 FS = 100.0
 
@@ -25,7 +25,7 @@ def _payload() -> dict:
 def _session() -> tuple[M3Session, DataModelStore]:
     session = M3Session(
         eit_loader=stand_in_eit_loader,
-        emg_adapter=ReSurfEMG(loader=lambda path, **kwargs: _payload()),
+        emg_loader=lambda path, **kwargs: _payload(),
     )
     store = DataModelStore()
     session.datamodel = DataModelRecorder(session, store)
@@ -51,6 +51,8 @@ def _pressure(channel: str, **metadata) -> Signal:
     )
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 class TestEitAndEmgStreams:
     def test_a_stream_is_unsynchronized_until_the_recording_is(self):
         session, store = _session()
@@ -101,6 +103,10 @@ class TestEitAndEmgStreams:
         assert _stream(store, "emg_raw").time_offset_ms == 3500.0
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 class TestVentilatorStreams:
     def test_each_standalone_recording_gets_its_own_synchronization(self):
         session, _ = _session()

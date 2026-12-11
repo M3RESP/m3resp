@@ -14,13 +14,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+import m3resp.ventilator as vent
 from m3resp.core.exceptions import UnsupportedWorkflowError
 from m3resp.data import Signal
 from m3resp.eit.io import EITFileData
 from m3resp.modalities.eit import EITRecording
 from m3resp.ventilator import (
     SUGGESTED_LOWPASS_HZ,
-    Ventilator,
     available_ventilator_channels,
     split_channels,
     ventilator_payload_from_eit,
@@ -87,6 +87,8 @@ def _timpel() -> EITFileData:
     )
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 class TestChannelResolution:
     def test_resolves_draeger_medibus_names(self):
         assert available_ventilator_channels(_draeger()) == {
@@ -143,6 +145,8 @@ class TestChannelResolution:
         assert available_ventilator_channels(recording) == {}
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 class TestPayload:
     def test_rows_are_in_the_requested_channel_order(self):
         payload = ventilator_payload_from_eit(_draeger())
@@ -218,6 +222,8 @@ class TestPayload:
         }
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 def test_a_recording_gives_the_payload_of_its_file_data():
     file_data = _draeger()
     recording = EITRecording.from_file_data(file_data)
@@ -232,6 +238,8 @@ def test_a_recording_gives_the_payload_of_its_file_data():
     assert actual["metadata"] == expected["metadata"]
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 class TestPayloadErrors:
     def test_channels_on_different_time_axes_are_refused(self):
         recording = _draeger()
@@ -267,6 +275,8 @@ class TestPayloadErrors:
             ventilator_payload_from_eit(object())
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 class TestPayloadFeedsTheExistingVentilatorPath:
     def test_split_channels_accepts_it_unchanged(self):
         bundle = split_channels(ventilator_payload_from_eit(_draeger()))
@@ -278,8 +288,7 @@ class TestPayloadFeedsTheExistingVentilatorPath:
         }
 
     def test_preprocessing_runs_end_to_end(self):
-        adapter = Ventilator()
-        processed = adapter.preprocess(
+        processed = vent.preprocess(
             ventilator_payload_from_eit(_draeger()),
             lowpass_hz=SUGGESTED_LOWPASS_HZ,
         )
@@ -289,9 +298,8 @@ class TestPayloadFeedsTheExistingVentilatorPath:
         assert processed["filter"]["lowpass_hz"] is not None
 
     def test_signals_carry_the_ventilator_categories(self):
-        adapter = Ventilator()
-        signals = adapter.to_signals(
-            adapter.preprocess(ventilator_payload_from_eit(_draeger()))
+        signals = vent.to_signals(
+            vent.preprocess(ventilator_payload_from_eit(_draeger()))
         )
         assert {signal.category for signal in signals} == {
             "airway_pressure",
@@ -301,52 +309,82 @@ class TestPayloadFeedsTheExistingVentilatorPath:
 
 
 class TestLoadDispatch:
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     def test_a_bin_file_goes_through_the_eit_loader(self):
         recording = _draeger()
-        adapter = Ventilator(
+        payload = vent.load(
+            "recording.bin",
             loader=lambda path, **kwargs: pytest.fail("used the sEMG loader"),
             eit_loader=lambda path, **kwargs: recording,
         )
-        payload = adapter.load("recording.bin")
         assert payload["metadata"]["source"] == "eit"
 
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     def test_a_non_bin_file_still_goes_through_the_semg_loader(self):
         payload = {"array": np.vstack([_wave()] * 3), "metadata": {"fs": FS}}
-        adapter = Ventilator(
+        loaded = vent.load(
+            "recording.txt",
             loader=lambda path, **kwargs: payload,
             eit_loader=lambda path, **kwargs: pytest.fail("used the EIT loader"),
         )
-        assert adapter.load("recording.txt") is payload
+        assert loaded is payload
 
+    @pytest.mark.eit
+    @pytest.mark.ventilator
     def test_the_suffix_check_is_case_insensitive(self):
-        adapter = Ventilator(eit_loader=lambda path, **kwargs: _draeger())
-        assert adapter.load("RECORDING.BIN")["metadata"]["source"] == "eit"
+        payload = vent.load(
+            "RECORDING.BIN", eit_loader=lambda path, **kwargs: _draeger()
+        )
+        assert payload["metadata"]["source"] == "eit"
 
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     def test_source_forces_the_eit_path_for_an_odd_extension(self):
-        adapter = Ventilator(
+        payload = vent.load(
+            "recording.dat",
+            source="eit",
             loader=lambda path, **kwargs: pytest.fail("used the sEMG loader"),
             eit_loader=lambda path, **kwargs: _draeger(),
         )
-        assert (
-            adapter.load("recording.dat", source="eit")["metadata"]["source"] == "eit"
-        )
+        assert payload["metadata"]["source"] == "eit"
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_source_forces_the_semg_path_for_a_bin(self):
         payload = {"array": np.vstack([_wave()] * 3), "metadata": {"fs": FS}}
-        adapter = Ventilator(loader=lambda path, **kwargs: payload)
-        assert adapter.load("recording.bin", source="emg") is payload
+        loaded = vent.load(
+            "recording.bin", source="emg", loader=lambda path, **kwargs: payload
+        )
+        assert loaded is payload
 
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     def test_an_unknown_source_is_an_error(self):
         with pytest.raises(ValueError, match="must be 'eit', 'emg' or 'ventilator'"):
-            Ventilator().load("recording.bin", source="impedance")
+            vent.load("recording.bin", source="impedance")
 
+    @pytest.mark.ventilator
     def test_a_standalone_export_can_be_marked_as_its_own_source(self):
         # A ventilator/monitor export readable by the sEMG loader but carrying
         # its own clock, so synchronization aligns it separately.
         payload = {"array": np.vstack([_wave()] * 3), "metadata": {"fs": FS}}
-        adapter = Ventilator(loader=lambda path, **kwargs: payload)
-        assert adapter.load("monitor.txt", source="ventilator") is payload
+        loaded = vent.load(
+            "monitor.txt", source="ventilator", loader=lambda path, **kwargs: payload
+        )
+        assert loaded is payload
 
+    @pytest.mark.eit
+    @pytest.mark.ventilator
     def test_channel_selection_reaches_the_payload(self):
         recording = _draeger(
             **{
@@ -355,9 +393,9 @@ class TestLoadDispatch:
                 )
             }
         )
-        adapter = Ventilator(eit_loader=lambda path, **kwargs: recording)
-        payload = adapter.load(
+        payload = vent.load(
             "recording.bin",
+            eit_loader=lambda path, **kwargs: recording,
             ventilator_channels=("airway_pressure", "flow", "esophageal_pressure"),
         )
         assert payload["metadata"]["channels"] == [
@@ -367,6 +405,8 @@ class TestLoadDispatch:
         ]
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 class TestSessionLoadsVentilatorFromBin:
     def test_the_sessions_eit_loader_covers_the_ventilator_path(self):
         from m3resp.core.session import M3Session

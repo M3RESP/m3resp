@@ -13,11 +13,11 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+import m3resp.ventilator as vent
 from m3resp.core.exceptions import UnresolvedChannelError
 from m3resp.ventilator import (
     CHANNEL_CATEGORIES,
     DEFAULT_CHANNEL_UNITS,
-    Ventilator,
     channel_aliases,
     normalize_channel_label,
     primary_channel,
@@ -52,10 +52,13 @@ def _payload(labels, units=None, rows=None) -> dict:
 
 
 class TestLabelNormalization:
+    @pytest.mark.eit
+    @pytest.mark.ventilator
     def test_vendor_tags_are_stripped(self):
         assert normalize_channel_label("airway_pressure_(timpel)") == "airway pressure"
         assert normalize_channel_label("global_impedance_(raw)") == "global impedance"
 
+    @pytest.mark.ventilator
     def test_a_pod_tag_survives(self):
         # `(pod)` marks a physically separate transducer, so it must not be
         # normalized away: it is what tells a pod airway pressure apart from
@@ -64,14 +67,17 @@ class TestLabelNormalization:
             "airway pressure (pod)"
         )
 
+    @pytest.mark.ventilator
     def test_matching_is_case_and_separator_insensitive(self):
         assert resolve_channel_name("Airway_Pressure") == "airway_pressure"
         assert resolve_channel_name("PAW") == "airway_pressure"
 
+    @pytest.mark.ventilator
     def test_an_unknown_label_resolves_to_nothing(self):
         assert resolve_channel_name("thermistor") is None
 
 
+@pytest.mark.ventilator
 class TestVocabulary:
     def test_every_pressure_has_its_own_channel(self):
         for channel in (
@@ -97,6 +103,7 @@ class TestVocabulary:
         assert CHANNEL_CATEGORIES["airway_pressure"] == "airway_pressure"
 
 
+@pytest.mark.ventilator
 class TestAliasRegistry:
     def test_a_site_can_register_its_own_naming(self):
         register_channel_alias("Pmus_proximal", "airway_pressure")
@@ -195,6 +202,7 @@ class TestAliasRegistry:
 
 
 class TestResolutionByName:
+    @pytest.mark.ventilator
     def test_labels_decide_the_column_not_the_position(self):
         # Volume first, pressure last: positional defaults would get all three
         # wrong. Only name matching gets this right.
@@ -205,6 +213,7 @@ class TestResolutionByName:
             "volume": 0,
         }
 
+    @pytest.mark.ventilator
     def test_an_unlabelled_recording_falls_back_to_positions(self):
         payload = {"array": np.vstack([_wave(i + 1) for i in range(3)]), "fs": FS}
         bundle = split_channels(payload["array"], fs=FS)
@@ -214,6 +223,8 @@ class TestResolutionByName:
             "volume": 2,
         }
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_a_labelled_recording_never_hands_on_an_unnamed_column(self):
         # Airway pressure plus two EMG channels in one file: flow and volume
         # are missing, not columns 1 and 2 (which hold EMG).
@@ -223,6 +234,7 @@ class TestResolutionByName:
         bundle = split_channels(payload, channels=("airway_pressure",))
         assert bundle["channel_indices"] == {"airway_pressure": 0}
 
+    @pytest.mark.ventilator
     def test_labels_that_name_nothing_known_are_read_by_position_with_a_warning(
         self,
     ):
@@ -234,12 +246,14 @@ class TestResolutionByName:
             "volume": 2,
         }
 
+    @pytest.mark.ventilator
     def test_an_explicit_index_overrides_a_label_match(self):
         bundle = split_channels(
             _payload(["Paw", "Flow", "Volume"]), airway_pressure_channel=2
         )
         assert bundle["channel_indices"]["airway_pressure"] == 2
 
+    @pytest.mark.ventilator
     def test_an_index_for_a_channel_not_being_read_is_an_error(self):
         # Ignoring it would take the channel from another column unannounced,
         # e.g. an index given under the old name "pressure".
@@ -254,6 +268,7 @@ class TestResolutionByName:
                 flow_channel=1,
             )
 
+    @pytest.mark.ventilator
     def test_a_requested_channel_that_is_absent_is_an_error(self):
         with pytest.raises(UnresolvedChannelError, match="esophageal_pressure"):
             split_channels(
@@ -261,6 +276,7 @@ class TestResolutionByName:
                 channels=("airway_pressure", "esophageal_pressure"),
             )
 
+    @pytest.mark.ventilator
     def test_the_error_names_the_labels_it_saw(self):
         with pytest.raises(UnresolvedChannelError, match="Thermistor"):
             split_channels(
@@ -269,6 +285,7 @@ class TestResolutionByName:
             )
 
 
+@pytest.mark.ventilator
 class TestSeveralPressures:
     LABELS = (
         "airway pressure",
@@ -346,6 +363,8 @@ class TestSeveralPressures:
         assert np.allclose(bundle["airway_pressure__pod"], rows[3])
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 class TestOriginDistinguishesDevices:
     def test_origin_is_recorded_per_channel(self):
         specs = resolve_channels(
@@ -388,11 +407,12 @@ class TestOriginDistinguishesDevices:
         assert timpel["units"]["volume"] == "L"
 
 
+@pytest.mark.ventilator
 class TestPreprocessingCarriesEveryChannel:
     LABELS = ("airway pressure", "flow", "volume", "esophageal pressure (pod)")
 
     def _bundle(self, **kwargs):
-        return Ventilator().preprocess(
+        return vent.preprocess(
             _payload(self.LABELS, units=["mbar", "L/min", "mL", "mbar"]),
             channels=("airway_pressure", "flow", "volume", "esophageal_pressure"),
             **kwargs,
@@ -412,7 +432,7 @@ class TestPreprocessingCarriesEveryChannel:
         assert set(processed["raw"]) == set(processed["filtered"])
 
     def test_signals_are_emitted_for_every_channel(self):
-        signals = Ventilator().to_signals(self._bundle())
+        signals = vent.to_signals(self._bundle())
         assert {signal.channel for signal in signals} == {
             "airway_pressure",
             "flow",
@@ -421,33 +441,31 @@ class TestPreprocessingCarriesEveryChannel:
         }
 
     def test_the_esophageal_signal_is_not_labelled_airway(self):
-        signals = Ventilator().to_signals(self._bundle())
+        signals = vent.to_signals(self._bundle())
         esophageal = [s for s in signals if s.channel == "esophageal_pressure"]
         assert esophageal
         assert {s.category for s in esophageal} == {"esophageal_pressure"}
 
     def test_breath_detection_uses_the_primary_volume_channel(self):
-        adapter = Ventilator()
-        breaths = adapter.detect_breaths(self._bundle())
+        breaths = vent.detect_breaths(self._bundle())
         assert breaths
 
 
+@pytest.mark.ventilator
 class TestTwoAirwayPressuresReachTheSignalCollection:
     LABELS = ("airway pressure", "flow", "volume", "airway pressure (pod)")
 
     def test_both_are_emitted_as_signals(self):
-        adapter = Ventilator()
-        processed = adapter.preprocess(_payload(self.LABELS))
-        signals = adapter.to_signals(processed)
+        processed = vent.preprocess(_payload(self.LABELS))
+        signals = vent.to_signals(processed)
         channels = {signal.channel for signal in signals}
         assert {"airway_pressure", "airway_pressure__pod"} <= channels
 
     def test_a_category_query_returns_both(self):
         from m3resp.data.collections import SignalCollection
 
-        adapter = Ventilator()
         collection = SignalCollection()
-        for signal in adapter.to_signals(adapter.preprocess(_payload(self.LABELS))):
+        for signal in vent.to_signals(vent.preprocess(_payload(self.LABELS))):
             collection.add(signal)
 
         airway = collection.for_category("airway_pressure")
@@ -459,21 +477,24 @@ class TestTwoAirwayPressuresReachTheSignalCollection:
         assert len(airway) == 2
 
     def test_the_pod_pressure_records_where_it_came_from(self):
-        adapter = Ventilator()
-        signals = adapter.to_signals(adapter.preprocess(_payload(self.LABELS)))
+        signals = vent.to_signals(vent.preprocess(_payload(self.LABELS)))
         pod = [s for s in signals if s.channel == "airway_pressure__pod"]
         assert {s.source for s in pod} == {"pod"}
 
 
 class TestBackwardsCompatibility:
+    @pytest.mark.ventilator
     def test_the_three_standard_keys_answer(self):
         bundle = split_channels(_payload(["Paw", "Flow", "Volume"]))
         for name in ("airway_pressure", "flow", "volume"):
             assert bundle[name].shape == (N,)
 
+    @pytest.mark.ventilator
     def test_a_bundle_without_primary_still_resolves_a_channel(self):
         assert primary_channel({"volume": np.zeros(3)}, "volume") == "volume"
 
+    @pytest.mark.eit
+    @pytest.mark.ventilator
     def test_unknown_requested_channels_are_rejected(self):
         with pytest.raises(ValueError, match="Unknown ventilator channel"):
             split_channels(_payload(["Paw", "Flow", "Volume"]), channels=("tiv",))

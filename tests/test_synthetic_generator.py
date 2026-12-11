@@ -59,6 +59,10 @@ def read_poly5_like_resurfemg(path):
     }
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_eit_only_generation_writes_draeger_and_portable_exports(tmp_path):
     config = generator.SyntheticGeneratorConfig(
         duration_seconds=2.0,
@@ -170,6 +174,10 @@ def test_timing_drift_shifts_arrays_along_selected_sample_axis():
     )
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_eit_drift_lives_under_eit_config():
     drift = generator.DriftConfig(
         enabled=True,
@@ -197,6 +205,10 @@ def test_eit_drift_lives_under_eit_config():
     assert np.allclose(components["drift"], 0.25)
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_emg_and_ventilator_generation_calls_resurfemg_with_config(
     monkeypatch,
     tmp_path,
@@ -282,6 +294,10 @@ def test_emg_and_ventilator_generation_calls_resurfemg_with_config(
     assert "native" not in dataset.ventilator.paths
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_emg_timing_drift_does_not_shift_ventilator(monkeypatch, tmp_path):
     def simulate_raw_emg(**kwargs):
         signal = np.arange(int(kwargs["fs_emg"] * kwargs["t_end"]), dtype=float)
@@ -347,6 +363,10 @@ def test_emg_timing_drift_does_not_shift_ventilator(monkeypatch, tmp_path):
     assert np.allclose(dataset.ventilator.array[0], np.arange(5, dtype=float))
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_resurfemg_length_mismatch_retries_and_normalizes_signal(
     monkeypatch,
     tmp_path,
@@ -398,6 +418,10 @@ def test_resurfemg_length_mismatch_retries_and_normalizes_signal(
     assert dataset.emg.array[0, -1] == 7
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_yaml_config_loader_builds_typed_config(tmp_path):
     config_path = os.path.join(str(tmp_path), "synthetic.yaml")
     output_dir = os.path.join("relative", "output")
@@ -459,6 +483,10 @@ def test_yaml_config_loader_rejects_top_level_drift():
         generator.synthetic_generator_config_from_dict({"drift": {"enabled": True}})
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_main_loads_yaml_path(monkeypatch, tmp_path, capsys):
     config_path = os.path.join(str(tmp_path), "custom.yaml")
     loaded_paths = []
@@ -493,6 +521,10 @@ def test_main_loads_yaml_path(monkeypatch, tmp_path, capsys):
     assert "custom.yaml" in output
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_timestamp_output_directory_creates_run_folder(tmp_path):
     config = generator.SyntheticGeneratorConfig(
         duration_seconds=1.0,
@@ -513,6 +545,10 @@ def test_timestamp_output_directory_creates_run_folder(tmp_path):
     assert os.path.exists(os.path.join(output_dir, "timestamp_case_metadata.json"))
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_missing_resurfemg_raises_clear_error(monkeypatch, tmp_path):
     original_import_module = generator.importlib.import_module
 
@@ -536,6 +572,10 @@ def test_missing_resurfemg_raises_clear_error(monkeypatch, tmp_path):
         generator.generate_synthetic_dataset(config)
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_native_emg_and_ventilator_request_writes_poly5_without_upstream_writer(
     monkeypatch,
     tmp_path,

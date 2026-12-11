@@ -69,6 +69,7 @@ def _maps(result) -> np.ndarray:
     return np.stack([np.asarray(pixel_map, dtype=float) for pixel_map in result.values])
 
 
+@pytest.mark.eit
 def test_the_pixel_breaths_input_reads_the_output_of_eit_pixel_breaths() -> None:
     compiled = compile_workflow(load_spec(EIT_FULL_SPEC))
 
@@ -77,6 +78,7 @@ def test_the_pixel_breaths_input_reads_the_output_of_eit_pixel_breaths() -> None
     assert step.input_bindings["breath_detector"] == "breath_detector"
 
 
+@pytest.mark.eit
 def test_the_pixel_timing_uses_the_pixel_breaths_of_an_earlier_step() -> None:
     """The phase shift mode of 'eit.pixel_breaths' reaches 'eit.pixel_tiv'
     without an 'in:' binding."""
@@ -118,6 +120,7 @@ def test_the_pixel_timing_uses_the_pixel_breaths_of_an_earlier_step() -> None:
     )
 
 
+@pytest.mark.eit
 def test_the_type_check_accepts_pixel_breaths_and_refuses_other_data() -> None:
     accepted = _spec_with(
         EIT_FULL_SPEC,
@@ -145,6 +148,7 @@ def test_the_type_check_accepts_pixel_breaths_and_refuses_other_data() -> None:
     assert "'pixel_breaths'" in diagnostic.message
 
 
+@pytest.mark.eit
 def test_pixel_timing_in_a_workflow_gives_the_values_of_eitprocessing() -> None:
     pytest.importorskip("eitprocessing")
     from eitprocessing.features.breath_detection import BreathDetection
@@ -225,6 +229,10 @@ def test_pixel_timing_in_a_workflow_gives_the_values_of_eitprocessing() -> None:
     np.testing.assert_array_equal(_maps(alone), upstream_maps)
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_continuous_timing_takes_breaths_of_another_modality() -> None:
     pytest.importorskip("eitprocessing")
 
@@ -262,6 +270,10 @@ def test_continuous_timing_takes_breaths_of_another_modality() -> None:
     assert np.isfinite(_maps(pixel_eeli)).any()
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_pixel_timing_refuses_breaths_of_another_modality() -> None:
     pytest.importorskip("eitprocessing")
 
@@ -303,6 +315,7 @@ def _small_pixel_tiv():
     return pixel_tidal_impedance_variation(pixels, breaths=breaths)
 
 
+@pytest.mark.eit
 def test_the_pixel_tiv_figure_shows_the_mean_map_of_pixel_tiv_result(
     tmp_path, monkeypatch
 ) -> None:
@@ -327,6 +340,7 @@ def test_the_pixel_tiv_figure_shows_the_mean_map_of_pixel_tiv_result(
     np.testing.assert_allclose(image, np.nanmean(_maps(pixel_tiv), axis=0))
 
 
+@pytest.mark.eit
 def test_the_pixel_tiv_figure_is_written_without_eitprocessing(
     tmp_path, monkeypatch
 ) -> None:
@@ -345,6 +359,7 @@ def test_the_pixel_tiv_figure_is_written_without_eitprocessing(
     assert paths[0].stat().st_size > 0
 
 
+@pytest.mark.eit
 def test_saved_figures_leave_no_open_pyplot_figure(tmp_path) -> None:
     plt = pytest.importorskip("matplotlib.pyplot")
     from m3resp.visualization.eit_figures import save_eit_figures
@@ -356,6 +371,7 @@ def test_saved_figures_leave_no_open_pyplot_figure(tmp_path) -> None:
     assert plt.get_fignums() == []
 
 
+@pytest.mark.eit
 def test_the_pixel_tiv_figure_equals_the_eitprocessing_picture(tmp_path) -> None:
     """The figure is the picture that eitprocessing ``imshow`` of a plain
     ``PixelMap`` draws (``viridis``), pixel for pixel."""
@@ -384,6 +400,7 @@ def test_the_pixel_tiv_figure_equals_the_eitprocessing_picture(tmp_path) -> None
     assert np.array_equal(plt.imread(path), plt.imread(expected_path))
 
 
+@pytest.mark.eit
 def test_the_eit_summary_gives_the_shape_of_the_pixel_tiv_maps() -> None:
     from m3resp.workflows.summaries import summarize_eit
 

@@ -8,7 +8,6 @@ import pytest
 
 from m3resp import M3Session
 from m3resp.core.exceptions import MissingModalityDataError
-from m3resp.emg import ReSurfEMG
 from m3resp.synchronization.start_times import shared_clock_shift
 from m3resp.workflows.steps.ventilator.loading import load
 from m3resp.workflows.steps.ventilator.slicing import slice_recording
@@ -30,7 +29,7 @@ def _recording() -> dict:
 
 def _session() -> M3Session:
     # Every load reads the file again, as the real loader does.
-    return M3Session(emg_adapter=ReSurfEMG(loader=lambda *args, **kwargs: _recording()))
+    return M3Session(emg_loader=lambda *args, **kwargs: _recording())
 
 
 def _standalone_session() -> M3Session:
@@ -39,6 +38,8 @@ def _standalone_session() -> M3Session:
     return session
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_slice_keeps_only_the_window():
     session = _standalone_session()
 
@@ -64,6 +65,8 @@ def test_slice_keeps_only_the_window():
     assert session.provenance[-1].action == "slice_ventilator"
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_without_an_end_the_rest_of_the_recording_is_kept():
     session = _standalone_session()
 
@@ -73,6 +76,10 @@ def test_without_an_end_the_rest_of_the_recording_is_kept():
     assert session.ventilator.data["array"].shape[1] == 20
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_the_ventilator_stays_lined_up_with_the_other_recordings():
     # A ventilator breath at 4 s before slicing is at 2 s after slicing from
     # 2 s. The recording's start time moves later by 2 s, so the breath stays
@@ -93,6 +100,8 @@ def test_the_ventilator_stays_lined_up_with_the_other_recordings():
     )
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_every_standalone_recording_is_cut():
     session = _standalone_session()
     session.load_ventilator("monitor.txt", source="ventilator", name="monitor")
@@ -104,6 +113,8 @@ def test_every_standalone_recording_is_cut():
     assert set(summary["recordings"]) == {"default", "monitor"}
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_a_name_cuts_only_that_recording():
     session = _standalone_session()
     session.load_ventilator("monitor.txt", source="ventilator", name="monitor")
@@ -118,6 +129,10 @@ def test_a_name_cuts_only_that_recording():
     assert shared_clock_shift(session, "ventilator", "default") == 0.0
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_each_cut_recording_keeps_its_own_start_time():
     session = _standalone_session()
     session.load_ventilator("monitor.txt", source="ventilator", name="monitor")
@@ -132,6 +147,8 @@ def test_each_cut_recording_keeps_its_own_start_time():
     assert session.start_times["ventilator:monitor"] == pytest.approx(6.0)
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_an_unknown_name_is_refused():
     session = _standalone_session()
 
@@ -139,6 +156,8 @@ def test_an_unknown_name_is_refused():
         session.slice_ventilator(2.0, 5.0, name="monitor")
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_ventilator_data_from_the_emg_file_is_left_to_slice_emg():
     session = _session()
     session.load_ventilator("biopac_export.txt")  # on the EMG clock
@@ -148,6 +167,8 @@ def test_ventilator_data_from_the_emg_file_is_left_to_slice_emg():
     assert session.ventilator.data["array"].shape == (3, 100)
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_only_the_standalone_recording_is_cut_when_both_kinds_are_loaded():
     session = _standalone_session()
     session.load_ventilator("biopac_export.txt", name="biopac")  # on the EMG clock
@@ -158,6 +179,7 @@ def test_only_the_standalone_recording_is_cut_when_both_kinds_are_loaded():
     assert session.ventilators["biopac"].data["array"].shape == (3, 100)
 
 
+@pytest.mark.ventilator
 def test_a_legacy_bare_dict_is_cut():
     session = M3Session()
     payload = _recording()
@@ -168,6 +190,8 @@ def test_a_legacy_bare_dict_is_cut():
     assert payload["array"].shape == (3, 30)
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_slice_must_run_before_preprocessing():
     session = _standalone_session()
     session.processed_variants["ventilator"]["default"] = {}
@@ -176,6 +200,8 @@ def test_slice_must_run_before_preprocessing():
         session.slice_ventilator(2.0, 5.0)
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 @pytest.mark.parametrize(("start", "end"), [(-1.0, 5.0), (5.0, 2.0), (2.0, 11.0)])
 def test_a_window_outside_the_recording_is_refused(start, end):
     session = _standalone_session()
@@ -184,11 +210,14 @@ def test_a_window_outside_the_recording_is_refused(start, end):
         session.slice_ventilator(start, end)
 
 
+@pytest.mark.ventilator
 def test_slice_needs_a_loaded_recording():
     with pytest.raises(MissingModalityDataError):
         M3Session().slice_ventilator(1.0)
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_the_steps_load_and_cut_a_named_recording():
     session = _standalone_session()
 
@@ -199,6 +228,8 @@ def test_the_steps_load_and_cut_a_named_recording():
     assert session.ventilators["default"].data["array"].shape == (3, 100)
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_the_steps_mark_a_file_standalone_and_cut_it():
     session = _session()
 

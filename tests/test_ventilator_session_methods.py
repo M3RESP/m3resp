@@ -16,7 +16,6 @@ from m3resp.core.exceptions import (
     VariantAlreadyExistsError,
 )
 from m3resp.core.session import M3Session
-from m3resp.emg import ReSurfEMG
 from m3resp.ventilator import SUGGESTED_LOWPASS_HZ
 
 FS = 100.0
@@ -38,21 +37,26 @@ def _payload() -> dict:
 
 def _loaded_session() -> M3Session:
     session = M3Session(
-        emg_adapter=ReSurfEMG(loader=lambda path, **kwargs: _payload()),
+        emg_loader=lambda path, **kwargs: _payload(),
     )
     session.load_ventilator("subject.txt")
     return session
 
 
 class TestPreprocessVentilator:
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_returns_the_channel_bundle(self):
         result = _loaded_session().preprocess_ventilator()
         assert {"airway_pressure", "flow", "volume", "fs"} <= set(result)
 
+    @pytest.mark.ventilator
     def test_requires_a_loaded_recording(self):
         with pytest.raises(MissingModalityDataError, match="load_ventilator"):
             M3Session().preprocess_ventilator()
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_updates_the_recordings_channel_fields(self):
         session = _loaded_session()
         session.preprocess_ventilator()
@@ -62,12 +66,16 @@ class TestPreprocessVentilator:
         assert session.ventilator.volume is not None
         assert session.ventilator.fs == FS
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_mirrors_the_default_variant_onto_processed(self):
         session = _loaded_session()
         result = session.preprocess_ventilator()
         assert session.processed["ventilator"] is result
         assert session.processed_variants["ventilator"]["default"] is result
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_mirrors_the_primary_recording_reached_by_its_own_name(self):
         """A recording loaded under a name is still the primary one.
 
@@ -78,7 +86,7 @@ class TestPreprocessVentilator:
         """
 
         session = M3Session(
-            emg_adapter=ReSurfEMG(loader=lambda path, **kwargs: _payload()),
+            emg_loader=lambda path, **kwargs: _payload(),
         )
         session.load_ventilator("subject.txt", name="mdn")
         result = session.preprocess_ventilator(name="mdn", lowpass_hz=5.0)
@@ -87,6 +95,8 @@ class TestPreprocessVentilator:
         assert session.processed["ventilator"] is result
         assert session.processed_variants["ventilator"]["mdn"] is result
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_a_second_recording_stays_out_of_processed(self):
         session = _loaded_session()
         session.load_ventilator("pod.txt", name="pod")
@@ -96,18 +106,24 @@ class TestPreprocessVentilator:
         assert session.processed["ventilator"] is primary
         assert set(session.processed_variants["ventilator"]) == {"default", "pod"}
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_records_provenance(self):
         session = _loaded_session()
         session.preprocess_ventilator()
         assert session.provenance[-1].action == "preprocess_ventilator"
         assert session.provenance[-1].modality == "ventilator"
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_forwards_adapter_options(self):
         session = _loaded_session()
         result = session.preprocess_ventilator(lowpass_hz=None)
         assert result["filter"]["lowpass_hz"] is None
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 class TestPreprocessVentilatorVariants:
     """Same semantics as `preprocess_eit`/`preprocess_emg`."""
 
@@ -145,6 +161,8 @@ class TestPreprocessVentilatorVariants:
         session.preprocess_ventilator()  # must not raise
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 class TestTypedCollections:
     def test_ventilator_signals_reach_the_session(self):
         # Ventilator data never landed in `session.signals` before the
@@ -172,6 +190,8 @@ class TestTypedCollections:
 
 
 class TestDetectVentilatorBreaths:
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_detects_and_stores_breaths(self):
         session = _loaded_session()
         session.preprocess_ventilator()
@@ -180,12 +200,16 @@ class TestDetectVentilatorBreaths:
         assert breaths is session.events["ventilator_breaths"]
         assert 2 <= len(breaths) <= 3
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_breaths_use_the_canonical_modality(self):
         session = _loaded_session()
         session.preprocess_ventilator()
         breaths = session.detect_ventilator_breaths()
         assert {breath.modality for breath in breaths} == {"ventilator"}
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_preprocesses_on_the_fly_when_not_already_done(self):
         # Raw data has no split channels, so detection would otherwise fail;
         # preprocessing on demand matches how `postprocess_emg` accepts a raw
@@ -194,15 +218,20 @@ class TestDetectVentilatorBreaths:
         breaths = session.detect_ventilator_breaths()
         assert len(breaths) >= 2
 
+    @pytest.mark.ventilator
     def test_requires_a_loaded_recording(self):
         with pytest.raises(MissingModalityDataError, match="load_ventilator"):
             M3Session().detect_ventilator_breaths()
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_records_provenance(self):
         session = _loaded_session()
         session.detect_ventilator_breaths()
         assert session.provenance[-1].action == "detect_ventilator_breaths"
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_a_custom_detector_is_forwarded(self):
         session = _loaded_session()
         session.preprocess_ventilator()
@@ -211,6 +240,8 @@ class TestDetectVentilatorBreaths:
         assert breaths[0].extremum_time == pytest.approx(7 / FS)
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 class TestDetectVentilatorBreathsVariants:
     def test_variant_events_are_stored_under_their_own_key(self):
         session = _loaded_session()
@@ -226,6 +257,8 @@ class TestDetectVentilatorBreathsVariants:
             session.detect_ventilator_breaths(variant="nope")
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 class TestLinkingAcrossModalities:
     def test_detected_breaths_link_under_the_ventilator_key(self):
         session = _loaded_session()

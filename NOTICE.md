@@ -23,6 +23,7 @@ upstream revision:
 - `src/m3resp/emg/processing/quality.py`
 - `src/m3resp/emg/processing/baseline.py`
 - `src/m3resp/emg/processing/shared.py`
+- `src/m3resp/emg/processing/features.py`
 
 Portions of `src/m3resp/processing/peaks.py`, `src/m3resp/processing/windows.py`,
 `src/m3resp/processing/metrics.py`, `src/m3resp/processing/intervals.py`,

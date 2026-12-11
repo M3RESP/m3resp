@@ -91,6 +91,7 @@ def _spec_copy(spec_path: Path, tmp_path: Path) -> Path:
 # -- the package, the step list and the session -------------------------------
 
 
+@pytest.mark.eit
 def test_import_m3resp_without_eitprocessing(tmp_path):
     code = (
         "import m3resp\n"
@@ -101,6 +102,7 @@ def test_import_m3resp_without_eitprocessing(tmp_path):
     _assert_success(_run_blocked(code, tmp_path))
 
 
+@pytest.mark.eit
 def test_step_list_without_eitprocessing(tmp_path):
     code = (
         "from m3resp.__main__ import main\n"
@@ -115,6 +117,7 @@ def test_step_list_without_eitprocessing(tmp_path):
     assert "eit.load" in names
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("vendor", sorted(_TEST_FILES))
 def test_load_and_preprocess_eit_without_eitprocessing(vendor, tmp_path):
     code = (
@@ -131,6 +134,7 @@ def test_load_and_preprocess_eit_without_eitprocessing(vendor, tmp_path):
 # -- example workflows and figures ---------------------------------------------
 
 
+@pytest.mark.eit
 def test_eit_full_example_without_eitprocessing(tmp_path):
     spec = _spec_copy(
         EXAMPLES_DIR / "eit_full_preprocessing" / "eit-full.workflow.yaml", tmp_path
@@ -145,6 +149,10 @@ def test_eit_full_example_without_eitprocessing(tmp_path):
     assert sorted(path.name for path in (tmp_path / "outputs" / "figures").iterdir())
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_multimodal_full_example_without_eitprocessing(tmp_path):
 
     spec = _spec_copy(
@@ -159,6 +167,7 @@ def test_multimodal_full_example_without_eitprocessing(tmp_path):
     _assert_success(_run_blocked(code, tmp_path))
 
 
+@pytest.mark.eit
 def test_save_eit_figures_without_eitprocessing(tmp_path):
     spec = EXAMPLES_DIR / "eit_full_preprocessing" / "eit-full.workflow.yaml"
     code = (
@@ -180,6 +189,7 @@ def test_save_eit_figures_without_eitprocessing(tmp_path):
 _EIT_STEPS = sorted(d.name for d in describe_steps() if d.name.startswith("eit."))
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("step_name", _EIT_STEPS)
 def test_every_eit_step_is_available_without_eitprocessing(step_name, monkeypatch):
     monkeypatch.setitem(sys.modules, "eitprocessing", None)
@@ -231,6 +241,7 @@ def _eitprocessing_imports(path: Path) -> list[str]:
     return found
 
 
+@pytest.mark.eit
 def test_no_eitprocessing_import_in_the_package():
     found = [
         line

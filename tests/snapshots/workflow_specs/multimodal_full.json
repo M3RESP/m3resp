@@ -200,9 +200,7 @@
     {
       "id": "preprocess",
       "in": {},
-      "out": {
-        "processed_emg": "processed_emg_before_ecg"
-      },
+      "out": {},
       "uses": "emg.preprocess",
       "with": {
         "channel": 1,
@@ -212,7 +210,7 @@
     {
       "id": "ecg_detect_peaks",
       "in": {
-        "processed_emg": "processed_emg_before_ecg"
+        "signal": "raw_emg"
       },
       "out": {},
       "uses": "emg.ecg_detect_peaks",
@@ -220,9 +218,7 @@
     },
     {
       "id": "ecg_gating",
-      "in": {
-        "processed_emg": "processed_emg_before_ecg"
-      },
+      "in": {},
       "out": {},
       "uses": "emg.ecg_gating",
       "with": {
@@ -231,12 +227,8 @@
     },
     {
       "id": "envelope",
-      "in": {
-        "processed_emg": "processed_emg_after_ecg"
-      },
-      "out": {
-        "processed_emg_with_envelope": "processed_emg"
-      },
+      "in": {},
+      "out": {},
       "uses": "emg.envelope",
       "with": {
         "method": "rms",
@@ -262,13 +254,6 @@
       "with": {
         "min_breath_width_seconds": 0.85
       }
-    },
-    {
-      "id": "peak_indices",
-      "in": {},
-      "out": {},
-      "uses": "emg.peak_indices",
-      "with": {}
     },
     {
       "id": "ventilator_channels",
@@ -380,15 +365,6 @@
       "out": {},
       "uses": "ventilator.detect_non_consecutive_manoeuvres",
       "with": {}
-    },
-    {
-      "id": "normalize_ventilator_breaths",
-      "in": {},
-      "out": {},
-      "uses": "ventilator.normalize_breaths",
-      "with": {
-        "breath_width_seconds": 0.5
-      }
     },
     {
       "id": "snr_pseudo",

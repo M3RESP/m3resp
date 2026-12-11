@@ -74,7 +74,11 @@ def export_session_summary(
 
     parameters = dict(session.parameters)
     if not postprocessing:
-        parameters.pop("emg_postprocessing", None)
+        # "emg_postprocessing" and "emg_postprocessing:<variant>".
+        for key in [
+            k for k in parameters if k.split(":", 1)[0] == "emg_postprocessing"
+        ]:
+            parameters.pop(key)
 
     summary = {
         "metadata": _jsonable(session.metadata),

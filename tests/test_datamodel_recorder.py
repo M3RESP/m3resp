@@ -27,7 +27,6 @@ from m3resp.datamodel import (
     export_store,
     validate_store,
 )
-from m3resp.emg import ReSurfEMG
 from m3resp.workflows import register_step, run_workflow
 
 
@@ -43,10 +42,15 @@ def _temp_steps():
     STEP_REGISTRY.pop("t.constant", None)
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 def test_recorder_mirrors_loads_and_provenance_into_store():
     session = M3Session(
         eit_loader=stand_in_eit_loader,
-        emg_adapter=ReSurfEMG(loader=lambda path, **kwargs: {"path": path}),
+        emg_loader=lambda path, **kwargs: {
+            "array": [[0.0, 1.0, 0.0]],
+            "metadata": {"fs": 100.0},
+        },
     )
     store = DataModelStore()
     session.datamodel = DataModelRecorder(session, store)
@@ -69,6 +73,7 @@ def test_recorder_mirrors_loads_and_provenance_into_store():
     assert run_names == {"load_eit", "load_emg"}
 
 
+@pytest.mark.eit
 def test_workflow_run_populates_derived_features_when_datamodel_attached():
     session = M3Session()
     store = DataModelStore()
@@ -92,6 +97,7 @@ def test_workflow_run_populates_derived_features_when_datamodel_attached():
     assert run.name == "demo"
 
 
+@pytest.mark.eit
 def test_record_signal_materializes_signal_stream_and_data_file():
     session = M3Session()
     store = DataModelStore()
@@ -127,6 +133,7 @@ def _airway_pressure(channel: str) -> Signal:
     )
 
 
+@pytest.mark.ventilator
 def test_two_instruments_recording_one_quantity_stay_separate():
     """A ventilator export and an EIT file's Medibus channels both carry an
     airway pressure. They are two instruments, not two channels of one, so
@@ -146,6 +153,7 @@ def test_two_instruments_recording_one_quantity_stay_separate():
     assert len(store.devices) == 2
 
 
+@pytest.mark.ventilator
 def test_a_result_naming_no_instrument_resolves_to_the_primary_recording():
     session = M3Session()
     store = DataModelStore()
@@ -168,6 +176,7 @@ def test_a_result_naming_no_instrument_resolves_to_the_primary_recording():
     assert feature.source_signal_ids == [primary.signal_id]
 
 
+@pytest.mark.ventilator
 def test_the_second_instrument_is_reachable_by_name():
     """Streams are keyed by their full channel, so the second instrument is
     reached by the qualified channel it was recorded under."""
@@ -184,6 +193,7 @@ def test_the_second_instrument_is_reachable_by_name():
     assert resolved == second.signal_id
 
 
+@pytest.mark.ventilator
 def test_reprocessing_one_instrument_replaces_its_own_stream():
     """Recording the same channel again (its filtered version, say) still
     replaces that instrument's entry, as it did before instruments were told
@@ -210,6 +220,7 @@ def test_reprocessing_one_instrument_replaces_its_own_stream():
     assert feature.source_signal_ids == [reprocessed.signal_id]
 
 
+@pytest.mark.eit
 def test_two_eit_impedance_streams_keep_separate_attribution():
     """The global and pixel impedance are both eit/impedance and are told
     apart only by their channel. A result naming its channel must reach its
@@ -271,6 +282,7 @@ def test_two_eit_impedance_streams_keep_separate_attribution():
     assert unchannelled_feature.source_signal_ids == [global_stream.signal_id]
 
 
+@pytest.mark.eit
 def test_record_parameter_and_quality_flag_link_to_recorded_signal():
     session = M3Session()
     store = DataModelStore()
@@ -295,6 +307,7 @@ def test_record_parameter_and_quality_flag_link_to_recorded_signal():
     assert annotation.quality_label == "valid"
 
 
+@pytest.mark.eit
 def test_record_parameter_converts_a_numpy_scalar_to_float():
     import numpy as np
 
@@ -377,6 +390,7 @@ def test_record_quality_flag_without_breaths_leaves_breath_ids_empty():
     assert annotation.time_window_end is None
 
 
+@pytest.mark.eit
 def test_record_processing_step_resolves_input_file_ids_from_recorded_signals():
     session = M3Session()
     store = DataModelStore()
@@ -450,6 +464,7 @@ def test_workflow_result_records_bare_numpy_integer_outputs():
         STEP_REGISTRY.pop("t.numpy_integer", None)
 
 
+@pytest.mark.eit
 def test_workflow_result_prefers_layer1_objects_over_bare_scalars():
     from m3resp.workflows.registry import STEP_REGISTRY
 
@@ -484,6 +499,7 @@ def test_workflow_result_prefers_layer1_objects_over_bare_scalars():
         STEP_REGISTRY.pop("t.layer1", None)
 
 
+@pytest.mark.eit
 def test_export_store_writes_one_json_file_per_table(tmp_path):
     session = M3Session(eit_loader=stand_in_eit_loader)
     store = DataModelStore()
@@ -515,6 +531,7 @@ def test_record_signal_skips_signal_with_unrecordable_modality():
     assert store.signal_streams == {}
 
 
+@pytest.mark.eit
 def test_workflow_result_records_output_provenance_for_array_valued_results():
     """`record_workflow_result` stores an output-provenance
     mapping on the run for every native result, and an array-valued
@@ -565,6 +582,7 @@ def test_workflow_result_records_output_provenance_for_array_valued_results():
         STEP_REGISTRY.pop("t.array_result", None)
 
 
+@pytest.mark.eit
 def test_workflow_result_records_provenance_for_values_per_breath_and_masks():
     """`IntervalData` and `PixelMask` outputs are stored as `DerivedFeature`s,
     and the run records how they were made."""
@@ -632,6 +650,7 @@ def test_workflow_result_records_provenance_for_values_per_breath_and_masks():
         STEP_REGISTRY.pop("t.grouped_results", None)
 
 
+@pytest.mark.eit
 def test_missing_values_per_breath_are_stored_without_a_value_and_export_as_json(
     tmp_path,
 ):
@@ -666,6 +685,7 @@ def test_missing_values_per_breath_are_stored_without_a_value_and_export_as_json
     json.loads(text, parse_constant=lambda name: pytest.fail(f"{name} in JSON"))
 
 
+@pytest.mark.eit
 def test_values_that_are_not_numbers_are_stored_without_a_value():
     session = M3Session()
     store = DataModelStore()
@@ -685,6 +705,7 @@ def test_values_that_are_not_numbers_are_stored_without_a_value():
     assert [f.value for f in features] == [None]
 
 
+@pytest.mark.emg
 def test_values_per_event_use_the_event_time_as_their_window():
     session = M3Session()
     store = DataModelStore()
@@ -705,6 +726,8 @@ def test_values_per_event_use_the_event_time_as_their_window():
     assert feature.value == 0.8
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 def test_each_processing_run_says_what_kind_of_run_it_was():
     """A run is a whole workflow, one step, or one session method call; the
     `kind` field keeps these apart, so filtering by kind finds only workflows."""
@@ -738,6 +761,7 @@ def test_each_processing_run_says_what_kind_of_run_it_was():
     assert (workflow_run.kind, workflow_run.name) == ("workflow", "demo")
 
 
+@pytest.mark.eit
 def test_record_parameter_file_links_data_file_onto_processing_run(tmp_path):
     """Phase 5.3/7: the array archive becomes a `DataFile` with role
     'parameter', listed in the run's `ProcessingRun.parameter_file_ids`."""
@@ -768,6 +792,8 @@ def test_record_parameter_file_links_data_file_onto_processing_run(tmp_path):
     )
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 def test_all_exported_array_files_are_linked_to_the_run(tmp_path):
     """A run that makes values per breath, masks and array parameters lists
     all three array files; exporting again does not list them twice."""
@@ -816,6 +842,8 @@ def test_validate_store_reports_a_run_that_names_a_missing_file():
     assert any("file_missing" in problem for problem in problems)
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_export_store_survives_array_valued_parameters(tmp_path):
     import json
 
