@@ -1,67 +1,77 @@
-"""Registered EMG step that removes breaths which failed chosen quality checks."""
+"""Registered EMG step that leaves out the breaths that failed chosen quality checks."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
 
 from m3resp.core.session import M3Session
+from m3resp.data import BreathEvent, IntervalData, QualityFlag
 from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
-from m3resp.workflows.steps._per_breath import extremum_sample_index
 
-from ._shared import _SESSION_ARTIFACT, _upstream_metadata
+from ._shared import (
+    _SESSION_ARTIFACT,
+    _as_breaths,
+    _as_interval_data,
+    _step_provenance,
+)
 
-# Per-breath EMG features this step shortens together with the breaths.
-# Each one is an array with one value per breath, or a pair of such arrays
-# (time-to-peak in seconds and in percent; area under baseline and its
-# reference values).
+#: Per-breath EMG values this step shortens together with the breaths.
 _FEATURE_KEYS = (
     "time_to_peak",
     "pseudo_slope",
     "amplitude",
     "time_product",
     "area_under_baseline",
+    "snr_pseudo",
 )
+
+#: Breaths and flags are matched on their start and end, rounded to this
+#: many decimals of a second.
+_TIME_DECIMALS = 9
+
+_BreathKey = tuple[float, float]
+
+
+def _key(start: float | None, end: float | None) -> _BreathKey | None:
+    """The start and end of a breath or flag, as a matching key."""
+
+    if start is None or end is None:
+        return None
+    return (round(float(start), _TIME_DECIMALS), round(float(end), _TIME_DECIMALS))
 
 
 @register_step(
     "emg.remove_invalid_breaths",
     reads={
+        "breaths": "emg_breath_events",
         "session": "session",
-        "peak_indices": "peak_indices",
-        "start_indices": "start_indices",
-        "end_indices": "end_indices",
         **{key: key for key in _FEATURE_KEYS},
     },
-    optional_reads=("start_indices", "end_indices", *_FEATURE_KEYS),
-    writes=("valid_breaths",),
+    optional_reads=_FEATURE_KEYS,
+    writes=("valid_emg_breath_events", "valid_breaths"),
     summary="Keep only the EMG breaths that passed chosen quality checks.",
-    description="Remove the EMG breaths that failed any of the chosen per-breath quality checks, and return the remaining breaths with their onsets, offsets and features. The original per-breath outputs are left unchanged. Comparable to ReSurfEMG's PeaksSet.sanitize, but the checks that decide are named explicitly.",
+    description="Leave out the EMG breaths that failed any of the chosen per-breath quality checks, and give the remaining breaths and their per-breath values. The inputs and the session events are left unchanged. Comparable to ReSurfEMG's PeaksSet.sanitize, but the checks that decide are named explicitly.",
     category="quality",
     modality="emg",
     session_reads=("session.quality",),
     input_artifacts=(
+        StepArtifact(
+            name="breaths",
+            artifact_type="breath_event_list",
+            default_context_key="emg_breath_events",
+            description="EMG breaths, from an 'emg.onoffpeak_*' step.",
+        ),
         _SESSION_ARTIFACT,
-        StepArtifact(
-            name="peak_indices",
-            artifact_type="index_array",
-            description="EMG breath peak indices.",
-        ),
-        StepArtifact(
-            name="start_indices",
-            artifact_type="index_array",
-            description="Breath onset indices, if computed.",
-        ),
-        StepArtifact(
-            name="end_indices",
-            artifact_type="index_array",
-            description="Breath offset indices, if computed.",
-        ),
         *(
             StepArtifact(
                 name=key,
-                artifact_type="array",
+                artifact_type="interval_data",
+                required=False,
+                default_context_key=key,
                 description=f"Per-breath '{key}' from 'emg.{key}', if computed.",
             )
             for key in _FEATURE_KEYS
@@ -72,176 +82,207 @@ _FEATURE_KEYS = (
             name="flag_names",
             value_type="list",
             default=("start_end_validity",),
-            description="Names of the per-breath EMG quality flags that decide. A breath is removed if any of them failed for it. For example 'start_end_validity', 'evaluate_bell_curve_error', 'snr_pseudo'.",
+            description="Names of the per-breath EMG quality flags that decide. A breath is left out if any of them failed for it. For example 'start_end_validity', 'evaluate_bell_curve_error', 'percentage_under_baseline'.",
         ),
     ),
     output_artifacts=(
         StepArtifact(
+            name="valid_emg_breath_events",
+            artifact_type="breath_event_list",
+            description="The breaths that passed, in their original order.",
+        ),
+        StepArtifact(
             name="valid_breaths",
             artifact_type="mapping",
-            description="Kept breaths: their original breath numbers, peak/onset/offset indices and features, plus a list of the removed breaths with the flags they failed.",
+            description="The positions of the kept breaths in the original list ('breath_numbers'), the per-breath values of the kept breaths ('features', IntervalData by name), 'flag_names', and the breaths left out with the flags they failed ('removed').",
         ),
     ),
     record=True,
 )
 def remove_invalid_breaths(
-    session: M3Session,
-    peak_indices: Any,
+    breaths: Any,
     *,
-    start_indices: Any = None,
-    end_indices: Any = None,
-    time_to_peak: Any = None,
-    pseudo_slope: Any = None,
-    amplitude: Any = None,
-    time_product: Any = None,
-    area_under_baseline: Any = None,
-    flag_names: Any = ("start_end_validity",),
+    session: M3Session,
+    flag_names: Sequence[str] = ("start_end_validity",),
+    **features: Any,
 ) -> dict[str, Any]:
-    """Remove EMG breaths that do not pass the selected quality checks.
+    """Leave out the EMG breaths that failed the chosen quality checks.
 
-    Checks are matched by turning-point sample position. For each check and
-    sample, the latest flag in session.quality is used. A breath is removed
-    if any selected check failed; breaths a check did not assess are kept.
-    Reading older ``peak_sample_index`` metadata emits a UserWarning.
-    Records the selection settings in the session's processing history.
+    A flag belongs to a breath when it has the same start and end time; when
+    several breaths share them, the flag's ``breath_id`` (the breath's
+    position) picks one. For each check and breath, the latest flag in
+    ``session.quality`` decides. A
+    breath is left out if any chosen check failed for it; a breath a check
+    did not assess is kept.
 
     Args:
-        session: Session holding per-breath EMG quality flags.
-        peak_indices: EMG envelope peak positions, one per breath.
-        start_indices: Optional onset positions, in the same breath order.
-        end_indices: Optional offset positions, in the same breath order.
-        time_to_peak: Optional pair of per-breath arrays, in seconds and percent.
-        pseudo_slope: Optional per-breath pseudo-slopes, in envelope units
-            per sample.
-        amplitude: Optional per-breath amplitudes, in envelope units.
-        time_product: Optional per-breath integrals, in envelope units times seconds.
-        area_under_baseline: Optional pair of per-breath arrays containing
-            areas in envelope units times seconds and reference signal
-            nadir values in envelope units.
-        flag_names: Names of the quality checks used to decide which breaths
-            to keep; must contain at least one name.
+        breaths (Any): EMG breaths, a list of ``BreathEvent``s.
+        session (M3Session): Session holding the per-breath EMG flags.
+        flag_names (Sequence[str]): Names of the checks that decide; at least
+            one.
+        **features (Any): Per-breath values (``IntervalData``) by name, from
+            ``time_to_peak``, ``pseudo_slope``, ``amplitude``,
+            ``time_product``, ``area_under_baseline`` and ``snr_pseudo``.
 
     Returns:
-        dict[str, Any]: A ``valid_breaths`` mapping containing original zero-based
-            ``breath_numbers``, kept peak/start/end indices, kept feature arrays
-            and flag names. Missing start/end arrays remain None. Each removed
-            breath is listed with its original number, ``extremum_sample_index``
-            and failed flag names. Supplied arrays and session events are
-            preserved.
+        dict[str, Any]: ``valid_emg_breath_events``, the kept breaths, and
+            ``valid_breaths``, the details (see the step outputs).
 
     Raises:
-        ValueError: If flag_names is empty, a selected EMG check is missing or
-            has a flag without a turning-point sample, or a supplied array has
-            a different number of rows from peak_indices.
+        TypeError: If an input has the wrong type.
+        ValueError: If ``flag_names`` is empty, a chosen check has no
+            per-breath EMG flag in the session, or a breath has no start or
+            end time.
     """
 
-    peaks = np.asarray(peak_indices, dtype=int)
+    step = "emg.remove_invalid_breaths"
+    breath_list = _as_breaths(breaths, name="breaths", step=step)
     names = [str(name) for name in flag_names]
     if not names:
-        msg = "'flag_names' must name at least one quality flag."
+        msg = f"{step}: 'flag_names' must name at least one quality flag."
+        raise ValueError(msg)
+    keys = [_key(breath.start_time, breath.end_time) for breath in breath_list]
+    if any(key is None for key in keys):
+        msg = f"{step}: every breath needs a start and an end time."
         raise ValueError(msg)
 
-    failed_flags = _failed_flags_per_breath(session, peaks, names)
-    keep = np.array([not failed for failed in failed_flags], dtype=bool)
-
-    features = {
-        "time_to_peak": time_to_peak,
-        "pseudo_slope": pseudo_slope,
-        "amplitude": amplitude,
-        "time_product": time_product,
-        "area_under_baseline": area_under_baseline,
+    failed = _failed_flags_per_breath(session, keys, names, step=step)
+    keep = np.array([not failed_names for failed_names in failed], dtype=bool)
+    kept_keys = {
+        key for key, kept in zip(keys, keep, strict=True) if kept and key is not None
+    }
+    kept_breaths = [
+        breath for breath, kept in zip(breath_list, keep, strict=True) if kept
+    ]
+    kept_ids = {
+        breath.id: bool(kept) for breath, kept in zip(breath_list, keep, strict=True)
     }
     kept_features = {
-        key: _keep_rows(key, value, keep)
-        for key, value in features.items()
-        if value is not None
+        name: _keep_intervals(
+            _as_interval_data(value, name=name, step=step), kept_ids, kept_keys
+        )
+        for name, value in features.items()
+        if name in _FEATURE_KEYS and value is not None
+    }
+    provenance = _step_provenance(
+        source_function="m3resp.workflows.steps.emg.selection.remove_invalid_breaths",
+        implementation="m3resp.workflows.steps.emg.selection",
+        operation=step,
+        parameters={"flag_names": names},
+    )
+    return {
+        "valid_emg_breath_events": kept_breaths,
+        "valid_breaths": {
+            "breath_numbers": np.flatnonzero(keep),
+            "features": kept_features,
+            "flag_names": names,
+            "removed": [
+                _removed(int(position), breath_list[position], failed[position])
+                for position in np.flatnonzero(~keep)
+            ],
+        },
+        "_provenance": provenance,
     }
 
-    valid_breaths: dict[str, Any] = {
-        # Position of each kept breath in the original breath list, so it
-        # can still be matched to outputs that were not shortened.
-        "breath_numbers": np.flatnonzero(keep),
-        "peak_indices": peaks[keep],
-        "start_indices": _keep_rows("start_indices", start_indices, keep),
-        "end_indices": _keep_rows("end_indices", end_indices, keep),
-        "features": kept_features,
-        "flag_names": names,
-        "removed": [
-            {
-                "breath_number": int(position),
-                "extremum_sample_index": int(peaks[position]),
-                "failed_flags": failed_flags[position],
-            }
-            for position in np.flatnonzero(~keep)
-        ],
-    }
+
+def _removed(position: int, breath: BreathEvent, failed: list[str]) -> dict[str, Any]:
+    """The description of one breath that was left out."""
 
     return {
-        "valid_breaths": valid_breaths,
-        "_provenance": _upstream_metadata(
-            source_function="m3resp.workflows.steps.emg.selection.remove_invalid_breaths",
-            operation="emg.remove_invalid_breaths",
-            parameters={"flag_names": names},
-            source_package="m3resp",
-            implementation="m3resp.workflows.steps.emg.selection",
-        ),
+        "breath_number": int(position),
+        "start_time": breath.start_time,
+        "end_time": breath.end_time,
+        "extremum_time": breath.extremum_time,
+        "failed_flags": failed,
     }
+
+
+def _flag_positions(flag: QualityFlag, candidates: list[int]) -> list[int]:
+    """The breaths a flag belongs to, among those with its start and end.
+
+    Breaths can share a start and end (overlapping breaths, which the
+    ``start_end_validity`` check flags). The flag's ``breath_id``, the
+    position of the breath in the list the check was given, then picks one;
+    without a usable ``breath_id`` the flag belongs to all of them.
+    """
+
+    if len(candidates) <= 1:
+        return candidates
+    try:
+        position = int(flag.breath_id)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return candidates
+    return [position] if position in candidates else candidates
 
 
 def _failed_flags_per_breath(
-    session: M3Session, peaks: np.ndarray, names: list[str]
+    session: M3Session,
+    keys: Sequence[_BreathKey | None],
+    names: Sequence[str],
+    *,
+    step: str,
 ) -> list[list[str]]:
-    """Return the selected failed check names for each breath in input order.
+    """The names of the chosen checks that failed, for each breath in order.
 
-    Match EMG flags by ``extremum_sample_index``, reading the older
-    ``peak_sample_index`` with a UserWarning when needed. The latest flag for
-    each check and sample is used. Breaths missing a check's flag are kept.
-    Raises ValueError if a selected check is missing or has a flag without
-    a turning-point sample.
+    Raises:
+        ValueError: If a chosen check has no per-breath EMG flag.
     """
 
-    position_of_peak = {int(peak): position for position, peak in enumerate(peaks)}
-    failed: list[list[str]] = [[] for _ in peaks]
+    positions_of: dict[_BreathKey, list[int]] = {}
+    for position, key in enumerate(keys):
+        if key is not None:
+            positions_of.setdefault(key, []).append(position)
+    failed: list[list[str]] = [[] for _ in keys]
     for name in names:
         latest: dict[int, bool] = {}
+        found = False
         for flag in session.quality:
-            if flag.name != name or flag.modality != "emg":
+            if flag.name != name or flag.modality != "emg" or flag.breath_id is None:
                 continue
-            peak = extremum_sample_index(flag.metadata)
-            if peak is None:
-                msg = (
-                    f"Quality flag '{name}' is not a per-breath flag, so it "
-                    "cannot be used to remove breaths."
-                )
-                raise ValueError(msg)
-            latest[int(peak)] = flag.passed
-        if not latest:
+            key = _key(flag.start_time, flag.end_time)
+            if key is None:
+                continue
+            found = True
+            for position in _flag_positions(flag, positions_of.get(key, [])):
+                latest[position] = flag.passed
+        if not found:
             msg = (
-                f"No EMG quality flag named '{name}' was found. Run the step "
-                "that produces it before 'emg.remove_invalid_breaths'."
+                f"{step}: no per-breath EMG quality flag named '{name}' was "
+                "found. Run the step that gives it first."
             )
             raise ValueError(msg)
-        for peak, passed in latest.items():
-            position = position_of_peak.get(peak)
-            if position is not None and not passed:
+        for position, passed in sorted(latest.items()):
+            if not passed:
                 failed[position].append(name)
     return failed
 
 
-def _keep_rows(name: str, value: Any, keep: np.ndarray) -> Any:
-    """Keep the rows of a per-breath array (or pair of arrays) where `keep`
-    is True. Raises if the array does not have one row per breath.
+def _keep_intervals(
+    data: IntervalData, kept_ids: dict[str, bool], kept: set[_BreathKey]
+) -> IntervalData:
+    """A copy of ``data`` with only the intervals (and their values) kept.
+
+    An interval that is one of the breaths (same ``id``) is kept with it;
+    another interval is kept when its start and end are those of a kept
+    breath.
     """
 
-    if value is None:
-        return None
-    if isinstance(value, tuple):
-        return tuple(_keep_rows(name, part, keep) for part in value)
-    array = np.asarray(value)
-    if len(array) != len(keep):
-        msg = (
-            f"'{name}' has {len(array)} values but there are {len(keep)} "
-            "breaths; they must match one to one."
-        )
-        raise ValueError(msg)
-    return array[keep]
+    mask = [
+        kept_ids[item.id]
+        if item.id in kept_ids
+        else _key(item.start_time, item.end_time) in kept
+        for item in data.intervals
+    ]
+    values = data.values
+    if values is not None:
+        values = np.asarray(values)[np.asarray(mask, dtype=bool)]
+    return replace(
+        data,
+        intervals=[
+            item
+            for item, kept_item in zip(data.intervals, mask, strict=True)
+            if kept_item
+        ],
+        values=values,
+        metadata=dict(data.metadata),
+    )

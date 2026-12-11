@@ -5,9 +5,9 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from emg_array_api import EMGArrayAPI
 from scipy.signal import find_peaks
 
-from m3resp.emg.processing.baseline import moving_baseline
 from m3resp.processing.intervals import (
     onoff_from_baseline_crossings,
     onoff_from_slope,
@@ -23,6 +23,9 @@ from m3resp.processing.windows import rolling_rms
 BREATHING_FS = 1000
 EMG_FS = 2048
 VENT_FS = 100
+
+#: The array form of `moving_baseline`, which takes a Signal.
+moving_baseline = EMGArrayAPI().moving_baseline
 
 
 @pytest.fixture(scope="module")
@@ -63,6 +66,7 @@ def emg_envelope() -> tuple[np.ndarray, np.ndarray]:
     return envelope, baseline
 
 
+@pytest.mark.emg
 class TestOnOffDetection:
     """On- and offsets of the breathing-signal peaks."""
 
@@ -99,6 +103,7 @@ class TestOnOffDetection:
 class TestPeakDetection:
     """Breath peak detection in ventilator, pressure and EMG signals."""
 
+    @pytest.mark.ventilator
     def test_ventilator_breaths(self, breathing_signal):
         """Both slow breaths of the breathing signal are detected."""
         peaks = detect_ventilator_breath_peaks(
@@ -107,6 +112,7 @@ class TestPeakDetection:
 
         assert len(peaks) == 2
 
+    @pytest.mark.ventilator
     def test_occluded_breaths(self):
         """Every negative pressure dip of a 12 /min occlusion signal is found."""
         t = (np.arange(10 * VENT_FS) + 1) / VENT_FS
@@ -117,6 +123,7 @@ class TestPeakDetection:
 
         np.testing.assert_array_equal(peaks, expected)
 
+    @pytest.mark.emg
     def test_emg_breaths(self, emg_envelope):
         """EMG breath peaks match the prominent envelope peaks."""
         envelope, baseline = emg_envelope
@@ -127,6 +134,7 @@ class TestPeakDetection:
         np.testing.assert_array_equal(peaks, expected)
 
 
+@pytest.mark.emg
 class TestClosestEventIndices:
     """`closest_event_indices`."""
 

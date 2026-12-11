@@ -1,255 +1,169 @@
-"""Registered EMG baseline-estimation workflow steps."""
+"""Registered EMG baseline workflow steps.
+
+Both steps take the envelope and give a ``baseline`` Signal with one value
+per envelope sample. Breath detection measures peak prominence above it,
+baseline-crossing onset/offset detection looks for where the envelope
+crosses it, and several per-breath values are measured above or below it.
+"""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from dataclasses import replace
+from typing import Any
 
 import numpy as np
 
-from m3resp.data import Signal
+import m3resp.emg.processing as emg_processing
+from m3resp.core.session import M3Session
+from m3resp.emg.processing.shared import _require_integer_valued_sample_frequency
 from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
 
 from ._shared import (
-    _RESURFEMG,
     _SESSION_ARTIFACT,
-    _processed_channel_label_and_unit,
-    _require_percentile,
-    _require_positive_seconds,
-    _upstream_metadata,
-    require_envelope,
+    EMG_SIGNAL,
+    _as_signal,
+    _require_positive,
+    _step_provenance,
+    _store_signal,
+    _with_provenance,
 )
 
-if TYPE_CHECKING:
-    from m3resp.core.session import M3Session
+_ENVELOPE_INPUT = StepArtifact(
+    name="envelope",
+    artifact_type=EMG_SIGNAL,
+    default_context_key="emg_envelope",
+    description="EMG envelope from 'emg.envelope'.",
+)
+
+_WINDOW_PARAMETERS = (
+    StepParameter(
+        name="window_seconds",
+        value_type="number",
+        default=7.5,
+        unit="s",
+        minimum=0,
+        description="Length of the moving window.",
+    ),
+    StepParameter(
+        name="step_seconds",
+        value_type="number",
+        default=0.2,
+        unit="s",
+        minimum=0,
+        description="Time between updates of the moving baseline.",
+    ),
+    StepParameter(
+        name="percentile",
+        value_type="number",
+        default=33.0,
+        minimum=0,
+        maximum=100,
+        description="Percentile of the envelope in each window.",
+    ),
+)
+
+
+def _samples(seconds: float, fs: int) -> int:
+    """A duration in seconds as a number of samples, at least one."""
+
+    return max(1, int(seconds * fs))
 
 
 @register_step(
     "emg.moving_baseline",
-    reads={"session": "session", "processed_emg": "processed_emg"},
-    writes=("baseline", "baseline_signal"),
-    summary="Compute a moving-percentile EMG baseline.",
-    description="Compute a moving-percentile baseline of the EMG envelope via ReSurfEMG.moving_baseline.",
-    category="baseline",
+    reads={"envelope": "emg_envelope", "session": "session"},
+    writes=("baseline",),
+    summary="Compute a moving-percentile baseline of the EMG envelope.",
+    description="Compute a baseline of the EMG envelope as a percentile of the envelope in a moving window (m3resp.emg.processing.moving_baseline; Graßhoff et al. 2021).",
+    category="preprocessing",
     modality="emg",
-    optional_packages=_RESURFEMG,
     session_writes=("session.signals",),
     alternatives=("emg.slopesum_baseline",),
-    input_artifacts=(
-        _SESSION_ARTIFACT,
-        StepArtifact(
-            name="processed_emg",
-            artifact_type="emg_processed_bundle",
-            description="Processed EMG bundle supplying the envelope and 'fs'.",
-        ),
-    ),
-    parameters=(
-        StepParameter(
-            name="window_seconds",
-            value_type="number",
-            default=7.5,
-            unit="s",
-            minimum=0,
-            description="Moving-percentile window length.",
-        ),
-        StepParameter(
-            name="step_seconds",
-            value_type="number",
-            default=0.2,
-            unit="s",
-            minimum=0,
-            description="Step between successive baseline windows.",
-        ),
-        StepParameter(
-            name="percentile",
-            value_type="number",
-            default=33.0,
-            minimum=0,
-            maximum=100,
-            description="Percentile of the envelope computed within each window.",
-        ),
-    ),
+    input_artifacts=(_ENVELOPE_INPUT, _SESSION_ARTIFACT),
+    parameters=_WINDOW_PARAMETERS,
     output_artifacts=(
         StepArtifact(
             name="baseline",
-            artifact_type="signal_array",
-            unit=None,
-            description="Moving-percentile baseline array, one value per envelope sample.",
-        ),
-        StepArtifact(
-            name="baseline_signal",
-            artifact_type="signal",
-            description="Native Signal wrapping the baseline.",
+            artifact_type=EMG_SIGNAL,
+            description="The baseline as a Signal, one value per envelope sample, in the units of the envelope.",
         ),
     ),
     record=True,
 )
 def moving_baseline(
-    session: M3Session,
-    processed_emg: Any,
+    envelope: Any,
     *,
+    session: M3Session,
     window_seconds: float = 7.5,
     step_seconds: float = 0.2,
     percentile: float = 33.0,
 ) -> dict[str, Any]:
-    baseline, baseline_signal, parameters = compute_moving_baseline(
-        session,
-        processed_emg,
-        window_seconds=window_seconds,
-        step_seconds=step_seconds,
-        percentile=percentile,
-    )
-    session.signals.add(baseline_signal)
-    return {
-        "baseline": baseline,
-        "baseline_signal": baseline_signal,
-        "_provenance": _upstream_metadata(
-            source_function="resurfemg.postprocessing.baseline.moving_baseline",
-            operation="emg.moving_baseline",
-            parameters=parameters,
-        ),
-    }
-
-
-def compute_moving_baseline(
-    session: M3Session,
-    processed_emg: Any,
-    *,
-    window_seconds: float = 7.5,
-    step_seconds: float = 0.2,
-    percentile: float = 33.0,
-    variant: str | None = None,
-) -> tuple[np.ndarray, Signal, dict[str, Any]]:
-    """The moving baseline of the envelope in `processed_emg`, as an array and a `Signal`.
-
-    Used by the ``emg.moving_baseline`` step and by
-    `M3Session.emg_moving_baseline`. The `Signal` is returned and is added to
-    the session by the caller.
+    """Compute a moving-percentile baseline of the EMG envelope.
 
     Args:
-        session (M3Session): Session that runs the ReSurfEMG calculation.
-        processed_emg (Mapping): Processed EMG bundle with the envelope and
-            the sampling rate ``"fs"`` in Hz.
-        window_seconds (float): Window length in seconds.
-        step_seconds (float): Time between baseline updates, in seconds.
-        percentile (float): Percentile of the envelope in each window,
-            0 to 100.
-        variant (str | None): Name of the preprocessing variant the envelope
-            came from. It is added to the signal name
-            (``<channel>_moving_baseline:<variant>``) and metadata; None adds
-            nothing.
+        envelope (Any): The EMG envelope, a ``Signal``.
+        session (M3Session): Session that receives the baseline.
+        window_seconds (float): Length of the moving window, in seconds.
+        step_seconds (float): Time between updates, in seconds.
+        percentile (float): Percentile of the envelope in each window, 0-100.
 
     Returns:
-        tuple: the baseline (one value per envelope sample, in envelope
-            units), its `Signal`, and the settings used (requested seconds
-            and the window and step in samples).
+        dict[str, Any]: ``baseline``, a ``Signal`` named
+            ``"<envelope>_moving_baseline"``.
 
     Raises:
-        ValueError: If a setting is out of range or the bundle has no envelope.
+        TypeError: If ``envelope`` is not a ``Signal``.
+        ValueError: If a time is not above 0 or the percentile is not 0-100.
     """
 
-    _require_positive_seconds("window_seconds", window_seconds)
-    _require_positive_seconds("step_seconds", step_seconds)
-    _require_percentile("percentile", percentile)
-
-    envelope = require_envelope(processed_emg, "emg.moving_baseline")
-    fs = float(processed_emg["fs"])
-    window_samples = max(1, int(window_seconds * fs))
-    step_samples = max(1, int(step_seconds * fs))
-    baseline = session.emg_adapter.moving_baseline(
-        envelope,
-        window_samples=window_samples,
-        step_samples=step_samples,
-        percentile=percentile,
+    step = "emg.moving_baseline"
+    trace = _as_signal(envelope, name="envelope", step=step)
+    _require_positive("window_seconds", window_seconds, step=step)
+    _require_positive("step_seconds", step_seconds, step=step)
+    fs = _require_integer_valued_sample_frequency(trace.sample_frequency)
+    window_samples = _samples(window_seconds, fs)
+    step_samples = _samples(step_seconds, fs)
+    provenance = _step_provenance(
+        source_function="m3resp.emg.processing.moving_baseline",
+        implementation="m3resp.emg.processing.baseline",
+        operation=step,
+        parameters={
+            "envelope": trace.name,
+            "window_seconds": window_seconds,
+            "step_seconds": step_seconds,
+            "percentile": percentile,
+            "window_samples": window_samples,
+            "step_samples": step_samples,
+        },
     )
-    parameters = {
-        "window_seconds": window_seconds,
-        "step_seconds": step_seconds,
-        "percentile": percentile,
-        "effective_window_samples": window_samples,
-        "effective_step_samples": step_samples,
-    }
-
-    label, unit = _processed_channel_label_and_unit(processed_emg)
-    name = f"{label}_moving_baseline"
-    metadata: dict[str, Any] = {
-        "requested_window_seconds": window_seconds,
-        "requested_step_seconds": step_seconds,
-        "effective_window_samples": window_samples,
-        "effective_step_samples": step_samples,
-        "percentile": percentile,
-    }
-    if variant is not None:
-        name = f"{name}:{variant}"
-        metadata["variant"] = variant
-    baseline_signal = Signal(
-        values=baseline,
-        time=np.arange(len(envelope), dtype=float) / fs,
-        sample_frequency=fs,
-        unit=unit,
-        name=name,
-        modality="emg",
-        category="electrical_potential",
-        channel=label,
-        source="resurfemg",
-        processing_state="derived",
-        derived_from="processed",
-        method="resurfemg.moving_baseline",
-        metadata=metadata,
+    baseline = _store_signal(
+        session,
+        _with_provenance(
+            emg_processing.moving_baseline(
+                trace,
+                window_samples=window_samples,
+                step_samples=step_samples,
+                percentile=percentile,
+            ),
+            provenance,
+        ),
     )
-    return baseline, baseline_signal, parameters
+    return {"baseline": baseline, "_provenance": provenance}
 
 
 @register_step(
     "emg.slopesum_baseline",
-    reads={"session": "session", "processed_emg": "processed_emg"},
-    writes=(
-        "baseline",
-        "slopesum_baseline_detail",
-        "baseline_signal",
-        "slopesum_baseline_native_detail",
-        "baseline_running_mean_signal",
-        "baseline_running_std_signal",
-    ),
-    summary="Compute a slope-sum EMG baseline.",
-    description="Compute a slope-sum baseline of the EMG envelope via ReSurfEMG.slopesum_baseline.",
-    category="baseline",
+    reads={"envelope": "emg_envelope", "session": "session"},
+    writes=("baseline", "baseline_captures"),
+    summary="Compute a slope-sum baseline of the EMG envelope.",
+    description="Compute a baseline of the EMG envelope from a percentile of the envelope plus its slope (m3resp.emg.processing.slopesum_baseline). It follows a drifting quiet level better than the moving baseline.",
+    category="preprocessing",
     modality="emg",
-    optional_packages=_RESURFEMG,
     session_writes=("session.signals",),
     alternatives=("emg.moving_baseline",),
-    input_artifacts=(
-        _SESSION_ARTIFACT,
-        StepArtifact(
-            name="processed_emg",
-            artifact_type="emg_processed_bundle",
-            description="Processed EMG bundle supplying the envelope and 'fs'.",
-        ),
-    ),
+    input_artifacts=(_ENVELOPE_INPUT, _SESSION_ARTIFACT),
     parameters=(
-        StepParameter(
-            name="window_seconds",
-            value_type="number",
-            default=7.5,
-            unit="s",
-            minimum=0,
-            description="Moving-percentile window length.",
-        ),
-        StepParameter(
-            name="step_seconds",
-            value_type="number",
-            default=0.2,
-            unit="s",
-            minimum=0,
-            description="Step between successive baseline windows.",
-        ),
-        StepParameter(
-            name="percentile",
-            value_type="number",
-            default=33.0,
-            minimum=0,
-            maximum=100,
-            description="Percentile used for the primary baseline.",
-        ),
+        *_WINDOW_PARAMETERS,
         StepParameter(
             name="augmented_percentile",
             value_type="number",
@@ -278,43 +192,21 @@ def compute_moving_baseline(
     output_artifacts=(
         StepArtifact(
             name="baseline",
-            artifact_type="signal_array",
-            description="Slope-sum baseline array, one value per envelope sample.",
+            artifact_type=EMG_SIGNAL,
+            description="The baseline as a Signal, one value per envelope sample, in the units of the envelope.",
         ),
         StepArtifact(
-            name="slopesum_baseline_detail",
+            name="baseline_captures",
             artifact_type="diagnostic_summary",
-            description="Running mean and standard deviation of the moving baseline, plus the moving baseline as a pandas Series.",
-            public=False,
-            compatibility_only=True,
-        ),
-        StepArtifact(
-            name="baseline_signal",
-            artifact_type="signal",
-            description="Native Signal wrapping the baseline.",
-        ),
-        StepArtifact(
-            name="slopesum_baseline_native_detail",
-            artifact_type="mapping",
-            description="Native running mean/std, without the raw upstream series.",
-        ),
-        StepArtifact(
-            name="baseline_running_mean_signal",
-            artifact_type="signal",
-            description="Native Signal wrapping the running mean of the moving baseline.",
-        ),
-        StepArtifact(
-            name="baseline_running_std_signal",
-            artifact_type="signal",
-            description="Native Signal wrapping the running standard deviation of the moving baseline.",
+            description="In-between results: the moving baseline, and its running mean and running standard deviation, as Signals (moving_baseline, running_mean, running_std), and the settings in samples.",
         ),
     ),
     record=True,
 )
 def slopesum_baseline(
-    session: M3Session,
-    processed_emg: Any,
+    envelope: Any,
     *,
+    session: M3Session,
     window_seconds: float = 7.5,
     step_seconds: float = 0.2,
     percentile: float = 33.0,
@@ -322,158 +214,86 @@ def slopesum_baseline(
     moving_average_seconds: float = 0.5,
     percentile_window_seconds: float = 1.0,
 ) -> dict[str, Any]:
-    baseline, signals, detail, effective_samples = compute_slopesum_baseline(
-        session,
-        processed_emg,
-        window_seconds=window_seconds,
-        step_seconds=step_seconds,
-        percentile=percentile,
-        augmented_percentile=augmented_percentile,
-        moving_average_seconds=moving_average_seconds,
-        percentile_window_seconds=percentile_window_seconds,
-    )
-    baseline_signal, running_mean_signal, running_std_signal = signals
-    for signal in signals:
-        session.signals.add(signal)
+    """Compute a slope-sum baseline of the EMG envelope.
 
-    return {
-        "baseline": baseline,
-        "slopesum_baseline_detail": detail,
-        "baseline_signal": baseline_signal,
-        "slopesum_baseline_native_detail": {
-            "running_mean": detail["running_mean"],
-            "running_std": detail["running_std"],
-        },
-        "baseline_running_mean_signal": running_mean_signal,
-        "baseline_running_std_signal": running_std_signal,
-        "_provenance": _upstream_metadata(
-            source_function="resurfemg.postprocessing.baseline.slopesum_baseline",
-            operation="emg.slopesum_baseline",
-            parameters=effective_samples,
-        ),
-    }
-
-
-def compute_slopesum_baseline(
-    session: M3Session,
-    processed_emg: Any,
-    *,
-    window_seconds: float = 7.5,
-    step_seconds: float = 0.2,
-    percentile: float = 33.0,
-    augmented_percentile: float = 25.0,
-    moving_average_seconds: float = 0.5,
-    percentile_window_seconds: float = 1.0,
-    variant: str | None = None,
-) -> tuple[np.ndarray, tuple[Signal, Signal, Signal], dict[str, Any], dict[str, Any]]:
-    """The slope-sum baseline of the envelope in `processed_emg`, with its `Signal`s.
-
-    In each window, the slope-sum baseline is 1.2 times a percentile of the
-    envelope plus its absolute, smoothed slope. ReSurfEMG also returns the
-    running mean and running standard deviation of the moving baseline.
-
-    Used by the ``emg.slopesum_baseline`` step and by
-    `M3Session.emg_slopesum_baseline`. The three `Signal`s (slope-sum
-    baseline, and running mean and running standard deviation of the moving
-    baseline) are returned and are added to the session by the caller.
+    The running mean and running standard deviation of the moving baseline
+    are also added to ``session.signals``.
 
     Args:
-        session (M3Session): Session that runs the ReSurfEMG calculation.
-        processed_emg (Mapping): Processed EMG bundle with the envelope and
-            the sampling rate ``"fs"`` in Hz.
-        window_seconds (float): Window length in seconds.
-        step_seconds (float): Time between updates of the moving baseline,
-            in seconds.
-        percentile (float): Percentile of the envelope in each window for
-            the moving baseline, 0 to 100.
+        envelope (Any): The EMG envelope, a ``Signal``.
+        session (M3Session): Session that receives the baseline.
+        window_seconds (float): Length of the moving window, in seconds.
+        step_seconds (float): Time between updates of the moving baseline.
+        percentile (float): Percentile of the envelope in each window, 0-100.
         augmented_percentile (float): Percentile of the envelope plus its
-            slope in each window, 0 to 100.
-        moving_average_seconds (float): Smoothing window of the envelope
-            slope, in seconds.
+            slope in each window, 0-100.
+        moving_average_seconds (float): Smoothing window of the slope, in
+            seconds.
         percentile_window_seconds (float): Time between updates of the
             slope-sum baseline, in seconds.
-        variant (str | None): Name of the preprocessing variant the envelope
-            came from. It is added to each signal name
-            (``<channel>_slopesum_baseline:<variant>``) and metadata; None
-            adds nothing.
 
     Returns:
-        tuple: the slope-sum baseline (one value per envelope sample, in
-            envelope units); its three `Signal`s; the running mean, running
-            standard deviation and moving baseline from ReSurfEMG
-            (``"running_mean"``, ``"running_std"``, ``"series"``); and the
-            settings used (requested seconds and the windows in samples).
+        dict[str, Any]: ``baseline``, a ``Signal`` named
+            ``"<envelope>_slopesum_baseline"``, and ``baseline_captures``.
 
     Raises:
-        ValueError: If a setting is out of range or the bundle has no envelope.
+        TypeError: If ``envelope`` is not a ``Signal``.
+        ValueError: If a time is not above 0 or a percentile is not 0-100.
     """
 
-    _require_positive_seconds("window_seconds", window_seconds)
-    _require_positive_seconds("step_seconds", step_seconds)
-    _require_positive_seconds("moving_average_seconds", moving_average_seconds)
-    _require_positive_seconds("percentile_window_seconds", percentile_window_seconds)
-    _require_percentile("percentile", percentile)
-    _require_percentile("augmented_percentile", augmented_percentile)
-
-    envelope = require_envelope(processed_emg, "emg.slopesum_baseline")
-    fs = float(processed_emg["fs"])
-    window_samples = max(1, int(window_seconds * fs))
-    step_samples = max(1, int(step_seconds * fs))
-    moving_average_samples = max(1, int(moving_average_seconds * fs))
-    percentile_window_samples = max(1, int(percentile_window_seconds * fs))
-    baseline, running_mean, running_std, series = session.emg_adapter.slopesum_baseline(
-        envelope,
+    step = "emg.slopesum_baseline"
+    trace = _as_signal(envelope, name="envelope", step=step)
+    for name, value in (
+        ("window_seconds", window_seconds),
+        ("step_seconds", step_seconds),
+        ("moving_average_seconds", moving_average_seconds),
+        ("percentile_window_seconds", percentile_window_seconds),
+    ):
+        _require_positive(name, value, step=step)
+    fs = _require_integer_valued_sample_frequency(trace.sample_frequency)
+    window_samples = _samples(window_seconds, fs)
+    step_samples = _samples(step_seconds, fs)
+    captures: dict[str, Any] = {}
+    baseline = emg_processing.slopesum_baseline(
+        trace,
         window_samples=window_samples,
         step_samples=step_samples,
-        sample_frequency=fs,
         percentile=percentile,
         augmented_percentile=augmented_percentile,
-        moving_average_samples=moving_average_samples,
-        percentile_window_samples=percentile_window_samples,
+        moving_average_samples=_samples(moving_average_seconds, fs),
+        percentile_window_samples=_samples(percentile_window_seconds, fs),
+        captures=captures,
     )
-
-    label, unit = _processed_channel_label_and_unit(processed_emg)
-    time = np.arange(len(envelope), dtype=float) / fs
-    effective_samples = {
-        "requested_window_seconds": window_seconds,
-        "requested_step_seconds": step_seconds,
-        "requested_moving_average_seconds": moving_average_seconds,
-        "requested_percentile_window_seconds": percentile_window_seconds,
-        "effective_window_samples": window_samples,
-        "effective_step_samples": step_samples,
-        "effective_moving_average_samples": moving_average_samples,
-        "effective_percentile_window_samples": percentile_window_samples,
-        "percentile": percentile,
-        "augmented_percentile": augmented_percentile,
-    }
-    suffix = "" if variant is None else f":{variant}"
-    variant_metadata = {} if variant is None else {"variant": variant}
-
-    def baseline_part(values: Any, name: str, metadata: dict[str, Any]) -> Signal:
-        return Signal(
-            values=values,
-            time=time,
-            sample_frequency=fs,
-            unit=unit,
-            name=f"{label}_{name}{suffix}",
-            modality="emg",
-            category="electrical_potential",
-            channel=label,
-            source="resurfemg",
-            processing_state="derived",
-            derived_from="processed",
-            method="resurfemg.slopesum_baseline",
-            metadata={**metadata, **variant_metadata},
+    provenance = _step_provenance(
+        source_function="m3resp.emg.processing.slopesum_baseline",
+        implementation="m3resp.emg.processing.baseline",
+        operation=step,
+        parameters={
+            "envelope": trace.name,
+            "window_seconds": window_seconds,
+            "step_seconds": step_seconds,
+            "percentile": percentile,
+            "augmented_percentile": augmented_percentile,
+            "moving_average_seconds": moving_average_seconds,
+            "percentile_window_seconds": percentile_window_seconds,
+            "window_samples": window_samples,
+            "step_samples": step_samples,
+            "moving_average_samples": captures.get("moving_average_samples"),
+            "percentile_window_samples": captures.get("percentile_window_samples"),
+        },
+    )
+    baseline = _store_signal(session, _with_provenance(baseline, provenance))
+    for key in ("running_mean", "running_std"):
+        captures[key] = _store_signal(
+            session,
+            replace(
+                baseline,
+                values=np.asarray(captures[key], dtype=float),
+                name=f"{baseline.name}_{key}",
+            ),
         )
-
-    signals = (
-        baseline_part(baseline, "slopesum_baseline", dict(effective_samples)),
-        baseline_part(running_mean, "slopesum_baseline_running_mean", {}),
-        baseline_part(running_std, "slopesum_baseline_running_std", {}),
-    )
-    detail = {
-        "running_mean": running_mean,
-        "running_std": running_std,
-        "series": series,
+    return {
+        "baseline": baseline,
+        "baseline_captures": captures,
+        "_provenance": provenance,
     }
-    return baseline, signals, detail, effective_samples

@@ -8,6 +8,9 @@ import pytest
 
 from m3resp.core.exceptions import MissingModalityDataError
 from m3resp.core.session import M3Session
+from m3resp.emg import processing as emg_processing
+
+pytestmark = pytest.mark.emg
 
 np = pytest.importorskip("numpy")
 
@@ -24,21 +27,21 @@ def preprocessed_session() -> M3Session:
 
 
 def test_baseline_matches_the_adapter_with_the_same_settings(preprocessed_session):
-    processed = preprocessed_session.processed["emg"]
-    fs = processed["fs"]
+    envelope = preprocessed_session.processed["emg"]["envelope"]
+    fs = envelope.sample_frequency
 
     baseline = preprocessed_session.emg_moving_baseline(
         window_seconds=5.0, step_seconds=0.5, percentile=40.0
     )
 
-    expected = preprocessed_session.emg_adapter.moving_baseline(
-        np.asarray(processed["envelope"], dtype=float),
+    expected = emg_processing.moving_baseline(
+        envelope,
         window_samples=int(5.0 * fs),
         step_samples=int(0.5 * fs),
         percentile=40.0,
     )
-    np.testing.assert_array_equal(baseline, expected)
-    assert len(baseline) == len(processed["envelope"])
+    np.testing.assert_array_equal(baseline.values, expected.values)
+    assert len(baseline.values) == len(envelope.values)
 
 
 def _baseline_signals(session: M3Session) -> list:
@@ -66,8 +69,8 @@ def test_a_second_call_replaces_the_baseline_signal(preprocessed_session):
     second = preprocessed_session.emg_moving_baseline(window_seconds=10.0)
 
     [signal] = _baseline_signals(preprocessed_session)
-    np.testing.assert_array_equal(signal.values, second)
-    assert signal.metadata["requested_window_seconds"] == 10.0
+    np.testing.assert_array_equal(signal.values, second.values)
+    assert signal.metadata["window_seconds"] == 10.0
 
 
 def test_baseline_reads_a_named_preprocessing_variant(preprocessed_session):
@@ -78,17 +81,16 @@ def test_baseline_reads_a_named_preprocessing_variant(preprocessed_session):
     default = preprocessed_session.emg_moving_baseline()
     wide = preprocessed_session.emg_moving_baseline(variant="wide")
 
-    expected = preprocessed_session.emg_adapter.moving_baseline(
-        np.asarray(
-            preprocessed_session.processed_variants["emg"]["wide"]["envelope"],
-            dtype=float,
-        ),
-        window_samples=int(7.5 * preprocessed_session.processed["emg"]["fs"]),
-        step_samples=int(0.2 * preprocessed_session.processed["emg"]["fs"]),
+    wide_envelope = preprocessed_session.processed_variants["emg"]["wide"]["envelope"]
+    fs = wide_envelope.sample_frequency
+    expected = emg_processing.moving_baseline(
+        wide_envelope,
+        window_samples=int(7.5 * fs),
+        step_samples=int(0.2 * fs),
         percentile=33.0,
     )
-    np.testing.assert_array_equal(wide, expected)
-    assert not np.array_equal(default, wide)
+    np.testing.assert_array_equal(wide.values, expected.values)
+    assert not np.array_equal(default.values, wide.values)
     assert preprocessed_session.provenance[-1].parameters["variant"] == "wide"
     by_name = {s.name: s for s in _baseline_signals(preprocessed_session)}
     wide_signal = next(s for name, s in by_name.items() if name.endswith(":wide"))
@@ -111,7 +113,7 @@ def test_baseline_needs_an_envelope():
     session.load_emg(str(EMG_PATH), verbose=False)
     session.preprocess_emg(channel=1, compute_envelope=False)
 
-    with pytest.raises(ValueError, match="emg.envelope"):
+    with pytest.raises(MissingModalityDataError, match="envelope"):
         session.emg_moving_baseline()
 
 
@@ -160,25 +162,24 @@ def _slopesum_signals(session: M3Session) -> list:
 def test_slopesum_baseline_matches_the_adapter_with_the_same_settings(
     preprocessed_session,
 ):
-    processed = preprocessed_session.processed["emg"]
-    fs = processed["fs"]
+    envelope = preprocessed_session.processed["emg"]["envelope"]
+    fs = int(envelope.sample_frequency)
 
     baseline = preprocessed_session.emg_slopesum_baseline(
         window_seconds=5.0, step_seconds=0.5, percentile=40.0
     )
 
-    expected, _, _, _ = preprocessed_session.emg_adapter.slopesum_baseline(
-        np.asarray(processed["envelope"], dtype=float),
+    expected = emg_processing.slopesum_baseline(
+        envelope,
         window_samples=int(5.0 * fs),
         step_samples=int(0.5 * fs),
-        sample_frequency=fs,
         percentile=40.0,
         augmented_percentile=25.0,
         moving_average_samples=int(0.5 * fs),
         percentile_window_samples=int(1.0 * fs),
     )
-    np.testing.assert_array_equal(baseline, expected)
-    assert len(baseline) == len(processed["envelope"])
+    np.testing.assert_array_equal(baseline.values, expected.values)
+    assert len(baseline.values) == len(envelope.values)
 
 
 def test_slopesum_baseline_is_recorded_and_adds_three_signals(preprocessed_session):
@@ -187,7 +188,7 @@ def test_slopesum_baseline_is_recorded_and_adds_three_signals(preprocessed_sessi
     entry = preprocessed_session.provenance[-1]
     assert entry.action == "emg_slopesum_baseline"
     assert entry.parameters["variant"] is None
-    assert entry.parameters["requested_window_seconds"] == 5.0
+    assert entry.parameters["window_seconds"] == 5.0
     names = sorted(
         s.name[s.name.index("slopesum") :]
         for s in _slopesum_signals(preprocessed_session)
@@ -206,8 +207,8 @@ def test_a_second_slopesum_call_replaces_the_three_signals(preprocessed_session)
     signals = _slopesum_signals(preprocessed_session)
     assert len(signals) == 3
     [baseline_signal] = [s for s in signals if s.name.endswith("_slopesum_baseline")]
-    np.testing.assert_array_equal(baseline_signal.values, second)
-    assert baseline_signal.metadata["requested_window_seconds"] == 10.0
+    np.testing.assert_array_equal(baseline_signal.values, second.values)
+    assert baseline_signal.metadata["window_seconds"] == 10.0
 
 
 def test_slopesum_baseline_reads_a_named_preprocessing_variant(preprocessed_session):
@@ -218,7 +219,7 @@ def test_slopesum_baseline_reads_a_named_preprocessing_variant(preprocessed_sess
     default = preprocessed_session.emg_slopesum_baseline()
     wide = preprocessed_session.emg_slopesum_baseline(variant="wide")
 
-    assert not np.array_equal(default, wide)
+    assert not np.array_equal(default.values, wide.values)
     assert preprocessed_session.provenance[-1].parameters["variant"] == "wide"
     wide_signals = [
         s for s in _slopesum_signals(preprocessed_session) if s.name.endswith(":wide")

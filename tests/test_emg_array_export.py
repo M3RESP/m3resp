@@ -1,119 +1,78 @@
-"""EMG array-valued ParameterResults (gate masks, wavelet
-decomposition/thresholds, bell-curve fit parameters) are written to the
-shared `parameter_result_arrays.npz` file. This reloads every array and
-compares values, NaN pattern, shape, and dtype.
+"""The in-between arrays of the ECG-removal steps (gate mask, wavelet
+decomposition and thresholds) are returned as step captures, with the
+shapes and dtypes the processing functions give. They are no longer stored
+as array-valued ``ParameterResult``s; the cleaned EMG is a ``Signal`` in
+``session.signals``.
 """
 
 from __future__ import annotations
 
-import csv
-from pathlib import Path
-
 import pytest
+from emg_array_api import signal
 
 from m3resp.core.session import M3Session
-from m3resp.workflows.steps.emg import ecg_detect_peaks, ecg_wavelet_denoising
+from m3resp.workflows.steps.emg import (
+    ecg_detect_peaks,
+    ecg_gating,
+    ecg_wavelet_denoising,
+)
+
+pytestmark = pytest.mark.emg
 
 np = pytest.importorskip("numpy")
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+FS = 2048.0
 
 
-def _read_parameter_results_csv(output_dir: Path) -> list[dict]:
-    with (output_dir / "parameter_results.csv").open(newline="", encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+def _trace(n_samples: int, seed: int):
+    values = np.random.default_rng(seed).normal(size=n_samples)
+    return signal(values, FS, name="EMGdi_bandpass_filtered", channel="EMGdi")
 
 
-def test_ecg_wavelet_array_results_round_trip_through_the_shared_archive(tmp_path):
-    """Wavelet ECG-removal arrays survive export to and reload from the archive."""
+def test_ecg_wavelet_captures_have_one_value_per_sample():
+    """The wavelet thresholds and gates cover every sample."""
     session = M3Session()
-    fs = 2048.0
-    n = 20 * 2048 + 5  # non-power-of-16 length, exercises real padding
-    rng = np.random.default_rng(0)
-    signal = rng.normal(size=n)
-    processed_emg = {
-        "filtered": signal,
-        "raw_channel": signal,
-        "envelope": np.abs(signal),
-        "fs": fs,
-        "channel": 0,
-        "metadata": {"labels": ["EMGdi"], "units": ["uV"]},
-        "filter": {"envelope_window_seconds": 0.5},
-    }
-    peaks = ecg_detect_peaks(session, processed_emg)["ecg_peak_indices"]
-    out = ecg_wavelet_denoising(session, processed_emg, peaks, levels=4)
+    n_samples = 20 * 2048 + 5  # not a multiple of 2**levels: exercises padding
+    trace = _trace(n_samples, seed=0)
+    peaks = ecg_detect_peaks(session=session, signal=trace)["ecg_peaks"]
 
-    decomposition = out["wavelet_decomposition_result"]
-    thresholds = out["wavelet_thresholds_result"]
-    gate_mask = out["wavelet_gate_mask_result"]
+    out = ecg_wavelet_denoising(trace, peaks, session=session, levels=4)
 
-    # All three must actually be in the session collection - not just
-    # returned from the step - or export_summary() can't reach them.
-    assert decomposition in list(session.parameter_results)
-    assert thresholds in list(session.parameter_results)
-    assert gate_mask in list(session.parameter_results)
-
-    output_dir = session.export_summary(tmp_path)
-    archive_path = output_dir / "parameter_result_arrays.npz"
-    assert archive_path.exists()
-
-    rows = _read_parameter_results_csv(output_dir)
-    rows_by_name = {
-        row["name"]: row for row in rows if row["name"].startswith("ecg_wavelet")
-    }
-    assert set(rows_by_name) == {
-        "ecg_wavelet_decomposition",
-        "ecg_wavelet_thresholds",
-        "ecg_wavelet_gate_mask",
-    }
-
-    with np.load(archive_path) as archive:
-        for result, row in (
-            (decomposition, rows_by_name["ecg_wavelet_decomposition"]),
-            (thresholds, rows_by_name["ecg_wavelet_thresholds"]),
-            (gate_mask, rows_by_name["ecg_wavelet_gate_mask"]),
-        ):
-            array_key = row["array_key"]
-            reloaded = archive[array_key]
-            original = np.asarray(result.value)
-
-            assert reloaded.shape == original.shape
-            assert reloaded.dtype == original.dtype
-            assert row["shape"] == str(list(original.shape))
-            assert row["dtype"] == str(original.dtype)
-            if np.issubdtype(original.dtype, np.floating):
-                np.testing.assert_array_equal(np.isnan(reloaded), np.isnan(original))
-            np.testing.assert_array_equal(reloaded, original)  # NaN-aware
+    captures = out["ecg_wavelet_captures"]
+    decomposition = np.asarray(captures["decomposition"])
+    thresholds = np.asarray(captures["thresholds"])
+    gates = np.asarray(captures["gate_bool_array"])
+    # The decomposition keeps the padded length, a multiple of 2**levels.
+    assert decomposition.shape[-1] >= n_samples
+    assert decomposition.shape[-1] % 2**4 == 0
+    assert thresholds.shape == (
+        4 + 1,
+        n_samples,
+    )  # one row per level, plus the approximation
+    assert gates.shape[-1] == n_samples
+    # 0/1 floats, as upstream (the gates are joined to float zero padding).
+    assert set(np.unique(gates)) <= {0.0, 1.0}
+    assert np.all(np.isfinite(thresholds))
+    cleaned = out["ecg_cleaned_emg"]
+    assert len(cleaned.values) == n_samples
+    assert any(cleaned is stored for stored in session.signals)
 
 
-def test_ecg_gate_mask_round_trips_and_is_a_bool_array(tmp_path):
-    """The ECG gate mask exports and reloads as a boolean array."""
-    from m3resp.workflows.steps.emg import ecg_gating
-
+def test_ecg_gate_mask_is_a_bool_array_over_every_sample():
+    """The ECG gate mask is a boolean array, True inside the gates."""
     session = M3Session()
-    fs = 2048.0
-    n = 8192
-    rng = np.random.default_rng(1)
-    signal = rng.normal(size=n)
-    processed_emg = {
-        "filtered": signal,
-        "raw_channel": signal,
-        "envelope": np.abs(signal),
-        "fs": fs,
-        "channel": 0,
-        "metadata": {"labels": ["EMGdi"], "units": ["uV"]},
-        "filter": {"envelope_window_seconds": 0.5},
-    }
-    peaks = ecg_detect_peaks(session, processed_emg)["ecg_peak_indices"]
-    out = ecg_gating(session, processed_emg, peaks)
-    gate_mask_result = out["ecg_gate_mask_result"]
+    trace = _trace(8192, seed=1)
+    peaks = ecg_detect_peaks(session=session, signal=trace)["ecg_peaks"]
 
-    assert gate_mask_result in list(session.parameter_results)
+    out = ecg_gating(trace, peaks, session=session)
 
-    output_dir = session.export_summary(tmp_path)
-    with np.load(output_dir / "parameter_result_arrays.npz") as archive:
-        rows = _read_parameter_results_csv(output_dir)
-        row = next(r for r in rows if r["name"] == "ecg_gate_mask")
-        reloaded = archive[row["array_key"]]
-        assert reloaded.dtype == bool
-        np.testing.assert_array_equal(reloaded, gate_mask_result.value)
+    captures = out["ecg_gating_captures"]
+    mask = np.asarray(captures["gate_mask"])
+    assert mask.dtype == bool
+    assert mask.shape == trace.values.shape
+    if peaks:
+        assert mask.any()
+    starts = np.asarray(captures["gate_start_indexes"])
+    ends = np.asarray(captures["gate_end_indexes"])
+    assert len(starts) == len(ends)
+    assert np.all(starts <= ends)

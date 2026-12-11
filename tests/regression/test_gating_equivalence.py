@@ -18,13 +18,17 @@ import pytest
 pytest.importorskip("resurfemg")  # skip if resurfemg not installed
 import resurfemg.preprocessing.ecg_removal as orig
 import resurfemg.preprocessing.envelope as evl
+from emg_array_api import EMGArrayAPI, events, signal
 
-# Adjust to wherever the refactored module lives.
 import m3resp.emg.processing.ecg as new
 from m3resp.processing.windows import rolling_rms
 
+pytestmark = pytest.mark.emg
+
 FS = 2048
 N = 20 * FS
+#: `gate_ecg` with the array signature ReSurfEMG's `gating` has.
+API = EMGArrayAPI()
 WIDTHS = [204, 205, 11]  # even, odd (default), small odd
 
 
@@ -119,13 +123,13 @@ def assert_same(a, b):
 @pytest.mark.parametrize("method", [0, 1, 2])
 def test_gated_indices_methods_012(peaks, width, method):
     expected = np.unique(O("_compute_gated_indices")(peaks, width, N))
-    ctx = new._build_gate_context(_signal(), peaks, width)
+    ctx = new._build_gate_context(signal(_signal(), FS), events(peaks, FS), width)
     np.testing.assert_array_equal(ctx.gated_indexes, expected)
 
 
 def test_gate_mask_method_3(peaks, width):
     exp_mask, exp_idxs = O("_compute_gate_mask")(peaks, width, N)
-    ctx = new._build_gate_context(_signal(), peaks, width)
+    ctx = new._build_gate_context(signal(_signal(), FS), events(peaks, FS), width)
     np.testing.assert_array_equal(ctx.gate_mask, exp_mask)
     np.testing.assert_array_equal(ctx.gated_indexes, exp_idxs)
 
@@ -245,21 +249,21 @@ def test_fill_rms(peaks, width):
 def test_gate_ecg_end_to_end(peaks, width, method):
     sig = _signal()
     expected = orig.gating(sig.copy(), peaks, gate_width=width, method=method)
-    got = new.gate_ecg(sig.copy(), peaks, gate_width_samples=width, fill_method=method)
+    got = API.gate_ecg(sig.copy(), peaks, gate_width_samples=width, fill_method=method)
     assert_same(got, expected)
 
 
 def test_gate_ecg_default_method():
     sig = _signal()
     peaks = PEAK_SETS["interior"]
-    assert_same(new.gate_ecg(sig.copy(), peaks), orig.gating(sig.copy(), peaks))
+    assert_same(API.gate_ecg(sig.copy(), peaks), orig.gating(sig.copy(), peaks))
 
 
 def test_gate_ecg_does_not_mutate_input():
     sig = _signal()
     before = sig.copy()
     for m in range(4):
-        new.gate_ecg(sig, PEAK_SETS["interior"], fill_method=m)
+        API.gate_ecg(sig, PEAK_SETS["interior"], fill_method=m)
     assert_same(sig, before)
 
 
@@ -282,7 +286,7 @@ def test_gate_mask_names_exactly_the_samples_resurfemg_replaced(
         signal.copy(), peaks, gate_width=gate_width_samples, method=fill_method
     )
     store = {}
-    new.gate_ecg(
+    API.gate_ecg(
         signal.copy(),
         peaks,
         gate_width_samples=gate_width_samples,
@@ -297,6 +301,6 @@ def test_gate_mask_names_exactly_the_samples_resurfemg_replaced(
 
 def test_gate_ecg_capture_mask():
     store = {}
-    new.gate_ecg(_signal(), PEAK_SETS["interior"], fill_method=3, capture_mask=store)
+    API.gate_ecg(_signal(), PEAK_SETS["interior"], fill_method=3, capture_mask=store)
     exp_mask, _ = O("_compute_gate_mask")(PEAK_SETS["interior"], 205, N)
     np.testing.assert_array_equal(store["gate_mask"], exp_mask)

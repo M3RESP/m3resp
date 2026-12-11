@@ -25,7 +25,7 @@ import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, fields
 from inspect import Parameter, signature
-from typing import Any, Literal
+from typing import Any, Literal, TypeVar, cast
 
 from m3resp.core.exceptions import StepMetadataError, UnknownStepError
 from m3resp.workflows.lifecycle import optional_package_version
@@ -33,6 +33,10 @@ from m3resp.workflows.lifecycle import optional_package_version
 # A step callable receives bound keyword arguments and returns a mapping of
 # {output_name: value}. ``None`` is treated as "no outputs".
 StepCallable = Callable[..., Mapping[str, Any] | None]
+
+#: Type of the function a step decorator receives; the decorator gives back
+#: the same type, so the function keeps its signature for type checkers.
+StepF = TypeVar("StepF", bound=StepCallable)
 
 #: Output key a step registered with ``record=True`` uses for its own
 #: provenance details (settings used, source function, ...). The step's
@@ -63,10 +67,13 @@ _RESERVED_OUTPUT_NAMES = frozenset(("session",))
 ANY_ARTIFACT_TYPE = "any"
 
 #: Artifact types of a ``Signal`` with a known content: pixel impedance
-#: (frames, rows, columns) and an impedance waveform (one value per frame).
-#: A step input of type ``"signal"`` accepts each of them; an input of one of
-#: these types accepts only that type.
-SIGNAL_ARTIFACT_TYPES = frozenset(("eit_pixel_signal", "eit_impedance_waveform"))
+#: (frames, rows, columns), an impedance waveform (one value per frame) and
+#: an EMG trace (one value per sample). A step input of type ``"signal"``
+#: accepts each of them; an input of one of these types accepts only that
+#: type.
+SIGNAL_ARTIFACT_TYPES = frozenset(
+    ("eit_pixel_signal", "eit_impedance_waveform", "emg_signal")
+)
 
 #: Artifact type of a step input that takes breaths of any modality. It
 #: accepts each type in :data:`BREATH_ARTIFACT_TYPES`: a list of
@@ -300,7 +307,7 @@ def register_step(
     deprecated_since: str | None = None,
     record: bool = False,
     aliases: tuple[str, ...] = (),
-) -> Callable[[StepCallable], StepCallable]:
+) -> Callable[[StepF], StepF]:
     """Register a function and its workflow inputs, outputs and descriptions.
 
     Args:
@@ -358,7 +365,7 @@ def register_step(
             ``session``.
     """
 
-    def decorator(func: StepCallable) -> StepCallable:
+    def decorator(func: StepF) -> StepF:
         """Validate and register the step definition and aliases, returning
         func (wrapped when ``record=True``).
         """
@@ -403,7 +410,7 @@ def register_step(
         if record and "session" not in (reads or {}):
             msg = f"Workflow step '{name}' sets record=True, so it must read 'session'."
             raise StepMetadataError(msg)
-        step_func = _record_each_call(name, func) if record else func
+        step_func = cast(StepF, _record_each_call(name, func)) if record else func
         definition = StepDefinition(
             name=name,
             func=step_func,

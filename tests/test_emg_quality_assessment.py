@@ -1,4 +1,7 @@
-"""EMG and occlusion-pressure quality criteria (`m3resp.emg.processing.quality`)."""
+"""EMG and occlusion-pressure quality criteria (`m3resp.emg.processing.quality`).
+
+Called through `EMGArrayAPI`, which wraps the arrays in Signals and breaths.
+"""
 
 from __future__ import annotations
 
@@ -6,14 +9,17 @@ from dataclasses import dataclass
 
 import numpy as np
 import pytest
+from emg_array_api import EMGArrayAPI
 from scipy.integrate import trapezoid
 from scipy.signal import find_peaks, square
 
-from m3resp.emg.processing import quality
-from m3resp.emg.processing.baseline import moving_baseline
 from m3resp.processing.intervals import onoff_from_baseline_crossings
 from m3resp.processing.metrics import area_under_baseline, window_integral
 from m3resp.processing.windows import rolling_rms
+
+#: The quality criteria with the array signatures these tests were written for.
+quality = EMGArrayAPI()
+moving_baseline = quality.moving_baseline
 
 EMG_FS = 2048
 VENT_FS = 100
@@ -107,6 +113,7 @@ def block_signal() -> np.ndarray:
     return np.clip(square((t - 1.25) / 5 * 2 * np.pi, duty=0.5), 0, None)
 
 
+@pytest.mark.emg
 class TestSnrPseudo:
     """`quality.snr_pseudo`."""
 
@@ -125,6 +132,8 @@ class TestSnrPseudo:
         assert np.median(snr) == pytest.approx(10.0, abs=5e-4)
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 class TestPoccQuality:
     """`quality.pocc_quality`."""
 
@@ -182,6 +191,8 @@ class TestPoccQuality:
         assert not valid[-1]
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 class TestDetectNonConsecutiveManoeuvres:
     """`quality.detect_non_consecutive_manoeuvres`."""
 
@@ -204,6 +215,7 @@ class TestDetectNonConsecutiveManoeuvres:
         assert not np.all(valid)
 
 
+@pytest.mark.emg
 class TestPercentageUnderBaseline:
     """`quality.percentage_under_baseline` on 3-high blocks."""
 
@@ -231,6 +243,7 @@ class TestPercentageUnderBaseline:
         assert bool(np.all(valid)) is all_valid
 
 
+@pytest.mark.emg
 class TestOutlierDetection:
     """Outlier checks on the synthetic EMG breaths."""
 
@@ -257,6 +270,7 @@ class TestOutlierDetection:
         assert np.all(valid)
 
 
+@pytest.mark.emg
 class TestEvaluateBellCurveError:
     """`quality.evaluate_bell_curve_error`."""
 
@@ -276,6 +290,7 @@ class TestEvaluateBellCurveError:
         np.testing.assert_array_less(np.abs(percentage_error - 5), 5)
 
 
+@pytest.mark.emg
 class TestInterpeakDistance:
     """`quality.interpeak_distance`."""
 
@@ -287,6 +302,8 @@ class TestInterpeakDistance:
         assert quality.interpeak_distance(ecg_peaks, emg_peaks, threshold=1.1)
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 class TestEvaluateEventTiming:
     """`quality.evaluate_event_timing`: EMG peaks must precede ventilator peaks."""
 
@@ -316,6 +333,8 @@ class TestEvaluateEventTiming:
         np.testing.assert_array_equal(correct, [expected_correct] * n_breaths)
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 class TestEvaluateRespiratoryRates:
     """`quality.evaluate_respiratory_rates`."""
 

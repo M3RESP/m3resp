@@ -1,26 +1,27 @@
 """Registered EMG workflow steps.
 
-``emg.load``, ``emg.preprocess`` and ``emg.detect_breaths`` call the
-``M3Session`` EMG methods. ``preprocessing.py`` holds channel selection, the
-notch and band-pass filters, the envelope and ``emg.preprocess``, which runs
-channel selection and both filters in one step. The steps after preprocessing
-each do one operation. Factored signal-processing primitives are used where available;
-remaining upstream imports are deferred to call time so the package installs
-without the optional ``resurfemg`` dependency.
+The steps pass m3resp data between each other, as the EIT steps do: a
+``Signal`` for each trace (``raw_emg``, ``filtered_emg``,
+``ecg_cleaned_emg``, ``emg_envelope``, ``baseline``), ``Event``s for the ECG
+peaks, ``BreathEvent``s for the breaths, an ``IntervalData`` for each
+per-breath value and ``QualityFlag``s for each check. The array math is done
+by ``m3resp.emg.processing``. The usual order is::
 
-Ventilator-only steps (loading, channel splitting, breath/Pocc detection,
-respiratory rate, non-consecutive-manoeuvre quality) live in
-``m3resp.workflows.steps.ventilator``, not here - see that package's
-docstring. A handful of steps below still read ventilator artifacts alongside
-EMG ones (``emg.evaluate_event_timing``, ``emg.evaluate_respiratory_rates``):
-those stay in this package because they are genuinely cross-modal, scoring
-*EMG* detection quality against a ventilator reference.
+    emg.load -> emg.select_channel -> emg.bandpass_filter [-> emg.notch_filter]
+    -> emg.ecg_detect_peaks -> emg.ecg_gating | emg.ecg_wavelet_denoising
+    -> emg.envelope -> emg.moving_baseline | emg.slopesum_baseline
+    -> emg.detect_breaths -> emg.onoffpeak_baseline_crossing | ..._slope_extrapolation
+    -> per-breath values and quality checks
 
-This package mirrors the former single ``emg.py`` module, split by workflow
-stage for readability. Importing it registers every step below (each
-submodule's ``@register_step`` decorators run on import), and every public
-step function is re-exported here so ``from m3resp.workflows.steps.emg
-import <name>`` keeps working unchanged.
+``emg.preprocess`` runs channel selection and the filters in one step.
+
+Ventilator-only steps live in ``m3resp.workflows.steps.ventilator``. Two
+steps here read ventilator results (``emg.evaluate_event_timing``,
+``emg.evaluate_respiratory_rates``): they judge the EMG breath detection,
+with the ventilator as the reference.
+
+Importing this package registers every step below, and every public step
+function is re-exported here.
 """
 
 from __future__ import annotations
@@ -37,11 +38,7 @@ from .features import (
     time_product,
     time_to_peak,
 )
-from .loading import (
-    detect_breaths,
-    load,
-    peak_indices,
-)
+from .loading import detect_breaths, load
 from .onoffpeak import (
     interpeak_dist,
     onoffpeak_baseline_crossing,
@@ -88,7 +85,6 @@ __all__ = [
     "notch_filter",
     "onoffpeak_baseline_crossing",
     "onoffpeak_slope_extrapolation",
-    "peak_indices",
     "percentage_under_baseline",
     "preprocess",
     "pseudo_slope",

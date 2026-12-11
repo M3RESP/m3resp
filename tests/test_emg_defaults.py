@@ -1,53 +1,70 @@
-"""Tests for `m3resp.emg.processing.defaults`, the native EMG fallback pipeline.
+"""Tests for the default EMG pipeline: `preprocess_emg`, `detect_breaths` and
+`postprocess_emg` in `m3resp.emg.processing`.
 
-The postprocessing tests use a synthetic envelope with known breath peaks.
-Two seams are patched with ``monkeypatch``:
-
-- ``peak_indices_from_events``: tests pass plain peak indices as ``events``
-  (except ``test_postprocess_accepts_detect_breaths_output``, which uses real
-  detector output);
-- ``ventilator_signals``: the ``ventilator`` fixture supplies synthetic
-  volume and pressure traces.
-
-Some tests pin behaviour that the current implementation gets wrong. They
-will fail until the corresponding bug is fixed; the docstrings say which.
+The postprocessing tests use a synthetic envelope with known breath peaks and,
+where needed, a synthetic `VentilatorRecording` whose volume peaks at the same
+times.
 """
 
 from __future__ import annotations
 
 import copy
 import warnings
+from dataclasses import replace
+from pathlib import Path
+from typing import Any, cast
 
 import numpy as np
 import pytest
 
-from m3resp.core.exceptions import UnsupportedWorkflowError
-from m3resp.data.events import coerce_breath_events
-from m3resp.emg.processing import defaults
-from m3resp.processing import intervals
+from m3resp.data.events import BreathEvent, Event
+from m3resp.data.parameters import ParameterResult
+from m3resp.data.quality import QualityFlag
+from m3resp.data.signals import Signal
+from m3resp.emg.processing import (
+    EMGPostprocessResult,
+    breath_detection,
+    detect_breaths,
+    detect_ecg_peaks,
+    postprocess_emg,
+    preprocess_emg,
+)
+from m3resp.emg.processing.filters import _default_low_pass_hz
+from m3resp.emg.processing.postprocess import _BOUNDS_REASON, _merge_selections
+from m3resp.emg.processing.preprocess import _notch_max_frequency_hz
+from m3resp.emg.processing.shared import (
+    BASELINE_FUNCTIONS,
+    EMG_EVENT_DETECTION_FUNCTIONS,
+    EMG_QUALITY_ASSESSMENT_FUNCTIONS,
+    FEATURES_FUNCTIONS,
+    MULTIMODAL_QUALITY_ASSESSMENT_FUNCTIONS,
+    VENTILATOR_EVENT_DETECTION_FUNCTIONS,
+    VENTILATOR_QUALITY_ASSESSMENT_FUNCTIONS,
+)
+from m3resp.modalities.ventilator import VentilatorRecording
 
 # --------------------------------------------------------------------------- #
 # Synthetic data
 # --------------------------------------------------------------------------- #
 
-FS = 100.0  # Hz, envelope sampling rate
+FS = 100  # Hz, envelope sampling rate
 DURATION_S = 60.0
 BREATH_PERIOD_S = 4.0  # 15 breaths per minute
 BREATH_SIGMA_S = 0.3
 BASELINE_LEVEL = 1.0
 PEAK_HEIGHT = 2.0
 
-VENT_FS = 50.0
+VENT_FS = 50
 PEEP_CMH2O = 5.0
 
 ALL_SELECTIONS = (
-    defaults.BASELINE_FUNCTIONS,
-    defaults.EMG_EVENT_DETECTION_FUNCTIONS,
-    defaults.VENTILATOR_EVENT_DETECTION_FUNCTIONS,
-    defaults.VENTILATOR_QUALITY_ASSESSMENT_FUNCTIONS,
-    defaults.FEATURES_FUNCTIONS,
-    defaults.EMG_QUALITY_ASSESSMENT_FUNCTIONS,
-    defaults.MULTIMODAL_QUALITY_ASSESSMENT_FUNCTIONS,
+    BASELINE_FUNCTIONS,
+    EMG_EVENT_DETECTION_FUNCTIONS,
+    VENTILATOR_EVENT_DETECTION_FUNCTIONS,
+    VENTILATOR_QUALITY_ASSESSMENT_FUNCTIONS,
+    FEATURES_FUNCTIONS,
+    EMG_QUALITY_ASSESSMENT_FUNCTIONS,
+    MULTIMODAL_QUALITY_ASSESSMENT_FUNCTIONS,
 )
 
 EMG_FEATURES = {
@@ -56,7 +73,6 @@ EMG_FEATURES = {
     "pseudo_slope",
     "time_to_peak",
     "time_product",
-    "respiratory_rate",
 }
 VENTILATOR_ONLY = {
     "event_detection.detect_ventilator_breath",
@@ -73,34 +89,89 @@ def _breath_peaks(
     return np.round(times * fs).astype(int)
 
 
-def _envelope(
-    peaks: np.ndarray, fs: float = FS, duration: float = DURATION_S
-) -> np.ndarray:
-    n = int(duration * fs)
+def _signal(values: np.ndarray, fs: float, name: str, **kwargs) -> Signal:
+    return Signal(
+        values=np.asarray(values, dtype=float),
+        time=np.arange(len(values)) / fs,
+        sample_frequency=fs,
+        modality="emg",
+        name=name,
+        channel=kwargs.pop("channel", "EMGdi"),
+        **kwargs,
+    )
+
+
+def _envelope(peaks: np.ndarray) -> Signal:
+    n = int(DURATION_S * FS)
     t = np.arange(n)
-    sigma = BREATH_SIGMA_S * fs
+    sigma = BREATH_SIGMA_S * FS
     env = np.full(n, BASELINE_LEVEL)
     for p in peaks:
         env += PEAK_HEIGHT * np.exp(-0.5 * ((t - p) / sigma) ** 2)
-    return env + np.random.default_rng(0).normal(0.0, 0.02, n)
+    env += np.random.default_rng(0).normal(0.0, 0.02, n)
+    return _signal(env, FS, "EMGdi_envelope", processing_state="processed")
+
+
+def _flat_baseline(envelope: Signal) -> Signal:
+    return _signal(np.full_like(envelope.values, BASELINE_LEVEL), FS, "EMGdi_baseline")
+
+
+def _point_breaths(peaks: np.ndarray, fs: float = FS) -> list[BreathEvent]:
+    """Zero-width EMG breaths at `peaks`, as `detect_breaths` gives them."""
+    return [
+        BreathEvent(
+            modality="emg",
+            start_time=p / fs,
+            end_time=p / fs,
+            extremum_time=p / fs,
+            start_index=int(p),
+            end_index=int(p),
+            extremum_index=int(p),
+            sample_frequency=fs,
+        )
+        for p in peaks
+    ]
+
+
+def _ecg_events(indices: np.ndarray) -> list[Event]:
+    return [
+        Event(modality="emg", time=i / FS, sample_index=int(i), name="ecg_peak")
+        for i in indices
+    ]
 
 
 def _default_selection() -> dict[str, dict[str, bool]]:
-    return defaults._merge_selections(*ALL_SELECTIONS)
+    return _merge_selections(*ALL_SELECTIONS)
 
 
 def _selected_names(selection: dict[str, dict[str, bool]]) -> set[str]:
     return {f"{c}.{n}" for c, fns in selection.items() for n, on in fns.items() if on}
 
 
-def _computed_names(result: dict) -> set[str]:
-    return {f"{c}.{n}" for c, fns in result["computed"].items() for n in fns}
+def _computed_names(result: EMGPostprocessResult) -> set[str]:
+    """`category.function` of every function whose result is in `result`."""
+    names = {f"baseline.{n}" for n in result.baselines}
+    names |= {f"event_detection.{n}" for n in result.breath_boundaries}
+    names |= {f"features.{n}" for n in result.features}
+    if result.respiratory_rate is not None:
+        names.add("features.respiratory_rate")
+    names |= {f"quality_assessment.{n}" for n in result.quality_flags}
+    if result.snr is not None:
+        names.add("quality_assessment.snr_pseudo")
+    if result.ventilator_respiratory_rate is not None:
+        names.add("quality_assessment.ventilator_respiratory_rate")
+    detected = "event_detection.detect_ventilator_breath"
+    if result.ventilator_breaths and detected not in result.skipped:
+        names.add(detected)
+    if result.occlusions:
+        names.add("event_detection.find_occluded_breaths")
+    return names
 
 
-def _run(processed_emg: dict, events, **kwargs) -> dict:
+def _run(envelope: Signal, **kwargs) -> EMGPostprocessResult:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return defaults._postprocess_default(processed_emg, events, **kwargs)
+        return postprocess_emg(envelope, **kwargs)
 
 
 # --------------------------------------------------------------------------- #
@@ -114,25 +185,23 @@ def peaks() -> np.ndarray:
 
 
 @pytest.fixture
-def processed_emg(peaks: np.ndarray) -> dict:
-    return {"envelope": _envelope(peaks), "fs": FS, "channel": 0}
+def envelope(peaks: np.ndarray) -> Signal:
+    return _envelope(peaks)
 
 
 @pytest.fixture
-def inject_peaks(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Let tests pass plain peak indices as `events`."""
-    monkeypatch.setattr(
-        defaults,
-        "peak_indices_from_events",
-        lambda events, fs: np.asarray(
-            [] if events is None else list(events), dtype=int
-        ),
-    )
+def breaths(peaks: np.ndarray) -> list[BreathEvent]:
+    return _point_breaths(peaks)
 
 
 @pytest.fixture
-def ventilator(monkeypatch: pytest.MonkeyPatch) -> dict:
-    """Synthetic ventilator traces, returned whenever `ventilator=` is passed.
+def ecg_peaks(peaks: np.ndarray) -> list[Event]:
+    return _ecg_events(peaks + 50)
+
+
+@pytest.fixture
+def ventilator() -> VentilatorRecording:
+    """Synthetic ventilator traces.
 
     Volume peaks at the same times as the EMG breaths. Pressure sits at PEEP
     for half of each cycle, so its median equals PEEP and no occlusions exist.
@@ -142,28 +211,28 @@ def ventilator(monkeypatch: pytest.MonkeyPatch) -> dict:
     cycle = 2 * np.pi * t / BREATH_PERIOD_S
     volume = 0.25 * (1 - np.cos(cycle))
     pressure = PEEP_CMH2O + 10.0 * np.clip(np.sin(cycle), 0.0, None)
-    signals = {
-        "fs": VENT_FS,
-        "volume": volume,
-        "airway_pressure": pressure,
-        "flow": np.gradient(volume) * VENT_FS,
-    }
-
-    def fake_ventilator_signals(**kwargs):
-        return signals if kwargs.get("ventilator") is not None else None
-
-    monkeypatch.setattr(defaults, "ventilator_signals", fake_ventilator_signals)
-    return signals
+    return VentilatorRecording(
+        data=None,
+        path=Path("synthetic_ventilator.txt"),
+        fs=VENT_FS,
+        volume=volume,
+        airway_pressure=pressure,
+        flow=np.gradient(volume) * VENT_FS,
+    )
 
 
 @pytest.fixture
-def recording() -> dict:
-    fs = 2048.0
+def raw_emg() -> Signal:
+    fs = 2048
     rng = np.random.default_rng(1)
-    return {
-        "array": rng.normal(0.0, 1.0, size=(2, int(10 * fs))),
-        "metadata": {"fs": fs, "labels": ["EMG di", "ECG"]},
-    }
+    return _signal(rng.normal(0.0, 1.0, size=int(10 * fs)), fs, "EMGdi")
+
+
+@pytest.fixture
+def ecg_reference() -> Signal:
+    fs = 2048
+    rng = np.random.default_rng(2)
+    return _signal(rng.normal(0.0, 1.0, size=int(10 * fs)), fs, "ECG", channel="ECG")
 
 
 # --------------------------------------------------------------------------- #
@@ -171,31 +240,36 @@ def recording() -> dict:
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.emg
 def test_default_low_pass_hz_caps_at_500():
     """The default low-pass is 500 Hz when Nyquist allows it."""
-    assert defaults.default_low_pass_hz(2048.0) == 500
+    assert _default_low_pass_hz(2048.0) == 500
 
 
+@pytest.mark.emg
 def test_default_low_pass_hz_stays_below_nyquist_for_low_rates():
     """At low sampling rates the default low-pass is 95% of Nyquist."""
-    assert defaults.default_low_pass_hz(500.0) == pytest.approx(237.5)
+    assert _default_low_pass_hz(500.0) == pytest.approx(237.5)
 
 
+@pytest.mark.emg
 @pytest.mark.parametrize("max_frequency", [None, 0])
 def test_notch_max_frequency_defaults_to_nyquist(max_frequency):
-    """An unset or invalid notch maximum falls back to Nyquist."""
-    assert defaults.notch_max_frequency_hz(1000.0, max_frequency) == 500.0
+    """An unset or zero notch maximum falls back to Nyquist."""
+    assert _notch_max_frequency_hz(1000.0, max_frequency) == 500.0
 
 
+@pytest.mark.emg
 def test_notch_max_frequency_keeps_valid_value():
     """A notch maximum below Nyquist is kept."""
-    assert defaults.notch_max_frequency_hz(1000.0, 300.0) == 300.0
+    assert _notch_max_frequency_hz(1000.0, 300.0) == 300.0
 
 
+@pytest.mark.emg
 def test_notch_max_frequency_above_nyquist_warns_and_clips():
     """A notch maximum above Nyquist warns and is clipped to Nyquist."""
     with pytest.warns(UserWarning, match="Nyquist"):
-        assert defaults.notch_max_frequency_hz(1000.0, 800.0) == 500.0
+        assert _notch_max_frequency_hz(1000.0, 800.0) == 500.0
 
 
 # --------------------------------------------------------------------------- #
@@ -203,10 +277,13 @@ def test_notch_max_frequency_above_nyquist_warns_and_clips():
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_merge_selections_keeps_functions_from_every_dict():
     """The merged default selection includes EMG, ventilator and multimodal QA."""
-    merged = _default_selection()
-    quality = merged["quality_assessment"]
+    quality = _default_selection()["quality_assessment"]
     for name in (
         "detect_non_consecutive_manoeuvres",  # ventilator QA
         "evaluate_event_timing",  # multimodal QA
@@ -216,99 +293,26 @@ def test_merge_selections_keeps_functions_from_every_dict():
         assert name in quality
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_merge_selections_does_not_mutate_inputs():
     """Editing the merged selection leaves the source selections unchanged."""
     before = copy.deepcopy(ALL_SELECTIONS)
     merged = _default_selection()
     merged["quality_assessment"]["snr_pseudo"] = False
-    assert ALL_SELECTIONS == before
+    assert before == ALL_SELECTIONS
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_ventilator_event_selection_has_only_ventilator_functions():
-    """Bug: the ventilator dict still lists the EMG on/offset detectors."""
-    assert set(defaults.VENTILATOR_EVENT_DETECTION_FUNCTIONS["event_detection"]) == {
+    """The ventilator selection does not list the EMG on/offset detectors."""
+    assert set(VENTILATOR_EVENT_DETECTION_FUNCTIONS["event_detection"]) == {
         "detect_ventilator_breath",
         "find_occluded_breaths",
     }
-
-
-# --------------------------------------------------------------------------- #
-# Context
-# --------------------------------------------------------------------------- #
-
-
-def test_build_context_without_ventilator(peaks, processed_emg):
-    """Without ventilator data the context has no ventilator fields and PEEP is NaN."""
-    context = defaults._build_context(processed_emg["envelope"], FS, peaks)
-    assert context.ventilator_signals is None
-    assert context.ventilator_fs is None
-    assert context.vent_width_samples is None
-    assert np.isnan(context.peep)
-    assert context.baseline is None
-
-
-def test_build_context_converts_windows_to_samples(peaks, processed_emg):
-    """Baseline window and step are converted from seconds to samples."""
-    context = defaults._build_context(
-        processed_emg["envelope"], FS, peaks, baseline_window_seconds=5.0
-    )
-    assert context.window_samples == int(5.0 * FS)
-    assert context.step_samples == int(0.2 * FS)
-
-
-# --------------------------------------------------------------------------- #
-# Disabling unavailable functions
-# --------------------------------------------------------------------------- #
-
-
-def _context_with_baseline(processed_emg, peaks, **kwargs):
-    context = defaults._build_context(processed_emg["envelope"], FS, peaks, **kwargs)
-    context.baseline = np.full_like(processed_emg["envelope"], BASELINE_LEVEL)
-    return context
-
-
-def test_disable_skips_selected_ventilator_functions_without_ventilator(
-    processed_emg, peaks
-):
-    """Bug: the membership check never matches, so nothing gets disabled."""
-    context = _context_with_baseline(processed_emg, peaks)
-    defaults._disable_unavailable_postprocessing(context)
-    assert VENTILATOR_ONLY <= set(context.skipped)
-    for key in VENTILATOR_ONLY:
-        category, name = key.split(".")
-        assert context.selected_functions[category][name] is False
-
-
-def test_disable_ignores_unselected_functions(processed_emg, peaks):
-    """Unselected ventilator functions are not reported as skipped."""
-    selection = {"baseline": {"moving_baseline": True}}
-    context = _context_with_baseline(processed_emg, peaks, selected_functions=selection)
-    defaults._disable_unavailable_postprocessing(context)
-    assert not (set(context.skipped) & VENTILATOR_ONLY)
-
-
-def test_quality_skips_functions_needing_time_products(processed_emg, peaks):
-    """Quality checks that need time products are skipped when none were computed."""
-    selection = {
-        "quality_assessment": {
-            "detect_extreme_time_products": True,
-            "evaluate_bell_curve_error": True,
-        },
-    }
-    context = _context_with_baseline(processed_emg, peaks, selected_functions=selection)
-    defaults._compute_emg_quality_default(context)  # no features computed
-    assert "quality_assessment.detect_extreme_time_products" in context.skipped
-    assert "quality_assessment.evaluate_bell_curve_error" in context.skipped
-    assert context.computed["quality_assessment"] == {}
-
-
-def test_quality_skips_local_high_aub_without_area_under_baseline(processed_emg, peaks):
-    """`detect_local_high_aub` is skipped without area-under-baseline results."""
-    selection = {"quality_assessment": {"detect_local_high_aub": True}}
-    context = _context_with_baseline(processed_emg, peaks, selected_functions=selection)
-    defaults._compute_emg_quality_default(context)
-    assert "quality_assessment.detect_local_high_aub" in context.skipped
-    assert context.computed["quality_assessment"] == {}
 
 
 # --------------------------------------------------------------------------- #
@@ -316,31 +320,36 @@ def test_quality_skips_local_high_aub_without_area_under_baseline(processed_emg,
 # --------------------------------------------------------------------------- #
 
 
-def test_detect_breaths_rejects_unprocessed_input():
-    """Breath detection on unprocessed input raises UnsupportedWorkflowError."""
-    with pytest.raises(UnsupportedWorkflowError):
-        defaults._detect_breaths_default({"fs": FS})
-
-
-def test_detect_breaths_warns_without_baseline(processed_emg):
-    """Breath detection without a baseline warns."""
-    with pytest.warns(UserWarning, match="baseline"):
-        defaults._detect_breaths_default(processed_emg)
-
-
-def test_detect_breaths_returns_point_events_near_true_peaks(processed_emg, peaks):
+@pytest.mark.emg
+def test_detect_breaths_returns_point_events_near_true_peaks(envelope, peaks):
     """Detected breaths are point events within 0.2 s of the true peaks."""
-    baseline = np.full_like(processed_emg["envelope"], BASELINE_LEVEL)
-    events = defaults._detect_breaths_default(processed_emg, baseline=baseline)
+    events = detect_breaths(envelope, baseline=_flat_baseline(envelope))
 
     assert events, "no breaths detected on a clean synthetic envelope"
     tolerance = int(0.2 * FS)
     for event in events:
-        index = event["extremum_index"]
-        assert event["start_index"] == event["end_index"] == index
-        assert event["extremum_time"] == pytest.approx(index / FS)
-        assert event["sample_frequency"] == FS
+        index = event.extremum_index
+        assert index is not None
+        assert event.start_index == event.end_index == index
+        assert event.extremum_time == pytest.approx(index / FS)
+        assert event.sample_frequency == FS
         assert np.min(np.abs(peaks - index)) <= tolerance
+
+
+@pytest.mark.emg
+def test_detect_breaths_passes_baseline_and_distance(monkeypatch, envelope):
+    """The baseline and the minimum distance reach the peak finder."""
+    seen: dict = {}
+
+    def spy(array, **kwargs):
+        seen.update(kwargs)
+        return np.asarray([], dtype=int)
+
+    monkeypatch.setattr(breath_detection, "detect_emg_breath_peaks", spy)
+    baseline = _flat_baseline(envelope)
+    detect_breaths(envelope, baseline=baseline, distance_seconds=0.5)
+    np.testing.assert_array_equal(seen["baseline"], baseline.values)
+    assert seen["distance_samples"] == pytest.approx(0.5 * FS)
 
 
 # --------------------------------------------------------------------------- #
@@ -348,83 +357,96 @@ def test_detect_breaths_returns_point_events_near_true_peaks(processed_emg, peak
 # --------------------------------------------------------------------------- #
 
 
-def test_preprocess_returns_expected_fields(recording):
+@pytest.mark.emg
+def test_preprocess_returns_expected_fields(raw_emg):
     """Default preprocessing returns every documented field at full length."""
-    result = defaults._preprocess_default(recording, channel=0, remove_ecg=False)
-    n = recording["array"].shape[1]
-    for key in (
-        "channel",
-        "fs",
-        "raw_channel",
+    result = preprocess_emg(raw_emg, remove_ecg=False)
+    assert set(result) == {
+        "raw",
         "filtered",
         "ecg_cleaned",
-        "ecg_peak_indices",
         "envelope",
-        "filter",
-    ):
-        assert key in result
-    assert result["channel"] == 0
-    assert result["fs"] == recording["metadata"]["fs"]
-    assert len(result["raw_channel"]) == len(result["filtered"]) == n
-    assert len(result["envelope"]) == n
+        "ecg_peaks",
+        "captures",
+    }
+    n = len(raw_emg.values)
+    assert result["raw"] is raw_emg
+    assert len(result["filtered"].values) == len(result["envelope"].values) == n
+    assert result["ecg_cleaned"] is None
+    assert result["ecg_peaks"] is None
 
 
-def test_preprocess_returns_the_ecg_peaks_used_for_removal(recording):
-    """The ECG peaks found for ECG removal are in the result."""
-    result = defaults._preprocess_default(recording, channel=0)
-    expected = defaults.detect_ecg_peaks(
-        np.asarray(recording["array"][1], dtype=float),
-        sample_frequency=recording["metadata"]["fs"],
-    )
-    np.testing.assert_array_equal(result["ecg_peak_indices"], expected)
+@pytest.mark.emg
+def test_preprocess_names_each_trace(raw_emg):
+    """Each trace is named after the channel and the step that made it."""
+    result = preprocess_emg(raw_emg)
+    assert result["raw"].name == "EMGdi"
+    assert result["filtered"].name == "EMGdi_bandpass_filtered"
+    assert result["ecg_cleaned"].name == "EMGdi_ecg_gated"
+    assert result["envelope"].name == "EMGdi_envelope"
 
 
-def test_preprocess_can_skip_envelope(recording):
+@pytest.mark.emg
+def test_preprocess_names_the_notch_filtered_trace(raw_emg):
+    """With the notch filter after the band-pass, the trace is named for the notch."""
+    result = preprocess_emg(raw_emg, remove_ecg=False, notch_base_frequency=50.0)
+    assert result["filtered"].name == "EMGdi_notch_filtered"
+
+
+@pytest.mark.emg
+def test_preprocess_names_the_wavelet_denoised_trace(raw_emg):
+    """Wavelet ECG removal gives an ``_ecg_wavelet_denoised`` trace."""
+    pytest.importorskip("pywt")
+    result = preprocess_emg(raw_emg, ecg_removal_method="wavelet")
+    assert result["ecg_cleaned"].name == "EMGdi_ecg_wavelet_denoised"
+
+
+@pytest.mark.emg
+def test_preprocess_returns_the_ecg_peaks_used_for_removal(raw_emg, ecg_reference):
+    """The ECG peaks found in the reference channel are in the result."""
+    result = preprocess_emg(raw_emg, ecg_reference=ecg_reference)
+    expected = detect_ecg_peaks(ecg_reference)
+    assert [p.sample_index for p in result["ecg_peaks"]] == [
+        p.sample_index for p in expected
+    ]
+
+
+@pytest.mark.emg
+def test_preprocess_can_skip_envelope(raw_emg):
     """With `compute_envelope=False` no envelope is returned."""
-    result = defaults._preprocess_default(
-        recording, channel=0, remove_ecg=False, compute_envelope=False
-    )
+    result = preprocess_emg(raw_emg, remove_ecg=False, compute_envelope=False)
     assert result["envelope"] is None
 
 
-def test_preprocess_rejects_unknown_ecg_method(recording):
+@pytest.mark.emg
+def test_preprocess_rejects_unknown_ecg_method(raw_emg):
     """An unknown ECG removal method raises ValueError."""
     with pytest.raises(ValueError, match="Unknown ECG removal method"):
-        defaults._preprocess_default(recording, channel=0, ecg_removal_method="nope")
+        preprocess_emg(raw_emg, ecg_removal_method=cast(Any, "nope"))
 
 
-def test_preprocess_records_filter_settings(recording):
-    """The filter settings used, including notch defaults, are recorded."""
-    result = defaults._preprocess_default(
-        recording,
-        channel=0,
+@pytest.mark.emg
+def test_preprocess_records_the_filter_settings_in_captures(raw_emg):
+    """The band-pass settings used are captured."""
+    captures: dict = {}
+    preprocess_emg(
+        raw_emg,
         remove_ecg=False,
         high_pass_hz=10.0,
         low_pass_hz=400.0,
-        notch_base_frequency=50.0,
+        captures=captures,
     )
-    settings = result["filter"]
-    assert settings["high_pass_hz"] == 10.0
-    assert settings["low_pass_hz"] == 400.0
-    assert settings["notch_base_frequency"] == 50.0
-    assert settings["notch_quality_factor"] == 30.0
-    assert settings["notch_before_bandpass"] is False
+    assert captures["bandpass"]
 
 
-def test_preprocess_default_low_pass_matches_helper(recording):
-    """The recorded default low-pass matches `default_low_pass_hz`."""
-    result = defaults._preprocess_default(recording, channel=0, remove_ecg=False)
-    fs = recording["metadata"]["fs"]
-    assert result["filter"]["low_pass_hz"] == defaults.default_low_pass_hz(fs)
-
-
-def test_preprocess_does_not_mutate_recording(recording):
-    """Preprocessing leaves the input recording's data and metadata unchanged."""
-    before = copy.deepcopy(recording["metadata"])
-    raw_before = recording["array"].copy()
-    defaults._preprocess_default(recording, channel=0, remove_ecg=False)
-    assert recording["metadata"] == before
-    np.testing.assert_array_equal(recording["array"], raw_before)
+@pytest.mark.emg
+def test_preprocess_does_not_mutate_input(raw_emg):
+    """Preprocessing leaves the input signal unchanged."""
+    before = raw_emg.values.copy()
+    name = raw_emg.name
+    preprocess_emg(raw_emg)
+    np.testing.assert_array_equal(raw_emg.values, before)
+    assert raw_emg.name == name
 
 
 # --------------------------------------------------------------------------- #
@@ -432,27 +454,23 @@ def test_preprocess_does_not_mutate_recording(recording):
 # --------------------------------------------------------------------------- #
 
 
-def test_postprocess_rejects_unprocessed_input():
-    """Postprocessing unprocessed input raises UnsupportedWorkflowError."""
-    with pytest.raises(UnsupportedWorkflowError):
-        defaults._postprocess_default({"fs": FS}, [])
-
-
-@pytest.mark.usefixtures("inject_peaks")
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 @pytest.mark.parametrize("with_ventilator", [False, True])
 def test_every_selected_function_is_either_computed_or_skipped(
-    request, processed_emg, peaks, with_ventilator
+    request, envelope, breaths, ecg_peaks, with_ventilator
 ):
     """Core contract: no selected function silently disappears or appears twice."""
-    kwargs = {"ecg_peak_indices": peaks + 50}
+    kwargs = {"ecg_peak_indices": ecg_peaks, "emg_breaths": breaths}
     if with_ventilator:
-        request.getfixturevalue("ventilator")
-        kwargs["ventilator"] = object()
+        kwargs["ventilator_recording"] = request.getfixturevalue("ventilator")
 
-    result = _run(processed_emg, peaks, **kwargs)
+    result = _run(envelope, **kwargs)
 
     computed = _computed_names(result)
-    skipped = set(result["skipped"])
+    skipped = set(result.skipped)
     selected = _selected_names(_default_selection())
 
     assert not (computed & skipped), f"both computed and skipped: {computed & skipped}"
@@ -460,144 +478,321 @@ def test_every_selected_function_is_either_computed_or_skipped(
     assert skipped <= selected, f"skip reasons for unselected: {skipped - selected}"
 
 
-@pytest.mark.usefixtures("inject_peaks")
-def test_postprocess_computes_emg_features_with_peaks_and_baseline(
-    processed_emg, peaks
+@pytest.mark.emg
+def test_postprocess_computes_emg_features_with_breaths_and_baseline(
+    envelope, breaths, ecg_peaks
 ):
-    """Guards the call order: disabling must not run before the baseline exists."""
-    result = _run(processed_emg, peaks, ecg_peak_indices=peaks + 50)
-    assert set(result["computed"]["baseline"]) == {
-        "moving_baseline",
-        "slopesum_baseline",
-    }
-    assert EMG_FEATURES <= set(result["computed"]["features"])
-    for name in ("snr_pseudo", "percentage_under_baseline"):
-        assert name in result["computed"]["quality_assessment"]
+    """Baselines, features and the EMG checks run with breaths and a baseline."""
+    result = _run(envelope, ecg_peak_indices=ecg_peaks, emg_breaths=breaths)
+    assert set(result.baselines) == {"moving_baseline", "slopesum_baseline"}
+    assert EMG_FEATURES <= set(result.features)
+    assert "respiratory_rate" not in result.features
+    assert isinstance(result.respiratory_rate, ParameterResult)
+    assert result.respiratory_rate.unit == "Hz"
+    assert result.respiratory_rate in result.parameters()
+    assert result.snr is not None
+    assert "percentage_under_baseline" in result.quality_flags
+    assert all(isinstance(f, QualityFlag) for f in result.flags())
 
 
-@pytest.mark.usefixtures("inject_peaks")
-def test_postprocess_returns_peak_indices_and_settings(processed_emg, peaks):
-    """Postprocessing returns the peak indices and the settings it used."""
+@pytest.mark.emg
+@pytest.mark.ventilator
+def test_postprocess_returns_breaths_and_settings(envelope, breaths, ecg_peaks):
+    """Postprocessing returns the breaths (now bounded) and the settings used."""
     result = _run(
-        processed_emg, peaks, ecg_peak_indices=peaks + 50, baseline_window_seconds=5.0
+        envelope,
+        ecg_peak_indices=ecg_peaks,
+        emg_breaths=breaths,
+        baseline_window_seconds=5.0,
     )
-    np.testing.assert_array_equal(result["peak_indices"], peaks)
-    assert result["settings"]["baseline_window_seconds"] == 5.0
-    assert np.isnan(result["settings"]["peep"])
+    assert [b.extremum_index for b in result.emg_breaths] == [
+        b.extremum_index for b in breaths
+    ]
+    assert result.settings["baseline_window_seconds"] == 5.0
+    assert np.isnan(result.settings["peep"])
 
 
-@pytest.mark.usefixtures("inject_peaks")
-def test_postprocess_does_not_mutate_caller_selection(processed_emg, peaks):
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
+def test_postprocess_does_not_mutate_caller_selection(envelope, breaths):
     """Postprocessing leaves the caller's function selection unchanged."""
     selection = _default_selection()
     before = copy.deepcopy(selection)
-    _run(processed_emg, peaks, selected_functions=selection)
+    _run(envelope, emg_breaths=breaths, selected_functions=selection)
     assert selection == before
 
 
-@pytest.mark.usefixtures("inject_peaks")
-def test_postprocess_without_ecg_peaks_skips_interpeak_distance(processed_emg, peaks):
-    """Bug: interpeak_distance is called with ecg_peak_indices=None."""
-    result = _run(processed_emg, peaks)
-    assert "quality_assessment.interpeak_distance" in result["skipped"]
-    assert "interpeak_distance" not in result["computed"]["quality_assessment"]
+@pytest.mark.emg
+def test_postprocess_without_ecg_peaks_skips_interpeak_distance(envelope, breaths):
+    """Without ECG peaks, interpeak_distance is skipped, not called with None."""
+    result = _run(envelope, emg_breaths=breaths)
+    assert "quality_assessment.interpeak_distance" in result.skipped
+    assert "interpeak_distance" not in result.quality_flags
 
 
-@pytest.mark.usefixtures("inject_peaks")
-@pytest.mark.parametrize("n_peaks", [0, 1])
-def test_postprocess_without_enough_peaks_skips_instead_of_raising(
-    processed_emg, peaks, n_peaks
+@pytest.mark.emg
+@pytest.mark.parametrize("n_breaths", [0, 1])
+def test_postprocess_without_enough_breaths_skips_instead_of_raising(
+    envelope, breaths, ecg_peaks, n_breaths
 ):
-    """Too few peaks skip features and on/offset detection but keep the baseline."""
-    result = _run(processed_emg, peaks[:n_peaks], ecg_peak_indices=peaks + 50)
+    """Too few breaths skip features and on/offset detection but keep the baseline."""
+    result = _run(envelope, ecg_peak_indices=ecg_peaks, emg_breaths=breaths[:n_breaths])
 
-    assert result["computed"]["features"] == {}
+    assert result.features == {}
     for name in EMG_FEATURES:
-        assert f"features.{name}" in result["skipped"]
+        assert f"features.{name}" in result.skipped
     for name in ("onoffpeak_baseline_crossing", "onoffpeak_slope_extrapolation"):
-        assert f"event_detection.{name}" in result["skipped"]
-    # The baseline does not need peaks.
-    assert result["computed"]["baseline"]
+        assert f"event_detection.{name}" in result.skipped
+    # The baseline does not need breaths.
+    assert result.baselines
 
 
-@pytest.mark.usefixtures("inject_peaks")
-def test_postprocess_without_ventilator_reports_ventilator_skips(processed_emg, peaks):
+@pytest.mark.emg
+@pytest.mark.ventilator
+def test_postprocess_without_ventilator_reports_ventilator_skips(
+    envelope, breaths, ecg_peaks
+):
     """Without ventilator data, ventilator-only functions are reported as skipped."""
-    result = _run(processed_emg, peaks, ecg_peak_indices=peaks + 50)
-    assert VENTILATOR_ONLY <= set(result["skipped"])
-    assert "detect_ventilator_breath" not in result["computed"]["event_detection"]
+    result = _run(envelope, ecg_peak_indices=ecg_peaks, emg_breaths=breaths)
+    assert VENTILATOR_ONLY <= set(result.skipped)
+    assert result.ventilator_breaths == []
 
 
-@pytest.mark.usefixtures("inject_peaks", "ventilator")
-def test_postprocess_with_ventilator_computes_ventilator_results(processed_emg, peaks):
+@pytest.mark.emg
+@pytest.mark.ventilator
+def test_postprocess_with_ventilator_computes_ventilator_results(
+    envelope, breaths, ecg_peaks, ventilator
+):
     """With ventilator data, ventilator breaths and rate checks are computed."""
     result = _run(
-        processed_emg, peaks, ecg_peak_indices=peaks + 50, ventilator=object()
+        envelope,
+        ecg_peak_indices=ecg_peaks,
+        emg_breaths=breaths,
+        ventilator_recording=ventilator,
     )
 
-    vent_breaths = result["computed"]["event_detection"]["detect_ventilator_breath"]
-    assert abs(len(vent_breaths) - len(peaks)) <= 1
-
-    quality = result["computed"]["quality_assessment"]
-    assert "ventilator_respiratory_rate" in quality
-    assert "evaluate_respiratory_rates" in quality
-    assert "evaluate_event_timing" in quality
+    assert abs(len(result.ventilator_breaths) - len(breaths)) <= 1
+    assert result.ventilator_respiratory_rate is not None
+    assert "evaluate_respiratory_rates" in result.quality_flags
+    assert "evaluate_event_timing" in result.quality_flags
 
 
-@pytest.mark.usefixtures("inject_peaks", "ventilator")
-def test_ventilator_rate_follows_its_own_selection(processed_emg, peaks):
-    """Bug: the ventilator rate is gated by 'evaluate_respiratory_rates'."""
+@pytest.mark.emg
+@pytest.mark.ventilator
+def test_event_timing_pairs_breaths_by_nearest_peak(
+    envelope, breaths, ecg_peaks, ventilator
+):
+    """A missed EMG breath leaves one ventilator breath unpaired; the rest pair up."""
+    missing_one = breaths[:5] + breaths[6:]
+    result = _run(
+        envelope,
+        ecg_peak_indices=ecg_peaks,
+        emg_breaths=missing_one,
+        ventilator_recording=ventilator,
+    )
+    flags = result.quality_flags["evaluate_event_timing"]
+    timing = [f for f in flags if f.name == "evaluate_event_timing"]
+    unpaired = [f for f in flags if f.name == "evaluate_event_timing_unpaired"]
+    # Same-time peaks: every pair is within a fraction of a breath.
+    assert all(abs(f.value or 0.0) < BREATH_PERIOD_S / 2 for f in timing)
+    assert len(unpaired) == 1
+    assert unpaired[0].severity == "warning"
+    assert len(timing) + (unpaired[0].value or 0) == len(result.ventilator_breaths)
+
+
+@pytest.mark.emg
+@pytest.mark.ventilator
+def test_ventilator_time_shift_puts_the_breaths_on_the_emg_clock(
+    envelope, breaths, ecg_peaks, ventilator
+):
+    """An EMG on later times (a sliced EMG) pairs as before with the matching shift."""
+    shift = 100.0
+    later = replace(envelope, time=envelope.time + shift)
+    later_breaths = [
+        replace(
+            breath,
+            start_time=breath.start_time + shift,
+            end_time=breath.end_time + shift,
+            extremum_time=breath.extremum_time + shift,
+        )
+        for breath in breaths
+    ]
+
+    def timing(result: EMGPostprocessResult) -> list[tuple[str, bool]]:
+        return [
+            (flag.name, flag.passed)
+            for flag in result.quality_flags["evaluate_event_timing"]
+        ]
+
+    common = {"ecg_peak_indices": ecg_peaks, "ventilator_recording": ventilator}
+    reference = _run(envelope, emg_breaths=breaths, **common)
+    shifted = _run(
+        later, emg_breaths=later_breaths, ventilator_time_shift=shift, **common
+    )
+    unshifted = _run(later, emg_breaths=later_breaths, **common)
+
+    assert timing(shifted) == timing(reference)
+    assert timing(unshifted) != timing(reference)
+    assert shifted.settings["ventilator_time_shift"] == shift
+    # The returned ventilator breaths keep their own times.
+    assert [b.extremum_time for b in shifted.ventilator_breaths] == [
+        b.extremum_time for b in reference.ventilator_breaths
+    ]
+
+
+@pytest.mark.emg
+@pytest.mark.ventilator
+def test_ventilator_rate_follows_its_own_selection(envelope, breaths, ventilator):
+    """The ventilator rate runs when selected, without 'evaluate_respiratory_rates'."""
     selection = {
         "event_detection": {"detect_ventilator_breath": True},
         "quality_assessment": {"ventilator_respiratory_rate": True},
     }
     result = _run(
-        processed_emg, peaks, selected_functions=selection, ventilator=object()
+        envelope,
+        emg_breaths=breaths,
+        selected_functions=selection,
+        ventilator_recording=ventilator,
     )
-    assert "ventilator_respiratory_rate" in result["computed"]["quality_assessment"]
+    assert result.ventilator_respiratory_rate is not None
 
 
-@pytest.mark.usefixtures("inject_peaks")
-def test_missing_onoffsets_skip_dependent_functions_without_error(
-    monkeypatch, processed_emg, peaks
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
+def test_unbounded_breaths_skip_window_functions_without_error(
+    envelope, breaths, ecg_peaks
 ):
-    """Bug: quality functions read features that were skipped -> KeyError."""
-    empty = np.asarray([], dtype=int)
-    no_bounds = (empty, empty, empty, empty, np.asarray([], dtype=bool))
-    monkeypatch.setattr(
-        intervals, "onoff_from_baseline_crossings", lambda **_: no_bounds
+    """Without on/offset detection the breaths stay zero-width: the window
+    features and the checks that need them are skipped, not run on empty
+    windows."""
+    selection = _default_selection()
+    for name in ("onoffpeak_baseline_crossing", "onoffpeak_slope_extrapolation"):
+        selection["event_detection"][name] = False
+    result = _run(
+        envelope,
+        ecg_peak_indices=ecg_peaks,
+        emg_breaths=breaths,
+        selected_functions=selection,
     )
-    monkeypatch.setattr(intervals, "onoff_from_slope", lambda **_: no_bounds)
-    result = _run(processed_emg, peaks, ecg_peak_indices=peaks + 50)
 
     for name in ("time_to_peak", "pseudo_slope", "time_product", "area_under_baseline"):
-        assert result["skipped"][f"features.{name}"] == defaults._BOUNDS_REASON
+        assert result.skipped[f"features.{name}"] == _BOUNDS_REASON
     for name in (
         "percentage_under_baseline",
         "detect_local_high_aub",
         "detect_extreme_time_products",
         "evaluate_bell_curve_error",
     ):
-        assert f"quality_assessment.{name}" in result["skipped"]
+        assert f"quality_assessment.{name}" in result.skipped
     # Features that only need peaks are still computed.
-    assert {"amplitude", "respiratory_rate"} <= set(result["computed"]["features"])
+    assert "amplitude" in result.features
+    assert result.respiratory_rate is not None
 
 
-def test_postprocess_accepts_detect_breaths_output(processed_emg):
+@pytest.mark.emg
+def test_postprocess_accepts_detect_breaths_output(envelope):
     """Contract between the detector and postprocessing, without patching."""
-    baseline = np.full_like(processed_emg["envelope"], BASELINE_LEVEL)
-    # _detect_breaths_default returns a list of dictionaries, which are converted into BreathEvent objects in the wrapper function in _CoreMixin.
-    # here, we'll coerce them into BreathEvent objects to simulate the output of the detector.
-    events = defaults._detect_breaths_default(processed_emg, baseline=baseline)
+    events = detect_breaths(envelope, baseline=_flat_baseline(envelope))
+    result = _run(envelope, emg_breaths=events)
+    assert [b.extremum_index for b in result.emg_breaths] == [
+        e.extremum_index for e in events
+    ]
 
-    result = _run(
-        processed_emg,
-        coerce_breath_events(
-            events,
-            modality="emg",
-            source="resurfemg.defaults._detect_breaths_default",
-        ),
+
+# --------------------------------------------------------------------------- #
+# Invalid breath boundaries and raw ventilator recordings
+# --------------------------------------------------------------------------- #
+
+
+def _breaths_with_one_invalid(peaks: np.ndarray) -> list[BreathEvent]:
+    """Point breaths with an extra peak right after the fourth one.
+
+    The two neighbours overlap, so onset/offset detection marks one of them
+    ``boundaries_valid=False``.
+    """
+    return _point_breaths(np.sort(np.r_[peaks, peaks[3] + 5]))
+
+
+@pytest.mark.emg
+def test_invalid_breaths_are_kept_by_default(envelope, peaks):
+    result = _run(envelope, emg_breaths=_breaths_with_one_invalid(peaks))
+
+    validity = [b.metadata["boundaries_valid"] for b in result.emg_breaths]
+    assert validity.count(False) == 1
+    assert result.settings["remove_invalid_breaths"] is False
+    assert "removed_invalid_breaths" not in result.captures
+
+
+@pytest.mark.emg
+def test_remove_invalid_breaths_leaves_them_out_of_features(envelope, peaks):
+    breaths = _breaths_with_one_invalid(peaks)
+    kept = _run(envelope, emg_breaths=breaths)
+    removed = _run(envelope, emg_breaths=breaths, remove_invalid_breaths=True)
+
+    assert all(b.metadata["boundaries_valid"] for b in removed.emg_breaths)
+    assert len(removed.emg_breaths) == len(kept.emg_breaths) - 1
+    assert len(removed.captures["removed_invalid_breaths"]) == 1
+    assert len(removed.features["amplitude"].values) == len(removed.emg_breaths)
+    # The onset/offset detection result still lists every breath.
+    for name, boundaries in removed.breath_boundaries.items():
+        assert len(boundaries) == len(kept.breath_boundaries[name])
+
+
+def _raw_ventilator() -> VentilatorRecording:
+    """The `ventilator` fixture's traces, as loaded: no channels split yet."""
+    n = int(DURATION_S * VENT_FS)
+    t = np.arange(n) / VENT_FS
+    cycle = 2 * np.pi * t / BREATH_PERIOD_S
+    volume = 0.25 * (1 - np.cos(cycle))
+    pressure = PEEP_CMH2O + 10.0 * np.clip(np.sin(cycle), 0.0, None)
+    payload = {
+        "array": np.vstack([pressure, np.gradient(volume) * VENT_FS, volume]),
+        "metadata": {
+            "fs": VENT_FS,
+            "labels": ["Paw", "Flow", "Volume"],
+            "units": ["cmH2O", "L/s", "L"],
+        },
+    }
+    return VentilatorRecording(data=payload, path=Path("synthetic_ventilator.txt"))
+
+
+@pytest.mark.emg
+@pytest.mark.ventilator
+def test_raw_ventilator_is_preprocessed_into_a_copy(envelope, breaths, ventilator):
+    raw = _raw_ventilator()
+    from_raw = _run(envelope, emg_breaths=breaths, ventilator_recording=raw)
+    from_split = _run(envelope, emg_breaths=breaths, ventilator_recording=ventilator)
+
+    assert from_raw.settings["ventilator_preprocessed_here"] is True
+    assert from_split.settings["ventilator_preprocessed_here"] is False
+    assert raw.volume is None
+    assert raw.fs is None
+    assert [b.extremum_index for b in from_raw.ventilator_breaths] == [
+        b.extremum_index for b in from_split.ventilator_breaths
+    ]
+    assert not VENTILATOR_ONLY & set(from_raw.skipped)
+
+
+@pytest.mark.emg
+def test_preprocessing_keeps_its_captures_as_eit_does():
+    """`preprocess_emg` returns the in-between values of each step under "captures"."""
+    fs = 2048.0
+    time = np.arange(int(10 * fs)) / fs
+    rng = np.random.default_rng(1)
+    emg = Signal(
+        values=rng.normal(0.0, 1.0, time.size),
+        time=time,
+        sample_frequency=fs,
+        unit="uV",
+        name="emg_1",
     )
-    np.testing.assert_array_equal(
-        result["peak_indices"], [event["extremum_index"] for event in events]
-    )
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        result = preprocess_emg(emg)
+
+    assert {"bandpass", "ecg_peaks", "ecg_gating"} <= set(result["captures"])

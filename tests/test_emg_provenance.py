@@ -7,6 +7,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+from emg_array_api import breaths, signal
+
 from m3resp.workflows import run_workflow
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -19,8 +22,9 @@ def _provenance_for(session, action: str):
     return matches[-1]
 
 
-def test_upstream_backed_step_records_the_shared_provenance_schema():
-    """A ReSurfEMG-backed step records provenance in the shared schema."""
+@pytest.mark.emg
+def test_ported_step_records_the_shared_provenance_schema():
+    """A step running a ReSurfEMG port records provenance in the shared schema."""
     result = run_workflow(
         {
             "name": "provenance-smoke",
@@ -29,12 +33,12 @@ def test_upstream_backed_step_records_the_shared_provenance_schema():
                 {"uses": "emg.load", "with": {"file_path": "@emg_file"}},
                 {
                     "uses": "emg.preprocess",
-                    "with": {"channel": 0},
-                    "out": {"processed_emg": "processed_emg_before_ecg"},
+                    "with": {"channel": 1},
+                    "out": {"filtered_emg": "filtered_before_ecg"},
                 },
                 {
                     "uses": "emg.ecg_detect_peaks",
-                    "in": {"processed_emg": "processed_emg_before_ecg"},
+                    "in": {"signal": "filtered_before_ecg"},
                 },
             ],
         }
@@ -43,25 +47,17 @@ def test_upstream_backed_step_records_the_shared_provenance_schema():
     record = _provenance_for(result.session, "emg.ecg_detect_peaks")
     assert record.modality == "emg"
     params = record.parameters
-    assert params["source_package"] == "resurfemg"
-    assert params["source_function"] == (
-        "resurfemg.preprocessing.ecg_removal.detect_ecg_peaks"
-    )
-    assert params["implementation"] == "upstream_adapter"
+    assert params["source_package"] == "m3resp"
+    assert params["source_function"] == "m3resp.emg.processing.detect_ecg_peaks"
+    assert params["implementation"] == "m3resp.emg.processing.ecg"
     assert params["operation"] == "emg.ecg_detect_peaks"
     assert params["step"] == "emg.ecg_detect_peaks"
-    assert set(params["reads"]) == {"session", "processed_emg"}
-    assert set(params["writes"]) == {
-        "ecg_peak_indices",
-        "ecg_peak_events",
-        "ecg_peak_count_result",
-    }
-    # Reference version is looked up dynamically (installed resurfemg
-    # version), not hardcoded to whatever version this plan was written
-    # against.
-    assert "upstream_version" in params
+    assert set(params["reads"]) == {"session", "signal"}
+    assert set(params["writes"]) == {"ecg_peaks"}
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_native_primitive_step_records_m3resp_as_the_source_package():
     """A step implemented in m3resp records m3resp as its source package."""
     # A flat pressure signal never crosses its own moving baseline, which
@@ -84,17 +80,18 @@ def test_native_primitive_step_records_m3resp_as_the_source_package():
                     "uses": "ventilator.pocc_intervals",
                     "in": {
                         "ventilator_signals": "_ventilator_signals_input",
-                        "pocc_indices": "_pocc_indices_input",
+                        "pocc_events": "_pocc_events_input",
                     },
                 },
             ],
         },
         extra_context={
             "_ventilator_signals_input": {
-                "airway_pressure": pressure,
-                "fs": 100.0,
+                "airway_pressure": signal(
+                    pressure, 100.0, name="airway_pressure", modality="ventilator"
+                ),
             },
-            "_pocc_indices_input": [50, 150],
+            "_pocc_events_input": breaths([50, 150], 100.0, modality="ventilator"),
         },
     )
 
@@ -107,6 +104,7 @@ def test_native_primitive_step_records_m3resp_as_the_source_package():
     )
 
 
+@pytest.mark.emg
 def test_each_migrated_step_call_adds_exactly_one_provenance_record():
     """Each step call adds exactly one provenance record."""
     result = run_workflow(
@@ -117,12 +115,12 @@ def test_each_migrated_step_call_adds_exactly_one_provenance_record():
                 {"uses": "emg.load", "with": {"file_path": "@emg_file"}},
                 {
                     "uses": "emg.preprocess",
-                    "with": {"channel": 0},
-                    "out": {"processed_emg": "processed_emg_before_ecg"},
+                    "with": {"channel": 1},
+                    "out": {"filtered_emg": "filtered_before_ecg"},
                 },
                 {
                     "uses": "emg.ecg_detect_peaks",
-                    "in": {"processed_emg": "processed_emg_before_ecg"},
+                    "in": {"signal": "filtered_before_ecg"},
                 },
             ],
         }

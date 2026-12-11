@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 import m3resp.workflows.steps  # noqa: F401 - ensure built-in steps are registered
 from m3resp.workflows.registry import describe_step, describe_steps
 
@@ -22,7 +24,6 @@ _EMG_STEP_NAMES = [
     "emg.bandpass_filter",
     "emg.envelope",
     "emg.detect_breaths",
-    "emg.peak_indices",
     "emg.moving_baseline",
     "emg.slopesum_baseline",
     "emg.ecg_detect_peaks",
@@ -62,7 +63,6 @@ _VENTILATOR_STEP_NAMES = [
     "ventilator.pocc_quality",
     "ventilator.respiratory_rate",
     "ventilator.detect_non_consecutive_manoeuvres",
-    "ventilator.normalize_breaths",
 ]
 
 _ALL_STEP_NAMES = _EMG_STEP_NAMES + _VENTILATOR_STEP_NAMES
@@ -82,15 +82,19 @@ _QUALITY_STEP_NAMES = [
 ]
 
 
-def test_all_forty_three_emg_and_ventilator_steps_are_registered_and_described():
-    """All 43 EMG and ventilator steps are registered under their prefixes."""
+@pytest.mark.emg
+@pytest.mark.ventilator
+def test_all_forty_one_emg_and_ventilator_steps_are_registered_and_described():
+    """All 41 EMG and ventilator steps are registered under their prefixes."""
     emg = {d.name for d in describe_steps(prefix="emg.")}
     ventilator = {d.name for d in describe_steps(prefix="ventilator.")}
     assert emg == set(_EMG_STEP_NAMES)
     assert ventilator == set(_VENTILATOR_STEP_NAMES)
-    assert len(_ALL_STEP_NAMES) == 43
+    assert len(_ALL_STEP_NAMES) == 41
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_every_emg_step_declares_some_metadata_and_is_json_safe():
     """Every EMG/ventilator step has a description and JSON-safe metadata."""
     for name in _ALL_STEP_NAMES:
@@ -104,12 +108,15 @@ def test_every_emg_step_declares_some_metadata_and_is_json_safe():
         json.dumps(description.as_dict())
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_eleven_quality_steps_are_all_categorized_quality():
     """The eleven quality steps are all in the 'quality' category."""
     for name in _QUALITY_STEP_NAMES:
         assert describe_step(name).category == "quality", name
 
 
+@pytest.mark.emg
 def test_ecg_removal_alternatives_are_mutually_cross_referenced():
     """ECG gating and wavelet denoising list each other as alternatives."""
     gating = describe_step("emg.ecg_gating")
@@ -118,34 +125,38 @@ def test_ecg_removal_alternatives_are_mutually_cross_referenced():
     assert set(wavelet.alternatives) == {"emg.ecg_gating"}
 
 
-def test_ecg_removal_steps_need_resurfemg():
-    """The ECG steps declare `resurfemg` as an optional package."""
+@pytest.mark.emg
+def test_ecg_removal_steps_need_no_optional_package():
+    """The ECG steps are native and need no optional package."""
     for name in ("emg.ecg_gating", "emg.ecg_wavelet_denoising", "emg.ecg_detect_peaks"):
-        assert describe_step(name).optional_packages == ("resurfemg",), name
+        assert describe_step(name).optional_packages == (), name
 
 
-def test_ecg_gating_fill_method_choices_match_adapter_validation():
-    """Declared `fill_method` choices and default match the adapter's checks."""
-    from m3resp.emg import ReSurfEMG
+@pytest.mark.emg
+def test_ecg_gating_fill_method_choices_and_default_match_gate_ecg():
+    """Declared `fill_method` choices and default match `gate_ecg`."""
+    import inspect
+
+    from m3resp.emg.processing import gate_ecg
 
     description = describe_step("emg.ecg_gating")
     fill_method = next(p for p in description.parameters if p.name == "fill_method")
     assert fill_method.choices == (0, 1, 2, 3)
-    assert fill_method.default == 1
-    # Cross-check against the adapter's own runtime validation, not just
-    # the docstring/comment.
-    assert ReSurfEMG.gate_ecg.__doc__ and "0" in ReSurfEMG.gate_ecg.__doc__
-
-
-def test_snr_pseudo_flags_are_optional_matching_conditional_behavior():
-    """`snr_pseudo_flags` is declared optional, since it needs `minimum_snr`."""
-    description = describe_step("emg.snr_pseudo")
-    flags = next(
-        a for a in description.output_artifacts if a.name == "snr_pseudo_flags"
+    assert fill_method.default == 3
+    assert (
+        inspect.signature(gate_ecg).parameters["fill_method"].default
+        == fill_method.default
     )
-    assert flags.required is False
 
 
+@pytest.mark.emg
+def test_snr_pseudo_writes_one_interval_data_output():
+    """`emg.snr_pseudo` writes its per-breath values and no flags."""
+    description = describe_step("emg.snr_pseudo")
+    assert [a.name for a in description.output_artifacts] == ["snr_pseudo"]
+
+
+@pytest.mark.ventilator
 def test_pocc_quality_threshold_defaults_match_function_signature():
     """Declared Pocc quality thresholds match the function's defaults."""
     import inspect
@@ -166,12 +177,15 @@ def test_pocc_quality_threshold_defaults_match_function_signature():
     assert declared_defaults == sig_defaults
 
 
+@pytest.mark.emg
 def test_describe_steps_prefix_filter_covers_emg_module():
     """`describe_steps(prefix='emg.')` returns exactly the EMG steps."""
     names = {d.name for d in describe_steps(prefix="emg.")}
     assert names == set(_EMG_STEP_NAMES)
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_describe_steps_prefix_filter_separates_ventilator_from_emg():
     """Ventilator steps are listed under 'ventilator.' and not under 'emg.'."""
     # The rename's whole point: ventilator steps are discoverable under their
@@ -181,13 +195,14 @@ def test_describe_steps_prefix_filter_separates_ventilator_from_emg():
     assert not names & set(_EMG_STEP_NAMES)
 
 
-def test_all_seventy_four_built_in_steps_still_describe_without_error():
+@pytest.mark.emg
+def test_all_seventy_two_built_in_steps_still_describe_without_error():
     """All 72 built-in steps describe themselves with some metadata."""
     descriptions = describe_steps()
-    assert len(descriptions) == 74
+    assert len(descriptions) == 72
     with_metadata = [
         d
         for d in descriptions
         if d.parameters or d.output_artifacts or d.input_artifacts
     ]
-    assert len(with_metadata) == 74
+    assert len(with_metadata) == 72

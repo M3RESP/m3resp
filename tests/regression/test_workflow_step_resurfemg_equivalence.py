@@ -14,11 +14,12 @@ import pytest
 
 pytest.importorskip("resurfemg")
 
+from emg_array_api import signal as as_signal
 from resurfemg.postprocessing import features as feat
 from resurfemg.postprocessing.baseline import moving_baseline
 from resurfemg.preprocessing.filtering import emg_bandpass_butter
 
-from m3resp.emg import ReSurfEMG
+from m3resp.emg.processing import preprocess_emg
 from m3resp.processing.filters import harmonic_notch_filter
 from m3resp.workflows import run_workflow
 
@@ -49,6 +50,8 @@ def pocc_result():
     return run_workflow(POCC_SPEC)
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 class TestPoccPrerequisites:
     """`ventilator.pocc_intervals` and `ventilator.pocc_time_product`."""
 
@@ -56,14 +59,14 @@ class TestPoccPrerequisites:
         """Pocc on/offsets use ReSurfEMG's moving pressure baseline, not PEEP."""
         # ReSurfEMG takes Pocc on/offset against the moving baseline of the
         # airway pressure (percentile 33, 7.5 s window), not the constant PEEP.
-        signals = pocc_result.value("ventilator_signals")
-        pressure = np.asarray(signals["airway_pressure"], dtype=float)
-        fs = float(signals["fs"])
+        signal = pocc_result.value("ventilator_signals")["airway_pressure"]
+        pressure = np.asarray(signal.values, dtype=float)
+        fs = float(signal.sample_frequency)
         expected = moving_baseline(
             pressure, int(7.5 * fs), int(0.2 * fs), set_percentile=33
         )
 
-        baseline = pocc_result.value("pressure_baseline")
+        baseline = pocc_result.value("pressure_baseline").values
 
         np.testing.assert_array_equal(baseline, expected)
         assert np.ptp(baseline) > 0
@@ -74,13 +77,14 @@ class TestPoccPrerequisites:
         # calculate_time_products(include_aub=True, aub_window_s=5 * fs,
         # aub_reference_signal=p_vent.y_baseline) = time product against the
         # moving baseline plus the area under that baseline.
-        signals = pocc_result.value("ventilator_signals")
-        pressure = np.asarray(signals["airway_pressure"], dtype=float)
-        fs = float(signals["fs"])
-        baseline = pocc_result.value("pressure_baseline")
-        starts = pocc_result.value("pocc_start_indices")
-        ends = pocc_result.value("pocc_end_indices")
-        peaks = pocc_result.value("pocc_indices")
+        signal = pocc_result.value("ventilator_signals")["airway_pressure"]
+        pressure = np.asarray(signal.values, dtype=float)
+        fs = float(signal.sample_frequency)
+        baseline = pocc_result.value("pressure_baseline").values
+        events = pocc_result.value("pocc_events")
+        starts = np.asarray([event.start_index for event in events])
+        ends = np.asarray([event.end_index for event in events])
+        peaks = np.asarray([event.extremum_index for event in events])
 
         time_products = feat.time_product(
             signal=pressure,
@@ -101,10 +105,12 @@ class TestPoccPrerequisites:
         )
 
         np.testing.assert_allclose(
-            pocc_result.value("pocc_time_products"), np.asarray(time_products) + aub
+            pocc_result.value("pocc_time_products").values,
+            np.asarray(time_products) + aub,
         )
 
 
+@pytest.mark.emg
 class TestNotchBeforeBandpass:
     """The `notch_before_bandpass` preprocessing option against ReSurfEMG's band-pass."""
 
@@ -113,8 +119,10 @@ class TestNotchBeforeBandpass:
         rng = np.random.default_rng(0)
         time = np.arange(int(4 * NOTCH_FS)) / NOTCH_FS
         signal = rng.normal(0.0, 1.0, time.size) + 5.0 * np.sin(2 * np.pi * 50.0 * time)
-        recording = {"array": np.asarray([signal]), "metadata": {"fs": NOTCH_FS}}
-        return signal, ReSurfEMG().preprocess(recording, **NOTCH_SETTINGS, **kwargs)
+        processed = preprocess_emg(
+            as_signal(signal, NOTCH_FS), remove_ecg=False, **NOTCH_SETTINGS, **kwargs
+        )
+        return signal, processed
 
     def test_notch_first_equals_notching_the_raw_signal_then_band_passing(self):
         """With the option, the notch runs on the raw signal before the band-pass."""
@@ -132,8 +140,9 @@ class TestNotchBeforeBandpass:
             fs_emg=NOTCH_FS,
         )
 
-        np.testing.assert_array_equal(processed["filtered"], expected)
-        assert processed["filter"]["notch_before_bandpass"] is True
+        np.testing.assert_array_equal(processed["filtered"].values, expected)
+        # The last filter named the trace: here the band-pass.
+        assert processed["filtered"].name == "emg_bandpass_filtered"
 
     def test_default_order_is_unchanged(self):
         """By default the band-pass runs first and the notch after it."""
@@ -148,4 +157,5 @@ class TestNotchBeforeBandpass:
             max_frequency=950.0,
         )
 
-        np.testing.assert_array_equal(processed["filtered"], expected)
+        np.testing.assert_array_equal(processed["filtered"].values, expected)
+        assert processed["filtered"].name == "emg_notch_filtered"
