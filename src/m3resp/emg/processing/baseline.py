@@ -22,29 +22,33 @@ Full attribution notice: see top-level NOTICE.md.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
+from m3resp.data.signals import Signal
 from m3resp.emg.processing.shared import (
-    _require_1d_array,
+    _input_signal_array,
     _require_integer_valued_sample_frequency,
     _require_percentile,
     _require_positive_int,
 )
+from m3resp.processing.captures import capture_value
 from m3resp.processing.windows import compute_derivative
 
 _MIN_SAMPLES_FOR_LAST_COPY = 2
 
 
 def moving_baseline(
-    envelope: np.ndarray,
+    envelope: Signal,
     *,
     window_samples: int,
     step_samples: int,
     percentile: float = 33.0,
-) -> np.ndarray:
+    name: str | None = None,
+) -> Signal:
     """Compute a moving baseline over `envelope` (Grasshoff et al. 2021).
 
     Args:
@@ -55,9 +59,9 @@ def moving_baseline(
         percentile (float): Percentile to use for baseline estimation.
 
     Returns:
-        numpy.ndarray: Moving baseline of the envelope.
+        Signal: Moving baseline of the envelope.
     """
-    array = _require_1d_array("envelope", envelope)
+    array = _input_signal_array(envelope)
     _require_positive_int("window_samples", window_samples)
     _require_positive_int("step_samples", step_samples)
     _require_percentile("percentile", percentile)
@@ -71,21 +75,27 @@ def moving_baseline(
         moving_baseline[index : min([index + step_samples, n_samples])] = np.percentile(
             array[start_index:end_index], percentile
         )
-
-    return np.asarray(moving_baseline)
+    return replace(
+        envelope,
+        values=moving_baseline,
+        name=name if name is not None else f"{envelope.name}_moving_baseline",
+        method="m3resp.emg.processing.baseline.moving_baseline",
+        processing_state="derived",
+        derived_from="processed",
+    )
 
 
 def slopesum_baseline(
-    envelope: np.ndarray,
+    envelope: Signal,
     *,
     window_samples: int,
     step_samples: int,
-    sample_frequency: float,
     percentile: float = 33.0,
     augmented_percentile: float = 25.0,
     moving_average_samples: int | None = None,
     percentile_window_samples: int | None = None,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, Any]:
+    captures: dict[str, Any] | None = None,
+) -> Signal:
     """Compute the slope-sum (augmented) baseline over `envelope`.
 
     Args:
@@ -101,44 +111,47 @@ def slopesum_baseline(
             the moving average.
         percentile_window_samples (int, optional): Number of samples
             for the percentile window.
+        captures (dict[str, Any], optional): Additional metadata to include in the output.
+            If provided, it will be updated with the following keys:
+            - "sample_frequency": The sampling frequency of the signal.
+            - "moving_average_samples": The number of samples for the moving average.
+            - "percentile_window_samples": The number of samples for the percentile window.
+            - "moving_baseline": The moving baseline computed from the envelope.
+            - "running_mean": The running mean of the moving baseline.
+            - "running_std": The running standard deviation of the moving baseline.
+
+
 
     Returns:
-        tuple:
-            - baseline (numpy.ndarray): Slope-sum baseline of the envelope.
-            - running_mean (numpy.ndarray): Running mean baseline.
-            - running_std (numpy.ndarray): Running standard deviation of the
-                baseline.
-            - running_series (pandas.Series): Running series of the baseline.
-                The `running_series` is upstream's `pandas.Series`, kept for the
-                existing compatibility output; use the other three arrays for
-                native/export use.
+        Signal: The slope-sum baseline of the envelope.
     """
-    array = _require_1d_array("envelope", envelope)
+    envelope_array = _input_signal_array(envelope)
     _require_positive_int("window_samples", window_samples)
     _require_positive_int("step_samples", step_samples)
     _require_percentile("percentile", percentile)
     _require_percentile("augmented_percentile", augmented_percentile)
-    # `slopesum_baseline` derives `ma_window = fs // 2` internally and
-    # feeds it straight into a pandas rolling window when
-    # `moving_average_samples` is omitted - same int-only constraint as
-    # `_require_integer_valued_sample_frequency`'s docstring describes.
-    fs = _require_integer_valued_sample_frequency(sample_frequency)
+    fs = _require_integer_valued_sample_frequency(envelope.sample_frequency)
 
-    n_samples = len(array)
+    n_samples = len(envelope_array)
 
     if moving_average_samples is None:
         moving_average_samples = fs // 2
     if percentile_window_samples is None:
         percentile_window_samples = fs
 
+    capture_value(captures, "sample_frequency", fs)
+    capture_value(captures, "moving_average_samples", moving_average_samples)
+    capture_value(captures, "percentile_window_samples", percentile_window_samples)
+
     running_moving_baseline = moving_baseline(
-        envelope=array,
+        envelope=envelope,
         window_samples=window_samples,
         step_samples=step_samples,
         percentile=percentile,
     )
-
-    running_series = pd.Series(running_moving_baseline)
+    capture_value(captures, "moving_baseline", running_moving_baseline)
+    running_moving_baseline_array = _input_signal_array(running_moving_baseline)
+    running_series = pd.Series(running_moving_baseline_array)
 
     running_baseline = running_series.rolling(
         window=window_samples,
@@ -148,14 +161,15 @@ def slopesum_baseline(
 
     running_std = np.asarray(running_baseline.std(), dtype=np.float64)
     running_mean = np.asarray(running_baseline.mean(), dtype=np.float64)
-
+    capture_value(captures, "running_mean", running_mean)
+    capture_value(captures, "running_std", running_std)
     array_derivative = compute_derivative(
-        array - running_moving_baseline, fs, moving_average_samples
+        envelope_array - running_moving_baseline_array, fs, moving_average_samples
     )
 
-    augmented_array = array[:-1] + np.abs(array_derivative)
+    augmented_array = envelope_array[:-1] + np.abs(array_derivative)
 
-    baseline = np.zeros(array.shape, dtype=np.float64)
+    baseline = np.zeros(envelope_array.shape, dtype=np.float64)
 
     for index in range(0, n_samples, percentile_window_samples):
         start_index = max([0, index - window_samples])
@@ -170,14 +184,11 @@ def slopesum_baseline(
     if len(baseline) >= _MIN_SAMPLES_FOR_LAST_COPY:
         baseline[-1] = baseline[-2]
 
-    return (
-        np.asarray(baseline),
-        np.asarray(running_mean),
-        np.asarray(running_std),
-        running_series,
+    return replace(
+        envelope,
+        values=baseline,
+        name=f"{envelope.name}_slopesum_baseline",
+        method="m3resp.emg.processing.baseline.slopesum_baseline",
+        processing_state="derived",
+        derived_from="processed",
     )
-
-
-class _BaselineMixin:
-    moving_baseline = staticmethod(moving_baseline)
-    slopesum_baseline = staticmethod(slopesum_baseline)

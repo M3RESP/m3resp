@@ -35,17 +35,23 @@ def raw_synchronization_traces(session: M3Session, modality: str) -> dict[str, A
 
 
 def _emg_raw_trace(recording: EMGRecording) -> dict[str, Any] | None:
-    data = recording.data if isinstance(recording.data, dict) else None
-    metadata = data.get("metadata", {}) if isinstance(data, dict) else {}
-    labels = metadata.get("labels") or []
-    units = metadata.get("units") or []
-    label = labels[0] if labels else "emg_0"
-    unit = units[0] if units else "a.u."
-    return _recording_dict_trace(
-        data,
-        title=f"EMG raw ({label})",
-        ylabel=f"EMG amplitude ({unit})" if unit else "EMG amplitude",
-    )
+    """The first channel of the EMG recording, with its time axis."""
+    if not recording.signals or recording.sample_frequency is None:
+        return None
+    label, signal = next(iter(recording.signals.items()))
+    values = np.asarray(signal.values, dtype=float)
+    if values.size == 0:
+        return None
+    unit = signal.metadata.get("recorded_unit", signal.unit) or "a.u."
+    # The channel's own times: after `slice_emg` they keep their original
+    # values, which the shared clock shift accounts for.
+    time = np.asarray(signal.time, dtype=float)
+    return {
+        "title": f"EMG raw ({signal.metadata.get('label') or label})",
+        "time": time.tolist(),
+        "values": values.tolist(),
+        "ylabel": f"EMG amplitude ({unit})",
+    }
 
 
 def _recording_dict_trace(

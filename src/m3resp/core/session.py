@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import functools
+import math
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -25,7 +26,6 @@ from m3resp.data.collections import (
 )
 from m3resp.data.events import (
     BreathEvent,
-    Event,
     coerce_breath_events,
     reuse_matching_breaths,
 )
@@ -33,12 +33,18 @@ from m3resp.data.linked_breath import LinkedBreath
 from m3resp.data.parameters import ParameterResult
 from m3resp.data.processing import ProcessingHistory
 from m3resp.data.quality import QualityFlag
+from m3resp.data.signals import Signal
 from m3resp.eit.processing.breath_inputs import breath_intervals_to_breath_events
 from m3resp.eit.processing.preprocess import (
     PER_BREATH_KEYS,
     preprocess_eit_recording,
 )
-from m3resp.emg import ReSurfEMG
+from m3resp.emg.io.loaders import load as load_emg_file
+from m3resp.emg.processing.baseline import moving_baseline as emg_moving_baseline
+from m3resp.emg.processing.baseline import slopesum_baseline as emg_slopesum_baseline
+from m3resp.emg.processing.breath_detection import detect_breaths as detect_emg_breaths
+from m3resp.emg.processing.postprocess import EMGPostprocessResult, postprocess_emg
+from m3resp.emg.processing.preprocess import preprocess_emg_recording
 from m3resp.export.session_export import export_session_summary
 from m3resp.modalities.eit import (
     EITLoader,
@@ -48,7 +54,7 @@ from m3resp.modalities.eit import (
     keep_frames,
 )
 from m3resp.modalities.eit import load as load_eit_recording
-from m3resp.modalities.emg import EMGRecording
+from m3resp.modalities.emg import EMGLoader, EMGRecording
 from m3resp.modalities.emg import keep_samples as keep_emg_samples
 from m3resp.modalities.emg import load as load_emg_recording
 from m3resp.modalities.emg import sample_window as emg_sample_window
@@ -93,17 +99,13 @@ from m3resp.synchronization.sync_methods import (
     recording_keys,
     warn_if_not_synchronized,
 )
-from m3resp.ventilator import (
-    Ventilator,
-    infer_ventilator_duration,
-    infer_ventilator_fs,
-    iter_ventilator_detections,
-    normalize_ventilator_breath,
-    primary_channel,
-)
+from m3resp.ventilator import detect_breaths as detect_ventilator_breath_events
+from m3resp.ventilator import preprocess as preprocess_ventilator_recording
+from m3resp.ventilator import primary_channel
+from m3resp.ventilator import to_signals as ventilator_to_signals
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from m3resp.data.events import BreathEvent
     from m3resp.data.linked_breath import LinkedBreath
@@ -184,24 +186,30 @@ class M3Session:
     def __init__(
         self,
         *,
-        emg_adapter: ReSurfEMG | None = None,
+        emg_loader: EMGLoader | None = None,
         metadata: SessionMetadata | dict[str, Any] | None = None,
         allow_overwrite: bool = False,
-        ventilator_adapter: Any | None = None,
+        ventilator_loader: Callable[..., Any] | None = None,
         eit_loader: EITLoader | None = None,
     ):
         """Create a session for recordings, processing results and their history.
 
         Args:
-            emg_adapter: EMG loading and processing methods. ``None`` uses
-                ``ReSurfEMG``.
+            emg_loader: A custom EMG reader, called as
+                ``emg_loader(path, **options)``. It returns the
+                ``{"array", "metadata"}`` dict of the built-in readers.
+                ``load_emg`` and ventilator files shared with the sEMG use it.
             metadata: Recording description as ``SessionMetadata`` or a
                 dictionary. ``None`` creates empty metadata.
             allow_overwrite: Allow preprocessing calls to replace a result
                 stored under the same variant name.
-            ventilator_adapter: Ventilator loading and processing methods.
-                ``None`` creates an adapter using this session's EIT and EMG
-                loaders for files that contain ventilator channels.
+            ventilator_loader: A custom reader for ventilator files that are
+                not EIT ``*.bin`` files, called as
+                ``ventilator_loader(path, **options)``. It returns the
+                ``{"array", "metadata"}`` dict of the built-in readers.
+                ``None`` reads them with this session's EMG reader (and
+                ``emg_loader``, when set). EIT files always use the session's
+                EIT reader.
             eit_loader: A custom EIT loader for files that the vendor readers
                 cannot read. It is called as ``eit_loader(path, vendor=...,
                 **options)`` and returns an ``m3resp.eit.io.EITFileData``.
@@ -209,18 +217,13 @@ class M3Session:
         """
 
         self.eit_loader = eit_loader
-        self.emg_adapter = emg_adapter or ReSurfEMG()
-        # Ventilator processing is native (`Ventilator` wraps no upstream
-        # library), but *loading* borrows whichever adapter owns the file the
-        # ventilator channels arrived in: the sEMG's multi-channel export, or
-        # the EIT `*.bin` that stores ventilator waveforms beside its impedance
-        # frames. Wiring both through this session's own adapters means a
-        # loader injected for EMG or EIT covers the ventilator path too, with
-        # no second injection. Pass `ventilator_adapter=` to separate them.
-        self.ventilator_adapter = ventilator_adapter or Ventilator()
-        # Only a session-built adapter borrows the session's loaders; one passed
-        # in via `ventilator_adapter=` keeps its own loading behaviour.
-        self._ventilator_uses_session_loaders = ventilator_adapter is None
+        self.emg_loader = emg_loader
+        # Ventilator channels arrive in the sEMG's multi-channel export or in
+        # the EIT `*.bin` beside the impedance frames, so by default they are
+        # read with this session's EMG and EIT readers: a loader given for EMG
+        # or EIT covers the ventilator file too. `ventilator_loader=` reads
+        # the non-EIT files with a reader of their own instead.
+        self.ventilator_loader = ventilator_loader
 
         self.eit: EITRecording | None = None
         self.emg: EMGRecording | None = None
@@ -278,13 +281,18 @@ class M3Session:
         self.datamodel: DataModelRecorder | None = None
 
     def _session_ventilator_loaders(self) -> dict[str, Any]:
-        """The session's EMG/EIT readers, in the form `Ventilator.load` takes."""
+        """The session's readers, in the form `m3resp.ventilator.load` takes."""
         return {
-            "loader": self.emg_adapter.load,
+            "loader": self.ventilator_loader or self._read_emg_file,
             "eit_loader": functools.partial(
                 load_eit_recording, custom_loader=self.eit_loader
             ),
         }
+
+    def _read_emg_file(self, path: str, **kwargs: Any) -> Any:
+        """Read an EMG file with this session's EMG loader, if it has one."""
+        kwargs.setdefault("loader", self.emg_loader)
+        return load_emg_file(path, **kwargs)
 
     def load_eit(
         self,
@@ -341,7 +349,7 @@ class M3Session:
         )
         return recording
 
-    def load_emg(self, path: str | Path, **kwargs: Any) -> Any:
+    def load_emg(self, path: str | Path, **kwargs: Any) -> EMGRecording:
         """Load EMG data and store it under `raw["emg"]`.
 
         A newly loaded recording has not been synchronized yet: any EMG start
@@ -349,20 +357,24 @@ class M3Session:
 
         Args:
             path (str | Path): The EMG file to read.
-            **kwargs (Any): Passed on to the EMG file reader.
+            **kwargs (Any): Passed on to the EMG file reader
+                (`m3resp.emg.io.read_emg_file`): ``sample_frequency`` (Hz)
+                for files that store none, or the options of the format's
+                reader. ``loader=`` replaces the reader for this call;
+                without it, ``session.emg_loader`` is used when set.
 
         Returns:
-            Any: The loaded EMG data (`session.emg.data`), a dictionary with
-                the samples under ``"array"`` and the file details under
-                ``"metadata"``.
+            EMGRecording: The loaded recording (`session.emg`), with one raw
+                Signal per channel in ``signals``.
         """
 
-        recording = load_emg_recording(path, adapter=self.emg_adapter, **kwargs)
+        kwargs.setdefault("loader", self.emg_loader)
+        recording = load_emg_recording(path, **kwargs)
         self.emg = recording
         self.raw["emg"] = recording
         self._forget_synchronization("emg")
         self._record("load_emg", "emg", path=str(path))
-        return recording.data
+        return recording
 
     def load_ventilator(
         self, path: str | Path, *, name: str | None = None, **kwargs: Any
@@ -380,7 +392,7 @@ class M3Session:
             path (str | Path): The file the ventilator data arrives in: the
                 multi-channel export shared with the sEMG, or an EIT ``*.bin``
                 carrying ventilator waveforms beside its impedance frames.
-                `Ventilator` picks by file suffix.
+                The file suffix picks the reader.
             name (str | None): Files this recording alongside any already
                 loaded, for a study where more than one instrument recorded
                 ventilator data - a ventilator export and the EIT file's own
@@ -401,14 +413,11 @@ class M3Session:
                 dictionary with the samples under ``"array"`` and the file
                 details under ``"metadata"``.
         """
-        if self._ventilator_uses_session_loaders:
-            for key, session_loader in self._session_ventilator_loaders().items():
-                # A `loader=`/`eit_loader=` given to this call still wins.
-                kwargs.setdefault(key, session_loader)
+        for key, session_loader in self._session_ventilator_loaders().items():
+            # A `loader=`/`eit_loader=` given to this call still wins.
+            kwargs.setdefault(key, session_loader)
 
-        recording = load_ventilator_recording(
-            path, adapter=self.ventilator_adapter, **kwargs
-        )
+        recording = load_ventilator_recording(path, **kwargs)
         key = name or DEFAULT_VENTILATOR_NAME
         self.ventilators[key] = recording
         if key == DEFAULT_VENTILATOR_NAME or self.ventilator is None:
@@ -525,34 +534,36 @@ class M3Session:
         overwrite: bool = False,
         **kwargs: Any,
     ) -> Any:
-        """Run EMG preprocessing through the adapter.
+        """Filter the loaded EMG, remove the ECG and compute the envelope.
 
-        See `preprocess_eit` for what `variant`/`overwrite`/`allow_overwrite`
+        Runs `m3resp.emg.processing.preprocess.preprocess_emg_recording`. See
+        `preprocess_eit` for what `variant`/`overwrite`/`allow_overwrite`
         do - it persists this result under
         `session.processed_variants["emg"][name]`, raising
         `VariantAlreadyExistsError` if `name` is already populated, and
         mirrors it onto `session.processed["emg"]` only when `name` is
         `"default"`.
 
-        When the result has ``"ecg_peak_indices"``, the ECG R peaks are also
-        stored as events under `session.events["ecg_peaks"]`, or
-        `session.events["ecg_peaks:<name>"]` for a named variant.
+        The signals of the result are added to `session.signals`. The ECG R
+        peaks found for ECG removal are stored as events under
+        `session.events["ecg_peaks"]`, or `session.events["ecg_peaks:<name>"]`
+        for a named variant.
 
         Args:
             variant (str | None): Name to store this result under. None
                 stores it as ``"default"``.
             overwrite (bool): Replace a result already stored under the same
                 name.
-            **kwargs (Any): Passed on to `ReSurfEMG.preprocess`.
-                ``preprocess=`` replaces the whole step with a function of
-                your own.
+            **kwargs (Any): Passed on to `preprocess_emg_recording` (for
+                example ``channel`` or ``remove_ecg``). ``preprocess=``
+                replaces the whole step with a function of your own.
 
         Returns:
             Any: The preprocessing result. The default step gives a
-                dictionary that includes the ``"filtered"`` and
-                ``"envelope"`` signals, the ``"channel"`` used, the
-                sampling rate ``"fs"`` in Hz and the ``"ecg_peak_indices"``
-                found for ECG removal.
+                dictionary with the ``"raw"``, ``"filtered"``,
+                ``"ecg_cleaned"`` and ``"envelope"`` signals (`Signal`, or
+                None when that step did not run) and the ``"ecg_peaks"``
+                (a list of `Event`, or None without ECG removal).
         """
 
         recording = self._require_raw("emg")
@@ -566,44 +577,41 @@ class M3Session:
                 "a different `variant=`, or `overwrite=True` to replace it."
             )
             raise VariantAlreadyExistsError(msg)
-        result = self.emg_adapter.preprocess(recording.data, **kwargs)
-        if self.emg is not None and isinstance(result, dict):
-            self.emg.filtered = result.get("filtered")
-            self.emg.ecg_cleaned = result.get("ecg_cleaned")
-            self.emg.envelope = result.get("envelope")
-            self.emg.channel = result.get("channel")
-            self.emg.fs = result.get("fs")
-        for signal in self.emg_adapter.to_signals(result):
-            self.signals.add(signal)
-        ecg_peak_indices = (
-            result.get("ecg_peak_indices") if isinstance(result, dict) else None
-        )
-        event_key = "ecg_peaks" if variant is None else f"ecg_peaks:{variant}"
-        if ecg_peak_indices is None:
-            # A new preprocessing result without ECG removal: earlier peaks
-            # no longer describe it.
-            self.events.pop(event_key, None)
+        preprocess = kwargs.pop("preprocess", None)
+        if preprocess is None:
+            result = preprocess_emg_recording(recording, **kwargs)
+            self._store_emg_preprocessing(result, variant)
         else:
-            fs = float(result["fs"])
-            self.add_events(
-                event_key,
-                [
-                    Event(
-                        name="ecg_peak",
-                        modality="emg",
-                        time=float(index) / fs,
-                        sample_index=int(index),
-                        signal_name="filtered",
-                        sample_frequency=fs,
-                    )
-                    for index in ecg_peak_indices
-                ],
-            )
+            # A custom function's output can have any form: store it only.
+            result = preprocess(recording, **kwargs)
+
         self.processed_variants["emg"][name] = result
         if name == "default":
             self.processed["emg"] = result
         self._record("preprocess_emg", "emg", variant=variant, **kwargs)
         return result
+
+    def _store_emg_preprocessing(
+        self, result: dict[str, Any], variant: str | None
+    ) -> None:
+        """Put the Signals and ECG peaks of an EMG preprocessing result into the session.
+
+        Each processed trace has its own name (``<channel>_envelope`` etc.)
+        and replaces an EMG signal of that name, as the workflow steps do; a
+        named variant adds ``:<variant>`` to the stored copy.
+        """
+        if result["raw"] is not None:
+            self.signals.add(result["raw"])
+        for key in ("filtered", "ecg_cleaned", "envelope"):
+            if result[key] is not None:
+                self._store_emg_signal(result[key], variant)
+
+        event_key = "ecg_peaks" if variant is None else f"ecg_peaks:{variant}"
+        if result["ecg_peaks"] is None:
+            # A result without ECG removal: earlier peaks no longer describe it.
+            self.events.pop(event_key, None)
+        else:
+            self.add_events(event_key, result["ecg_peaks"])
 
     def preprocess_ventilator(
         self,
@@ -629,7 +637,7 @@ class M3Session:
                 recording name supplied in `name`, or "default" when name is None.
             overwrite (bool): Allow replacement of an existing variant. The
                 session's `allow_overwrite` setting also allows replacement.
-            **kwargs (Any): Options for `Ventilator.preprocess`, including
+            **kwargs (Any): Options for `m3resp.ventilator.preprocess`, including
                 `channels`, explicit channel indices, `fs` in Hz, `lowpass_hz`
                 in Hz, and `filter_order`. The default selection is airway_pressure,
                 flow and volume. With lowpass_hz=None, values retain their recorded
@@ -637,7 +645,7 @@ class M3Session:
                 supply a custom function.
 
         Returns:
-            Any: Adapter result. The default result contains channel arrays,
+            Any: The preprocessing result. The default result contains channel arrays,
                 raw and filtered channel mappings, per-channel units, and `fs`
                 in Hz. Filtering is applied when lowpass_hz is supplied.
 
@@ -671,7 +679,7 @@ class M3Session:
                 "replace it."
             )
             raise VariantAlreadyExistsError(msg)
-        result = self.ventilator_adapter.preprocess(recording, **kwargs)
+        result = preprocess_ventilator_recording(recording, **kwargs)
         if target is not None and isinstance(result, dict):
             target.airway_pressure = result.get(
                 primary_channel(result, "airway_pressure") or ""
@@ -680,7 +688,7 @@ class M3Session:
             target.volume = result.get(primary_channel(result, "volume") or "")
             target.fs = result.get("fs")
         recording_name = name or primary
-        for signal in self.ventilator_adapter.to_signals(result):
+        for signal in ventilator_to_signals(result):
             # Which loaded recording this came from, so its synchronization
             # can be looked up later (e.g. by the data model recorder). The
             # channel name alone cannot tell: a `__pod` suffix may mean a second
@@ -688,10 +696,6 @@ class M3Session:
             if recording_name is not None:
                 signal.metadata.setdefault("recording", recording_name)
             self.signals.add(signal)
-        for parameter in self.ventilator_adapter.to_parameters(result):
-            self.parameter_results.add(parameter)
-        for flag in self.ventilator_adapter.to_quality_flags(result):
-            self.quality.add(flag)
         self.processed_variants[VENTILATOR][variant_name] = result
         # `session.processed` means "the primary recording's result", so mirror
         # it whether that recording was reached by default or asked for by its
@@ -807,10 +811,10 @@ class M3Session:
         (after any earlier slicing). ``end_seconds=None`` keeps everything up
         to the end. Ventilator channels recorded in the same file (for
         example airway pressure on a Biopac export) are cut the same way, so
-        they stay lined up with the EMG. After slicing, EMG times count from
-        the new start, and the EMG start time in `session.start_times` moves
-        later by `start_seconds`, so the EMG stays lined up with the other
-        modalities.
+        they stay lined up with the EMG. EMG sample times keep their original
+        values, as EIT frame times do in `slice_eit`; the EMG start time in
+        `session.start_times` moves later by `start_seconds`, so the EMG stays
+        lined up with the other modalities.
 
         Run this before `preprocess_emg`. The removed samples are gone from
         the loaded recording; reload the file to get them back.
@@ -827,13 +831,16 @@ class M3Session:
         """
 
         recording = self.emg
-        if (
-            recording is None
-            or not isinstance(recording.data, dict)
-            or "array" not in recording.data
-        ):
+        if recording is None or not recording.signals:
             msg = "slice_emg needs a loaded EMG recording."
             raise MissingModalityDataError(msg)
+        if self.processed_variants["emg"]:
+            msg = (
+                "slice_emg must run before preprocess_emg: the EMG has already "
+                "been preprocessed, and those results would still cover the "
+                "whole recording. Reload the file, slice, then preprocess."
+            )
+            raise ValueError(msg)
         window = emg_sample_window(recording, start_seconds, end_seconds)
         if window.sample_frequency is None:
             msg = "slice_emg: the EMG recording has no sampling rate."
@@ -1146,7 +1153,7 @@ class M3Session:
         step_seconds: float = 0.2,
         percentile: float = 33.0,
         variant: str | None = None,
-    ) -> Any:
+    ) -> Signal:
         """Compute the moving baseline of the EMG envelope (Grasshoff et al. 2021).
 
         The baseline is the quiet level of the envelope: a percentile of the
@@ -1158,7 +1165,7 @@ class M3Session:
             session.detect_emg_breaths(baseline=baseline)
 
         The baseline is added to `session.signals` as
-        ``<channel>_moving_baseline`` (``<channel>_moving_baseline:<variant>``
+        ``<envelope>_moving_baseline`` (``<envelope>_moving_baseline:<variant>``
         for a variant), replacing the one from an earlier call, and the call
         is recorded in `session.provenance`.
 
@@ -1171,37 +1178,38 @@ class M3Session:
                 name; None uses the current processed EMG.
 
         Returns:
-            numpy.ndarray: One baseline value per envelope sample, in the
-                units of the envelope.
+            Signal: One baseline value per envelope sample, in the units of
+                the envelope.
 
         Raises:
-            MissingModalityDataError: If there is no processed EMG (or no such
-                variant).
-            ValueError: If the processed EMG has no envelope, or a setting is
-                out of range.
+            MissingModalityDataError: If there is no processed EMG envelope
+                (or no such variant).
+            ValueError: If a setting is out of range.
         """
 
-        from m3resp.workflows.steps.emg.baseline import compute_moving_baseline
-
-        processed = self._processed_emg(variant)
-        if processed is None:
-            msg = "No processed EMG; call preprocess_emg() first."
-            raise MissingModalityDataError(msg)
-        baseline, signal, parameters = compute_moving_baseline(
-            self,
-            processed,
-            window_seconds=window_seconds,
-            step_seconds=step_seconds,
+        envelope = self._emg_envelope(variant)
+        _require_positive_seconds("window_seconds", window_seconds)
+        _require_positive_seconds("step_seconds", step_seconds)
+        fs = _require_emg_fs(envelope)
+        window_samples = max(1, int(window_seconds * fs))
+        step_samples = max(1, int(step_seconds * fs))
+        baseline = emg_moving_baseline(
+            envelope,
+            window_samples=window_samples,
+            step_samples=step_samples,
             percentile=percentile,
-            variant=variant,
         )
-        self.signals.items[:] = [
-            existing
-            for existing in self.signals.items
-            if not (existing.modality == "emg" and existing.name == signal.name)
-        ]
-        self.signals.add(signal)
-        self._record("emg_moving_baseline", "emg", variant=variant, **parameters)
+        parameters = {
+            "window_seconds": window_seconds,
+            "step_seconds": step_seconds,
+            "percentile": percentile,
+            "effective_window_samples": window_samples,
+            "effective_step_samples": step_samples,
+        }
+        baseline = self._store_emg_signal(baseline, variant, parameters)
+        self._record(
+            "emg_moving_baseline", "emg", parameters={"variant": variant, **parameters}
+        )
         return baseline
 
     def emg_slopesum_baseline(
@@ -1214,13 +1222,12 @@ class M3Session:
         moving_average_seconds: float = 0.5,
         percentile_window_seconds: float = 1.0,
         variant: str | None = None,
-    ) -> Any:
+    ) -> Signal:
         """Compute the slope-sum baseline of the EMG envelope (ReSurfEMG).
 
         The slope-sum baseline is the quiet level of the envelope with its
         slope added: in each window it is 1.2 times a percentile of the
-        envelope plus its absolute, smoothed slope. The calculation is the
-        same as in the ``emg.slopesum_baseline`` step. Breath detection
+        envelope plus its absolute, smoothed slope. Breath detection
         measures its threshold above this level, so pass it on, with the same
         ``variant``::
 
@@ -1228,9 +1235,9 @@ class M3Session:
             session.detect_emg_breaths(baseline=baseline)
 
         Three signals are added to `session.signals`:
-        ``<channel>_slopesum_baseline``, and the running mean and running
+        ``<envelope>_slopesum_baseline``, and the running mean and running
         standard deviation of the moving baseline,
-        ``<channel>_slopesum_baseline_running_mean`` and ``..._running_std``
+        ``<envelope>_slopesum_baseline_running_mean`` and ``..._running_std``
         (each with ``:<variant>`` at the end for a variant). They replace the
         ones from an earlier call. The call is recorded in
         `session.provenance`.
@@ -1251,43 +1258,105 @@ class M3Session:
                 name; None uses the current processed EMG.
 
         Returns:
-            numpy.ndarray: One baseline value per envelope sample, in the
-                units of the envelope.
+            Signal: One baseline value per envelope sample, in the units of
+                the envelope.
 
         Raises:
-            MissingModalityDataError: If there is no processed EMG (or no such
-                variant).
-            ValueError: If the processed EMG has no envelope, or a setting is
-                out of range.
+            MissingModalityDataError: If there is no processed EMG envelope
+                (or no such variant).
+            ValueError: If a setting is out of range.
         """
 
-        from m3resp.workflows.steps.emg.baseline import compute_slopesum_baseline
-
-        processed = self._processed_emg(variant)
-        if processed is None:
-            msg = "No processed EMG; call preprocess_emg() first."
-            raise MissingModalityDataError(msg)
-        baseline, signals, _detail, parameters = compute_slopesum_baseline(
-            self,
-            processed,
-            window_seconds=window_seconds,
-            step_seconds=step_seconds,
+        envelope = self._emg_envelope(variant)
+        for name, value in (
+            ("window_seconds", window_seconds),
+            ("step_seconds", step_seconds),
+            ("moving_average_seconds", moving_average_seconds),
+            ("percentile_window_seconds", percentile_window_seconds),
+        ):
+            _require_positive_seconds(name, value)
+        fs = _require_emg_fs(envelope)
+        window_samples = max(1, int(window_seconds * fs))
+        step_samples = max(1, int(step_seconds * fs))
+        moving_average_samples = max(1, int(moving_average_seconds * fs))
+        percentile_window_samples = max(1, int(percentile_window_seconds * fs))
+        captures: dict[str, Any] = {}
+        baseline = emg_slopesum_baseline(
+            envelope,
+            window_samples=window_samples,
+            step_samples=step_samples,
             percentile=percentile,
             augmented_percentile=augmented_percentile,
-            moving_average_seconds=moving_average_seconds,
-            percentile_window_seconds=percentile_window_seconds,
-            variant=variant,
+            moving_average_samples=moving_average_samples,
+            percentile_window_samples=percentile_window_samples,
+            captures=captures,
         )
-        names = {signal.name for signal in signals}
+        parameters = {
+            "window_seconds": window_seconds,
+            "step_seconds": step_seconds,
+            "percentile": percentile,
+            "augmented_percentile": augmented_percentile,
+            "moving_average_seconds": moving_average_seconds,
+            "percentile_window_seconds": percentile_window_seconds,
+            "effective_window_samples": window_samples,
+            "effective_step_samples": step_samples,
+            "effective_moving_average_samples": moving_average_samples,
+            "effective_percentile_window_samples": percentile_window_samples,
+        }
+        running = [
+            dataclasses.replace(
+                baseline,
+                values=np.asarray(captures[key], dtype=float),
+                name=f"{baseline.name}_{key}",
+                metadata=dict(baseline.metadata),
+            )
+            for key in ("running_mean", "running_std")
+        ]
+        stored = self._store_emg_signal(baseline, variant, parameters)
+        for signal in running:
+            self._store_emg_signal(signal, variant, parameters)
+        self._record(
+            "emg_slopesum_baseline",
+            "emg",
+            parameters={"variant": variant, **parameters},
+        )
+        return stored
+
+    def _emg_envelope(self, variant: str | None) -> Signal:
+        """The envelope of the `preprocess_emg` result named `variant`."""
+
+        processed = self._processed_emg(variant)
+        envelope = None if processed is None else processed.get("envelope")
+        if envelope is None:
+            msg = "No processed EMG envelope; call preprocess_emg() first."
+            raise MissingModalityDataError(msg)
+        return envelope
+
+    def _store_emg_signal(
+        self,
+        signal: Signal,
+        variant: str | None,
+        settings: Mapping[str, Any] | None = None,
+    ) -> Signal:
+        """Add an EMG signal to `session.signals`, replacing one with its name.
+
+        For a variant, ``:<variant>`` is added to the name and the variant to
+        the metadata. `settings` are added to the metadata.
+        """
+
+        metadata = {**signal.metadata, **(settings or {})}
+        name = signal.name
+        if variant is not None:
+            name = f"{name}:{variant}"
+            metadata["variant"] = variant
+        signal = dataclasses.replace(signal, name=name, metadata=metadata)
         self.signals.items[:] = [
             existing
             for existing in self.signals.items
-            if not (existing.modality == "emg" and existing.name in names)
+            if not (existing.modality == "emg" and existing.name == name)
         ]
-        for signal in signals:
-            self.signals.add(signal)
-        self._record("emg_slopesum_baseline", "emg", variant=variant, **parameters)
-        return baseline
+        self.signals.add(signal)
+        return signal
 
     def detect_emg_breaths(self, *, variant: str | None = None, **kwargs: Any) -> Any:
         """Detect EMG breaths and store normalized events.
@@ -1297,35 +1366,34 @@ class M3Session:
                 result with this name, stored under
                 `session.events["emg_breaths:<name>"]`. See
                 `detect_eit_breaths`.
-            **kwargs (Any): Passed on to `ReSurfEMG.detect_breaths`
-                (for example ``baseline=``). ``detector=`` replaces the
+            **kwargs (Any): Passed on to
+                `m3resp.emg.processing.detect_breaths` (for example
+                ``baseline=``, a `Signal` from `emg_moving_baseline` or
+                `emg_slopesum_baseline`). ``detector=`` replaces the
                 detection with a function of your own.
 
         Returns:
-            Any: The detected breaths, a list of `BreathEvent`.
+            Any: The detected breaths, a list of `BreathEvent`. Their start
+                and end are at the peak until `postprocess_emg` measures them.
         """
 
-        data = self._processed_emg(variant)
-        if variant is not None:
-            event_key = f"emg_breaths:{variant}"
+        processed = self._processed_emg(variant)
+        event_key = "emg_breaths" if variant is None else f"emg_breaths:{variant}"
+        detector = kwargs.pop("detector", None)
+        if detector is not None:
+            data = processed if processed is not None else self._require_raw("emg")
+            events = coerce_breath_events(
+                detector(data, **kwargs), modality="emg", source="custom_detector"
+            )
         else:
-            data = data or self._require_raw("emg").data
-            event_key = "emg_breaths"
-        defaults = (
-            {"distance_seconds": 0.5}
-            if "distance_seconds" not in kwargs and kwargs.get("detector") is None
-            else {}
-        )
-        events = self.emg_adapter.detect_breaths(
-            data,
-            **kwargs,
-            **defaults,
-        )
+            if processed is None or processed.get("envelope") is None:
+                msg = "EMG breath detection needs the envelope; call preprocess_emg() first."
+                raise MissingModalityDataError(msg)
+            kwargs.setdefault("distance_seconds", 0.5)
+            events = detect_emg_breaths(processed["envelope"], **kwargs)
         self.add_events(event_key, events)
-        recorded: dict[str, Any] = {**kwargs, **defaults}
+        recorded = dict(kwargs)
         if "baseline" in recorded:
-            # The baseline is a full-length array; record that one was used,
-            # not its samples.
             recorded["baseline"] = recorded["baseline"] is not None
         self._record("detect_emg_breaths", "emg", variant=variant, **recorded)
         return self.events[event_key]
@@ -1347,7 +1415,7 @@ class M3Session:
                 `detect_eit_breaths`. When None and the ventilator has not
                 been preprocessed, it is preprocessed here with the default
                 settings.
-            **kwargs (Any): Passed on to `Ventilator.detect_breaths`
+            **kwargs (Any): Passed on to `m3resp.ventilator.detect_breaths`
                 (for example ``breath_width_seconds``). ``detector=``
                 replaces the detection with a function of your own.
 
@@ -1370,9 +1438,9 @@ class M3Session:
                 # Detection needs the split channels, which raw data doesn't
                 # have - so preprocess on the fly rather than failing, matching
                 # how `postprocess_emg` accepts a raw ventilator recording.
-                data = self.ventilator_adapter.preprocess(self._require_raw(VENTILATOR))
+                data = preprocess_ventilator_recording(self._require_raw(VENTILATOR))
             event_key = "ventilator_breaths"
-        events = self.ventilator_adapter.detect_breaths(data, **kwargs)
+        events = detect_ventilator_breath_events(data, **kwargs)
         self.add_events(event_key, events)
         self._record("detect_ventilator_breaths", VENTILATOR, variant=variant, **kwargs)
         return self.events[event_key]
@@ -1405,67 +1473,220 @@ class M3Session:
         """
         return self.events.get(name, default)
 
-    def postprocess_emg(self, **kwargs: Any) -> Any:
-        """Run EMG postprocessing through the adapter.
+    def postprocess_emg(
+        self,
+        *,
+        variant: str | None = None,
+        ventilator: str | bool | None = None,
+        **kwargs: Any,
+    ) -> EMGPostprocessResult:
+        """Compute the EMG baseline, breath boundaries, features and quality flags.
 
-        Uses the default EMG preprocessing result and the breaths in
-        `session.events["emg_breaths"]`. Any ventilator breaths found during
-        postprocessing are stored in `session.events["ventilator_breaths"]`.
+        Runs `m3resp.emg.processing.postprocess_emg` on the envelope of the
+        `preprocess_emg` result, with the ECG peaks found during
+        preprocessing, the breaths in `session.events["emg_breaths"]` and the
+        primary ventilator recording. The results go where the other
+        modalities' results go:
+
+        - the baselines to `session.signals`
+          (``<envelope>_moving_baseline``, ``<envelope>_slopesum_baseline``);
+        - the EMG breaths, with the start and end found by onset/offset
+          detection, replace `session.events["emg_breaths"]`;
+        - the ventilator occlusions to
+          `session.events["ventilator_occlusions"]`, and the ventilator
+          breaths to `session.events["ventilator_breaths"]` when they were
+          detected here;
+        - the features and the pseudo SNR (`IntervalData`, one value per
+          breath) to `session.interval_data`;
+        - the EMG and the ventilator respiratory rate (one `ParameterResult`
+          each, in Hz, as the EIT rate) to `session.parameter_results`;
+        - the quality flags to `session.quality`, with two flags as EIT has:
+          ``respiratory_rate_detected`` and ``breath_intervals_detected``;
+        - the functions that ran, those skipped (with the reason) and the
+          settings used to `session.parameters["emg_postprocessing"]`.
+
+        The EMG and ventilator breaths are compared on the EMG clock, using
+        the start times of `synchronize_raw_modalities` (see
+        ``ventilator_time_shift`` of `m3resp.emg.postprocess_emg`).
+
+        Ventilator breaths already in `session.events["ventilator_breaths"]`
+        (from `detect_ventilator_breaths` or an earlier call) are used
+        instead of detecting them again, when the primary ventilator
+        recording is used. Pass ``ventilator_breaths=None`` to detect them
+        anyway, or ``ventilator_breaths=[...]`` to use breaths of your own.
+
+        For a variant, the keys and the signal names end in ``:<variant>``.
+        Results of an earlier call with the same variant are replaced.
 
         Args:
-            **kwargs (Any): Passed on to `ReSurfEMG.postprocess`, for
-                example ``ventilator``, ``ventilator_fs`` (Hz) and
-                ``ventilator_breath_width_seconds``.
+            variant (str | None): Use the `preprocess_emg` result and the
+                breaths of this variant. None uses the default ones.
+            ventilator (str | bool | None): The ventilator recording to use:
+                its name, None or True for the primary recording (when one is
+                loaded), or False for none. A recording that has not been
+                preprocessed is preprocessed first with `preprocess_ventilator`
+                and its default settings; that result is stored as usual.
+            **kwargs (Any): Passed on to
+                `m3resp.emg.processing.postprocess_emg`, for example ``peep``,
+                ``baseline_window_seconds``, ``ventilator_breath_width_seconds``
+                or ``selected_functions``.
 
         Returns:
-            Any: The postprocessing result, a dictionary with the values
-                computed (``"computed"``), those skipped (``"skipped"``) and
-                the settings used (``"settings"``). Also stored in
-                `session.parameters["emg_postprocessing"]`.
-        """
-        variant = kwargs.get("variant")
-        if variant is not None:
-            if variant not in self.processed_variants["emg"]:
-                msg = (
-                    f"No EMG preprocessing variant {variant!r}; call "
-                    f"preprocess_emg(variant={variant!r}, ...) first."
-                )
-                raise MissingModalityDataError(msg)
-            data = self.processed_variants["emg"][variant]
-        else:
-            data = self.processed.get("emg")
+            EMGPostprocessResult: The full result, including what is not
+                stored in the session (all baselines, the breaths of each
+                onset/offset method and the captured in-between values).
 
-        data = data or self._require_raw("emg").data
-        events = (
-            self.events.get("emg_breaths")
-            if variant is None
-            else self.events.get(f"emg_breaths:{variant}")
-        )
-        self.parameters["emg_postprocessing"] = self.emg_adapter.postprocess(
-            data,
-            events=events,
+        Raises:
+            MissingModalityDataError: If there is no processed EMG envelope
+                (or no such variant), or the named ventilator is not loaded.
+        """
+
+        envelope = self._emg_envelope(variant)
+        processed = self._processed_emg(variant)
+        suffix = "" if variant is None else f":{variant}"
+        breaths = self.events.get(f"emg_breaths{suffix}")
+        ventilator_recording = self._ventilator_for_emg_postprocessing(ventilator)
+        # Reuse the breaths of `detect_ventilator_breaths` (stored for the
+        # primary recording) instead of detecting them again. Pass
+        # `ventilator_breaths=None` to detect them anyway.
+        if (
+            "ventilator_breaths" not in kwargs
+            and ventilator_recording is not None
+            and ventilator in (None, True, self.primary_ventilator_name())
+        ):
+            kwargs["ventilator_breaths"] = self.events.get("ventilator_breaths") or None
+        reused_ventilator_breaths = kwargs.get("ventilator_breaths") is not None
+        if ventilator_recording is not None:
+            # The ventilator breath times on the EMG clock, for the timing
+            # check: both recordings' start times, and the first EMG time
+            # (later than 0 after `slice_emg`).
+            ventilator_name = ventilator if isinstance(ventilator, str) else None
+            kwargs.setdefault(
+                "ventilator_time_shift",
+                shared_clock_shift(self, VENTILATOR, ventilator_name)
+                - shared_clock_shift(self, "emg"),
+            )
+
+        result = postprocess_emg(
+            envelope,
+            processed.get("ecg_peaks"),
+            ventilator_recording,
+            breaths,
             **kwargs,
         )
-        for parameter in self.emg_adapter.to_parameters(
-            self.parameters["emg_postprocessing"]
-        ):
+
+        key = f"emg_postprocessing{suffix}"
+        # Replace what an earlier call with this variant stored.
+        self.interval_data.items[:] = [
+            item
+            for item in self.interval_data.items
+            if item.metadata.get("emg_postprocessing") != key
+        ]
+        self.quality.items[:] = [
+            flag
+            for flag in self.quality.items
+            if flag.metadata.get("emg_postprocessing") != key
+        ]
+        self.parameter_results.items[:] = [
+            parameter
+            for parameter in self.parameter_results.items
+            if parameter.metadata.get("emg_postprocessing") != key
+        ]
+        for baseline in result.baselines.values():
+            self._store_emg_signal(baseline, variant)
+        if result.emg_breaths:
+            self.add_events(f"emg_breaths{suffix}", result.emg_breaths)
+        if result.ventilator_breaths and not reused_ventilator_breaths:
+            self.add_events("ventilator_breaths", result.ventilator_breaths)
+        if result.occlusions:
+            self.add_events("ventilator_occlusions", result.occlusions)
+        for item in result.interval_data():
+            item.metadata["emg_postprocessing"] = key
+            self.interval_data.add(item)
+        for parameter in result.parameters():
+            parameter.metadata["emg_postprocessing"] = key
             self.parameter_results.add(parameter)
-        for flag in self.emg_adapter.to_quality_flags(
-            self.parameters["emg_postprocessing"]
-        ):
+        for flag in [*result.flags(), *_emg_detection_flags(result)]:
+            flag.metadata["emg_postprocessing"] = key
             self.quality.add(flag)
-        ventilator_breaths = self._normalize_ventilator_breaths(
-            self.parameters["emg_postprocessing"],
-            ventilator=kwargs.get("ventilator"),
-            ventilator_fs=kwargs.get("ventilator_fs"),
-            ventilator_breath_width_seconds=kwargs.get(
-                "ventilator_breath_width_seconds",
-            ),
+        self.parameters[key] = {
+            "computed": {
+                "baseline": list(result.baselines),
+                "event_detection": [
+                    *result.breath_boundaries,
+                    *(
+                        ["detect_ventilator_breath"]
+                        if result.ventilator_breaths and not reused_ventilator_breaths
+                        else []
+                    ),
+                    *(["find_occluded_breaths"] if result.occlusions else []),
+                ],
+                "features": [
+                    *result.features,
+                    *(
+                        ["respiratory_rate"]
+                        if result.respiratory_rate is not None
+                        else []
+                    ),
+                ],
+                "quality_assessment": [
+                    *(["snr_pseudo"] if result.snr is not None else []),
+                    *(
+                        ["ventilator_respiratory_rate"]
+                        if result.ventilator_respiratory_rate is not None
+                        else []
+                    ),
+                    *result.quality_flags,
+                ],
+            },
+            "skipped": dict(result.skipped),
+            "settings": dict(result.settings),
+        }
+
+        recorded = {
+            k: v
+            for k, v in kwargs.items()
+            if k not in ("captures", "ventilator_breaths")
+        }
+        self._record(
+            "postprocess_emg",
+            "emg",
+            variant=variant,
+            ventilator=ventilator,
+            ventilator_used=ventilator_recording is not None,
+            reused_ventilator_breaths=reused_ventilator_breaths,
+            **recorded,
         )
-        if ventilator_breaths:
-            self.add_events("ventilator_breaths", ventilator_breaths)
-        self._record("postprocess_emg", "emg", **kwargs)
-        return self.parameters["emg_postprocessing"]
+        return result
+
+    def _ventilator_for_emg_postprocessing(
+        self, ventilator: str | bool | None
+    ) -> VentilatorRecording | None:
+        """The ventilator recording `postprocess_emg` uses, with its channels split.
+
+        A recording that has not been preprocessed is preprocessed here with
+        `preprocess_ventilator` and its default settings, and the result is
+        stored in the session as if it had been called directly.
+        """
+
+        if ventilator is False:
+            return None
+        if ventilator is None or ventilator is True:
+            if VENTILATOR not in self.raw:
+                return None
+            recording = self.get_ventilator()
+        else:
+            recording = self.get_ventilator(ventilator)
+        if recording.volume is not None and recording.fs is not None:
+            return recording
+        name = ventilator if isinstance(ventilator, str) else None
+        variant_name = name or "default"
+        if variant_name in self.processed_variants[VENTILATOR]:
+            # Preprocessed already, but without a volume channel or rate;
+            # `postprocess_emg` skips what needs them.
+            return recording
+        self.preprocess_ventilator(name=name)
+        return self.get_ventilator(name)
 
     def synchronize_multimodal_breaths(
         self,
@@ -1922,40 +2143,41 @@ class M3Session:
                 )
                 raise ValueError(msg)
 
-    def _normalize_ventilator_breaths(
-        self,
-        postprocessing: Any,
-        *,
-        ventilator: Any | None,
-        ventilator_fs: float | None,
-        ventilator_breath_width_seconds: float | None,
-    ) -> list[BreathEvent]:
-        detections = (
-            postprocessing.get("computed", {})
-            .get("event_detection", {})
-            .get("detect_ventilator_breath", [])
-            if isinstance(postprocessing, dict)
-            else []
-        )
-        if detections is None:
-            return []
 
-        fs = infer_ventilator_fs(ventilator, ventilator_fs)
-        width_seconds = (
-            0.0
-            if ventilator_breath_width_seconds is None
-            else float(ventilator_breath_width_seconds)
+def _emg_detection_flags(result: EMGPostprocessResult) -> list[QualityFlag]:
+    """Whether the EMG rate and breaths were found, as the EIT flags of `preprocess_eit`."""
+
+    rate = result.respiratory_rate
+    rate_found = rate is not None and math.isfinite(float(rate.value))
+    return [
+        QualityFlag(
+            name=name,
+            passed=passed,
+            severity="warning",
+            modality="emg",
         )
-        duration_seconds = infer_ventilator_duration(ventilator, fs)
-        return [
-            normalize_ventilator_breath(
-                detection,
-                fs=fs,
-                width_seconds=width_seconds,
-                duration_seconds=duration_seconds,
-            )
-            for detection in iter_ventilator_detections(detections)
-        ]
+        for name, passed in (
+            ("respiratory_rate_detected", rate_found),
+            ("breath_intervals_detected", bool(result.emg_breaths)),
+        )
+    ]
+
+
+def _require_positive_seconds(name: str, value: float) -> None:
+    """Raise ValueError unless `value` is a finite number of seconds above 0."""
+
+    if not np.isfinite(value) or value <= 0:
+        msg = f"{name} must be a positive number of seconds; got {value!r}."
+        raise ValueError(msg)
+
+
+def _require_emg_fs(signal: Signal) -> float:
+    """The sampling rate of an EMG signal, in Hz."""
+
+    if signal.sample_frequency is None:
+        msg = f"EMG signal {signal.name!r} has no sample_frequency."
+        raise ValueError(msg)
+    return float(signal.sample_frequency)
 
 
 def _coerce_metadata(

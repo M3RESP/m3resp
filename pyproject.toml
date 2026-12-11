@@ -196,6 +196,7 @@ pylint.max-args = 9
 "notebooks/**/*.py" = ["B018", "PLR1711"]
 "tools/visualization_tools/**/*.py" = ["B018", "PLR1711"]
 "notebooks/**/*.ipynb" = ["CPY001", "E501", "ERA001", "T201"]
+"**/emg/io/vendors/poly5reader.py" = ["ALL"]
 "tests/**/*.py" = [
     "S101",     # assert used — standard in pytest
     "PLR2004",  # magic values in comparisons (expected numbers)

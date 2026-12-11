@@ -19,7 +19,7 @@ _CONFIG_GROUPS = frozenset({"preprocess", "baseline", "detect_breaths", "postpro
 #: Groups from before ECG removal and the envelope moved into preprocessing,
 #: mapped to where their options go now.
 _MOVED_GROUPS = {
-    "ecg_removal": "'remove_ecg' and 'ecg_peak_indices'",
+    "ecg_removal": "'remove_ecg' and 'ecg_peaks'",
     "ecg_detect_peaks": "'ecg_channel'",
     "ecg_gating": "'ecg_removal_method' and 'ecg_gate_fill_method'",
     "envelope": "'compute_envelope', 'envelope_method' and 'envelope_window_seconds'",
@@ -33,7 +33,7 @@ class EMGPreset(Preset):
     postprocessing in that order. The default preprocessing function
     band-passes the signal, detects ECG peaks, removes ECG and computes the
     envelope, so all of those options go under ``config["preprocess"]``
-    (e.g. ``remove_ecg``, ``ecg_channel``, ``ecg_peak_indices``,
+    (e.g. ``remove_ecg``, ``ecg_channel``, ``ecg_peaks``,
     ``ecg_removal_method``, ``ecg_gate_fill_method``, ``envelope_method``,
     ``envelope_window_seconds``).
 
@@ -76,7 +76,7 @@ class EMGPreset(Preset):
         )
         # Postprocessing recomputes its own baseline: give it the baseline
         # settings breath detection used, unless config["postprocess"] sets them.
-        postprocess_kwargs = {
+        postprocess_kwargs: dict[str, Any] = {
             f"baseline_{name}": float(value)
             for name, value in self._kwargs_for(config, "baseline").items()
             if name in _BASELINE_DEFAULTS

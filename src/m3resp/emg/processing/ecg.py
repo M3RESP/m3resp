@@ -27,21 +27,23 @@ Full attribution notice: see top-level NOTICE.md.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
 import pywt
 
+from m3resp.data.events import Event
+from m3resp.data.signals import Signal
 from m3resp.processing.captures import capture_value
 from m3resp.processing.filters import bandpass_filter
 from m3resp.processing.windows import rolling_rms
 
 from .shared import (
-    _convert_to_1d_array,
-    _require_1d_array,
-    _require_index_array,
+    _event_to_index_array,
+    _first_time,
+    _input_signal_array,
     _require_integer_valued_sample_frequency,
 )
 
@@ -84,16 +86,6 @@ def _interpolate_missing_samples(
     missing = gating_context.gated_indexes[mask]
     if missing.size == 0:
         return
-    # first, handle the boundary conditions
-    # if missing[0] == 0:
-    #     gating_context.array_gated[0] = 0.0
-    #     missing = missing[1:]
-    # if missing.size and missing[-1] == gating_context.max_samples - 1:
-    #     gating_context.array_gated[-1] = 0.0
-    #     missing = missing[:-1]
-    # # if no remaining samples need interpolation, return
-    # if missing.size == 0:
-    #     return
     known = np.ones(shape=gating_context.max_samples, dtype=bool)
     known[missing] = False
     if not np.any(known):
@@ -216,78 +208,21 @@ _GATE_FILLERS = {
 }
 
 
-def detect_ecg_peaks(
-    signal: np.ndarray,
-    *,
-    sample_frequency: float,
-    peak_fraction: float = 0.4,
-    peak_width_samples: int | None = None,
-    peak_distance_samples: int | None = None,
-    apply_bandpass_filter: bool = True,
-) -> np.ndarray:
-    """Detect ECG peak sample indices in `signal`.
-
-    Args:
-        signal: ECG signals to detect the ECG peaks in (ECG or an
-    ECG-contaminated EMG channel).
-        sample_frequency (float): Sampling rate of the EMG signals.
-        peak_fraction (float): ECG peaks amplitude threshold relative to the
-            specified fraction of the min-max values in the ECG signal.
-        peak_width_samples (int, optional): ECG peaks width threshold in samples.
-        peak_distance_samples (int, optional): Minimum time between ECG peaks,
-            in samples.
-        apply_bandpass_filter (bool): Bandpass filter the ecg_raw between 1-500 Hz
-            before peak detection.
-
-    Returns:
-        numpy.ndarray: ECG peak indices.
-    """
-    from scipy.signal import find_peaks
-
-    _signal = _require_1d_array("signal", signal)
-    fs = _require_integer_valued_sample_frequency(sample_frequency)
-
-    if peak_width_samples is None:
-        peak_width_samples = fs // 1000
-
-    if peak_distance_samples is None:
-        peak_distance_samples = fs // 3
-
-    if apply_bandpass_filter:
-        lp_cutoff = min([500, 0.95 * fs / 2])
-        cutoff_frequencies = (1, lp_cutoff)
-        _signal = bandpass_filter(
-            _signal, cutoff_frequency=cutoff_frequencies, sample_frequency=fs
-        )
-
-    _signal_rms = rolling_rms(_signal, window_length=fs // 200)
-    [min_rms, max_rms] = np.percentile(_signal_rms, [1, 99])
-
-    peak_height = peak_fraction * (max_rms - min_rms)
-    return find_peaks(
-        _signal_rms,
-        height=peak_height,
-        width=peak_width_samples,
-        distance=peak_distance_samples,
-    )[0]
-
-
 def _build_gate_context(
-    signal: np.ndarray,
-    peak_indices: np.ndarray,
+    signal: Signal,
+    peak_indices: list[Event],
     gate_width_samples: int,
 ) -> _GateContext:
-    array_original = _require_1d_array("signal", signal)
-    peaks = _convert_to_1d_array(
-        np.sort(_require_index_array("peak_indices", peak_indices))
-    )
+
+    array_original = _input_signal_array(signal)
+    peaks = np.sort(_event_to_index_array(peak_indices))
+
     max_samples = len(array_original)
     # all methods require the gate mask, so we can compute it here
     # to avoid rewriting the same logic in each method.
     # the half_gate_width is computed via integer division for methods 0, 1, and 2,
     # but via float division for methods 3 and 4.
     # The rest of the mask computation is identical for all methods.
-    half_gate_width = gate_width_samples // 2
 
     left = (gate_width_samples - 1) // 2  # 102 for 205, 101 for 204
     right = gate_width_samples // 2  # 102 for both
@@ -305,28 +240,106 @@ def _build_gate_context(
     # get the indexes of the samples that are inside the gates
     gated_indexes = np.nonzero(np.array(gate_mask, dtype=np.bool_))[0]  # .squeeze()
 
-    return _GateContext(
-        array_original,
-        np.copy(array_original),
-        peaks,
-        max_samples,
-        gate_width_samples,
-        half_gate_width,
-        _convert_to_1d_array(starts),
-        _convert_to_1d_array(ends),
-        gate_mask,
-        gated_indexes,
+    gate_context = _GateContext(
+        array_original=array_original,
+        array_gated=np.copy(array_original),
+        peaks=peaks,
+        max_samples=max_samples,
+        gate_width_samples=gate_width_samples,
+        half_gate_width=half_gate_width,
+        gate_start_indexes=starts,
+        gate_end_indexes=ends,
+        gate_mask=gate_mask,
+        gated_indexes=gated_indexes,
     )
+
+    return gate_context
+
+
+def detect_ecg_peaks(
+    signal: Signal,
+    *,
+    peak_fraction: float = 0.4,
+    peak_width_samples: int | None = None,
+    peak_distance_samples: int | None = None,
+    apply_bandpass_filter: bool = True,
+    captures: dict[str, Any] | None = None,
+) -> list[Event]:
+    """Detect ECG peak sample indices in `signal`.
+
+    Args:
+        signal: ECG signals to detect the ECG peaks in (ECG or an
+    ECG-contaminated EMG channel).
+        sample_frequency (float): Sampling rate of the EMG signals.
+        peak_fraction (float): ECG peaks amplitude threshold relative to the
+            specified fraction of the min-max values in the ECG signal.
+        peak_width_samples (int, optional): ECG peaks width threshold in samples.
+        peak_distance_samples (int, optional): Minimum time between ECG peaks,
+            in samples.
+        apply_bandpass_filter (bool): Bandpass filter the ecg_raw between 1-500 Hz
+            before peak detection.
+        captures (dict, optional): A dictionary to store captured data.
+
+    Returns:
+        list[Event]: A list of ECG peak events.
+    """
+    from scipy.signal import find_peaks
+
+    _signal = _input_signal_array(signal)
+    fs = _require_integer_valued_sample_frequency(signal.sample_frequency)
+
+    if peak_width_samples is None:
+        peak_width_samples = fs // 1000
+
+    if peak_distance_samples is None:
+        peak_distance_samples = fs // 3
+
+    capture_value(captures, "ecg_peak_width_samples", peak_width_samples)
+    capture_value(captures, "peak_distance_samples", peak_distance_samples)
+
+    if apply_bandpass_filter:
+        lp_cutoff = min([500, 0.95 * fs / 2])
+        cutoff_frequencies = (1, lp_cutoff)
+        _signal = bandpass_filter(
+            _signal, cutoff_frequency=cutoff_frequencies, sample_frequency=fs
+        )
+        capture_value(captures, "ecg_bandpass_cutoff_frequencies", cutoff_frequencies)
+
+    _signal_rms = rolling_rms(_signal, window_length=fs // 200)
+    [min_rms, max_rms] = np.percentile(_signal_rms, [1, 99])
+
+    peak_height = peak_fraction * (max_rms - min_rms)
+    peaks, _ = find_peaks(
+        _signal_rms,
+        height=peak_height,
+        width=peak_width_samples,
+        distance=peak_distance_samples,
+    )
+    capture_value(captures, "peak_distance_samples", peak_distance_samples)
+    capture_value(captures, "rms", _signal_rms)
+    capture_value(captures, "peak_height", peak_height)
+    t0 = _first_time(signal)
+    return [
+        Event(
+            name="ecg_peak",
+            modality="emg",
+            time=t0 + peak / fs,
+            sample_index=int(peak) if peak is not None else None,
+            signal_name=signal.name,
+            sample_frequency=fs,
+        )
+        for peak in peaks
+    ]
 
 
 def gate_ecg(
-    signal: np.ndarray,
-    peak_indices: np.ndarray,
+    signal: Signal,
+    peak_indices: list[Event],
     *,
     gate_width_samples: int = 205,
     fill_method: int = 3,
-    capture_mask: dict[str, Any] | None = None,
-) -> np.ndarray:
+    captures: dict[str, Any] | None = None,
+) -> Signal:
     """Gating removal of QRS complexes.
 
     Eliminate peaks (e.g. QRS) from emg_raw using gates
@@ -344,7 +357,7 @@ def gate_ecg(
             to be gated.
         gate_width_samples (int): Width of the gate.
         fill_method (int): Filling method of gate.
-        capture_mask (dict, optional): If provided, the gate mask will be stored
+        captures (dict, optional): If provided, the gate mask will be stored
             in this dictionary under the key "gate_mask".
 
     Returns:
@@ -361,22 +374,29 @@ def gate_ecg(
     # build the gating context: depending on the selected fill method, construct the
     #  necessary gating mask and other relevant data structures
     gating_context = _build_gate_context(signal, peak_indices, gate_width_samples)
-    if capture_mask is not None:
-        capture_value(capture_mask, "gate_mask", gating_context.gate_mask)
+    capture_value(captures, "gate_mask", gating_context.gate_mask)
+    capture_value(captures, "gate_start_indexes", gating_context.gate_start_indexes)
+    capture_value(captures, "gate_end_indexes", gating_context.gate_end_indexes)
     # now, fill the gates according to the selected method
-    return _GATE_FILLERS[fill_method](gating_context)
+    gated = _GATE_FILLERS[fill_method](gating_context)
+    return replace(
+        signal,
+        values=gated,
+        processing_state="intermediate",
+        method="m3resp.emg.processing.ecg.gate_ecg",
+    )
 
 
 def wavelet_denoise_ecg(
-    signal: np.ndarray,
-    peak_indices: np.ndarray,
+    signal: Signal,
+    peak_indices: list[Event],
     *,
-    sample_frequency: float,
     hard_thresholding: bool = True,
     levels: int = 4,
     wavelet_type: str = "db2",
     fixed_threshold: float = 4.5,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    captures: dict[str, Any] | None = None,
+) -> Signal:
     """Wavelet denoising of ECG artifacts.
 
     Shrinkage Denoising using a-trous wavelet decomposition (SWT). NB: This
@@ -504,9 +524,9 @@ def wavelet_denoise_ecg(
             data = np.sign(data) * np.maximum(np.abs(data) - threshold, 0)
         return data
 
-    _signal = _require_1d_array("signal", signal)
-    _peak_indices = _require_index_array("peak_indices", peak_indices)
-    fs = _require_integer_valued_sample_frequency(sample_frequency)
+    _signal = _input_signal_array(signal)
+    _peak_indices = _event_to_index_array(peak_indices)
+    fs = _require_integer_valued_sample_frequency(signal.sample_frequency)
     if levels <= 0:
         msg = f"levels must be positive; got {levels!r}."
         raise ValueError(msg)
@@ -556,17 +576,14 @@ def wavelet_denoise_ecg(
     reconstructed_signal = pywt.iswt(
         coeffs=[tuple(sub_band) for sub_band in wxd], wavelet=wavelet_type
     )
-
+    capture_value(captures, "decomposition", swc)
+    capture_value(captures, "thresholds", thresholds[:, :n_samples])
+    capture_value(captures, "gate_bool_array", gate_bool_array[:n_samples])
     # Return results
-    return (
-        _signal - reconstructed_signal[:n_samples],
-        swc,
-        thresholds[:, :n_samples],
-        gate_bool_array[:n_samples],
+    cleaned = _signal - reconstructed_signal[:n_samples]
+    return replace(
+        signal,
+        values=cleaned,
+        processing_state="intermediate",
+        method="m3resp.emg.processing.ecg.wavelet_denoise_ecg",
     )
-
-
-class _EcgMixin:
-    detect_ecg_peaks = staticmethod(detect_ecg_peaks)
-    gate_ecg = staticmethod(gate_ecg)
-    wavelet_denoise_ecg = staticmethod(wavelet_denoise_ecg)
