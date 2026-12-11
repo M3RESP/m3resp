@@ -15,6 +15,8 @@ from m3resp.processing.metrics import (
     window_integral,
 )
 
+pytestmark = pytest.mark.emg
+
 FS = 2048
 #: Peaks, starts and ends of three 2.5-second blocks, one every 5 seconds.
 PEAK_INDICES = [(5 // 2 + x * 5) * FS for x in range(3)]

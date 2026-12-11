@@ -47,6 +47,7 @@ def _respiratory_wave(fs: float = 20.0, duration_seconds: float = 60.0):
     return time, values
 
 
+@pytest.mark.eit
 def test_eit_peak_primitives_match_breath_detection_private_steps():
     pytest.importorskip("eitprocessing")
     from eitprocessing.features.breath_detection import BreathDetection
@@ -120,6 +121,8 @@ def test_pair_valley_peak_valley_returns_adjacent_triplets():
     ]
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_resurfemg_emg_and_ventilator_peak_primitives_match_upstream():
     _add_sibling_checkout_to_path("ReSurfEMG")
 
@@ -174,6 +177,7 @@ def test_resurfemg_emg_and_ventilator_peak_primitives_match_upstream():
     )
 
 
+@pytest.mark.emg
 def test_resurfemg_interval_and_linking_primitives_match_upstream():
     _add_sibling_checkout_to_path("ReSurfEMG")
 
@@ -220,6 +224,7 @@ def test_resurfemg_interval_and_linking_primitives_match_upstream():
     )
 
 
+@pytest.mark.emg
 def test_sample_intervals_to_breath_events_sets_indices_and_times():
     events = sample_intervals_to_breath_events(
         start_indices=[10, 30],

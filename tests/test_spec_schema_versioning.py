@@ -141,6 +141,7 @@ def test_versioned_spec_requires_non_empty_steps():
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("schema_version", [None, 1])
 def test_generated_step_ids_are_stable_and_position_based(schema_version):
     raw = {"name": "p", "steps": [{"uses": "eit.load"}, {"uses": "eit.slice"}]}

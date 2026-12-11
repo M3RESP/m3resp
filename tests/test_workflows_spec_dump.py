@@ -66,6 +66,7 @@ def test_dump_spec_round_trips_through_an_actual_yaml_file(
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.eit
 def test_spec_to_dict_always_writes_an_explicit_step_id():
     spec = load_spec(
         {"name": "p", "steps": [{"uses": "eit.slice"}]}  # no explicit id
@@ -74,6 +75,7 @@ def test_spec_to_dict_always_writes_an_explicit_step_id():
     assert payload["steps"][0]["id"] == spec.steps[0].id
 
 
+@pytest.mark.eit
 def test_spec_to_dict_omits_empty_in_with_out():
     spec = load_spec({"name": "p", "steps": [{"uses": "eit.slice"}]})
     payload = spec_to_dict(spec)
@@ -83,6 +85,7 @@ def test_spec_to_dict_omits_empty_in_with_out():
     assert "out" not in step_payload
 
 
+@pytest.mark.eit
 def test_spec_to_dict_keeps_at_ref_values_unresolved():
     spec = load_spec(
         {
@@ -95,6 +98,7 @@ def test_spec_to_dict_keeps_at_ref_values_unresolved():
     assert payload["steps"][0]["with"]["start_s"] == "@eit_file"
 
 
+@pytest.mark.eit
 def test_spec_to_dict_omits_default_execution_outputs_experiment():
     spec = load_spec({"name": "p", "steps": [{"uses": "eit.slice"}]})
     payload = spec_to_dict(spec)
@@ -107,6 +111,7 @@ def test_spec_to_dict_omits_default_execution_outputs_experiment():
     assert spec.experiment == SpecExperimentConfig()
 
 
+@pytest.mark.eit
 def test_spec_to_dict_includes_non_default_execution():
     spec = load_spec(
         {
@@ -119,6 +124,7 @@ def test_spec_to_dict_includes_non_default_execution():
     assert payload["execution"]["seed"] == 7
 
 
+@pytest.mark.eit
 def test_spec_to_dict_preserves_schema_version():
     legacy = load_spec({"name": "p", "steps": [{"uses": "eit.slice"}]})
     assert "schema_version" not in spec_to_dict(legacy)
@@ -138,6 +144,7 @@ def test_spec_to_dict_preserves_schema_version():
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.eit
 def test_spec_to_dict_writes_outputs_dir_relative_to_root_when_possible(tmp_path: Path):
     spec = load_spec(
         {
@@ -151,6 +158,7 @@ def test_spec_to_dict_writes_outputs_dir_relative_to_root_when_possible(tmp_path
     assert payload["outputs"]["dir"] == "results"
 
 
+@pytest.mark.eit
 def test_spec_to_dict_writes_outputs_dir_absolute_when_outside_root(tmp_path: Path):
     outside = tmp_path.parent / "elsewhere_outputs"
     spec = load_spec(
@@ -171,6 +179,7 @@ def test_spec_to_dict_writes_outputs_dir_absolute_when_outside_root(tmp_path: Pa
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.eit
 def test_dump_spec_writes_yaml_by_default(tmp_path: Path):
     spec = load_spec({"name": "p", "steps": [{"uses": "eit.slice"}]})
     written = dump_spec(spec, tmp_path / "out.workflow.yaml")
@@ -179,6 +188,7 @@ def test_dump_spec_writes_yaml_by_default(tmp_path: Path):
     assert parsed["name"] == "p"
 
 
+@pytest.mark.eit
 def test_dump_spec_writes_json_for_json_suffix(tmp_path: Path):
     spec = load_spec({"name": "p", "steps": [{"uses": "eit.slice"}]})
     written = dump_spec(spec, tmp_path / "out.json")
@@ -186,6 +196,7 @@ def test_dump_spec_writes_json_for_json_suffix(tmp_path: Path):
     assert parsed["name"] == "p"
 
 
+@pytest.mark.eit
 def test_dump_spec_honors_explicit_format_over_suffix(tmp_path: Path):
     spec = load_spec({"name": "p", "steps": [{"uses": "eit.slice"}]})
     written = dump_spec(spec, tmp_path / "out.workflow.yaml", format="json")

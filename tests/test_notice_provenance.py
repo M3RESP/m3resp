@@ -13,6 +13,8 @@ import re
 
 import pytest
 
+pytestmark = [pytest.mark.emg, pytest.mark.eit]
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCE_DIR = os.path.join(REPO_ROOT, "src", "m3resp")
 NOTICE_PATH = os.path.join(REPO_ROOT, "NOTICE.md")

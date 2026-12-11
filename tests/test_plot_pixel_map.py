@@ -38,6 +38,8 @@ from m3resp.visualization.pixel_maps import (
     plot_pixel_map,
 )
 
+pytestmark = pytest.mark.eit
+
 pytest.importorskip("eitprocessing")
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

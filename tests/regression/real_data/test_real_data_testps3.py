@@ -105,6 +105,7 @@ def _main(results, window):
 # --- 1. Same as upstream: EIT ------------------------------------------------
 
 
+@pytest.mark.eit
 def test_eit_slice_gives_the_frames_eitprocessing_cuts(testps3_run, testps3_paths):
     expected = _expected_eit_window(testps3_run, testps3_paths)
     in_session = testps3_run["eit_session"].eit.pixel_impedance
@@ -115,6 +116,7 @@ def test_eit_slice_gives_the_frames_eitprocessing_cuts(testps3_run, testps3_path
     np.testing.assert_array_equal(passed_on.values, expected.pixel_impedance)
 
 
+@pytest.mark.eit
 def test_eit_rates_match_eitprocessing(testps3_run, testps3_paths):
     pytest.importorskip("eitprocessing")
     from eitprocessing.features.rate_detection import RateDetection
@@ -127,6 +129,7 @@ def test_eit_rates_match_eitprocessing(testps3_run, testps3_paths):
     assert context.get("heart_rate_hz") == heart_rate_hz
 
 
+@pytest.mark.eit
 def test_eit_mdn_filter_and_breaths_match_eitprocessing(testps3_run, testps3_paths):
     pytest.importorskip("eitprocessing")
     from eitprocessing.features.breath_detection import BreathDetection
@@ -156,6 +159,8 @@ def test_eit_mdn_filter_and_breaths_match_eitprocessing(testps3_run, testps3_pat
 # --- 1. Same as upstream: EMG ------------------------------------------------
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 @pytest.mark.parametrize("window", WINDOWS)
 def test_emg_ecg_peaks_match_resurfemg(testps3_run, window):
     from resurfemg.preprocessing.ecg_removal import detect_ecg_peaks
@@ -172,6 +177,8 @@ def test_emg_ecg_peaks_match_resurfemg(testps3_run, window):
     np.testing.assert_array_equal(context.get("ecg_peak_indices"), expected)
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 @pytest.mark.parametrize("window", WINDOWS)
 def test_emg_wavelet_denoising_matches_resurfemg(testps3_run, window):
     from resurfemg.preprocessing.ecg_removal import wavelet_denoising
@@ -189,6 +196,8 @@ def test_emg_wavelet_denoising_matches_resurfemg(testps3_run, window):
     np.testing.assert_array_equal(context.get("processed_emg")["ecg_cleaned"], cleaned)
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 @pytest.mark.parametrize("window", WINDOWS)
 def test_emg_baseline_and_breath_peaks_match_resurfemg(testps3_run, window):
     from resurfemg.postprocessing.baseline import moving_baseline
@@ -236,12 +245,15 @@ def test_results_equal_the_reference_values(testps3_results):
 # --- 3. Agrees with physiology -----------------------------------------------
 
 
+@pytest.mark.ventilator
 def test_devices_line_up_on_the_airway_pressure(testps3_results):
     for window, devices in testps3_results["sync"].items():
         for device, sync in devices.items():
             assert sync["correlation"] >= MIN_SYNC_CORRELATION, (window, device, sync)
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 def test_eit_heart_rate_agrees_with_ecg(testps3_results):
     eit = testps3_results["eit"]["heart_rate"]
     ecg = _main(testps3_results, "eit_on")["heart_rate"]
@@ -250,6 +262,8 @@ def test_eit_heart_rate_agrees_with_ecg(testps3_results):
     )
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 @pytest.mark.parametrize("window", WINDOWS)
 def test_emg_respiratory_rate_agrees_with_flow(testps3_results, window):
     flow = testps3_results["flow"][window]["respiratory_rate"]
@@ -259,6 +273,7 @@ def test_emg_respiratory_rate_agrees_with_flow(testps3_results, window):
     )
 
 
+@pytest.mark.eit
 def test_eit_respiratory_rate_agrees_with_flow(testps3_results):
     flow = testps3_results["flow"]["eit_on"]["respiratory_rate"]
     eit = testps3_results["eit"]["respiratory_rate"]
@@ -267,12 +282,15 @@ def test_eit_respiratory_rate_agrees_with_flow(testps3_results):
     )
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 @pytest.mark.parametrize("window", WINDOWS)
 def test_emg_breath_onsets_match_flow_onsets(testps3_results, window):
     match = _main(testps3_results, window)["flow_match"]
     assert helpers.f1_score(**match) >= MIN_F1, match
 
 
+@pytest.mark.eit
 def test_eit_breath_starts_match_flow_onsets(testps3_results):
     start, end = helpers.load_datasets()["testps3"]["windows"]["eit_on"]
     times = np.asarray(testps3_results["eit"]["breath_start_times"])
@@ -282,6 +300,8 @@ def test_eit_breath_starts_match_flow_onsets(testps3_results):
     assert helpers.f1_score(*match) >= MIN_F1, match
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 @pytest.mark.parametrize("quantity", ["heart_rate", "respiratory_rate"])
 def test_emg_filter_chains_agree_with_eit_on(testps3_results, quantity):
     values = {

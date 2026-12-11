@@ -122,6 +122,7 @@ def assert_mask_matches(actual: Any, expected: np.ndarray, what: str) -> None:
 # 1. Input files
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("dataset", DATASETS)
 def test_input_file_is_the_file_of_the_golden_files(dataset: str) -> None:
     entry = MANIFEST["inputs"][dataset]
@@ -134,6 +135,7 @@ def test_input_file_is_the_file_of_the_golden_files(dataset: str) -> None:
     )
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("dataset", DATASETS)
 def test_every_golden_file_listed_in_the_manifest_exists(dataset: str) -> None:
     for name, keys in MANIFEST["inputs"][dataset]["golden_files"].items():
@@ -164,6 +166,7 @@ def eitprocessing_results() -> dict[str, dict[str, dict[str, np.ndarray]]]:
     return results
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("dataset", DATASETS)
 def test_eitprocessing_still_gives_the_golden_results(
     dataset: str, eitprocessing_results: dict
@@ -252,6 +255,7 @@ def m3resp_results() -> dict[str, Any]:
     return results
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("dataset", DATASETS)
 def test_m3resp_reader_matches_golden(dataset: str, m3resp_results: dict) -> None:
     result = m3resp_results[dataset]
@@ -264,6 +268,8 @@ def test_m3resp_reader_matches_golden(dataset: str, m3resp_results: dict) -> Non
     )
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 @pytest.mark.parametrize("dataset", DATASETS)
 def test_m3resp_ventilator_waveforms_from_the_eit_file_match_golden(
     dataset: str,
@@ -300,6 +306,7 @@ def test_m3resp_ventilator_waveforms_from_the_eit_file_match_golden(
     assert len(metadata["labels"]) == 3
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("dataset", DATASETS)
 def test_m3resp_global_impedance_matches_golden(
     dataset: str, m3resp_results: dict
@@ -314,6 +321,7 @@ def test_m3resp_global_impedance_matches_golden(
     assert_matches(filtered.values, golden["filtered/values"], "filtered/values")
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("dataset", DATASETS)
 def test_m3resp_rates_match_golden(dataset: str, m3resp_results: dict) -> None:
     result = m3resp_results[dataset]
@@ -328,6 +336,7 @@ def test_m3resp_rates_match_golden(dataset: str, m3resp_results: dict) -> None:
             assert_matches(captures[key.removeprefix("captures/")], expected, key)
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("dataset", DATASETS)
 def test_m3resp_mdn_filter_matches_golden(dataset: str, m3resp_results: dict) -> None:
     result = m3resp_results[dataset]
@@ -340,6 +349,7 @@ def test_m3resp_mdn_filter_matches_golden(dataset: str, m3resp_results: dict) ->
             assert_matches(captures[key.removeprefix("captures/")], expected, key)
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("dataset", DATASETS)
 def test_m3resp_breaths_match_golden(dataset: str, m3resp_results: dict) -> None:
     result = m3resp_results[dataset]
@@ -349,6 +359,7 @@ def test_m3resp_breaths_match_golden(dataset: str, m3resp_results: dict) -> None
     assert_matches(np.asarray(actual, dtype=float).reshape(-1, 3), golden, "breaths")
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("dataset", DATASETS)
 def test_m3resp_tiv_and_eeli_match_golden(dataset: str, m3resp_results: dict) -> None:
     result = m3resp_results[dataset]
@@ -366,6 +377,7 @@ def test_m3resp_tiv_and_eeli_match_golden(dataset: str, m3resp_results: dict) ->
     )
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("dataset", DATASETS)
 def test_m3resp_pixel_results_match_golden(dataset: str, m3resp_results: dict) -> None:
     result = m3resp_results[dataset]
@@ -403,6 +415,7 @@ def test_m3resp_pixel_results_match_golden(dataset: str, m3resp_results: dict) -
     )
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("dataset", DATASETS)
 def test_m3resp_lung_space_masks_match_golden(
     dataset: str, m3resp_results: dict
@@ -461,6 +474,7 @@ def preprocess_results() -> dict[str, Any]:
     return results
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("dataset", DATASETS)
 def test_preprocess_rates_match_golden(dataset: str, preprocess_results: dict) -> None:
     result = preprocess_results[dataset]
@@ -474,6 +488,7 @@ def test_preprocess_rates_match_golden(dataset: str, preprocess_results: dict) -
             )
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("dataset", DATASETS)
 def test_preprocess_mdn_filter_matches_golden(
     dataset: str, preprocess_results: dict
@@ -491,6 +506,7 @@ def test_preprocess_mdn_filter_matches_golden(
     assert result["filtered_eit"].metadata["label"] == "mdn_filtered"
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("dataset", DATASETS)
 def test_preprocess_breaths_match_golden(
     dataset: str, preprocess_results: dict
@@ -502,6 +518,7 @@ def test_preprocess_breaths_match_golden(
     assert_matches(np.asarray(actual, dtype=float).reshape(-1, 3), golden, "breaths")
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("dataset", DATASETS)
 def test_preprocess_tiv_and_eeli_match_golden(
     dataset: str, preprocess_results: dict
@@ -517,6 +534,7 @@ def test_preprocess_tiv_and_eeli_match_golden(
     assert all(a is b for a, b in zip(eeli.intervals, breaths, strict=True))
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("dataset", DATASETS)
 def test_preprocess_pixel_tiv_matches_golden(
     dataset: str, preprocess_results: dict
@@ -534,6 +552,7 @@ def test_preprocess_pixel_tiv_matches_golden(
     assert result["pixel_eeli"] is None
 
 
+@pytest.mark.eit
 def test_preprocess_gives_pixel_eeli_when_asked() -> None:
     dataset = DATASETS[0]
     entry = MANIFEST["inputs"][dataset]

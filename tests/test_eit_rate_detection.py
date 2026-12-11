@@ -21,6 +21,8 @@ from m3resp.eit.processing.rate_detection import (
     detect_rates,
 )
 
+pytestmark = pytest.mark.eit
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GOLDEN_DIR = os.path.join(REPO_ROOT, "tests", "regression", "golden", "eit")
 with open(os.path.join(GOLDEN_DIR, "manifest.json"), encoding="utf-8") as _handle:

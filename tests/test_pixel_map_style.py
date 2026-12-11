@@ -32,6 +32,8 @@ from m3resp.visualization.pixel_map_style import (
     style_of,
 )
 
+pytestmark = pytest.mark.eit
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 

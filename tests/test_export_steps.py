@@ -66,6 +66,7 @@ class TestRotarcResult:
             precision=4,
         )
 
+    @pytest.mark.ventilator
     def test_writes_result_file_and_summary(self, tmp_path):
         result = self._call(tmp_path)
 
@@ -89,6 +90,7 @@ class TestRotarcResult:
                 session=M3Session(),
             )
 
+    @pytest.mark.ventilator
     @pytest.mark.parametrize(
         ("missing", "field"),
         [

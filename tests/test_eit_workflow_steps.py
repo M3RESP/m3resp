@@ -67,6 +67,7 @@ _NEW_EIT_STEPS = (
 )
 
 
+@pytest.mark.eit
 def test_every_migrated_step_is_registered_and_listed():
     steps = available_steps()
     for name in _NEW_EIT_STEPS:
@@ -149,6 +150,7 @@ def fake_reader(monkeypatch) -> dict[str, Any]:
     return calls
 
 
+@pytest.mark.eit
 def test_load_step_works_without_eitprocessing_and_matches_declared_writes(
     fake_reader,
 ):
@@ -173,6 +175,7 @@ def test_load_step_works_without_eitprocessing_and_matches_declared_writes(
     }
 
 
+@pytest.mark.eit
 def test_load_step_forwards_the_declared_reading_parameters(fake_reader):
     """sample_frequency, first_frame and max_frames reach the vendor reader."""
 
@@ -193,6 +196,7 @@ def test_load_step_forwards_the_declared_reading_parameters(fake_reader):
     assert forwarded["max_frames"] == 100
 
 
+@pytest.mark.eit
 def test_load_step_omits_unset_reading_parameters(fake_reader):
     """Unset means 'let the vendor loader decide', not 'pass None'."""
 
@@ -215,6 +219,7 @@ def _fixed_rates(monkeypatch, respiratory_rate_hz: float, heart_rate_hz: float) 
     )
 
 
+@pytest.mark.eit
 def test_detect_rates_step_works_without_eitprocessing_and_matches_declared_writes(
     monkeypatch,
 ):
@@ -229,6 +234,7 @@ def test_detect_rates_step_works_without_eitprocessing_and_matches_declared_writ
     assert {"respiratory_rate", "heart_rate"} <= names
 
 
+@pytest.mark.eit
 def test_detect_rates_step_passes_the_rate_limits(monkeypatch):
     seen = {}
 
@@ -255,6 +261,7 @@ def test_detect_rates_step_passes_the_rate_limits(monkeypatch):
     assert (settings.min_heart_rate, settings.max_heart_rate) == (0.9, 1.5)
 
 
+@pytest.mark.eit
 def test_detect_rates_step_without_subject_type_needs_the_four_limits():
     with pytest.raises(ValueError, match="Missing: max_heart_rate"):
         detect_rates(
@@ -267,6 +274,7 @@ def test_detect_rates_step_without_subject_type_needs_the_four_limits():
         )
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("rate_name", ["respiratory_rate_hz", "heart_rate_hz"])
 def test_detect_rates_reports_a_missing_rate_as_such(rate_name, monkeypatch):
     """NaN means no rate could be estimated; the message says so."""
@@ -278,6 +286,7 @@ def test_detect_rates_reports_a_missing_rate_as_such(rate_name, monkeypatch):
         detect_rates(_images(4, rows=1, columns=1), session=M3Session())
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize(
     "step",
     [
@@ -296,6 +305,7 @@ def test_pixel_steps_refuse_pixels_that_are_not_a_signal(step):
         step(images, M3Session())
 
 
+@pytest.mark.eit
 def test_mdn_filter_step_matches_declared_writes():
     session = M3Session()
     raw = _images(400, fs=20.0)
@@ -318,6 +328,7 @@ def test_mdn_filter_step_matches_declared_writes():
     assert _infer_filter_mode(result["filtered_eit"]) == "mdn"
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("rate", [0.0, -0.1, float("inf"), float("nan")])
 def test_mdn_filter_step_refuses_a_rate_that_is_not_above_zero(rate):
     with pytest.raises(ValueError, match="rate"):
@@ -329,6 +340,7 @@ def test_mdn_filter_step_refuses_a_rate_that_is_not_above_zero(rate):
         )
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize(
     ("metadata", "mode"),
     [
@@ -349,6 +361,7 @@ def test_the_filter_mode_of_a_workflow_comes_from_the_filtered_pixels(
     assert _infer_filter_mode(None) == "none"
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("mode", ["lowpass", "highpass", "bandpass", "bandstop"])
 def test_butterworth_filter_step_supports_every_mode_and_matches_declared_writes(mode):
     session = M3Session()
@@ -368,6 +381,7 @@ def test_butterworth_filter_step_supports_every_mode_and_matches_declared_writes
     assert session.signals.for_modality("eit")
 
 
+@pytest.mark.eit
 def test_butterworth_filter_step_accepts_an_already_filtered_signal():
     """The signal to filter is bound explicitly, not pinned to raw_eit."""
 
@@ -397,6 +411,7 @@ def _waveform(values: list[float]) -> Signal:
     )
 
 
+@pytest.mark.eit
 def test_eeli_step_stores_one_value_per_breath(fixed_breaths):
     fixed_breaths["count"] = 3
     session = M3Session()
@@ -418,6 +433,7 @@ def test_eeli_step_stores_one_value_per_breath(fixed_breaths):
     assert len(session.parameter_results) == 0
 
 
+@pytest.mark.eit
 def test_continuous_tiv_step_uses_the_chosen_method(fixed_breaths):
     fixed_breaths["count"] = 2  # breaths (0, 0.5, 1) and (1, 1.5, 2)
     session = M3Session()
@@ -442,6 +458,7 @@ def test_continuous_tiv_step_uses_the_chosen_method(fixed_breaths):
     assert inspiratory.intervals[0] is expiratory.intervals[0]
 
 
+@pytest.mark.eit
 def test_eeli_step_gives_nan_for_breaths_outside_the_data(fixed_breaths):
     fixed_breaths["count"] = 4
     session = M3Session()
@@ -506,6 +523,7 @@ def _assert_same_pixel_times(result: PixelBreaths, expected: PixelBreaths) -> No
         np.testing.assert_array_equal(getattr(result, point), getattr(expected, point))
 
 
+@pytest.mark.eit
 def test_pixel_tiv_step_gives_one_pixel_map_per_global_breath():
     session = M3Session()
     pixels, waveform = _breathing_pixels()
@@ -537,6 +555,7 @@ def test_pixel_tiv_step_gives_one_pixel_map_per_global_breath():
     assert list(session.interval_data) == [pixel_tiv_result]
 
 
+@pytest.mark.eit
 def test_pixel_tiv_accepts_unfiltered_pixel_data():
     """The input is any pixel signal; filtering is the default, not a demand."""
 
@@ -545,6 +564,7 @@ def test_pixel_tiv_accepts_unfiltered_pixel_data():
     assert "filtered_eit" not in definition.reads
 
 
+@pytest.mark.eit
 def test_pixel_tiv_keeps_the_given_global_breaths():
     session = M3Session()
     pixels, waveform = _breathing_pixels()
@@ -560,6 +580,7 @@ def test_pixel_tiv_keeps_the_given_global_breaths():
     )
 
 
+@pytest.mark.eit
 def test_pixel_timing_with_and_without_pixel_breaths_gives_the_same_values():
     pixels, waveform = _breathing_pixels()
     session = M3Session()
@@ -588,6 +609,7 @@ def test_pixel_timing_with_and_without_pixel_breaths_gives_the_same_values():
     )
 
 
+@pytest.mark.eit
 def test_the_continuous_timing_leaves_pixel_breaths_unused():
     pixels, waveform = _breathing_pixels()
     session = M3Session()
@@ -610,6 +632,7 @@ def test_the_continuous_timing_leaves_pixel_breaths_unused():
     assert with_pixel_breaths.metadata["parameters"]["breaths"] == "input"
 
 
+@pytest.mark.eit
 def test_pixel_tiv_refuses_pixel_breaths_of_another_type():
     pixels, waveform = _breathing_pixels()
     session = M3Session()
@@ -625,6 +648,8 @@ def test_pixel_tiv_refuses_pixel_breaths_of_another_type():
         )
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 def test_pixel_timing_finds_pixel_breaths_from_eit_breaths_only():
     pixels, waveform = _breathing_pixels()
     emg_breaths = [
@@ -642,6 +667,7 @@ def test_pixel_timing_finds_pixel_breaths_from_eit_breaths_only():
         )
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("step", [pixel_tiv, pixel_eeli])
 def test_pixel_steps_need_breaths(step):
     pixels, waveform = _breathing_pixels()
@@ -650,6 +676,7 @@ def test_pixel_steps_need_breaths(step):
         step(eit_data=pixels, signal=waveform, session=M3Session())
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize(
     "step,timing", [(pixel_tiv, "tiv_timing"), (pixel_eeli, "eeli_timing")]
 )
@@ -666,6 +693,7 @@ def test_pixel_steps_refuse_an_unknown_timing(step, timing):
         )
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("timing", ["continuous", "pixel"])
 def test_pixel_eeli_step_gives_the_impedance_of_each_pixel_at_the_breath_end(timing):
     session = M3Session()
@@ -695,6 +723,7 @@ def test_pixel_eeli_step_gives_the_impedance_of_each_pixel_at_the_breath_end(tim
     assert list(session.interval_data) == [pixel_eeli_result]
 
 
+@pytest.mark.eit
 def test_pixel_breaths_accepts_the_empty_phase_correction_mode():
     """`null` in a spec / `None` from Python is a real option, not a mistake."""
 
@@ -711,6 +740,7 @@ def test_pixel_breaths_accepts_the_empty_phase_correction_mode():
     assert result["pixel_breaths"].metadata["phase_correction_mode"] is None
 
 
+@pytest.mark.eit
 def test_pixel_breaths_rejects_an_unknown_phase_correction_mode():
     pixels, waveform = _breathing_pixels()
 
@@ -723,6 +753,7 @@ def test_pixel_breaths_rejects_an_unknown_phase_correction_mode():
         )
 
 
+@pytest.mark.eit
 def test_pixel_breaths_step_gives_pixel_breaths_and_their_time_grids():
     session = M3Session()
     pixels, waveform = _breathing_pixels()
@@ -754,6 +785,7 @@ def test_pixel_breaths_step_gives_pixel_breaths_and_their_time_grids():
     assert list(session.interval_data) == [timing]
 
 
+@pytest.mark.eit
 def test_pixel_breaths_step_output_gives_breath_events_per_pixel():
     pixels, waveform = _breathing_pixels()
     timing = pixel_breaths(eit_data=pixels, timing_data=waveform, session=M3Session())[
@@ -771,6 +803,7 @@ def test_pixel_breaths_step_output_gives_breath_events_per_pixel():
     ] == pytest.approx(11.0, abs=1e-3)
 
 
+@pytest.mark.eit
 def test_pixel_breaths_step_uses_the_given_eit_breaths():
     pixels, waveform = _breathing_pixels()
     breaths = _default_breaths(waveform)[:-2]
@@ -783,6 +816,8 @@ def test_pixel_breaths_step_uses_the_given_eit_breaths():
     assert result["pixel_breaths"].metadata["parameters"]["breaths"] == "input"
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 def test_pixel_breaths_step_refuses_breaths_of_another_modality():
     pixels, waveform = _breathing_pixels()
     breaths = [
@@ -796,6 +831,7 @@ def test_pixel_breaths_step_refuses_breaths_of_another_modality():
         )
 
 
+@pytest.mark.eit
 def test_pixel_breaths_step_takes_the_sign_from_the_default_breaths():
     """eitprocessing takes the sign of each pixel from the breaths found with
     the default settings, also when 'minimum_duration_seconds' differs."""
@@ -822,6 +858,7 @@ def test_pixel_breaths_step_takes_the_sign_from_the_default_breaths():
     )
 
 
+@pytest.mark.eit
 def test_steps_on_the_same_breaths_share_one_detection_and_the_same_breaths(
     fixed_breaths,
 ):
@@ -855,6 +892,7 @@ def test_steps_on_the_same_breaths_share_one_detection_and_the_same_breaths(
     assert eeli_result.intervals[0] is stored_first_breath
 
 
+@pytest.mark.eit
 def test_steps_ignore_stored_eit_breaths_that_are_not_breaths(fixed_breaths):
     """`add_events` accepts anything; a marker stored under "eit_breaths"
     must not break the steps that reuse stored breaths."""
@@ -872,6 +910,7 @@ def test_steps_ignore_stored_eit_breaths_that_are_not_breaths(fixed_breaths):
     assert len(result["eeli_result"]) == 3
 
 
+@pytest.mark.eit
 def test_tiv_and_eeli_steps_refuse_a_breath_detector_of_another_type():
     with pytest.raises(TypeError, match="BreathDetectionSettings"):
         eeli(
@@ -918,6 +957,7 @@ _LUNGSPACE_STEPS = [
 ]
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("step_func,step_name,threshold_name", _LUNGSPACE_STEPS)
 def test_roi_lungspace_steps_give_an_m3resp_mask(step_func, step_name, threshold_name):
     session = M3Session()
@@ -944,6 +984,7 @@ def test_roi_lungspace_steps_give_an_m3resp_mask(step_func, step_name, threshold
     assert get_step(step_name).optional_packages == ()
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("step_func,step_name,threshold_name", _LUNGSPACE_STEPS)
 def test_roi_lungspace_steps_with_eit_breaths_equal_the_steps_without(
     step_func, step_name, threshold_name
@@ -964,6 +1005,8 @@ def test_roi_lungspace_steps_with_eit_breaths_equal_the_steps_without(
     assert given[result_key].metadata["parameters"]["breaths"] == "input"
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 @pytest.mark.parametrize(
     "step_func",
     [roi_amplitude_lungspace, roi_watershed],
@@ -982,6 +1025,8 @@ def test_amplitude_and_watershed_steps_refuse_breaths_of_another_modality(step_f
         )
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 def test_tiv_lungspace_step_takes_breaths_of_another_modality():
     """Breaths of another modality are moved to the EIT clock."""
 
@@ -1014,6 +1059,7 @@ def test_tiv_lungspace_step_takes_breaths_of_another_modality():
     )
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("bad_threshold", [0.0, 1.0, -0.1, 1.5])
 def test_roi_lungspace_steps_reject_out_of_range_threshold(bad_threshold):
     pixels, waveform = _lungspace_pixels()
@@ -1027,6 +1073,7 @@ def test_roi_lungspace_steps_reject_out_of_range_threshold(bad_threshold):
         )
 
 
+@pytest.mark.eit
 def test_roi_filter_by_size_takes_a_mask_or_a_grid():
     mask = np.full((4, 4), np.nan)
     mask[1:3, 1:3] = 1.0
@@ -1047,11 +1094,13 @@ def test_roi_filter_by_size_takes_a_mask_or_a_grid():
     assert from_mask.metadata["source_mask"] == "watershed_lungspace_mask"
 
 
+@pytest.mark.eit
 def test_roi_filter_by_size_refuses_other_types():
     with pytest.raises(TypeError, match="PixelMask or a 2D grid"):
         roi_filter_by_size(SimpleNamespace(mask=np.ones((2, 2))), session=M3Session())
 
 
+@pytest.mark.eit
 def test_adapter_filter_roi_by_size_takes_every_mask_form():
     """The adapter also takes an eitprocessing mask, and gives an m3resp mask."""
 
@@ -1075,6 +1124,7 @@ def test_adapter_filter_roi_by_size_takes_every_mask_form():
     assert np.isnan(results[0].values[0, 0])
 
 
+@pytest.mark.eit
 def test_roi_filter_by_size_rejects_non_positive_min_region_size():
     mask = PixelMask(name="m", values=np.array([[1.0, np.nan], [np.nan, 1.0]]))
 
@@ -1082,6 +1132,7 @@ def test_roi_filter_by_size_rejects_non_positive_min_region_size():
         roi_filter_by_size(mask, session=M3Session(), min_region_size=0)
 
 
+@pytest.mark.eit
 def test_roi_filter_by_size_step_matches_declared_writes():
     mask = PixelMask(name="m", values=np.array([[1.0, np.nan], [np.nan, 1.0]]))
 
@@ -1095,6 +1146,7 @@ def test_roi_filter_by_size_step_matches_declared_writes():
 # -- YAML/spec-level validation (no execution, so no eitprocessing needed) --
 
 
+@pytest.mark.eit
 def test_validation_rejects_mdn_filter_without_explicit_signal_binding():
     spec = {
         "name": "bad-spec",
@@ -1113,6 +1165,7 @@ def test_validation_rejects_mdn_filter_without_explicit_signal_binding():
         validate_spec(load_spec(spec))
 
 
+@pytest.mark.eit
 def test_validation_rejects_duplicate_context_writes():
     spec = {
         "name": "bad-spec",
@@ -1142,6 +1195,7 @@ def test_validation_rejects_duplicate_context_writes():
         )
 
 
+@pytest.mark.eit
 def test_output_renaming_lets_the_same_roi_step_run_twice():
     session = M3Session()
     spec = {
@@ -1183,6 +1237,7 @@ def test_output_renaming_lets_the_same_roi_step_run_twice():
 # -- full example end to end ------------------------------------------------
 
 
+@pytest.mark.eit
 def test_full_eit_example_workflow_runs_end_to_end(tmp_path):
     repo_root = Path(__file__).resolve().parents[1]
     fixture = os.path.join(

@@ -29,6 +29,8 @@ from m3resp.ventilator import (
     ventilator_payload_from_eit,
 )
 
+pytestmark = [pytest.mark.eit, pytest.mark.ventilator]
+
 FS = 100.0
 N = 300
 

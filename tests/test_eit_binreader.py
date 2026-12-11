@@ -11,6 +11,8 @@ import pytest
 
 from m3resp.eit.io import BinReader
 
+pytestmark = pytest.mark.eit
+
 # Every BinReader method, the struct letter it reads and an example value.
 SINGLE_VALUES = [
     ("float32", "f", 1.5),

@@ -15,6 +15,8 @@ from m3resp.workflows import load_spec, run_workflow, validate_spec
 from m3resp.workflows.registry import get_step
 from m3resp.workflows.steps.eit import load, load_custom
 
+pytestmark = pytest.mark.eit
+
 np = pytest.importorskip("numpy")
 
 REPO_ROOT = Path(__file__).resolve().parents[1]

@@ -34,6 +34,8 @@ from reference.eitprocessing import as_breath_detection
 from m3resp.core.session import M3Session
 from m3resp.workflows.engine import run_workflow
 
+pytestmark = pytest.mark.eit
+
 pytest.importorskip("eitprocessing")
 
 

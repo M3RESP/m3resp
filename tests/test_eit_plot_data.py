@@ -52,6 +52,8 @@ from m3resp.visualization.pixel_map_style import (
     scale_limits,
 )
 
+pytestmark = pytest.mark.eit
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GOLDEN_DIR = os.path.join(REPO_ROOT, "tests", "regression", "golden", "eit")
 with open(os.path.join(GOLDEN_DIR, "manifest.json"), encoding="utf-8") as _handle:

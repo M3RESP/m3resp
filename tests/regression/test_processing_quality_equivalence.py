@@ -14,6 +14,7 @@ from m3resp.processing.quality import (
 )
 
 
+@pytest.mark.emg
 def test_threshold_fraction_and_timing_flags_encode_expected_pass_fail():
     assert threshold_flag(
         "snr_minimum",
@@ -61,6 +62,8 @@ def test_threshold_fraction_and_timing_flags_encode_expected_pass_fail():
     assert late.metadata["valid"] == [True, False]
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_quality_flag_from_result_does_not_invent_pass_fail_for_measurements():
     scalar = quality_flag_from_result(
         "snr_pseudo",
