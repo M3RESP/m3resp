@@ -41,6 +41,59 @@
 
 ## Unreleased
 
+### Native EMG and ventilator processing
+
+EMG and ventilator processing now run on M3Resp code. `resurfemg` is needed only for the comparison tests (the `reference` option). The `emg` option installs only `mne`, for `.Poly5` files.
+
+Public API:
+
+- **EMG function pattern.** The public functions in `m3resp.emg.processing` take a `Signal` and a list of `BreathEvent`. They return:
+  - a `Signal`;
+  - a list of `BreathEvent`;
+  - an `IntervalData` (one value per breath);
+  - or a list of `QualityFlag`.
+
+  Extra results go into an optional `captures` dictionary.
+- **`m3resp.emg` exports.** All of these functions are importable from `m3resp.emg`, loaded on first use. So are `EMGFileData`, `load`, `read_emg_file` and `register_loader`.
+- **Quality checks** return `QualityFlag` lists.
+- **`snr_pseudo`** returns an `IntervalData`.
+- **`respiratory_rate`** of EMG and ventilator is one `ParameterResult` in Hz, the median breath-to-breath rate, as the EIT respiratory rate. The breath-to-breath rates are in `captures["breath_to_breath_rates"]`. `EMGPostprocessResult` has `respiratory_rate` and `ventilator_respiratory_rate` (both `ParameterResult`) and `parameters()`; `session.postprocess_emg` adds them to `session.parameter_results`.
+- **EIT-style quality flags.** `session.postprocess_emg` adds `respiratory_rate_detected` and `breath_intervals_detected` (modality `emg`), as `preprocess_eit` does for EIT. The per-breath check flags stay.
+- **Slicing keeps the original times**, as for EIT. After `slice_emg`, the EMG samples keep their times, and breaths and ECG peaks found later are at `first time + index / fs`. `own_first_time` gives the EMG first time, so the shared clock still lines up. `peak_indices_from_events` takes `first_time=`.
+- **EMG and ventilator breaths on one clock in `postprocess_emg`.** The new `ventilator_time_shift` puts the ventilator breath times on the EMG time axis for `evaluate_event_timing`. `session.postprocess_emg` sets it from the start times. Before, the two were paired on their own clocks, which was wrong after `synchronize_raw_modalities` with an EMG offset.
+- **`EMGFileData` and `EMGRecording` have `events` and `intervals`**, as `EITFileData` and `EITRecording`. The built-in readers leave them empty; a custom reader can fill them, and `slice_emg` cuts them to the kept window.
+- **`preprocess_emg` returns its `captures`** under `"captures"`, as the EIT preprocessing keeps `filter_captures` and `rate_captures`.
+- **ECG peaks without an ECG channel** are found in the raw EMG (the detector band-passes it at 1-500 Hz), as in the example workflows. Before, `preprocess_emg` searched the 20 Hz high-passed EMG, where EMG bursts and T waves also passed the threshold: on the synthetic multimodal recording it found 127 peaks for 28 heartbeats.
+- **`read_emg_file`** raises `FileNotFoundError` for a missing file. Before, the Poly5 reader printed an error and the load failed later with an `AttributeError`.
+- **`postprocess_emg`:**
+  - It returns an `EMGPostprocessResult`.
+  - `session.postprocess_emg` adds the values per breath to `session.interval_data` (not `session.parameter_results`) and the flags to `session.quality`.
+  - A check that cannot run gives no flag. It is listed in `session.parameters["emg_postprocessing"]["skipped"]`.
+- **New `remove_invalid_breaths=False` option** of `postprocess_emg`. It leaves out breaths without a valid start or end.
+- **Raw ventilator recordings.** If the ventilator recording is not preprocessed, `session.postprocess_emg` calls `session.preprocess_ventilator()` first.
+- **`m3resp.ventilator` functions** replace the ventilator adapter, as `m3resp.emg` does for EMG: `load`, `preprocess`, `detect_breaths` and `to_signals`. There is no `Ventilator` class. `load` takes a custom reader as `loader=`/`eit_loader=`. `M3Session(ventilator_adapter=...)` is replaced by `M3Session(ventilator_loader=...)`, a reader for the non-EIT ventilator files. The empty `to_parameters`/`to_quality_flags` are removed. `m3resp.ventilator_signals` is removed.
+- **`"emg"` preset config.** It accepts only `preprocess`, `baseline`, `detect_breaths` and `postprocess`. ECG removal and envelope settings go under `preprocess`, for example `remove_ecg`, `ecg_peaks`, `ecg_removal_method`, `ecg_gate_fill_method` and `envelope_method`.
+
+Workflow steps:
+
+- **Ventilator steps** read `ventilator_signals`, a dictionary of `Signal` objects made by `ventilator.channels` from `ventilator_recording`. They write:
+  - `BreathEvent` lists: `ventilator_breath_events` and `pocc_events`;
+  - `IntervalData`: `pocc_time_products`;
+  - `ParameterResult`: `ventilator_respiratory_rate` (in Hz);
+  - flags: `pocc_quality_flags`.
+- **New ventilator steps:** `ventilator.detect_breaths`, `ventilator.detect_pressure_breaths` and `ventilator.find_occluded_breaths`.
+- **`ventilator.pocc_intervals`** replaces `pocc_events` with bounded manoeuvres.
+- **Removed steps:** `ventilator.normalize_breaths`, its alias `emg.normalize_ventilator_breaths`, and `emg.peak_indices`.
+- **`processed_emg` binding.** EMG steps no longer read or write it.
+- **`emg.ecg_detect_peaks`:**
+  - By default it reads `filtered_emg`.
+  - The multimodal examples give it `raw_emg`, because the high-passed EMG gives two peaks per heartbeat.
+  - It writes `ecg_peaks`.
+- **Changed defaults:**
+  - `emg.ecg_gating` fills the gates with the running RMS (`fill_method=3`).
+  - `emg.detect_breaths` accepts breaths from 0.2 s and merges peaks closer than 0.5 s (`distance_seconds`). `merge_close_peaks_within_width` is removed.
+  - `evaluate_event_timing` uses 0 s / no limit, as the ReSurfEMG function. The earlier adapter used −0.5 s / 2.0 s.
+
 ### Named arguments in the EIT functions
 
 The EIT functions take their data as the first argument and every other argument by name, for example `tiv_lungspace(pixels, breaths=breaths)` and `find_breaths(waveform, settings=settings)`. A call that gives these arguments by position raises a `TypeError`. The functions:
@@ -1094,7 +1147,7 @@ will differ from previous runs.**
 - New shared primitive `m3resp.processing.rolling_envelope(values,
   window_length=..., method=...)` over the existing `rolling_rms`/`rolling_arv`,
   plus `ENVELOPE_METHODS`.
-- `_preprocess_default` itself is unchanged in scope: it still only filters and
+- `preprocess_emg` itself is unchanged in scope: it still only filters and
   envelopes. ECG removal lives in the preset, not in the adapter primitive, so
   composing the blocks by hand stays possible.
 

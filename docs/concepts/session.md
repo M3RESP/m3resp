@@ -25,7 +25,7 @@ session.detect_eit_breaths()
 print(len(session.events["eit_breaths"]))
 ```
 
-M3Resp reads EIT files, sums global and regional impedance, slices EIT data, finds the breathing rate, the heart rate and the breaths, filters the EIT data, computes the TIV and the EELI of each breath, finds the breaths, the TIV and the EELI of each pixel, and finds the lung regions, all with its own code. EMG calculations use `resurfemg`, and ventilator calculations are part of M3Resp. The results are held in M3Resp objects.
+M3Resp reads EIT files, sums global and regional impedance, slices EIT data, finds the breathing rate, the heart rate and the breaths, filters the EIT data, computes the TIV and the EELI of each breath, finds the breaths, the TIV and the EELI of each pixel, and finds the lung regions, all with its own code. The EMG and ventilator calculations are also part of M3Resp. The results are held in M3Resp objects.
 
 ## Where the session stores the results
 
@@ -34,7 +34,7 @@ M3Resp reads EIT files, sums global and regional impedance, slices EIT data, fin
 | `session.signals` | `preprocess_eit`, `preprocess_emg`, `preprocess_ventilator` | {doc}`Signals <signals>` |
 | `session.events` | `detect_eit_breaths`, `detect_emg_breaths`, `detect_ventilator_breaths`, `add_events` | Lists of {doc}`breaths and events <events-and-breaths>`, by name |
 | `session.parameter_results` | `preprocess_eit`, `postprocess_emg`, `compute_breath_timing_parameters` | {doc}`Parameters <parameters>` |
-| `session.interval_data` | `preprocess_eit` and the EIT workflow steps | Values per breath, for example TIV and EELI |
+| `session.interval_data` | `preprocess_eit`, `postprocess_emg` and the EIT, EMG and ventilator workflow steps | Values per breath, for example TIV, EELI and the EMG amplitude |
 | `session.pixel_masks` | The EIT lung region workflow steps | {doc}`Pixel masks <pixel-maps>` |
 | `session.quality` | `preprocess_eit`, `postprocess_emg` | {doc}`Quality flags <quality>` |
 | `session.linked_breaths` | `link_breaths` | {doc}`Linked breaths <synchronization>` |
@@ -53,7 +53,7 @@ for signal in session.signals.for_modality("eit"):
 
 ## The result dictionaries
 
-The session also keeps the results in the format returned by the outside packages and stores them in four dictionaries: `session.raw`, `session.processed`, `session.events` and `session.parameters`. In each dictionary, you can access the specific modality's results by the modality's own key: for example `session.processed["eit"]` or `session.parameters["emg"]`.
+The session also keeps the intermediate results of each method in four dictionaries: `session.raw`, `session.processed`, `session.events` and `session.parameters`. In each dictionary, you can access the specific modality's results by the modality's own key: for example `session.processed["eit"]` or `session.parameters["emg"]`.
 
 The collections in the [table above](session.md#where-the-session-stores-the-results) (`signals`, `parameter_results`, `interval_data`, `pixel_masks`, `quality`, `linked_breaths`) use the same objects for all modalities, making it easy to compare modalities and to export results.
 
@@ -65,7 +65,7 @@ The ventilator is a {term}`modality`, as EIT and EMG are:
 
 ```python
 session.load_ventilator("ventilator.txt", source="ventilator")
-session.preprocess_ventilator()      # airway pressure, flow and volume
+session.preprocess_ventilator()  # airway pressure, flow and volume
 session.detect_ventilator_breaths()  # session.events["ventilator_breaths"]
 ```
 

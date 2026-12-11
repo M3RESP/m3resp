@@ -160,7 +160,9 @@ from m3resp.eit.roi import watershed_lungspace
 
 breaths = find_breaths(global_impedance, settings=BreathDetectionSettings())
 captures = {}
-lung = watershed_lungspace(pixels, signal=global_impedance, breaths=breaths, captures=captures)
+lung = watershed_lungspace(
+    pixels, signal=global_impedance, breaths=breaths, captures=captures
+)
 print(lung.included_pixel_count, lung.metadata["breath_count"])
 ```
 
@@ -188,8 +190,8 @@ Pixel results with one map per breath are [values per breath](events-and-breaths
 
 ```python
 pixel_tiv = session.interval_data.for_name("pixel_tivs")[0]
-breath = pixel_tiv.intervals[3]   # the fourth breath
-tiv_map = pixel_tiv.values[3]     # its TIV map
+breath = pixel_tiv.intervals[3]  # the fourth breath
+tiv_map = pixel_tiv.values[3]  # its TIV map
 ```
 
 ## Pixel breaths
@@ -202,12 +204,14 @@ The result is a `PixelBreaths`. It holds the global breaths, and three arrays of
 from m3resp.eit.processing import find_breaths, find_pixel_breaths
 
 global_breaths = find_breaths(global_impedance)
-pixel_breaths = find_pixel_breaths(pixels, signal=global_impedance, breaths=global_breaths)
-print(len(pixel_breaths))                 # number of global breaths
-print(pixel_breaths.shape)                # (breaths, 32, 32): breath, row, column
-print(pixel_breaths.grid_shape)           # (32, 32): rows and columns
-print(pixel_breaths.has_breath.sum())     # number of pixel breaths
-breaths = pixel_breaths.pixel(16, 12)     # the breaths of one pixel
+pixel_breaths = find_pixel_breaths(
+    pixels, signal=global_impedance, breaths=global_breaths
+)
+print(len(pixel_breaths))  # number of global breaths
+print(pixel_breaths.shape)  # (breaths, 32, 32): breath, row, column
+print(pixel_breaths.grid_shape)  # (32, 32): rows and columns
+print(pixel_breaths.has_breath.sum())  # number of pixel breaths
+breaths = pixel_breaths.pixel(16, 12)  # the breaths of one pixel
 ```
 
 `pixel(row, column)` gives the breaths of one pixel as `BreathEvent` objects. Each breath has the start and end time of the pixel, and the end of inspiration as `extremum_time`. Its `metadata` has `row`, `column` and `global_breath_id`, the `id` of the global breath. A global breath without a breath in the pixel gives no entry.
@@ -268,11 +272,11 @@ The `metadata` of the result holds `quantity`, `start`, `end`, `breath_count` (t
 from m3resp.eit.processing import mean_breath_image
 
 image = mean_breath_image(pixels, breaths=global_breaths, start=60.0, duration=60.0)
-print(image.metadata["breath_count"])     # breaths in the minute image from 60 s to 120 s
+print(image.metadata["breath_count"])  # breaths in the minute image from 60 s to 120 s
 
 amplitude = mean_breath_image(
     pixels, breaths=global_breaths, quantity="amplitude", signal=global_impedance
-)                                         # mean amplitude over the whole recording
+)  # mean amplitude over the whole recording
 ```
 
 ## Draw a pixel map

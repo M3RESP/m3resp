@@ -77,7 +77,9 @@ With a data model recorder (`session.datamodel`), each `SignalStream` has the sa
 `synchronize_multimodal_breaths` shifts the detected breaths by an extra offset, on top of the start times. Use it when you find a better offset after the breath detection:
 
 ```python
-session.synchronize_multimodal_breaths(method="manual_offset", offset_seconds={"emg": 0.2})
+session.synchronize_multimodal_breaths(
+    method="manual_offset", offset_seconds={"emg": 0.2}
+)
 ```
 
 `offset_seconds` is one number (for the EMG) or an offset per modality. M3Resp stores the shifted breaths in `session.processed["synchronized"]`, and `link_breaths` uses them.
@@ -103,7 +105,7 @@ A {term}`linked breath` (`LinkedBreath`) is one breath as each modality sees it.
 ```python
 linked_breaths = session.link_breaths(time_tolerance=0.5)
 first = linked_breaths[0]
-print(first.modalities)   # for example ['eit', 'emg']
+print(first.modalities)  # for example ['eit', 'emg']
 print(first.breaths["eit"].extremum_time)
 print(first.confidence)
 ```

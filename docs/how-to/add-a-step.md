@@ -13,7 +13,7 @@ from m3resp.workflows import register_step
 @register_step(
     "my.threshold",
     reads={"signal": "global_impedance"},  # argument name: name of the result to read
-    writes=("above",),                     # names of the results that it returns
+    writes=("above",),  # names of the results that it returns
 )
 def my_threshold(signal, *, threshold: float = 0.5) -> dict:
     return {"above": signal.values > threshold}

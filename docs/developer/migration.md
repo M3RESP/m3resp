@@ -11,7 +11,7 @@ migration/from-resurfemg
 
 ## How M3Resp uses the two packages
 
-M3Resp does all EIT work with its own code: reading the files, slicing, filters, breath detection, TIV, EELI, pixel maps and lung spaces. This code was ported from `eitprocessing` 1.8.7, and `eitprocessing` is not installed with M3Resp. EMG loading and calculations use `resurfemg`. [NOTICE.md](https://github.com/M3RESP/m3resp/blob/main/NOTICE.md) lists the functions adapted from both packages. The tests in `tests/regression/` check that M3Resp gives the same results as the two packages with the same settings. The EIT comparison tests need the `reference` option (`pytest -m reference`).
+M3Resp does all EIT work with its own code: reading the files, slicing, filters, breath detection, TIV, EELI, pixel maps and lung spaces. This code was ported from `eitprocessing` 1.8.7, and `eitprocessing` is not installed with M3Resp. The EMG loading and calculations were ported from `resurfemg`, which is not installed with M3Resp either. [NOTICE.md](https://github.com/M3RESP/m3resp/blob/main/NOTICE.md) lists the functions adapted from both packages. The tests in `tests/regression/` check that M3Resp gives the same results as the two packages with the same settings. The comparison tests need the `reference` option.
 
 Both packages stay separate. You can still use them without M3Resp.
 
@@ -61,6 +61,7 @@ A `detector` function gets the processed data and gives a list of breaths. M3Res
 ```python
 def my_detector(data, **kwargs):
     return [(1.0, 4.0), (4.0, 7.5)]
+
 
 breaths = session.detect_eit_breaths(detector=my_detector)
 ```

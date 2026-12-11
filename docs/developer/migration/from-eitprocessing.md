@@ -56,8 +56,12 @@ from m3resp.eit.processing import (
     find_breaths,
 )
 
-respiratory_rate, heart_rate = detect_rates(raw_eit, settings=RateDetectionSettings("adult"))
-breaths = find_breaths(global_impedance, settings=BreathDetectionSettings(minimum_duration=2 / 3))
+respiratory_rate, heart_rate = detect_rates(
+    raw_eit, settings=RateDetectionSettings("adult")
+)
+breaths = find_breaths(
+    global_impedance, settings=BreathDetectionSettings(minimum_duration=2 / 3)
+)
 ```
 
 `raw_eit` is a `Signal` with the pixel impedance (frames, rows, columns), and `global_impedance` is a `Signal` with one value per frame. Both rates are in Hz. `find_breaths` returns a list of `BreathEvent`s. The `middle_time` of an eitprocessing `Breath` is the `extremum_time` of a `BreathEvent`.
@@ -200,7 +204,9 @@ from m3resp.eit.roi import watershed_lungspace
 
 breaths = find_breaths(global_impedance, settings=BreathDetectionSettings())
 captures = {}
-mask = watershed_lungspace(pixels, signal=global_impedance, breaths=breaths, captures=captures)
+mask = watershed_lungspace(
+    pixels, signal=global_impedance, breaths=breaths, captures=captures
+)
 ```
 
 With the breaths of `find_breaths` and the default settings, the masks of the three test files are the masks of eitprocessing 1.8.7. The differences:

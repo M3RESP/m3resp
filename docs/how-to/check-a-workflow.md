@@ -34,8 +34,8 @@ from m3resp.workflows import validate_workflow
 
 spec = load_spec("my-analysis.workflow.yaml")
 report = validate_workflow(spec, readiness=True)
-print(report.is_valid)    # True if the file has no errors
-print(report.as_dict())   # all problems
+print(report.is_valid)  # True if the file has no errors
+print(report.as_dict())  # all problems
 ```
 
 `is_valid` shows only the problems of the file itself. Look at `report.readiness` for the files and packages.

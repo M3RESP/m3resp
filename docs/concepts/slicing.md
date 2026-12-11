@@ -44,7 +44,8 @@ The file of the ventilator data gives its clock, so it also gives the way to sli
 
 ## Rules
 
-- Slice the recordings before the preprocessing. `slice_eit` and `slice_ventilator` refuse to run after the preprocessing of that modality, because the preprocessed results cover the whole recording. `slice_emg` runs, but it slices only the loaded EMG: the filtered EMG and the envelope in `session.signals` keep their full length.
+- Slice the recordings before the preprocessing. `slice_eit`, `slice_emg` and `slice_ventilator` refuse to run after the preprocessing of that modality, because the preprocessed results cover the whole recording.
+- `slice_eit` and `slice_emg` keep the original times: the first kept sample has the time it had before the slice, and so do the breaths and marks found later. The shared clock accounts for this, so the recordings stay in line.
 - A slice removes the samples outside the time window from the loaded recording. Load the file again to get them back.
 - In a workflow, the steps after a slice use the sliced recording. `eit.slice_recording` gives it under the names of `eit.load` (`raw_eit`, `raw_global_impedance` and the two raw signals). `emg.slice_recording` gives it under the names of `emg.load` (`emg_recording`, `raw_emg_signals`). The raw signals of the sliced recording replace the full ones in `session.signals`.
 - `eit.slice_signal` with `mode: time` uses the time values of the signal. An EIT file can have the time of day as its times: a Dräger file can start at 36528.6 s. The `slice_recording` steps always use seconds from the start.
@@ -60,9 +61,11 @@ session.load_eit("recording.bin", vendor="draeger")
 session.load_ventilator("ventilator.txt", source="ventilator")
 
 # The ventilator started 40 s before the EIT.
-session.synchronize_raw_modalities(offset_seconds={"eit": 0.0, "ventilator": -40.0}, reference_modality="eit")
+session.synchronize_raw_modalities(
+    offset_seconds={"eit": 0.0, "ventilator": -40.0}, reference_modality="eit"
+)
 
-session.slice_eit(600.0, 900.0)         # 10 to 15 minutes into the EIT file
+session.slice_eit(600.0, 900.0)  # 10 to 15 minutes into the EIT file
 session.slice_ventilator(640.0, 940.0)  # the same period on the clock of the ventilator
 
 # Both sliced recordings now start at 600 s on the shared clock.

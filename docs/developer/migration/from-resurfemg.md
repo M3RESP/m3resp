@@ -60,7 +60,9 @@ The adapter can call 23 functions of `resurfemg.postprocessing` by name. `availa
 
 ```python
 print(session.emg_adapter.available_postprocessing()["features"])
-session.emg_adapter.run_postprocessing_function("features", "time_product", *args, **kwargs)
+session.emg_adapter.run_postprocessing_function(
+    "features", "time_product", *args, **kwargs
+)
 ```
 
 Continue with {doc}`../../tutorials/20_emg_only` for a full example.

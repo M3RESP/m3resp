@@ -72,7 +72,7 @@ In `quality_flags.csv`, `breath_ids` is a Python list (`['3', '4', '5', '6']`), 
 ## Checks that could not run
 
 - The EMG quality steps of a workflow give no flag for a check that they could not run: if a flag exists, the check was performed. Their flags only exist for real results.
-- `postprocess_emg` gives a failed flag with severity `"warning"` for a check that it could not run, for example a check that needs ventilator data. The flag has `metadata["skipped"] == True`, and `message` gives the reason.
+- `postprocess_emg` gives no flag either for a check that it could not run, for example a check that needs ventilator data. It lists the check in `EMGPostprocessResult.skipped`, under `"category.function"` (for example `"quality_assessment.evaluate_event_timing"`), with the reason. `M3Session.postprocess_emg` also keeps this list in `session.parameters["emg_postprocessing"]["skipped"]`.
 
 ## Where quality flags come from
 
