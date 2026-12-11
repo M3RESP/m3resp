@@ -552,6 +552,10 @@ def split_channels(
     if payload is not None:
         array = payload["array"]
         metadata = payload.get("metadata") or {}
+    elif isinstance(recording, dict):
+        # A payload dict without its "array".
+        array = None
+        metadata = recording.get("metadata") or {}
     else:
         # A bare array-like, with the sample rate supplied by the caller.
         array = recording

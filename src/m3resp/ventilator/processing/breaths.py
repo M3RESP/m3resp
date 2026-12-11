@@ -50,7 +50,8 @@ def normalize_ventilator_breath(
 
     Returns:
         BreathEvent: A new breath with modality ``"ventilator"``. For an index,
-            ``extremum_time`` is index/fs and metadata records the index,
+            ``extremum_time`` is index/fs, ``extremum_index`` the index and
+            ``sample_frequency`` fs; metadata also records the index,
             sampling rate and window width. For an existing breath, its other
             fields are retained, including its identifier and metadata.
 
@@ -92,6 +93,8 @@ def normalize_ventilator_breath(
         start_time=start_time,
         end_time=end_time,
         extremum_time=peak_time,
+        extremum_index=sample_index,
+        sample_frequency=float(fs),
         source="resurfemg.detect_ventilator_breath",
         metadata={
             "sample_index": sample_index,

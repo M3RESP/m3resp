@@ -1,4 +1,4 @@
-"""Load/preprocess/detect orchestration and Layer 1 conversions."""
+"""Ventilator preprocessing, breath detection and conversion to `Signal`."""
 
 from __future__ import annotations
 
@@ -7,14 +7,13 @@ from typing import Any
 import numpy as np
 
 from m3resp.core.exceptions import UnsupportedWorkflowError
-from m3resp.data import ParameterResult, QualityFlag, Signal
+from m3resp.data import Signal
 from m3resp.data.events import BreathEvent
 from m3resp.data.signals import ProcessingState
-from m3resp.ventilator.io.loaders import load
 
 from .breaths import iter_ventilator_detections, normalize_ventilator_breath
 from .channels import CHANNEL_CATEGORIES
-from .defaults import _detect_breaths_default, _preprocess_default
+from .defaults import detect_ventilator_breaths, preprocess_ventilator
 
 
 def preprocess(recording: Any, **kwargs: Any) -> Any:
@@ -24,7 +23,7 @@ def preprocess(recording: Any, **kwargs: Any) -> Any:
     if preprocess is not None:
         return preprocess(recording, **kwargs)
 
-    return _preprocess_default(recording, **kwargs)
+    return preprocess_ventilator(recording, **kwargs)
 
 
 def detect_breaths(processed: Any, **kwargs: Any) -> list[BreathEvent]:
@@ -36,7 +35,7 @@ def detect_breaths(processed: Any, **kwargs: Any) -> list[BreathEvent]:
         detections = detector(processed, **kwargs)
         sample_frequency = _sample_frequency(processed)
     else:
-        detections = _detect_breaths_default(
+        detections = detect_ventilator_breaths(
             processed, breath_width_seconds=breath_width_seconds, **kwargs
         )
         sample_frequency = _sample_frequency(processed)
@@ -127,52 +126,7 @@ def to_signals(processed_ventilator: Any) -> list[Signal]:
     return signals
 
 
-def to_parameters(processed_ventilator: Any) -> list[ParameterResult]:
-    """No parameters are computed during ventilator preprocessing.
-
-    Ventilator-derived metrics (Pocc time products, breath timing) come from
-    the dedicated detection/quality steps, not from preprocessing. Present
-    so the adapter surface matches the EIT and EMG adapters.
-    """
-
-    return []
-
-
-def to_quality_flags(processed_ventilator: Any) -> list[QualityFlag]:
-    """No quality checks run during ventilator preprocessing (see
-    `to_parameters`).
-    """
-
-    return []
-
-
 def _sample_frequency(processed: Any) -> float | None:
     if isinstance(processed, dict) and processed.get("fs") is not None:
         return float(processed["fs"])
     return None
-
-
-class _CoreMixin:
-    """Core ventilator adapter methods, shared by the default and custom adapters."""
-
-    # load = staticmethod(load)
-    preprocess = staticmethod(preprocess)
-    detect_breaths = staticmethod(detect_breaths)
-    to_signals = staticmethod(to_signals)
-    to_parameters = staticmethod(to_parameters)
-    to_quality_flags = staticmethod(to_quality_flags)
-
-    def load(self, path: str, **kwargs: Any) -> Any:
-        """Load a ventilator recording with this adapter's readers.
-
-        A ``loader=``/``eit_loader=`` passed here wins over the ones the
-        adapter was built with. See `m3resp.ventilator.io.loaders.load` for how
-        the reader is chosen.
-        """
-        injected_loader = getattr(self, "_loader", None)
-        injected_eit_loader = getattr(self, "_eit_loader", None)
-        if injected_loader is not None:
-            kwargs.setdefault("loader", injected_loader)
-        if injected_eit_loader is not None:
-            kwargs.setdefault("eit_loader", injected_eit_loader)
-        return load(path, **kwargs)

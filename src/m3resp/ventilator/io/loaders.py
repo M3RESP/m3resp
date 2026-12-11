@@ -3,9 +3,8 @@
 Loading otherwise dispatches between two known sources by file suffix - the
 EIT ``*.bin`` and the multi-channel sEMG export (see `_core.resolve_ventilator_source`).
 A third kind of file, in a format this module knows nothing about, previously
-needed a caller to hand-write ``loader=``/``eit_loader=`` on every
-`~m3resp.ventilator.Ventilator`/``M3Session``
-construction that reads it. This registry lets that be declared once instead:
+needed a caller to pass ``loader=``/``eit_loader=`` to every
+`load`/``M3Session`` call that reads it. This registry lets that be declared once instead:
 register a reader for an extension, and every subsequent load of that
 extension uses it automatically - the same shape as `register_channel_alias`
 letting a new vendor's channel naming be declared once rather than patched
@@ -78,7 +77,7 @@ def register_ventilator_loader(
 ) -> None:
     """Register a reader for ventilator files with the given extension.
 
-    After the registration, ``Ventilator.load`` and
+    After the registration, `load` and
     ``M3Session.load_ventilator`` read every file with this extension with
     ``loader``. The registration holds for every session until Python stops.
     With ``source="eit"`` or ``source="emg"`` in the load call, the built-in
