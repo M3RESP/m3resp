@@ -36,7 +36,7 @@ import pywt
 
 from m3resp.processing.captures import capture_value
 from m3resp.processing.filters import bandpass_filter
-from m3resp.processing.windows import rolling_rms  # TODO: check correctness
+from m3resp.processing.windows import rolling_rms
 
 from .shared import (
     _convert_to_1d_array,

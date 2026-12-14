@@ -247,7 +247,6 @@ def _load_mat(file_path: str, key_name: str | None = None) -> dict[str, Any]:
     return {"array": array, "dataframe": dataframe, "metadata": {}}
 
 
-# TODO: cleanup
 def _load_csv(
     file_path: str,
     force_col_reading: bool,  # verbose: bool = True
