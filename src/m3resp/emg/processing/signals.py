@@ -14,7 +14,6 @@ if TYPE_CHECKING:
     from m3resp.data.events import BreathEvent
 
 
-# TODO
 def ventilator_signals(
     ventilator: Any | None,
     *,
