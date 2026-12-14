@@ -1,0 +1,1340 @@
+{
+  "components": {
+    "schemas": {
+      "ErrorResponse": {
+        "description": "The answer of the service when a call fails.\n\nAttributes:\n    code (str): Short fixed name of the error, for example\n        ``\"session_not_found\"``. The interface can act on it.\n    message (str): What went wrong, in plain language.\n    severity (Literal[\"error\", \"fatal\"]): ``\"fatal\"`` when the service\n        must start again; ``\"error\"`` otherwise.\n    recoverable (bool): True when the user can fix the cause, for\n        example with another file or another setting.\n    step_id (str | None): The workflow step of the error, when there is one.\n    hint (str | None): What the user can do next.\n    log_id (str | None): Id of the full trace in the log file.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hint"
+          },
+          "log_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Log Id"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "recoverable": {
+            "default": true,
+            "title": "Recoverable",
+            "type": "boolean"
+          },
+          "severity": {
+            "default": "error",
+            "enum": [
+              "error",
+              "fatal"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "step_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Id"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "severity",
+          "recoverable",
+          "step_id",
+          "hint",
+          "log_id"
+        ],
+        "title": "ErrorResponse",
+        "type": "object"
+      },
+      "HealthResponse": {
+        "description": "Answer of ``GET /api/health``.\n\nAttributes:\n    status (Literal[\"ok\"]): ``\"ok\"`` while the service runs.\n    version (str): Version of the installed ``m3resp`` package.",
+        "properties": {
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "version"
+        ],
+        "title": "HealthResponse",
+        "type": "object"
+      },
+      "LoadSessionRequest": {
+        "description": "Body of ``POST /api/session/load``.\n\nAttributes:\n    folder (str): Session folder that holds ``session.json``.",
+        "properties": {
+          "folder": {
+            "title": "Folder",
+            "type": "string"
+          }
+        },
+        "required": [
+          "folder"
+        ],
+        "title": "LoadSessionRequest",
+        "type": "object"
+      },
+      "SaveSessionRequest": {
+        "description": "Body of ``POST /api/session/save``.\n\nAttributes:\n    folder (str | None): Session folder to write. None gives the folder\n        of the last save, or else a new folder named after the session\n        id in the sessions folder of M3Resp.",
+        "properties": {
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          }
+        },
+        "title": "SaveSessionRequest",
+        "type": "object"
+      },
+      "SavedSession": {
+        "description": "One saved session in the sessions folder of M3Resp.\n\nAttributes:\n    id (str): Name of the session.\n    folder (str): Its session folder.\n    saved (datetime | None): Time of its last save.\n    subject_id (str): Subject ID of the session.",
+        "properties": {
+          "folder": {
+            "title": "Folder",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "saved": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved"
+          },
+          "subject_id": {
+            "title": "Subject Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "folder",
+          "saved",
+          "subject_id"
+        ],
+        "title": "SavedSession",
+        "type": "object"
+      },
+      "SessionDetails": {
+        "additionalProperties": false,
+        "description": "What the user writes about the session on 1 \u00b7 Prepare.\n\nA change always sends all fields, so every field is required.\n\nAttributes:\n    subject_id (str): First part of the output file names.\n    subject_type (SubjectType): ``\"adult\"`` or ``\"neonate\"``. It sets\n        the breathing-rate limits of the EIT steps.\n    recording_id (str): A label for this session.\n    mode (str): Second part of the output file names, for example ``\"PS\"``.\n    timepoint (str): Third part of the output file names; empty leaves\n        it out.\n    body_position (BodyPosition | None): Body position for the whole\n        session; ``\"dynamic\"`` when it changes. None when not set.\n    session_state (SessionState | None): Part of the study that the\n        session belongs to. None when not set.\n    notes (str): Free text about the session.",
+        "properties": {
+          "body_position": {
+            "anyOf": [
+              {
+                "enum": [
+                  "supine",
+                  "prone",
+                  "semi_recumbent",
+                  "lateral",
+                  "dynamic",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body Position"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "string"
+          },
+          "recording_id": {
+            "title": "Recording Id",
+            "type": "string"
+          },
+          "session_state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "baseline",
+                  "intervention",
+                  "recovery",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session State"
+          },
+          "subject_id": {
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "subject_type": {
+            "enum": [
+              "adult",
+              "neonate"
+            ],
+            "title": "Subject Type",
+            "type": "string"
+          },
+          "timepoint": {
+            "title": "Timepoint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject_id",
+          "subject_type",
+          "recording_id",
+          "mode",
+          "timepoint",
+          "body_position",
+          "session_state",
+          "notes"
+        ],
+        "title": "SessionDetails",
+        "type": "object"
+      },
+      "SessionRecord": {
+        "additionalProperties": false,
+        "description": "The session as it is saved in ``session.json`` of a session folder.\n\nAttributes:\n    format (Literal[\"m3resp-session\"]): Marks the file as an M3Resp session.\n    format_version (int): Version of this file layout.\n    id (str): Name of the session, from the clock at its start, for\n        example ``\"2026-12-14_153009\"``.\n    created (datetime): Start time of the session.\n    saved (datetime | None): Time of the last save; None before the\n        first save.\n    details (SessionDetails): What the user wrote about the session.\n    stages (SessionStages): The tabs that are open.",
+        "properties": {
+          "created": {
+            "format": "date-time",
+            "title": "Created",
+            "type": "string"
+          },
+          "details": {
+            "$ref": "#/components/schemas/SessionDetails"
+          },
+          "format": {
+            "const": "m3resp-session",
+            "default": "m3resp-session",
+            "title": "Format",
+            "type": "string"
+          },
+          "format_version": {
+            "default": 1,
+            "title": "Format Version",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "saved": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved"
+          },
+          "stages": {
+            "$ref": "#/components/schemas/SessionStages"
+          }
+        },
+        "required": [
+          "format",
+          "format_version",
+          "id",
+          "created",
+          "saved",
+          "details",
+          "stages"
+        ],
+        "title": "SessionRecord",
+        "type": "object"
+      },
+      "SessionStages": {
+        "additionalProperties": false,
+        "description": "How far the user got: the tabs that are open.\n\nAttributes:\n    check_open (bool): 3 \u00b7 Check is open. It opens after a full run.\n    results_open (bool): 4 \u00b7 Results is open. It opens after the\n        confirm on 3 \u00b7 Check.",
+        "properties": {
+          "check_open": {
+            "default": false,
+            "title": "Check Open",
+            "type": "boolean"
+          },
+          "results_open": {
+            "default": false,
+            "title": "Results Open",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "check_open",
+          "results_open"
+        ],
+        "title": "SessionStages",
+        "type": "object"
+      },
+      "SessionView": {
+        "description": "Answer of the session calls: the open session and where it is saved.\n\nAttributes:\n    session (SessionRecord): The open session.\n    folder (str | None): Session folder of the last save or load; None\n        for a session that was never saved.\n    unsaved_changes (bool): True when the session changed after the\n        last save or load.",
+        "properties": {
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
+          "session": {
+            "$ref": "#/components/schemas/SessionRecord"
+          },
+          "unsaved_changes": {
+            "title": "Unsaved Changes",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session",
+          "folder",
+          "unsaved_changes"
+        ],
+        "title": "SessionView",
+        "type": "object"
+      },
+      "SignalInfo": {
+        "description": "One signal that the interface can plot.\n\nAttributes:\n    modality (PlotModality): ``\"eit\"``, ``\"emg\"`` or ``\"ventilator\"``.\n    recording (str): Name of the recording that holds the signal.\n    signal (str): Name of the signal in the recording, for example\n        ``\"EMGdi\"``.\n    label (str): Text for the plot title.\n    unit (str): Unit of the values, for example ``\"\u00b5V\"``.\n    sample_frequency (float | None): Samples per second, in Hz. None\n        when the samples are not evenly spaced.\n    start (float): Time of the first sample, in seconds.\n    end (float): Time of the last sample, in seconds. Always after\n        ``start``.\n    samples (int): Number of samples.",
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "modality": {
+            "enum": [
+              "eit",
+              "emg",
+              "ventilator"
+            ],
+            "title": "Modality",
+            "type": "string"
+          },
+          "recording": {
+            "title": "Recording",
+            "type": "string"
+          },
+          "sample_frequency": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Frequency"
+          },
+          "samples": {
+            "title": "Samples",
+            "type": "integer"
+          },
+          "signal": {
+            "title": "Signal",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "modality",
+          "recording",
+          "signal",
+          "label",
+          "unit",
+          "sample_frequency",
+          "start",
+          "end",
+          "samples"
+        ],
+        "title": "SignalInfo",
+        "type": "object"
+      },
+      "SignalTrace": {
+        "description": "Answer of ``GET /api/signals/{modality}/{recording}/{signal}``.\n\nThe points of one signal for one time range, at most two per pixel\ncolumn (see :func:`m3resp.visualization.downsample_min_max`).\n\nAttributes:\n    info (SignalInfo): The signal.\n    start (float): Start of the time range, in seconds.\n    end (float): End of the time range, in seconds.\n    time (list[float]): Times of the points, in seconds.\n    values (list[float | None]): Values of the points, in ``info.unit``.\n        None marks a gap in the signal: a NaN or infinite value.\n    downsampled (bool): True when the points are the smallest and the\n        largest value per pixel column. False when they are all the\n        samples of the time range.",
+        "properties": {
+          "downsampled": {
+            "title": "Downsampled",
+            "type": "boolean"
+          },
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "info": {
+            "$ref": "#/components/schemas/SignalInfo"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "time": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Time",
+            "type": "array"
+          },
+          "values": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "info",
+          "start",
+          "end",
+          "time",
+          "values",
+          "downsampled"
+        ],
+        "title": "SignalTrace",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "M3Resp",
+    "version": "0.2.1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/health": {
+      "get": {
+        "description": "Tell that the service runs, and its version.\n\nThis call needs no access key: the launcher calls it to know when the\nservice is ready. It returns no session data.\n\nReturns:\n    HealthResponse: Status ``\"ok\"`` and the ``m3resp`` version.",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request cannot be done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The access key is missing or wrong"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The thing asked for does not exist"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request conflicts with data on disk"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Some values of the request are not valid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Health",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/session": {
+      "get": {
+        "description": "Return the open session.",
+        "operationId": "read_session",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request cannot be done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The access key is missing or wrong"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The thing asked for does not exist"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request conflicts with data on disk"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Some values of the request are not valid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Read Session",
+        "tags": [
+          "session"
+        ]
+      }
+    },
+    "/api/session/details": {
+      "put": {
+        "description": "Replace the details of the open session.",
+        "operationId": "update_details",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionDetails"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request cannot be done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The access key is missing or wrong"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The thing asked for does not exist"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request conflicts with data on disk"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Some values of the request are not valid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Update Details",
+        "tags": [
+          "session"
+        ]
+      }
+    },
+    "/api/session/load": {
+      "post": {
+        "description": "Open the session saved in a session folder.",
+        "operationId": "load_session",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoadSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request cannot be done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The access key is missing or wrong"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The thing asked for does not exist"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request conflicts with data on disk"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Some values of the request are not valid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Load Session",
+        "tags": [
+          "session",
+          "signals"
+        ]
+      }
+    },
+    "/api/session/new": {
+      "post": {
+        "description": "Close the open session and start an empty one.",
+        "operationId": "new_session",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request cannot be done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The access key is missing or wrong"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The thing asked for does not exist"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request conflicts with data on disk"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Some values of the request are not valid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "New Session",
+        "tags": [
+          "session",
+          "signals"
+        ]
+      }
+    },
+    "/api/session/save": {
+      "post": {
+        "description": "Write the open session to its session folder.",
+        "operationId": "save_session",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request cannot be done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The access key is missing or wrong"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The thing asked for does not exist"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request conflicts with data on disk"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Some values of the request are not valid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Save Session",
+        "tags": [
+          "session"
+        ]
+      }
+    },
+    "/api/session/saved": {
+      "get": {
+        "description": "List the sessions in the sessions folder of M3Resp, the newest first.",
+        "operationId": "list_saved_sessions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SavedSession"
+                  },
+                  "title": "Response List Saved Sessions",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request cannot be done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The access key is missing or wrong"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The thing asked for does not exist"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request conflicts with data on disk"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Some values of the request are not valid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "List Saved Sessions",
+        "tags": [
+          "session"
+        ]
+      }
+    },
+    "/api/signals": {
+      "get": {
+        "description": "List the signals of the open session that the interface can plot.",
+        "operationId": "list_signals",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SignalInfo"
+                  },
+                  "title": "Response List Signals",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request cannot be done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The access key is missing or wrong"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The thing asked for does not exist"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request conflicts with data on disk"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Some values of the request are not valid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "List Signals",
+        "tags": [
+          "signals"
+        ]
+      }
+    },
+    "/api/signals/{modality}/{recording}/{signal}": {
+      "get": {
+        "description": "Return the points to draw for one signal and one time range.\n\nThe answer has at most two points per pixel column: the smallest and the\nlargest value (see :func:`m3resp.visualization.downsample_min_max`).",
+        "operationId": "read_signal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "modality",
+            "required": true,
+            "schema": {
+              "enum": [
+                "eit",
+                "emg",
+                "ventilator"
+              ],
+              "title": "Modality",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "recording",
+            "required": true,
+            "schema": {
+              "title": "Recording",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "signal",
+            "required": true,
+            "schema": {
+              "title": "Signal",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Plot width in pixel columns.",
+            "in": "query",
+            "name": "width",
+            "required": true,
+            "schema": {
+              "description": "Plot width in pixel columns.",
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Width",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Start of the time range, in seconds.",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Start of the time range, in seconds.",
+              "title": "Start"
+            }
+          },
+          {
+            "description": "End of the time range, in seconds.",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "End of the time range, in seconds.",
+              "title": "End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalTrace"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request cannot be done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The access key is missing or wrong"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The thing asked for does not exist"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request conflicts with data on disk"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Some values of the request are not valid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Read Signal",
+        "tags": [
+          "signal_points"
+        ]
+      }
+    }
+  }
+}

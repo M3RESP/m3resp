@@ -104,6 +104,8 @@ The GUI must never import from `m3resp.adapters`, `eitprocessing`, or `resurfemg
 
 ### Three sections, all interactive
 
+The interface has four tabs: see {doc}`stage4`.
+
 The GUI is organized into three sections, corresponding to the three stages of a session's lifecycle. All three are fully interactive (able to change session or spec state through the service API), not read-only viewers with an editor bolted onto just one of them:
 
 1. **Data preparation** - load recordings, inspect raw signals, and configure per-session choices (vendor selection, channel/ROI assignment, session metadata) before any workflow runs. Edits here go through the service API and mutate `M3Session` state the same way any other GUI action does.

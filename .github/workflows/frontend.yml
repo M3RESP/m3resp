@@ -1,0 +1,54 @@
+name: Frontend
+
+# Checks of the web interface in frontend/: types, lint, format, tests and
+# the build into src/m3resp/gui/static/.
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install packages
+        run: npm ci
+
+      # generated.ts must match openapi.json (tests/gui/test_gui_openapi.py
+      # checks that openapi.json matches the service)
+      - name: Check the generated service calls
+        run: |
+          npm run generate:api
+          git diff --exit-code -- src/api/generated.ts
+
+      - name: Check types
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Check format
+        run: npm run format:check
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build
+        run: npm run build

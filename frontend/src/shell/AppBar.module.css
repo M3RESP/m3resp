@@ -1,0 +1,84 @@
+/* The bar at the top: the ☰ session menu, the logo and the tabs on the left,
+   the colour mode switch on the right. */
+.appBar {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 0 18px;
+  height: 52px;
+  flex: none;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.left {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex: none;
+}
+.right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+/* the brand fills the space above the left side panel, so the tab bar starts
+   at the line of that panel (18 px padding of the bar + 20 px gap) */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  white-space: nowrap;
+  width: calc(var(--side-w) - 38px);
+}
+.brandName {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+}
+.brandMark {
+  font-family: 'Orbitron', var(--mono);
+  font-weight: 800;
+  font-size: 1rem;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  color: var(--text);
+}
+.brandThree {
+  color: var(--accent);
+}
+/* the tag: small capitals in the letter spacing of the logo, on its baseline */
+.brandTag {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text-faint);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.barButton {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-ctl);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.barButton:hover,
+.barButton[aria-expanded='true'] {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+.barButton svg {
+  display: block;
+}

@@ -1,0 +1,42 @@
+/* Back / Next: a bar of its own under the last card. On a short page it
+   sits at the bottom of the main column. */
+.pager {
+  margin-top: auto;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow);
+}
+.back,
+.next {
+  --ctl-h: 36px;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.back {
+  padding: 0 16px 0 11px;
+}
+.next {
+  min-width: 96px;
+  padding: 0 11px 0 16px;
+}
+.position,
+.hint {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-dim);
+}
+.position {
+  font-size: var(--fs-xs);
+}
+.hint {
+  margin-left: auto;
+  font-size: var(--fs-sm);
+}

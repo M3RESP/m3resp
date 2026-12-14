@@ -1,0 +1,180 @@
+/* Design tokens of the M3Resp interface: colours, text sizes, sizes of
+   controls, corner radius, shadows and fonts, in light and dark mode.
+   The values are the colours of the documentation website. */
+:root {
+  /* M3Resp colour palette: the colours of the documentation website
+     (PyData Sphinx Theme with the M3Resp teal and orange) */
+  --teal: #0b7591; /* the accent: links, buttons, the open tab (docs primary) */
+  --teal-strong: #085d6c; /* teal text at small sizes: 7.0:1 on white */
+  --teal-bright: #00c0bf; /* the light teal of the logo */
+  --teal-mid: #18a0b5; /* the middle teal of the docs illustrations */
+  --orange: #ee9040; /* the second colour: buttons under the pointer, notes (docs secondary) */
+  --orange-strong: #9c5210; /* orange text at small sizes: 5.6:1 on white */
+  --gray-50: #f9f9fa;
+  --gray-100: #f3f4f5; /* docs surface */
+  --gray-200: #e5e7ea;
+  --gray-300: #d1d5da; /* docs border */
+  --gray-400: #9ca4af;
+  --gray-500: #78828f;
+  --gray-600: #48566b; /* docs muted text */
+  --gray-800: #222832; /* docs text */
+  --gray-900: #14181e;
+
+  /* text sizes: one scale in rem, so the text-size setting of the browser
+     changes all text; 12 px is the smallest size */
+  --fs-xs: 0.75rem; /* 12 px: labels, captions, values in tables */
+  --fs-sm: 0.8125rem; /* 13 px: menus, notes, help text */
+  --fs-md: 0.875rem; /* 14 px: body text, panel titles */
+  --fs-lg: 1.125rem; /* 18 px: dialog titles, large numbers */
+  --fs-xl: 2.25rem; /* 36 px: the large number of a data preview */
+
+  /* the GUI tokens, built from the palette */
+  --bg: #eceef0; /* page ground: between gray 100 and gray 200 */
+  --surface: #ffffff; /* cards, panels, top bar and plots */
+  --surface-2: var(--gray-100); /* fields, buttons, panel heads */
+  --surface-3: var(--gray-200); /* pressed buttons */
+  --border: var(--gray-300);
+  --field-border: #828a96; /* edge of input fields: 3.5:1 on white, 3.2:1 on surface 2 */
+  --text: var(--gray-800);
+  --text-dim: var(--gray-600);
+  --text-faint: #636d7a; /* small grey text: 4.5:1 on the page ground, 5.3:1 on white */
+  --accent: var(--teal);
+  --accent-strong: var(--teal-strong);
+  --accent-soft: color-mix(in srgb, var(--teal) 14%, var(--surface));
+  --accent-hover: var(--orange);
+  --on-fill: #ffffff; /* text and icons on a coloured fill (accent, green, red, blue) */
+  --on-orange: var(--gray-900); /* text on an orange fill: 8.0:1 */
+  /* selections (current step, chosen file, sections, picked steps, the time cursor):
+     the green of the kept windows (docs success) */
+  --select: #00843f;
+  --select-strong: #007036;
+  --select-soft: color-mix(in srgb, var(--select) 14%, var(--surface));
+  /* modality colours: blue for EIT (docs info), orange for EMG (docs secondary),
+     violet for the ventilator. The EMG orange is darker than --orange, so its plot
+     lines have 3.8:1 on white. The violet is darker than the blue (L* 37 and 48),
+     so the two also differ in a grey print. */
+  --eit: #276be9;
+  --emg: #c96a16;
+  --vent: #6a2fd0;
+  /* channel colours that need a second value in dark mode: plot lines have 3:1 or more */
+  --ch-scm: #a37a12;
+  --ch-abd: #a86a3c;
+  --ch-pga: #8a6ee8;
+  --generic: var(--gray-600); /* white text on it: 7.4:1 */
+  --custom: var(--teal-mid);
+  --type-signal: var(--gray-600);
+  --type-index: var(--gray-400);
+  --type-mask: var(--accent-strong);
+  --type-result: var(--select);
+  --ok: var(--select);
+  --warn: #f66a0a; /* docs warning */
+  --warn-ink: #a34505; /* warning text on a light background */
+  --on-warn: var(--gray-900); /* icon or text on a --warn fill */
+  --crit: #d72d47; /* docs danger */
+  --canvas-dot: var(--gray-300);
+  --plot-grid: rgba(34, 40, 50, 0.08); /* grid lines inside signal plots: text 8 % */
+  /* plot area with 4 horizontal and 6 vertical grid bands; the
+     vertical lines meet the 7 labels of the time axis under each plot */
+  --plot-bg:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 calc(25% - 1px),
+      var(--plot-grid) calc(25% - 1px) 25%
+    ),
+    repeating-linear-gradient(
+      to right,
+      transparent 0 calc(100%/6 - 1px),
+      var(--plot-grid) calc(100%/6 - 1px) calc(100%/6)
+    ),
+    var(--surface);
+  --ctl-h: 30px; /* height of buttons, fields and switches */
+  --side-w: 270px; /* width of the side panels, line included */
+  --bar-h: 47px; /* height of the canvas toolbar and the side panel top bars, line included */
+  /* corner radius: one scale for the whole interface */
+  --r-mark: 2px; /* small data marks: colour swatches, bars, stripes */
+  --r-ctl: 4px; /* controls: buttons, fields, list rows, small badges */
+  --r-card: 8px; /* cards, panels, plots, steps and pop-ups */
+  --r-dialog: 12px; /* dialogs: welcome card, step window, data preview */
+  --r-chip: 999px; /* chips, tags and switches */
+  --shadow: 0 1px 2px rgba(20, 24, 30, 0.06), 0 4px 16px rgba(20, 24, 30, 0.06);
+  /* frosted glass: the parts that float over the 2 · Design canvas (toolbar,
+     zoom control, menus, pop-ups). The canvas shows through, blurred. */
+  --glass-bg: color-mix(in srgb, var(--surface) 66%, transparent);
+  --glass-bg-strong: color-mix(in srgb, var(--surface) 80%, transparent); /* menus with much text */
+  --glass-blur: blur(14px) saturate(160%);
+  --glass-border: color-mix(in srgb, var(--gray-300) 75%, transparent);
+  --glass-shine: inset 0 1px 0 rgba(255, 255, 255, 0.7); /* a light top edge */
+  --mono: ui-monospace, 'SF Mono', 'Cascadia Code', 'Consolas', 'Roboto Mono', monospace;
+  --sans: 'Roboto', -apple-system, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+}
+/* solid panels in browsers without the blur, and for users who ask for less transparency */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --glass-bg: var(--surface);
+    --glass-bg-strong: var(--surface);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-bg: var(--surface);
+    --glass-bg-strong: var(--surface);
+  }
+}
+/* Body font: Roboto (variable, 100 to 900), SIL Open Font License
+   (src/assets/fonts/OFL-Roboto.txt). The file holds the Latin letters only. */
+@font-face {
+  font-family: 'Roboto';
+  font-weight: 100 900;
+  font-display: block;
+  src: url('../assets/fonts/roboto-latin.woff2') format('woff2');
+}
+html {
+  color-scheme: light;
+}
+/* Dark mode: the dark colours of the documentation website. src/app/theme.ts
+   sets data-theme on <html> from the saved choice or the system setting. */
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --teal: #00c0bf; /* docs dark primary */
+  --teal-strong: #5fd6d5;
+  --teal-mid: #3fb1c5;
+  --orange: #ee9040;
+  --orange-strong: #f4b27a;
+  --bg: #14181e; /* docs dark background */
+  --surface: #222832;
+  --surface-2: #29313d; /* docs dark surface */
+  --surface-3: #364150;
+  --border: #364150;
+  --field-border: #717d8c; /* 3.5:1 on surface, 3.1:1 on surface 2 */
+  --text: #ced6dd; /* docs dark text */
+  --text-dim: #9ca4af; /* docs dark muted text */
+  --text-faint: #8f99a6; /* 4.5:1 on surface 2, 5.1:1 on surface */
+  --on-fill: #14181e; /* the dark fills are light, so their text is dark */
+  --select: #5fb488; /* docs dark success */
+  --select-strong: #8fd0ad;
+  --eit: #79a3f2; /* docs dark info */
+  --emg: #ee9040;
+  --vent: #c4b0fa; /* lighter than the blue (L* 76 and 67) */
+  --ch-scm: #d9a21b;
+  --ch-abd: #f4b885;
+  --ch-pga: #a88ef0;
+  --generic: #9ca4af;
+  --type-signal: #9ca4af;
+  --type-index: #6b7685;
+  --warn: #ff9245; /* docs dark warning */
+  --warn-ink: #ffb27a;
+  --crit: #e78894; /* docs dark danger */
+  --canvas-dot: #2e3642;
+  --plot-grid: rgba(206, 214, 221, 0.08);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 16px rgba(0, 0, 0, 0.3);
+  --glass-border: color-mix(in srgb, #48566b 70%, transparent);
+  --glass-shine: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+/* Logo font: Orbitron ExtraBold, SIL Open Font License
+   (src/assets/fonts/OFL-Orbitron.txt). The file holds the Latin letters only. */
+@font-face {
+  font-family: 'Orbitron';
+  font-weight: 800;
+  font-display: block;
+  src: url('../assets/fonts/orbitron-800-latin.woff2') format('woff2');
+}

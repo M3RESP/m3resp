@@ -1,0 +1,127 @@
+/* 1 · Prepare: the side panel at the left, the main column at the right
+   with the step title, the step and the Back / Next bar. */
+.page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 20px 24px 24px;
+  overflow: auto;
+}
+
+/* the steps in the side panel; the open step is green, as on the mockup */
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+}
+.step {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 8px;
+  border: none;
+  border-radius: var(--r-ctl);
+  background: none;
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 0.12s,
+    color 0.12s;
+}
+.step:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.number,
+.crumbNumber {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.number {
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text-dim);
+}
+.stepName {
+  flex: 1;
+  min-width: 0;
+}
+.stepMeta {
+  font-family: var(--mono);
+  color: var(--text-faint);
+}
+.step[aria-current='step'] {
+  background: var(--select-soft);
+  color: var(--select-strong);
+}
+.step[aria-current='step'] .number {
+  border-color: var(--select);
+  background: var(--select);
+  color: var(--on-fill);
+}
+.empty {
+  margin: 4px 8px;
+  padding: 14px 10px;
+  border: 1px dashed var(--border);
+  border-radius: var(--r-ctl);
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+  text-align: center;
+  color: var(--text-dim);
+}
+
+/* the title line of the open step */
+.crumb {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 24px;
+}
+.title {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+.crumbNumber {
+  background: var(--select);
+  color: var(--on-fill);
+}
+.crumbPosition {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--text-dim);
+}
+.card {
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  color: var(--text-dim);
+}
+.card p {
+  margin: 0;
+}
+.card .error {
+  margin-top: 10px;
+  color: var(--crit);
+}

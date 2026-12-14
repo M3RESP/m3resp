@@ -32,3 +32,18 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [pre-push]
+
+      # web interface (frontend/): needs `npm ci` in frontend/ once
+      - id: prettier
+        name: prettier (frontend)
+        entry: frontend/node_modules/.bin/prettier --write --ignore-unknown
+        language: system
+        files: ^frontend/(src/|index\.html$|[^/]+\.(ts|js|json)$)
+        exclude: ^frontend/(package-lock|openapi)\.json$
+
+      - id: eslint
+        name: eslint (frontend)
+        entry: frontend/node_modules/.bin/eslint --fix --config frontend/eslint.config.js
+        language: system
+        files: ^frontend/src/.*\.(ts|tsx)$
+        exclude: ^frontend/src/api/generated\.ts$

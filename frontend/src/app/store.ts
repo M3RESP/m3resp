@@ -1,0 +1,24 @@
+// The Redux store of the interface: the view state, the notices, and the
+// cache of the calls to the service.
+
+import { configureStore } from '@reduxjs/toolkit';
+
+import { serviceApi } from '../api/generated';
+import { noticesSlice, serviceErrorNotices } from './noticesSlice';
+import { uiSlice } from './uiSlice';
+
+export function makeStore() {
+  return configureStore({
+    reducer: {
+      [serviceApi.reducerPath]: serviceApi.reducer,
+      ui: uiSlice.reducer,
+      notices: noticesSlice.reducer,
+    },
+    middleware: (getDefaultMiddleware) =>
+      getDefaultMiddleware().concat(serviceApi.middleware, serviceErrorNotices),
+  });
+}
+
+export type AppStore = ReturnType<typeof makeStore>;
+export type RootState = ReturnType<AppStore['getState']>;
+export type AppDispatch = AppStore['dispatch'];

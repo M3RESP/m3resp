@@ -41,6 +41,22 @@
 
 ## Unreleased
 
+### Web interface: `m3resp gui`
+
+`m3resp gui` starts a local M3Resp service on `127.0.0.1` (port 43121, or a free port when 43121 is in use) and opens the interface in the web browser. `--port` sets another port, and `--no-browser` starts the service without a browser. The command needs the new `gui` extra: `pip install "m3resp[gui]"` (FastAPI and uvicorn). The `all` and `dev` extras include it.
+
+- The service code is in `m3resp.gui`. `GET /api/health` returns the status and the `m3resp` version. Every other call must carry the access key that `m3resp gui` puts in the start address.
+- Session calls under `/api/session`: read the open session, start a new one, change its details, save it to a session folder (`session.json`), load it, and list the saved sessions. `--data-dir` sets the folder for the saved sessions and the log file (default `~/M3Resp`).
+- Every error of the service answers with one JSON format (`code`, `message`, `hint`, `severity`, `recoverable`, `step_id`, `log_id`). An unexpected error goes to the log file with its log id.
+- `python -m m3resp.gui.openapi frontend/openapi.json` writes the description of the calls. The interface makes its types and call functions from it with `npm run generate:api`.
+- The interface has the top bar of the mockup: the ☰ session menu (new, save, save to folder, load), the logo, the four tabs (3 · Check and 4 · Results stay locked until the session opens them), light and dark mode, and one message area for errors and notes.
+- The interface code is in `frontend/` (React, TypeScript, Redux Toolkit, Vite). `npm run build` writes the built files to `src/m3resp/gui/static/`, and the wheel ships them.
+- Signal calls under `/api/signals`: list the signals of the open session, and get the points of one signal for a time range and a plot width. 1 · Prepare shows the signals as uPlot plots on one time axis, with a shared cursor, zoom by drag and Ctrl-scroll, and −, + and reset buttons. `M3RESP_GUI_DEMO=1 m3resp gui` adds a synthetic 30-minute EMG and an airway pressure to check the plots.
+- 1 · Prepare has the side panel of the mockup with the parts Steps and Saved sequences. A click on the head of a part opens or closes it. The bar between two parts changes their heights. Each step has a "?" help text next to its title and a Back / Next bar under it.
+- New function `m3resp.visualization.downsample_min_max`: keeps the smallest and the largest value per pixel column of a time range, so a long signal draws fast with its peaks kept.
+- `tests/gui/test_import_boundary.py` fails when a module under `src/m3resp/gui/` imports `m3resp.adapters`, `eitprocessing` or `resurfemg`.
+- A new CI workflow, `frontend.yml`, checks the types, lint, format and tests of `frontend/` and builds it. The release workflow builds the interface before the wheel.
+
 ### Named arguments in the EIT functions
 
 The EIT functions take their data as the first argument and every other argument by name, for example `tiv_lungspace(pixels, breaths=breaths)` and `find_breaths(waveform, settings=settings)`. A call that gives these arguments by position raises a `TypeError`. The functions:

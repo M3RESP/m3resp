@@ -1,0 +1,62 @@
+/* The "?" and its help text, as on the mockup: a small grey "?" and a
+   white box with a shadow under it. */
+.tip {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  vertical-align: middle;
+}
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin: -3px 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-ctl);
+  background: none;
+  color: var(--text-faint);
+  cursor: help;
+}
+.button:hover,
+.button:focus-visible {
+  color: var(--accent-strong);
+  background: var(--surface-2);
+}
+/* fixed on the window; HelpTip.tsx sets top, left and width when it opens */
+.text {
+  display: block;
+  position: fixed;
+  z-index: 60;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+  white-space: normal;
+  color: var(--text-dim);
+  cursor: auto;
+}
+/* covers the gap under the "?", so the text stays open on the way to it */
+.text::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -8px;
+  height: 8px;
+}
+.text[hidden] {
+  display: none;
+}
+.text b {
+  color: var(--text);
+}

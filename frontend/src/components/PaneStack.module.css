@@ -1,0 +1,97 @@
+/* The parts of a side panel and the bars between them, as on the mockup:
+   a grey head row in capitals with an arrow, the content below it, and a
+   short line in the middle of each bar. */
+.stack {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-bottom: 1px solid var(--border);
+}
+.heading {
+  margin: 0;
+  flex: none;
+}
+.head {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 10px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-dim);
+  text-align: left;
+  cursor: pointer;
+}
+.head:hover {
+  color: var(--text);
+}
+.closed .head {
+  border-bottom: none;
+}
+.chevron {
+  display: flex;
+  flex: none;
+  color: var(--text-faint);
+  transform: rotate(90deg);
+  transition: transform 0.12s;
+}
+.closed .chevron {
+  transform: none;
+}
+.title {
+  flex: 1;
+  min-width: 0;
+}
+.count {
+  font-family: var(--mono);
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-faint);
+}
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.body[hidden] {
+  display: none;
+}
+.bar {
+  flex: none;
+  position: relative;
+  height: 6px;
+  margin-top: -1px;
+  background: var(--surface);
+  cursor: row-resize;
+  touch-action: none;
+}
+.bar::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  width: 28px;
+  height: 2px;
+  margin-left: -14px;
+  border-radius: var(--r-mark);
+  background: var(--border);
+}
+.bar:hover::after,
+.bar:focus-visible::after,
+.bar:active::after {
+  background: var(--accent);
+}

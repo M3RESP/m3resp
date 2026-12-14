@@ -1,0 +1,73 @@
+.menuWrap {
+  position: relative;
+  display: flex;
+}
+.menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 500;
+  min-width: 260px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-ctl);
+  box-shadow: 0 8px 28px rgba(20, 24, 30, 0.16);
+}
+.head {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 10px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.head b {
+  color: var(--text);
+  font-weight: 500;
+}
+.dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--ok);
+  flex: none;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.dotUnsaved {
+  background: var(--warn);
+}
+.sub {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+  margin-top: 2px;
+}
+.item {
+  appearance: none;
+  border: none;
+  background: none;
+  text-align: left;
+  font-size: var(--fs-sm);
+  padding: 7px 10px;
+  border-radius: var(--r-ctl);
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.item:hover,
+.item:focus-visible {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.item svg {
+  display: block;
+  flex: none;
+}

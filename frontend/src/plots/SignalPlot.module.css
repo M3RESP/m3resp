@@ -1,0 +1,51 @@
+/* One signal panel: a coloured left edge for the modality, the name and
+   unit at the top, the cursor time and value on the right. */
+.panel {
+  background: var(--plot-bg);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--emg);
+  border-radius: var(--r-card);
+  overflow: hidden;
+  padding: 5px 0 4px;
+}
+.head {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  padding: 0 9px 2px;
+  font-size: var(--fs-xs);
+  min-height: 18px;
+}
+.name {
+  font-weight: 500;
+  color: var(--text);
+}
+.unit {
+  color: var(--text-dim);
+  font-family: var(--mono);
+}
+.status {
+  color: var(--text-faint);
+}
+.error {
+  color: var(--crit);
+}
+.readout {
+  margin-left: auto;
+  color: var(--text-dim);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.plot {
+  position: relative;
+  cursor: crosshair;
+}
+/* The range that a drag selects: the same band as on the mockup plots. */
+.plot :global(.u-select) {
+  background: color-mix(in srgb, var(--select) 18%, transparent);
+  border-left: 1px solid var(--select-strong);
+  border-right: 1px solid var(--select-strong);
+}
+.plot :global(.u-cursor-x) {
+  border-right-color: var(--text-dim);
+}

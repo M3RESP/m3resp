@@ -1,0 +1,67 @@
+/* One button shape. Kinds: normal (grey fill), quiet (no fill), primary
+   (filled accent); icon makes it square for an icon alone. */
+.button {
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  padding: 0 12px;
+  border-radius: var(--r-ctl);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--ctl-h);
+  flex: none;
+  white-space: nowrap;
+  transition:
+    border-color 0.12s,
+    background-color 0.12s,
+    transform 0.08s;
+}
+.button:hover {
+  border-color: var(--accent);
+}
+.button:active:not(:disabled, [aria-disabled='true']) {
+  transform: translateY(1px);
+}
+/* aria-disabled: the button stays in the keyboard order, the click does nothing */
+.button:disabled,
+.button[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.button:disabled:hover,
+.button[aria-disabled='true']:hover {
+  border-color: var(--border);
+}
+.button svg {
+  display: block;
+  flex: none;
+}
+.quiet {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-dim);
+}
+.quiet:hover {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-fill);
+}
+.primary:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--on-orange);
+}
+.icon {
+  width: var(--ctl-h);
+  padding: 0;
+}

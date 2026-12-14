@@ -20,6 +20,10 @@ analysis/
 # Real recordings: keep them on your own disk only
 tests/data/TestPS3.txt
 
+# Web interface: packages and the built files (npm run build in frontend/)
+frontend/node_modules/
+src/m3resp/gui/static/
+
 # Documentation build products
 docs/_build/
 docs/build/
