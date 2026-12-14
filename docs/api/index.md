@@ -222,6 +222,19 @@ These functions make figures with Matplotlib (default) or Plotly. `plot_rate_det
    m3resp.visualization.plot_synchronization_comparison
 ```
 
+## Signal points for a plot
+
+`downsample_min_max(...)` keeps the smallest and the largest value per pixel column of a plot, so a long signal draws fast and its peaks stay visible. The signal plots of `m3resp gui` use it.
+
+```{eval-rst}
+.. autosummary::
+   :toctree: generated
+   :nosignatures:
+
+   m3resp.visualization.downsample_min_max
+   m3resp.visualization.DownsampledSignal
+```
+
 ## Pixel map pictures
 
 `plot_pixel_map(...)` draws a `PixelMap` or a `PixelMask` with Matplotlib, in the style of its kind, with a colour bar. `add_region_labels(...)` writes the region numbers on a map of kind `"integer"`. `pixel_map_style(...)` gives the style of a kind: the colours, the rule for the ends of the colour scale and the colour bar. `scale_limits(...)` and `pixel_colors(...)` give the ends of the colour scale and the colour of each pixel without Matplotlib. See {doc}`../concepts/pixel-maps`.
