@@ -900,7 +900,7 @@ class PixelMask:
         """
 
         self._check_set_operand(other, "union")
-        return self._set_result(other, np.fmax(self.values, other.values), "or")
+        return self._create_set_result(other, np.fmax(self.values, other.values), "or")
 
     def intersection(self, other: PixelMask) -> PixelMask:
         """Return the pixels in both masks, named ``"a and b"``.
@@ -920,7 +920,7 @@ class PixelMask:
         self._check_set_operand(other, "intersection")
         in_both = ~np.isnan(self.values) & ~np.isnan(other.values)
         values = np.where(in_both, np.fmin(self.values, other.values), np.nan)
-        return self._set_result(other, values, "and")
+        return self._create_set_result(other, values, "and")
 
     def symmetric_difference(self, other: PixelMask) -> PixelMask:
         """Return the pixels in exactly one of the two masks, named ``"a xor b"``.
@@ -945,7 +945,7 @@ class PixelMask:
             self.values,
             np.where(in_other & ~in_self, other.values, np.nan),
         )
-        return self._set_result(other, values, "xor")
+        return self._create_set_result(other, values, "xor")
 
     def difference(self, other: PixelMask) -> PixelMask:
         """Return ``self - other``: the pixels of this mask that are not in ``other``.
@@ -1003,7 +1003,9 @@ class PixelMask:
             )
         self._check_same_shape(other)
 
-    def _set_result(self, other: PixelMask, values: np.ndarray, word: str) -> PixelMask:
+    def _create_set_result(
+        self, other: PixelMask, values: np.ndarray, word: str
+    ) -> PixelMask:
         """Return the result of a set operation, named ``"<self> <word> <other>"``.
 
         A pixel of weight 0 stays in the result with weight 0.
