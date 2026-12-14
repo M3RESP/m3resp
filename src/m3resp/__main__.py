@@ -6,6 +6,7 @@ Usage::
     m3resp validate <workflow.yaml> [--readiness] [--json] [--debug]
     m3resp steps [--details] [--json]
     m3resp describe <operation>
+    m3resp gui [--port PORT] [--no-browser] [--data-dir FOLDER]
 
 Exit codes:
 
@@ -57,6 +58,8 @@ def main(argv: list[str] | None = None) -> None:
             sys.exit(_cmd_steps(args))
         elif args.command == "describe":
             sys.exit(_cmd_describe(args))
+        elif args.command == "gui":
+            sys.exit(_cmd_gui(args))
         else:  # pragma: no cover - argparse restricts choices already
             parser.print_help()
             sys.exit(EXIT_USAGE_ERROR)
@@ -123,6 +126,26 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     describe_parser.add_argument(
         "operation", help="Registered step name, e.g. 'eit.load'"
+    )
+
+    gui_parser = subparsers.add_parser(
+        "gui", help="Open the M3Resp interface in the web browser"
+    )
+    gui_parser.add_argument(
+        "--port",
+        type=int,
+        default=43121,
+        help="Port of the service (default 43121; a free port when it is in use)",
+    )
+    gui_parser.add_argument(
+        "--no-browser",
+        action="store_true",
+        help="Start the service without opening the web browser",
+    )
+    gui_parser.add_argument(
+        "--data-dir",
+        default=None,
+        help="Folder for the saved sessions and the log file (default ~/M3Resp)",
     )
 
     return parser
@@ -266,6 +289,28 @@ def _cmd_describe(args: argparse.Namespace) -> int:
 
     description = describe_step(args.operation)
     print(json.dumps(description.as_dict(), indent=2, sort_keys=True))
+    return EXIT_SUCCESS
+
+
+_GUI_PACKAGES = frozenset({"fastapi", "starlette", "uvicorn"})
+
+
+def _cmd_gui(args: argparse.Namespace) -> int:
+    """Start the local service and open the interface in the web browser."""
+
+    try:
+        from m3resp.gui.server import run
+    except ModuleNotFoundError as exc:
+        if exc.name not in _GUI_PACKAGES:
+            raise
+        print(
+            "The M3Resp interface needs the gui extra. "
+            'Install it with: pip install "m3resp[gui]"',
+            file=sys.stderr,
+        )
+        return EXIT_USAGE_ERROR
+
+    run(port=args.port, open_browser=not args.no_browser, data_dir=args.data_dir)
     return EXIT_SUCCESS
 
 

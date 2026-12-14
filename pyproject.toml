@@ -48,10 +48,17 @@ interactive = [
 emg = [
   "mne",
 ]
+# The local web interface (m3resp gui).
+gui = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+]
 all = [
   "mne",
   "ipywidgets",
   "plotly>=6.1",
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
 ]
 # eitprocessing and resurfemg, only for the tests that compare m3resp with
 # them (pytest -m reference).
@@ -67,6 +74,9 @@ dev = [
   "mypy>=2.4.0",
   "complexipy>8.2.0",
   "mne",  # the tests read .Poly5 files
+  "fastapi>=0.115",  # the tests of the web interface service
+  "uvicorn[standard]>=0.30",
+  "httpx",  # needed by FastAPI's TestClient
   "types-PyYAML",
   "pandas-stubs",
   "scipy-stubs",
@@ -102,6 +112,8 @@ sources = ["src"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/m3resp"]
+# The built interface is not in git (see .gitignore), but goes into the wheel.
+artifacts = ["src/m3resp/gui/static/**"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
