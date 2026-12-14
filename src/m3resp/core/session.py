@@ -623,8 +623,8 @@ class M3Session:
     ) -> Any:
         """Extract ventilator channels and optionally apply a low-pass filter.
 
-        Stores the result in `processed_variants["ventilator"]`, adds signals,
-        parameters and quality flags from the adapter, and records provenance.
+        Stores the result in `processed_variants["ventilator"]`, adds the
+        ventilator signals to `session.signals`, and records provenance.
         Updates the recording's `airway_pressure`, `flow`, `volume` and `fs` fields.
         The default and primary-recording variants also update
         `processed["ventilator"]`.
