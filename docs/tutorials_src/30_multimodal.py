@@ -55,12 +55,12 @@ print("Start times (s):", session.start_times)
 # Find the breaths in each recording
 # ----------------------------------
 #
-# We process each :term:`modality` as in the EIT and EMG tutorials. For the ventilator, :meth:`~m3resp.M3Session.detect_ventilator_breaths` finds the breaths in the volume signal.
+# We process each :term:`modality` as in the EIT and EMG tutorials. For the ventilator, :meth:`~m3resp.M3Session.detect_ventilator_breaths` finds the breaths in the volume signal. We preprocess the ventilator data before the EMG, because some EMG quality checks compare the EMG breaths with the ventilator breaths.
 
 session.run_preset("eit")
-session.run_preset("emg", config={"preprocess": {"channel": 1}})
 session.preprocess_ventilator()
 session.detect_ventilator_breaths()
+session.run_preset("emg", config={"preprocess": {"channel": 1}})
 
 for name in ["eit_breaths", "emg_breaths", "ventilator_breaths"]:
     print(f"{name}: {len(session.events[name])} breaths")

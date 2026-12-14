@@ -4,7 +4,7 @@ Process an EMG recording
 
 In this tutorial, we process one :term:`EMG` recording of the respiratory muscles. We load the file, remove the heart signal, find the breaths and look at the results per breath. At the end, you have the figure below.
 
-You need M3Resp with the EMG integration and the interactive figures (``python -m pip install -e ".[emg,interactive]"``).
+You need M3Resp with the EMG option, which reads ``.Poly5`` files, and the interactive figures (``python -m pip install -e ".[emg,interactive]"``).
 """
 
 # %%
@@ -27,10 +27,9 @@ session = M3Session()
 emg_file = data_dir / "m3resp_multimodal_1_emg.Poly5"
 recording = session.load_emg(emg_file)
 
-metadata = recording["metadata"]
-print("Sampling rate:", metadata["fs"], "Hz")
-print("Channels:", metadata["labels"])
-print("Units:", metadata["units"])
+print("Sampling rate:", recording.sample_frequency, "Hz")
+for key, signal in recording.signals.items():
+    print(f"Channel {key}: {signal.metadata.get('label')} ({signal.unit})")
 
 # %%
 # The file has two :term:`channels <channel>`. Channel 1 has the EMG of the diaphragm, so we use channel 1. The channel numbers start at 0.
@@ -48,7 +47,7 @@ print("Units:", metadata["units"])
 # 4. The RMS :term:`envelope` of the gated signal, with a window of 0.25 s.
 # 5. The :term:`baseline` of the envelope, with a window of 7.5 s that moves in steps of 0.2 s.
 # 6. Detection of the breaths in the envelope, above the baseline.
-# 7. The calculation of the parameters per breath and the quality checks.
+# 7. The start and end of each breath, the values per breath and the quality checks.
 
 session.run_preset("emg", config={"preprocess": {"channel": 1}})
 
@@ -56,7 +55,7 @@ for signal in session.signals:
     print(f"{signal.name}: {signal.sample_frequency} Hz")
 
 # %%
-# The session now has four :term:`signals <signal>` of channel 1: the raw signal, the band-pass filtered signal, the envelope and the signal after ECG gating.
+# The session now has six :term:`signals <signal>` of channel 1: the raw signal, the band-pass filtered signal, the signal after ECG gating, the envelope, and two baselines of the envelope (the moving baseline and the slope-sum baseline).
 #
 # Look at the breaths
 # -------------------
@@ -72,7 +71,7 @@ extremum_times = [round(breath.extremum_time, 2) for breath in breaths[:5]]
 print("Extremum times of the first five breaths (s):", extremum_times)
 
 # %%
-# Each EMG breath is at the highest point of the envelope (the :term:`extremum`). The default EMG detection finds only this point, so the start time and the end time of each EMG breath are equal to the extremum time.
+# Each EMG breath has its :term:`extremum` at the highest point of the envelope. The last step of the preset also finds the start and the end of each breath, where the envelope crosses the baseline.
 #
 # The figure shows each step of the processing. The red lines mark the breaths.
 
@@ -82,19 +81,25 @@ fig = plot_session_overview(session, backend="plotly")
 fig.show()
 
 # %%
-# Look at the parameters
-# ----------------------
+# Look at the values per breath
+# -----------------------------
 #
-# See :doc:`/concepts/parameters` for what a parameter holds.
+# See :doc:`/concepts/events-and-breaths` for the values per breath.
 #
-# The last step of the preset calculates the :term:`parameters <parameter>`. Some parameters have one value for the recording. Other parameters have one value per breath.
+# The last step of the preset calculates one value per breath, for example the amplitude and the time product. Each is an ``IntervalData`` in ``session.interval_data``, with one start time, end time and value per breath.
+#
+# The respiratory rate is one value for the recording, in Hz, as the respiratory rate of the EIT. It is a ``ParameterResult`` in ``session.parameter_results``.
+
+print("Values per breath:", [item.name for item in session.interval_data])
+
+amplitude = session.interval_data.for_name("amplitude")[0]
+first_values = [round(float(value), 2) for value in amplitude.values[:3]]
+print(f"Amplitude of the first three breaths ({amplitude.unit}):", first_values)
 
 rate = session.parameter_results.for_name("respiratory_rate")[0]
-print(f"Respiratory rate: {rate.value:.1f} {rate.unit}")
-
-amplitude = session.parameter_results.for_name("amplitude")[0]
-first_values = [round(float(value), 2) for value in amplitude.value[:3]]
-print("Amplitude of the first three breaths:", first_values)
+print(
+    f"Respiratory rate: {rate.value:.3f} {rate.unit} ({rate.value * 60:.1f} breaths/min)"
+)
 
 # %%
 # Look at the quality checks
@@ -102,17 +107,20 @@ print("Amplitude of the first three breaths:", first_values)
 #
 # See :doc:`/concepts/quality` for what a quality flag holds.
 #
-# The preset also runs quality checks. Each check gives a :term:`quality flag` that passed or failed.
+# The preset also runs quality checks. Most checks give one :term:`quality flag` per breath, which passed or failed.
 
-for flag in session.quality:
-    print(f"{'passed' if flag.passed else 'failed'}: {flag.name}")
+from collections import Counter
+
+failed = Counter(flag.name for flag in session.quality if not flag.passed)
+checked = Counter(flag.name for flag in session.quality)
+for name, count in checked.items():
+    print(f"{name}: {failed[name]} of {count} failed")
 
 # %%
-# Some checks need ventilator data. This recording has no ventilator data, so these checks fail. The ``message`` of each flag gives the reason.
+# Some checks need ventilator data. This recording has no ventilator data, so these checks give no flag. The session lists them, with the reason, in ``session.parameters["emg_postprocessing"]["skipped"]``.
 
-for flag in session.quality:
-    if flag.message:
-        print(f"{flag.name}: {flag.message}")
+for check, reason in session.parameters["emg_postprocessing"]["skipped"].items():
+    print(f"{check}: {reason}")
 
 # %%
 # Recap
@@ -121,8 +129,8 @@ for flag in session.quality:
 # In this tutorial, we:
 #
 # 1. loaded an EMG recording with :meth:`~m3resp.M3Session.load_emg`,
-# 2. ran the ``"emg"`` preset on channel 1 with :meth:`~m3resp.M3Session.run_preset`: filter, ECG removal, envelope, baseline, breath detection and parameters,
-# 3. looked at the breaths, the parameters and the quality flags.
+# 2. ran the ``"emg"`` preset on channel 1 with :meth:`~m3resp.M3Session.run_preset`: filter, ECG removal, envelope, baseline, breath detection and values per breath,
+# 3. looked at the breaths, the values per breath and the quality flags.
 #
 # To save the results to files, use :meth:`~m3resp.M3Session.export_summary`, as in the EIT tutorial.
 #
