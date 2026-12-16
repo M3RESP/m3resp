@@ -316,3 +316,22 @@ class TestEcgWaveletDenoising:
         assert captures["thresholds"].shape[-1] == 40965
         assert captures["gate_bool_array"].shape == (40965,)
         assert session.processed["emg"]["ecg_cleaned"] is cleaned
+
+    @pytest.mark.parametrize("n_samples", [6.0, 7.4, 7.5, 8.0, 10, 14.5])
+    def test_wavelet_denoising_works_with_short_signals(self, n_samples):
+        """The wavelet denoising step works with signals shorter than the standard
+        15 s window length for noise estimation, and warns about it."""
+        pytest.importorskip("pywt")
+        session = M3Session()
+        n_samples = int(n_samples * FS)
+        filtered = _filtered(n_samples=n_samples)
+
+        with pytest.warns(UserWarning, match="Signal length"):
+            result = ecg_wavelet_denoising(
+                filtered, _peaks(session, filtered), session=session, levels=4
+            )
+
+        cleaned = result["ecg_cleaned_emg"]
+        assert cleaned.values.shape == (n_samples,)
+        assert cleaned.name == "EMGdi_ecg_wavelet_denoised"
+        assert session.processed["emg"]["ecg_cleaned"] is cleaned

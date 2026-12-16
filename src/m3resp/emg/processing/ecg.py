@@ -27,6 +27,7 @@ Full attribution notice: see top-level NOTICE.md.
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
@@ -457,6 +458,15 @@ def wavelet_denoise_ecg(
         Returns:
                 numpy.ndarray: Estimated noise level.
         """
+        signal_length = signal.shape[1]
+        if signal_length < window_length:
+            msg = (
+                f"Signal length ({signal_length // fs} s) is less than the standard "
+                "window length for noise estimation (15 s). A shorter window length will "
+                "be used for noise estimation, which may affect the accuracy."
+            )
+            warnings.warn(msg, UserWarning, stacklevel=2)
+            window_length = signal_length
         nb_levels = signal.shape[0]
         std_estimate = np.zeros_like(signal)
 
@@ -560,6 +570,7 @@ def wavelet_denoise_ecg(
 
     # Custom threshold coefficients
     window_length = 15 * fs
+
     std_estimate = estimate_noise(coeffs_gated[:-1], window_length=window_length)
 
     thresholds = np.zeros_like(swc)
