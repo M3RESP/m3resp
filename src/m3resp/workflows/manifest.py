@@ -2,7 +2,7 @@
 
 The runner writes a running manifest before execution and a terminal state
 after execution. Writes use a temporary file in the same directory followed
-by os.replace.
+by pathlib.Path.replace().
 """
 
 from __future__ import annotations
@@ -142,7 +142,7 @@ def build_manifest(
 
 def write_manifest_atomic(path: Path, manifest: dict[str, Any]) -> Path:
     """Write ``manifest`` to ``path`` atomically: a temp file in the same
-    directory, then ``os.replace()`` (Phase 6.3/6.4). A reader only ever
+    directory, then ``pathlib.Path.replace()`` (Phase 6.3/6.4). A reader only ever
     sees the previous complete manifest or the new complete one, never a
     truncated write.
     """
@@ -152,5 +152,5 @@ def write_manifest_atomic(path: Path, manifest: dict[str, Any]) -> Path:
     tmp_path.write_text(
         json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8"
     )
-    os.replace(tmp_path, path)
+    Path(tmp_path).replace(path)
     return path

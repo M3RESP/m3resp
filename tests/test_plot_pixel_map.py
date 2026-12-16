@@ -14,8 +14,8 @@ from __future__ import annotations
 
 import itertools
 import json
-import os
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -42,9 +42,9 @@ pytestmark = pytest.mark.eit
 
 pytest.importorskip("eitprocessing")
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GOLDEN_DIR = os.path.join(REPO_ROOT, "tests", "regression", "golden", "eit")
-with open(os.path.join(GOLDEN_DIR, "manifest.json"), encoding="utf-8") as _handle:
+REPO_ROOT = Path(__file__).resolve().parents[1]
+GOLDEN_DIR = REPO_ROOT / "tests" / "regression" / "golden" / "eit"
+with open(GOLDEN_DIR / "manifest.json", encoding="utf-8") as _handle:
     DATASETS = sorted(json.load(_handle)["inputs"])
 
 FLAG_SETS = [
@@ -186,7 +186,7 @@ def test_plot_pixel_map_refuses_other_objects():
 
 
 def _golden_regions(dataset):
-    path = os.path.join(GOLDEN_DIR, dataset, "roi.npz")
+    path = GOLDEN_DIR / dataset / "roi.npz"
     with np.load(path) as data:
         return data["watershed_lungspace/captures/watershed regions"]
 

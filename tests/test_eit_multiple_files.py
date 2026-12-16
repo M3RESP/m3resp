@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import pytest
@@ -18,9 +17,7 @@ pytestmark = pytest.mark.eit
 np = pytest.importorskip("numpy")
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DRAEGER_PATH = os.path.join(
-    REPO_ROOT, "tests", "data", "draeger_synthetic_draeger_20Hz.bin"
-)
+DRAEGER_PATH = REPO_ROOT / "tests" / "data" / "draeger_synthetic_draeger_20Hz.bin"
 # Bytes per frame in this Draeger file format (1200 frames at 20 Hz).
 FRAME_SIZE = 4358
 

@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 
 import pytest
@@ -51,8 +50,8 @@ def test_detection_alignment_and_export(tmp_path):
     assert synchronized["eit_breaths"][0].start_time == 1.0
     assert session.parameters["alignment"]["reference_modality"] == "eit"
     assert session.parameters["alignment"]["fallback_reference_modality"] == "eit"
-    assert os.path.exists(os.path.join(output_dir, "summary.json"))
-    assert os.path.exists(os.path.join(output_dir, "eit_breaths.csv"))
+    assert (Path(output_dir) / "summary.json").exists()
+    assert (Path(output_dir) / "eit_breaths.csv").exists()
 
 
 @pytest.mark.emg

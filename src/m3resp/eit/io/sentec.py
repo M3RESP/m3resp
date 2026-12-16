@@ -68,7 +68,7 @@ SENTEC_SAMPLE_FREQUENCY = 50.2
 
 
 def read_sentec(
-    path: str | os.PathLike[str],
+    path: str | Path,
     *,
     sample_frequency: float | None = None,
     first_frame: int = 0,
@@ -81,7 +81,7 @@ def read_sentec(
     seconds.
 
     Args:
-        path (str | os.PathLike[str]): The ``.zri`` file.
+        path (str | Path): The ``.zri`` file.
         sample_frequency (float | None): The sample frequency in Hz. The
             value in the file is used when there is one; a different given
             value then gives a warning. ``None`` uses the value in the file,
