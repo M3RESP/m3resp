@@ -127,7 +127,7 @@ The step `metric.interval_cv` is now `metric.interval_durations` (#195). Next to
 
 ### Short text forms of the session and its results
 
-The session, the recordings, the signals, the breaths and events, the values per breath, the pixel maps and masks, the parameters, the quality flags and the collections print as one line of at most 79 characters, with the name and the main values, for example `IntervalData('continuous_tivs', eit, 13 intervals, 13 values)`. Each collection has `names` (the names of its items, each once) and `summary()` (one line per item), and `M3Session.summary()` lists the recordings, the collections, the event lists and the number of linked breaths (#175).
+The session, the recordings, the signals, the breaths and events, the values per breath, the pixel maps and masks, the parameters, the quality flags and the collections print as one line of at most 79 characters in angle brackets, with the name and the main values, for example `<IntervalData('continuous_tivs', eit, 13 intervals, 13 values)>`. Each collection has `names` (the names of its items, each once) and `summary()` (one line per item), and `M3Session.summary()` lists the recordings, the collections, the event lists and the number of linked breaths (#175).
 
 ### Breaths from the device marks, for each device
 

@@ -1,9 +1,11 @@
 """Short text forms of m3resp objects, for ``repr`` and ``summary``.
 
-Each ``repr`` is one line of at most ``MAX_REPR_LENGTH`` characters: the
-class name and the few fields that tell the objects apart, such as the name,
-the modality, the number of samples and the time span. ``summary`` of a
-collection gives one such line per item.
+Each ``repr`` is one line of at most ``MAX_REPR_LENGTH`` characters in angle
+brackets: the class name and the few fields that tell the objects apart, such
+as the name, the modality, the number of samples and the time span. The angle
+brackets follow the Python convention for a ``repr`` that cannot be used to
+make the object again. ``summary`` of a collection gives one such line per
+item.
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ MAX_NAME_LENGTH = 32
 
 
 def short_repr(kind: str, *parts: str | None) -> str:
-    """Return ``kind(part, part, ...)``, cut to ``MAX_REPR_LENGTH`` characters.
+    """Return ``<kind(part, part, ...)>``, cut to ``MAX_REPR_LENGTH`` characters.
 
     Args:
         kind (str): The class name.
@@ -30,13 +32,13 @@ def short_repr(kind: str, *parts: str | None) -> str:
 
     Returns:
         str: One line of at most ``MAX_REPR_LENGTH`` characters. A longer
-            line ends in ``...)``.
+            line ends in ``...)>``.
     """
 
-    text = f"{kind}({', '.join(part for part in parts if part)})"
+    text = f"<{kind}({', '.join(part for part in parts if part)})>"
     if len(text) <= MAX_REPR_LENGTH:
         return text
-    return text[: MAX_REPR_LENGTH - 4] + "...)"
+    return text[: MAX_REPR_LENGTH - 5] + "...)>"
 
 
 def number(value: Any) -> str:
@@ -150,7 +152,7 @@ def unique_names(items: Iterable[Any]) -> list[str]:
 
 
 def collection_repr(kind: str, items: list[Any], noun: str = "item") -> str:
-    """Return ``kind(<n> <noun>s: name, name, ...)``, or ``kind(empty)``.
+    """Return ``<kind(<n> <noun>s: name, name, ...)>``, or ``<kind(empty)>``.
 
     Args:
         kind (str): The class name of the collection.
