@@ -1,0 +1,51 @@
+name: Data files
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  check-data-files:
+    name: Check data files
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository with its full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          # Git LFS files stay as small pointer files. The check reads the pointers.
+          lfs: false
+
+      - name: Find the commits to check
+        id: range
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            base="$PR_BASE"
+            head="$PR_HEAD"
+          else
+            head="$PUSH_AFTER"
+            # After a new branch or a force push, the old commit can be missing.
+            # Then check the last commit only.
+            if git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+              base="$PUSH_BEFORE"
+            else
+              base="${head}^"
+            fi
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+
+      - name: Check size and storage of new files
+        env:
+          BASE: ${{ steps.range.outputs.base }}
+          HEAD: ${{ steps.range.outputs.head }}
+        run: python3 .github/scripts/check_data_files.py "$BASE" "$HEAD" --max-size-kb 1024
