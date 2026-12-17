@@ -153,10 +153,8 @@ def analyse_step(part: M3Session) -> dict[str, float]:
     pressure = np.asarray(data["array"][labels.index("airway pressure")])
     volume = np.asarray(data["array"][labels.index("volume")])
     times = np.asarray(data["metadata"]["time"])
-    peaks = [
-        int(np.argmin(np.abs(times - breath.extremum_time)))
-        for breath in part.detect_ventilator_breaths()
-    ]
+    peak_times = [breath.extremum_time for breath in part.detect_ventilator_breaths()]
+    peaks = np.searchsorted(times, peak_times)
     peep = estimate_peep(pressure, volume)
     driving_pressure = float(np.mean(pressure[peaks])) - peep
     tidal_volume = float(np.mean(volume[peaks]) - np.min(volume))
