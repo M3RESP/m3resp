@@ -1,6 +1,6 @@
 # M3Resp Stage 3
 
-This page is the plan for stage 3. The work has not started, and the folder names can still change.
+This page is the plan for stage 3. The EIT and EMG parts are done: see ["Status of the EIT part"](#status-of-the-eit-part) and ["Status of the EMG part"](#status-of-the-emg-part). The GUI has not started.
 
 In stage 1, `m3resp` called `eitprocessing` and `resurfemg` for all EIT and EMG processing (see [stage1.md](stage1.md)). Stage 2 added the shared session, the shared data objects (`Signal`, `ParameterResult`, `QualityFlag`, `BreathEvent`) and the workflow engine (see [stage2.md](stage2.md)). The calculations still run in the two packages, through the adapters. In stage 3, the EIT and EMG calculations move into `m3resp`, and M3Resp no longer needs the two packages to run.
 
@@ -32,8 +32,10 @@ Stage 2 already keeps modality-specific behavior (code that only makes sense for
 src/m3resp/eit/io/           EIT vendor readers (Draeger, Sentec, Timpel)
 src/m3resp/eit/processing/   rate, breath, MDN, EELI, TIV, pixel behavior
 src/m3resp/eit/roi/          EIT lung-space and ROI behavior
-src/m3resp/emg/io/           EMG and ventilator readers
+src/m3resp/emg/io/           EMG readers
 src/m3resp/emg/processing/   filtering, ECG removal, events, metrics, quality
+src/m3resp/ventilator/io/    ventilator readers
+src/m3resp/ventilator/processing/  ventilator channels, breaths and occlusions
 src/m3resp/gui/              GUI built only on public m3resp services
 ```
 
@@ -87,7 +89,19 @@ The EIT part of this transition is met:
 - `eitprocessing` 1.8.7 is only in the `reference` option. The tests that use it have the marker `reference`. The CI job "Comparison with eitprocessing" runs them. The golden tests run without it.
 - `EITProcessingAdapter` and the code that builds `eitprocessing` objects are test code in `tests/reference/eitprocessing/`. `M3Session` takes a custom EIT loader as `eit_loader`. The session has no EIT adapter.
 
-The EMG part (`resurfemg`) is still open.
+### Status of the EMG part
+
+The EMG part of this transition is met, with two open points listed at the end:
+
+- `pip install m3resp` with no option reads, processes and plots EMG and ventilator data. Every `emg.*` and `ventilator.*` step has the status `"available"` in this install. Only `.Poly5` files need the `emg` option, which installs `mne` for the vendor reader.
+- The EMG code is in `m3resp.emg` (`io/` and `processing/`), and the ventilator code in `m3resp.ventilator`. The public functions take and return `Signal`, `BreathEvent`, `IntervalData`, `ParameterResult` and `QualityFlag` objects. `m3resp.emg.postprocess_emg` replaces the `ReSurfEMG` class and the mixins. {doc}`adapters` lists the functions.
+- `resurfemg` is only in the `reference` option. `tests/conftest.py` gives the marker `reference` to the tests that import it, and the CI job "Comparison with eitprocessing" runs them.
+- `ReSurfEMGAdapter` and the earlier EMG code are test code in `tests/reference/resurfemg/` and `tests/reference/emg/`, and the earlier ventilator adapter is in `tests/reference/ventilator_adapter/`. The tests in `tests/regression/` compare M3Resp with them. `M3Session` takes a custom EMG reader as `emg_loader` and a custom ventilator reader as `ventilator_loader`. The session has no EMG or ventilator adapter.
+
+Open points:
+
+- `m3resp.synthetic` still imports `resurfemg.pipelines.synthetic_data` when it generates synthetic EMG or ventilator recordings. That is the last production import of `resurfemg`, so the completion gate below is not met until it is ported or moved to the test code.
+- There is no test like `tests/test_eit_without_eitprocessing.py` that runs the EMG tests and the EMG example workflows with `resurfemg` hidden.
 
 ## GUI boundary
 
@@ -189,7 +203,7 @@ Stage 3 is done only when:
 ## Out of scope / not yet decided
 
 - The exact internal folder layout under `eit/`/`emg/` may still change during Stage 3 architecture work; the ownership boundaries (which package is responsible for which behavior) are the firm part, not the file paths.
-- Whether `ReSurfEMGAdapter` is deleted outright or kept as a thin regression/reference-comparison harness (a minimal test setup built only to run comparisons, not part of the real product) is undecided. `EITProcessingAdapter` is such a harness in `tests/reference/eitprocessing/`.
+- `ReSurfEMGAdapter` is kept as a thin regression/reference-comparison harness (a minimal test setup built only to run comparisons, not part of the real product) in `tests/reference/resurfemg/`, as `EITProcessingAdapter` is in `tests/reference/eitprocessing/`.
 - Stage 3 does not fuse `eitprocessing`'s and `resurfemg`'s algorithms into one shared implementation, see ["What 'merging EIT and EMG' actually means"](#what-merging-eit-and-emg-actually-means) above; it ports each modality's validated behavior into its own `eit`/`emg` module, sharing only the small set of scientifically-neutral primitives listed there.
 - Whether `m3resp.processing` primitives (`filters`, `windows`, `ecg`, ...) gain a `Signal`/`TimeSeries`-accepting convenience layer, so a caller can pass one object instead of an array plus `sample_frequency` separately, is undecided. Today these stay dependency-free (no import of `m3resp.data`), since most current call sites operate on raw arrays - sometimes upstream `eitprocessing`/`resurfemg` objects - before any `Signal`/`TimeSeries` exists; revisit this once Stage 3's native EIT/EMG containers make it clearer what's actually available at each call site. If this gets built, one possible shape is a thin adapter *on top of* the existing low-level functions (e.g. `apply_to_signal(lowpass_filter, signal)` or a `signal_handler_wrapper` decorator) living in `m3resp.data`, which already depends on `m3resp.processing` - not a change to the low-level functions themselves, which would reintroduce the upward dependency this entry rules out.
 

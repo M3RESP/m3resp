@@ -113,7 +113,7 @@ from m3resp import load_spec, run_spec
 
 spec = load_spec("examples/multimodal_example/multimodal.workflow.yaml")
 result = run_spec(spec)
-print(result.status)               # succeeded
+print(result.status)  # succeeded
 print(result.resolved_output_dir)  # the folder with the result files
 ```
 
@@ -125,7 +125,9 @@ from pathlib import Path
 from m3resp import M3Session
 
 session = M3Session()
-session.load_eit(Path("tests", "data", "m3resp_multimodal_1_eit_draeger.bin"), vendor="draeger")
+session.load_eit(
+    Path("tests", "data", "m3resp_multimodal_1_eit_draeger.bin"), vendor="draeger"
+)
 session.run_preset("eit")
 print(len(session.events["eit_breaths"]))  # 13
 ```

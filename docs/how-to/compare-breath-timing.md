@@ -55,7 +55,9 @@ The default EMG breath detection gives only the time of the highest point of the
 By default, M3Resp calculates the parameters for each pair of modalities that has breaths, in alphabetical order. To select the pairs, set `delay_pairs` and `duration_pairs`. A pair `(a, b)` gives the delay from a to b. An empty list skips that parameter.
 
 ```python
-session.compute_breath_timing_parameters(delay_pairs=[("emg", "eit")], duration_pairs=[])
+session.compute_breath_timing_parameters(
+    delay_pairs=[("emg", "eit")], duration_pairs=[]
+)
 ```
 
 This call calculates only the EMG to EIT delay and the EMG and EIT event agreement.

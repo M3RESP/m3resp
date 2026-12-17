@@ -1,21 +1,21 @@
 # Parameters
 
-A {term}`parameter` is a number that M3Resp calculates from the data, for example the respiratory rate, the EMG amplitude or the delay between the EIT and the EMG breath. M3Resp stores each parameter as a `ParameterResult` object in `session.parameter_results`. The value can be one number or an array.
+A {term}`parameter` is a number that M3Resp calculates from the data, for example the respiratory rate of the EIT or the delay between the EIT and the EMG breath. M3Resp stores each parameter as a `ParameterResult` object in `session.parameter_results`. Values with one number per breath, for example the EMG amplitude, are `IntervalData` objects in `session.interval_data` (see {doc}`events-and-breaths`). The value can be one number or an array.
 
 ## Look at a parameter
 
 ```python
 rate = session.parameter_results.for_name("respiratory_rate")[0]
-print(rate.value)     # 0.2313914079219103
-print(rate.unit)      # Hz
+print(rate.value)  # 0.2313914079219103
+print(rate.unit)  # Hz
 print(rate.modality)  # eit
-print(rate.method)    # m3resp.eit.processing.detect_rates
+print(rate.method)  # m3resp.eit.processing.detect_rates
 ```
 
 To find parameters, use `for_name`, `for_modality` or `for_category`:
 
 ```python
-session.parameter_results.for_modality("emg")
+session.parameter_results.for_modality("eit")
 ```
 
 ## What a parameter holds
@@ -62,16 +62,16 @@ mean_amplitude = ParameterResult(
 )
 ```
 
-Values with one value per breath, such as the TIV and EELI of the EIT, are stored as [values per breath](events-and-breaths.md#values-per-interval-or-event) in `session.interval_data`. Each value then stays next to its breath.
+Values with one value per breath, such as the TIV and EELI of the EIT and the amplitude and time product of the EMG, are stored as [values per breath](events-and-breaths.md#values-per-interval-or-event) in `session.interval_data`. Each value then stays next to its breath.
 
 ## Where parameters come from
 
 | Call | Parameters |
 |---|---|
 | `preprocess_eit` | The respiratory rate and the heart rate of the EIT, in Hz |
-| `postprocess_emg` (or the `"emg"` preset) | The EMG parameters, for example the amplitude, the time product and the respiratory rate |
+| `postprocess_emg` (or the `"emg"` preset) | The respiratory rate of the EMG and of the ventilator, in Hz, the same form as the EIT respiratory rate |
 | `compute_breath_timing_parameters` | The delay and the difference in duration between modalities, and the fraction of breaths that both modalities found (see {doc}`synchronization`) |
-| Workflow steps | Many steps add parameters, for example the ECG gate mask of `emg.ecg_gating` |
+| Workflow steps | Some steps add parameters, for example the rate steps `eit.detect_rates`, `emg.respiratory_rate` and `ventilator.respiratory_rate`. The other EMG and ventilator steps give values per breath and quality flags. |
 
 The timing parameters between modalities use the start, extremum and end times of the breaths. Each modality marks these times at its own moment of the breath, so use the delays to check the detection and the synchronization.
 

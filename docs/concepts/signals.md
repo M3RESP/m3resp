@@ -6,11 +6,11 @@ A {term}`signal` is one time series with a {term}`sampling rate` and a unit, for
 
 ```python
 signal = session.signals.for_modality("eit")[0]
-print(signal.name)               # Global impedance (raw)
-print(signal.sample_frequency)   # 20.0
-print(signal.unit)               # a.u.
-print(signal.values.shape)       # (1200,)
-print(signal.time[:3])           # [0.   0.05 0.1 ]
+print(signal.name)  # Global impedance (raw)
+print(signal.sample_frequency)  # 20.0
+print(signal.unit)  # a.u.
+print(signal.values.shape)  # (1200,)
+print(signal.time[:3])  # [0.   0.05 0.1 ]
 ```
 
 ## What a signal holds
@@ -25,7 +25,7 @@ print(signal.time[:3])           # [0.   0.05 0.1 ]
 | `modality` | The device that recorded it: `"eit"`, `"emg"`, `"ventilator"`, or another name |
 | `category` | The physical quantity, for example `"impedance"`, `"airway_pressure"`, `"airflow"` or `"volume"` |
 | `channel` | The channel of the device, for example an EMG channel name |
-| `source` | The package or loader that made the signal, for example `"resurfemg"` |
+| `source` | The loader or step that made the signal, for example `"ventilator"` |
 | `processing_state` | How far the processing is: `"raw"`, `"intermediate"`, `"processed"` or `"derived"` |
 | `derived_from` | For a derived signal: the processing state of the signals that it was calculated from |
 | `method` | The calculation that made the signal |
@@ -44,7 +44,9 @@ import numpy as np
 
 from m3resp import Signal
 
-signal = Signal(values=np.zeros(3), time=np.arange(3) / 10, sample_frequency=10.0, unit="uV")
+signal = Signal(
+    values=np.zeros(3), time=np.arange(3) / 10, sample_frequency=10.0, unit="uV"
+)
 print(signal.unit)  # µV
 ```
 
@@ -60,7 +62,7 @@ The `modality` is the device that recorded the signal. The `category` is the phy
 Airway pressure from an EIT device has `modality="eit"` and `category="airway_pressure"`. You can search on each field:
 
 ```python
-session.signals.for_modality("ventilator")       # all ventilator signals
+session.signals.for_modality("ventilator")  # all ventilator signals
 session.signals.for_category("airway_pressure")  # airway pressure from all devices
 ```
 
@@ -77,7 +79,7 @@ Both fields accept any name. M3Resp changes a known other name of a category to 
 | `"processed"` | The final signal of a channel, ready for the calculation of parameters |
 | `"derived"` | Calculated from other signals, for example the difference of two signals. `derived_from` gives the state of those signals. |
 
-Two signals can have the same channel and the same processing state, for example two filtered signals that use different filters. The field `method` then tells them apart. M3Resp writes `method` as `"<package>.<function>"`, for example `"resurfemg.moving_baseline"` or `"m3resp.eit.processing.detect_rates"`.
+Two signals can have the same channel and the same processing state, for example two filtered signals that use different filters. The field `method` then tells them apart. M3Resp writes `method` as `"<package>.<function>"`, for example `"m3resp.emg.processing.baseline.moving_baseline"` or `"m3resp.eit.processing.detect_rates"`.
 
 ## Where signals come from
 

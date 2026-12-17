@@ -34,8 +34,8 @@ From Python:
 from m3resp import run_spec, run_workflow
 
 result = run_spec("examples/multimodal_example/multimodal.workflow.yaml")
-print(result.status)              # succeeded
-print(result.resolved_output_dir) # the folder with the result files
+print(result.status)  # succeeded
+print(result.resolved_output_dir)  # the folder with the result files
 ```
 
 | Function | What it runs |
@@ -259,48 +259,66 @@ A device can split one recording into several files. The `file_path` of both ste
 
 ## EMG and ventilator steps
 
-The EMG and ventilator steps need the package `resurfemg` (`python -m pip install -e ".[emg]"`, or `uv sync --extra emg`). Without it, these steps raise `OptionalDependencyError`. `import m3resp` and `m3resp steps` work also without it.
+The EMG and ventilator calculations are part of M3Resp (`m3resp.emg.processing`, `m3resp.processing`); many are ported from `resurfemg`, which is not needed to run them. Reading `.Poly5` files needs the `emg` extra (`python -m pip install -e ".[emg]"`, or `uv sync --extra emg`).
 
-Each step also writes its result in the form that `resurfemg` gives, beside the M3Resp results in the table. In the last column, "resurfemg" means that the calculation comes from `resurfemg`, and "M3Resp" that it is part of M3Resp.
+The steps pass M3Resp data to each other, as the EIT steps do:
 
-| Step | Reads (besides the session) | Main settings | M3Resp results | Calculation |
-|---|---|---|---|---|
-| `emg.load` | | `file_path`, `loader_options` | `raw_emg_signals` (one signal per channel) | resurfemg |
-| `emg.slice_recording` | | `start_seconds`, `end_seconds` (default: to the end) | `emg_slice` | M3Resp. Also slices the ventilator channels from the same file. |
-| `ventilator.slice_recording` | | `start_seconds`, `end_seconds` (default: to the end) | `ventilator_slice` | M3Resp. Refuses ventilator data from the EIT or EMG file. |
-| `emg.preprocess` | | `channel`, `high_pass_hz` (20), `low_pass_hz` (500, at most 95% of the Nyquist frequency), `notch_base_frequency`, `notch_max_frequency`, `notch_quality_factor`, `notch_before_bandpass` (`false`) | `processed_emg`, without an envelope | `emg.select_channel`, `emg.notch_filter` and `emg.bandpass_filter` in one step |
-| `emg.select_channel` | | `channel` | `processed_emg` with the selected channel | M3Resp |
-| `emg.notch_filter` | `processed_emg` | `base_frequency` (Hz, required), `max_frequency` (the Nyquist frequency), `quality_factor` (30) | `notch_filtered_signal` | M3Resp |
-| `emg.bandpass_filter` | `processed_emg` | `high_pass_hz` (20), `low_pass_hz` (500, at most 95% of the Nyquist frequency) | `bandpass_filtered_signal` | resurfemg |
-| `emg.envelope` | `processed_emg` | `window_seconds` (0.25), `method` (`"rms"`, `"arv"` or `"median"`), `source` (the signal after the ECG removal, else the filtered signal) | `envelope_signal` | M3Resp |
-| `emg.ecg_detect_peaks` | `processed_emg` | `ecg_channel`, `source` (`"raw_channel"`), `peak_fraction`, `peak_width_seconds`, `peak_distance_seconds`, `bandpass_filter` | `ecg_peak_events` (one event per R peak), `ecg_peak_count_result` | resurfemg |
-| `emg.ecg_gating` | `processed_emg`, `ecg_peak_indices` | `source` (`"filtered"`), `gate_width_seconds` or `gate_width_samples`, `fill_method` (0 to 3) | `ecg_gated_signal`, `ecg_gate_mask_result` | resurfemg |
-| `emg.ecg_wavelet_denoising` | `processed_emg`, `ecg_peak_indices` | `source`, `hard_thresholding`, `levels`, `wavelet_type`, `fixed_threshold` | `ecg_wavelet_cleaned_signal`, `wavelet_decomposition_result`, `wavelet_thresholds_result`, `wavelet_gate_mask_result` | resurfemg |
-| `emg.detect_breaths` | `baseline` (optional) | `min_breath_width_seconds`, `half_window_seconds`, `prominence_factor`, `threshold`, `merge_close_peaks_within_width` (`false`) | `emg_breath_events` | M3Resp |
-| `emg.moving_baseline` | `processed_emg` | `window_seconds`, `step_seconds`, `percentile` (0 to 100) | `baseline_signal` | resurfemg |
-| `emg.slopesum_baseline` | `processed_emg` | `window_seconds`, `step_seconds`, `percentile`, `augmented_percentile`, `moving_average_seconds`, `percentile_window_seconds` | `baseline_signal`, `baseline_running_mean_signal`, `baseline_running_std_signal`, `slopesum_baseline_native_detail` | resurfemg |
-| `ventilator.detect_pressure_breaths` | `ventilator_signals` (with `airway_pressure`) | `smoothing_seconds` (0.2), `min_depth` (0.15, pressure unit), `min_interval_seconds` (2.0) | `ventilator_breath_indices` (the lowest point of each pressure dip, for spontaneous breathing only) | M3Resp |
-| `ventilator.pocc_intervals` | `ventilator_signals`, `pocc_indices` | `baseline_window_seconds` (7.5), `baseline_step_seconds` (0.2), `baseline_percentile` (33): a moving baseline of the airway pressure | `pocc_events`, `pressure_baseline` | M3Resp |
-| `ventilator.pocc_time_product` | `ventilator_signals`, `pocc_start_indices`, `pocc_end_indices`, `pressure_baseline`, `pocc_indices` | `include_aub` (`true`: adds the area under the baseline, as the PTPocc of resurfemg), `aub_window_seconds` (5) | `pocc_time_product_result` (pressure unit × s) | M3Resp |
-| `emg.snr_pseudo` | `processed_emg`, `peak_indices`, `baseline` | `minimum_snr` (optional) | `snr_pseudo_results`, and `snr_pseudo_flags` if `minimum_snr` is set | resurfemg |
-| `emg.percentage_under_baseline` | `processed_emg`, `peak_indices`, `start_indices`, `end_indices`, `baseline` | `aub_window_seconds`, `aub_threshold` | `percentage_under_baseline_results`, `percentage_under_baseline_flags` | resurfemg |
-| `emg.detect_local_high_aub` | `area_under_baseline`, `peak_indices` | `threshold_percentile`, `threshold_factor` | `detect_local_high_aub_flags`, `detect_local_high_aub_threshold_result` | resurfemg |
-| `emg.detect_extreme_time_products` | `time_product`, `peak_indices` | `upper_percentile`, `upper_factor`, `lower_percentile`, `lower_factor` | `detect_extreme_time_products_flags`, `detect_extreme_time_products_bounds_result` | resurfemg |
-| `ventilator.detect_non_consecutive_manoeuvres` | `ventilator_breath_indices`, `pocc_indices` | | `detect_non_consecutive_manoeuvres_flags` | resurfemg |
-| `emg.evaluate_bell_curve_error` | `peak_indices`, `start_indices`, `end_indices`, `processed_emg`, `time_product` | | `evaluate_bell_curve_error_results` (with the fitted bell curve per breath), `evaluate_bell_curve_error_flags` | resurfemg |
-| `emg.evaluate_event_timing` | `peak_indices`, `processed_emg`, `ventilator_breath_indices`, `ventilator_signals` | | `evaluate_event_timing_results`, `evaluate_event_timing_flags`, `evaluate_event_timing_unmatched_count` | resurfemg |
-| `emg.evaluate_respiratory_rates` | `peak_indices`, `processed_emg`, `ventilator_respiratory_rate` | `minimum_fraction` | `evaluate_respiratory_rates_result`, `evaluate_respiratory_rates_flag` | resurfemg |
-| `ventilator.pocc_quality` | `ventilator_signals`, `pocc_indices`, `pocc_end_indices`, `pocc_time_products` | `dp_up_10_threshold`, `dp_up_90_threshold`, `dp_up_90_norm_threshold` | `pocc_quality_results` (`dp_up_10`, `dp_up_90` and `dp_up_90_norm` per occlusion), `pocc_quality_flags` (one per occlusion) | resurfemg |
-| `emg.interpeak_dist` | `ecg_peak_indices`, `peak_indices`, `processed_emg` | `threshold` (1.1) | `interpeak_dist_result` (the median ECG and EMG peak distance in seconds, and their ratio), `interpeak_dist_flag` | resurfemg |
+- a `Signal` for each trace: `raw_emg`, `filtered_emg`, `ecg_cleaned_emg`, `emg_envelope`, `baseline`, `pressure_baseline`, and `ventilator_signals` (a mapping of channel name to `Signal`);
+- a list of `Event`s for the ECG R peaks (`ecg_peaks`);
+- a list of `BreathEvent`s for the breaths: `emg_breath_events`, `ventilator_breath_events` and `pocc_events` (the occlusions);
+- an `IntervalData` for each value per breath, with the breaths as its intervals;
+- a list of `QualityFlag`s for each check.
 
-`m3resp steps` also lists the parameter steps (`emg.time_to_peak`, `emg.pseudo_slope`, `emg.amplitude`, `emg.time_product`, `emg.area_under_baseline`, `emg.respiratory_rate`) and the detection steps (`emg.onoffpeak_baseline_crossing`, `emg.onoffpeak_slope_extrapolation`, `ventilator.detect_breaths`, `ventilator.find_occluded_breaths`).
+The steps also add their results to the session: the EMG traces to `session.signals`, the breaths to `session.events`, the values per breath to `session.interval_data` and the flags to `session.quality`.
+
+| Step | Reads (besides the session) | Main settings | Results |
+|---|---|---|---|
+| `emg.load` | | `file_path`, `loader_options` | `emg_recording`, `raw_emg_signals` (one `Signal` per channel) |
+| `emg.slice_recording` | | `start_seconds`, `end_seconds` (default: to the end) | `emg_slice`, `emg_recording`, `raw_emg_signals`. Also slices the ventilator channels from the same file. |
+| `emg.preprocess` | | `channel`, `high_pass_hz` (20), `low_pass_hz` (500, at most 95% of the Nyquist frequency), `notch_base_frequency`, `notch_max_frequency`, `notch_quality_factor` (30), `notch_before_bandpass` (`false`) | `raw_emg`, `filtered_emg`. `emg.select_channel`, `emg.notch_filter` and `emg.bandpass_filter` in one step. |
+| `emg.select_channel` | | `channel` | `raw_emg` |
+| `emg.notch_filter` | `filtered_emg` | `base_frequency` (Hz, required), `max_frequency` (the Nyquist frequency), `quality_factor` (30) | `filtered_emg` |
+| `emg.bandpass_filter` | `raw_emg` | `high_pass_hz` (20), `low_pass_hz` (500, at most 95% of the Nyquist frequency) | `filtered_emg` |
+| `emg.ecg_detect_peaks` | `filtered_emg` | `ecg_channel`, `peak_fraction` (0.4), `peak_width_seconds`, `peak_distance_seconds`, `bandpass_filter` (`true`) | `ecg_peaks` |
+| `emg.ecg_gating` | `filtered_emg`, `ecg_peaks` | `gate_width_seconds` or `gate_width_samples`, `fill_method` (0 to 3, default 3) | `ecg_cleaned_emg`, `ecg_gating_captures` (the gate mask and gate edges) |
+| `emg.ecg_wavelet_denoising` | `filtered_emg`, `ecg_peaks` | `hard_thresholding` (`true`), `levels` (4), `wavelet_type` (`"db2"`), `fixed_threshold` (4.5) | `ecg_cleaned_emg`, `ecg_wavelet_captures` (the wavelet coefficients, thresholds and gates) |
+| `emg.envelope` | `ecg_cleaned_emg`, else `filtered_emg` | `window_seconds` (0.25), `method` (`"rms"`, `"arv"` or `"median"`) | `emg_envelope` |
+| `emg.moving_baseline` | `emg_envelope` | `window_seconds` (7.5), `step_seconds` (0.2), `percentile` (33) | `baseline` |
+| `emg.slopesum_baseline` | `emg_envelope` | `window_seconds`, `step_seconds`, `percentile`, `augmented_percentile` (25), `moving_average_seconds` (0.5), `percentile_window_seconds` (1.0) | `baseline`, `baseline_captures` (the running mean and standard deviation, among others) |
+| `emg.detect_breaths` | `emg_envelope`, `baseline` (optional) | `min_breath_width_seconds` (0.2), `distance_seconds` (0.5: closer peaks are one breath), `prominence_factor` (0.5) | `emg_breath_events`, start and end at the peak |
+| `emg.onoffpeak_baseline_crossing` | `emg_envelope`, `emg_breath_events`, `baseline` | | `emg_breath_events` with start and end, `start_end_validity_flags` |
+| `emg.onoffpeak_slope_extrapolation` | `emg_envelope`, `emg_breath_events` | `slope_window_seconds` | `emg_breath_events` with start and end, `start_end_validity_flags` |
+| `emg.time_to_peak`, `emg.pseudo_slope`, `emg.amplitude`, `emg.time_product`, `emg.area_under_baseline` | `emg_envelope`, `emg_breath_events`, `baseline` (where needed) | see `m3resp describe <step>` | one `IntervalData` each, under the step name |
+| `emg.respiratory_rate` | `emg_envelope`, `emg_breath_events` | `outlier_percentile` (33), `outlier_factor` (3) | `respiratory_rate`: one `ParameterResult` in Hz, the median breath-to-breath rate, as the EIT rate |
+| `emg.snr_pseudo` | `emg_envelope`, `emg_breath_events`, `baseline` | | `snr_pseudo` (an `IntervalData`) |
+| `emg.percentage_under_baseline` | `emg_envelope`, `emg_breath_events`, `baseline` | `aub_window_seconds` (5), `aub_threshold` (40) | `percentage_under_baseline_flags` |
+| `emg.detect_local_high_aub` | `area_under_baseline` | `threshold_percentile`, `threshold_factor` | `detect_local_high_aub_flags` |
+| `emg.detect_extreme_time_products` | `time_product` | `upper_percentile`, `upper_factor`, `lower_percentile`, `lower_factor` | `detect_extreme_time_products_flags` |
+| `emg.evaluate_bell_curve_error` | `emg_envelope`, `emg_breath_events`, `time_product` | `bell_window_seconds`, `bell_threshold` | `evaluate_bell_curve_error_flags` |
+| `emg.evaluate_event_timing` | `emg_breath_events`, `ventilator_breath_events` | `min_delta`, `max_delta`, `pairing_tolerance_seconds` | `evaluate_event_timing_flags` |
+| `emg.evaluate_respiratory_rates` | `emg_envelope`, `emg_breath_events`, `ventilator_respiratory_rate` | `minimum_fraction` | `evaluate_respiratory_rates_flag` |
+| `emg.interpeak_dist` | `ecg_peaks`, `emg_breath_events` | `threshold` (1.1) | `interpeak_dist_flag` |
+| `emg.remove_invalid_breaths` | `emg_breath_events`, and the values per breath to filter | `flag_names` (`["start_end_validity"]`) | `valid_emg_breath_events`, `valid_breaths` |
+| `ventilator.load` | | `file_path`, `source`, `name` | `ventilator_recording` |
+| `ventilator.slice_recording` | | `start_seconds`, `end_seconds` (default: to the end), `name` | `ventilator_slice`. Refuses ventilator data from the EIT or EMG file. |
+| `ventilator.channels` | `ventilator_recording` | `channels`, `airway_pressure_channel`, `flow_channel`, `volume_channel`, `fs` | `ventilator_signals` |
+| `ventilator.detect_breaths` | `ventilator_signals` (with `volume`) | `breath_width_seconds` (0.5: the shortest peak, and the width of each breath) | `ventilator_breath_events` |
+| `ventilator.detect_pressure_breaths` | `ventilator_signals` (with `airway_pressure`) | `smoothing_seconds` (0.2), `min_depth` (0.15, pressure unit), `min_interval_seconds` (2.0), `breath_width_seconds` (0.5) | `ventilator_breath_events` (one breath per pressure dip, at its lowest point; for spontaneous breathing only) |
+| `ventilator.respiratory_rate` | `ventilator_breath_events`, `ventilator_signals` | `outlier_percentile`, `outlier_factor` | `ventilator_respiratory_rate`: one `ParameterResult` in Hz, as `emg.respiratory_rate` |
+| `ventilator.find_occluded_breaths` | `ventilator_signals` | `peep` (default: estimated from the volume channel) | `pocc_events`, start and end at the pressure minimum |
+| `ventilator.pocc_intervals` | `ventilator_signals`, `pocc_events` | `baseline_window_seconds` (7.5), `baseline_step_seconds` (0.2), `baseline_percentile` (33): a moving baseline of the airway pressure | `pocc_events` with start and end, `pressure_baseline` |
+| `ventilator.pocc_time_product` | `ventilator_signals`, `pocc_events`, `pressure_baseline` | `include_aub` (`true`: adds the area under the baseline, as the PTPocc of resurfemg), `aub_window_seconds` (5) | `pocc_time_products` (an `IntervalData`, pressure unit × s) |
+| `ventilator.pocc_quality` | `ventilator_signals`, `pocc_events`, `pocc_time_products` | `dp_up_10_threshold`, `dp_up_90_threshold`, `dp_up_90_norm_threshold` | `pocc_quality_flags` (one per occlusion, with `dp_up_10`, `dp_up_90` and `dp_up_90_norm` in its metadata) |
+| `ventilator.detect_non_consecutive_manoeuvres` | `ventilator_breath_events`, `pocc_events` | | `detect_non_consecutive_manoeuvres_flags` |
+
+`m3resp describe <step>` gives all settings of a step, with their units and defaults.
 
 ### Channels and sampling rates
 
 - The `channel` of `emg.preprocess` and `emg.select_channel` is a channel number of the loaded file, counted from 0. It is not a channel name.
-- In `emg.ecg_detect_peaks`, `source` selects a signal of `processed_emg`: `"raw_channel"`, `"filtered"` or `"envelope"`. `ecg_channel` selects a raw channel instead. Use `ecg_channel` for a separate ECG channel, and `source` when the ECG is inside the EMG channel.
-- The EMG and the ventilator data can have different sampling rates. The Pocc and timing steps change each side to seconds with its own sampling rate before they compare.
-- The default `min_breath_width_seconds` of `emg.detect_breaths` is 0.5 s. It also finds the breaths of fast breathing, for example 22 breaths per minute. For noisy recordings, change `min_breath_width_seconds` or `prominence_factor`.
+- `emg.ecg_detect_peaks` finds the R peaks in `filtered_emg`. To use another trace, connect it with `in`, for example `in: { signal: raw_emg }`. `ecg_channel` selects a separate ECG channel of the file instead. On EMG that is high-pass filtered above 20 Hz, a heartbeat can give two peaks; compare the number of peaks with the heart rate.
+- The EMG and the ventilator data can have different sampling rates. Each breath carries its own sampling rate, and the timing steps compare times in seconds.
+- The default `min_breath_width_seconds` of `emg.detect_breaths` is 0.2 s. For noisy recordings, raise `min_breath_width_seconds` or `prominence_factor`.
 
 ### The order of the EMG steps and the envelope
 
@@ -308,101 +326,85 @@ The EMG steps run in this order:
 
 ```text
 emg.select_channel -> emg.notch_filter (optional) -> emg.bandpass_filter
-  -> ECG removal (emg.ecg_gating or emg.ecg_wavelet_denoising)
-  -> emg.envelope -> baseline -> emg.detect_breaths
+  -> ECG removal (emg.ecg_detect_peaks, then emg.ecg_gating or emg.ecg_wavelet_denoising)
+  -> emg.envelope -> baseline -> emg.detect_breaths -> start and end of the breaths
 ```
 
-- The notch filter can also come after the band-pass filter.
+- The notch filter can also come before the band-pass filter (`notch_before_bandpass` of `emg.preprocess`).
 - `emg.preprocess` runs the first three steps as one step, with all their settings. To change the order, or to add a step of your own between them, use the separate steps.
-- Each step gives the processed EMG to the next step as a dictionary (`processed_emg`). It holds the selected channel (`"raw_channel"`), the filtered signal (`"filtered"`), the signal after the ECG removal (`"ecg_cleaned"`), the envelope (`"envelope"`), the sampling rate in Hz (`"fs"`) and the settings that the steps used (`"filter"`).
+- Each step reads and writes fixed names (see the table), so the steps connect without `in` and `out`. A new trace replaces the traces that were computed from the old one in `session.processed["emg"]`: for example a new `filtered_emg` removes the old ECG-cleaned trace and envelope.
 
-Only `emg.envelope` calculates the envelope. It uses the signal after the ECG removal, if there is one. The filter and ECG removal steps give the processed EMG without an envelope, because an envelope of an earlier signal does not match the new signal. The steps that need the envelope (baselines, breath detection, parameters per breath and quality checks) stop with an error that names `emg.envelope` if there is no envelope.
-
-Each step writes a result name of its own, so connect the steps with `in` and `out`. The last step before the baseline writes to `processed_emg`, which the next steps read:
+Only `emg.envelope` calculates the envelope. It uses `ecg_cleaned_emg` if there is one, else `filtered_emg`.
 
 ```yaml
 - uses: emg.select_channel
   with: { channel: 1 }
-  out: { processed_emg: selected_emg }
-
-- uses: emg.notch_filter
-  in: { processed_emg: selected_emg }
-  with: { base_frequency: 50.0 }
 
 - uses: emg.bandpass_filter
-  in: { processed_emg: processed_emg_after_notch }
   with: { high_pass_hz: 20.0, low_pass_hz: 500.0 }
 
+- uses: emg.notch_filter
+  with: { base_frequency: 50.0 }
+
 - uses: emg.ecg_detect_peaks
-  in: { processed_emg: processed_emg_after_bandpass }
-  with: { source: filtered }
+  with: { peak_fraction: 0.2 }
 
 - uses: emg.ecg_wavelet_denoising
-  in: { processed_emg: processed_emg_after_bandpass }
 
 - uses: emg.envelope
-  in: { processed_emg: processed_emg_after_ecg }
   with: { window_seconds: 0.25, method: rms }
-  out: { processed_emg_with_envelope: processed_emg }
 ```
 
 (workflow-ecg-removal)=
 ### Remove the ECG: gating or wavelet denoising
 
-`emg.ecg_gating` and `emg.ecg_wavelet_denoising` both write `processed_emg_after_ecg`. Use one of them, then calculate the envelope from its result:
+`emg.ecg_gating` and `emg.ecg_wavelet_denoising` both write `ecg_cleaned_emg`. Use one of them:
 
 ```yaml
 - uses: emg.preprocess
-  out: { processed_emg: processed_emg_before_ecg }
+  with: { channel: 1 }
 
 - uses: emg.ecg_detect_peaks
-  in: { processed_emg: processed_emg_before_ecg }
 
 - uses: emg.ecg_gating  # or emg.ecg_wavelet_denoising
-  in: { processed_emg: processed_emg_before_ecg }
 
 - uses: emg.envelope
-  in: { processed_emg: processed_emg_after_ecg }
-  out: { processed_emg_with_envelope: processed_emg }
 ```
 
-- The `fill_method` of gating: 0 fills the gap with zeros, 1 interpolates between its edges (default), 2 uses the mean of a segment next to the gap, 3 uses a running RMS.
-- Wavelet denoising makes the signal longer with zeros, to a multiple of `2**levels`, for its calculation. It cuts the cleaned signal, the thresholds and the gate mask back to the original length. `wavelet_decomposition_result` keeps the longer length. Its metadata has both lengths (`original_length`, `padded_length`).
+- The `fill_method` of gating: 0 fills the gap with zeros, 1 interpolates between its edges, 2 uses the mean of a segment before the gap, 3 uses a running RMS (default).
+- Wavelet denoising makes the signal longer with zeros, to a multiple of `2**levels`, for its calculation. It cuts the cleaned signal and the thresholds back to the original length; the wavelet coefficients in `ecg_wavelet_captures["decomposition"]` keep the longer length.
 
 ### Baseline: moving or slope sum
 
-`emg.moving_baseline` and `emg.slopesum_baseline` both write `baseline`. Use one of them. `slopesum_baseline` also writes the `pandas.Series` of `resurfemg` (`slopesum_baseline_detail`), and the same values as NumPy arrays (`slopesum_baseline_native_detail`).
+`emg.moving_baseline` and `emg.slopesum_baseline` both write `baseline`. Use one of them. The slope-sum baseline also gives its in-between results (the running mean and standard deviation, among others) in `baseline_captures`.
 
-### Measurements and pass or fail
+### Quality flags
 
-A quality step gives a pass or a fail only for a real criterion:
-
-- A result that is true or false is a criterion. It gives a quality flag that passed or failed.
-- A number (for example the SNR of each peak of `emg.snr_pseudo`) is a measurement. It gives a pass or a fail only when you set a limit, for example `minimum_snr`. Without a limit, the flag has `passed=False` and `metadata["measurement_only"] == True`.
-- A check that could not run because an input is missing has `passed=False` and `metadata["skipped"] == True`.
+- Each check gives a `QualityFlag` that passed or failed, one per breath or per occlusion, or one for the whole recording (`emg.evaluate_respiratory_rates`, `emg.interpeak_dist`).
+- `emg.snr_pseudo` is a measurement, not a check: it gives an `IntervalData` with the SNR of each breath and no flags.
+- A check whose inputs are missing does not run and gives no flag: if a flag exists, the check was performed.
+- A flag per breath has `breath_id` = the position of the breath in the list, counted from 0, and the start and end time of the breath. `emg.remove_invalid_breaths` finds the breaths of the flags by these.
 
 ### Pocc steps
 
 `ventilator.pocc_quality` needs the end of each occlusion and the pressure time products. Run these steps first:
 
 ```text
-ventilator.find_occluded_breaths  ->  pocc_indices
-ventilator.pocc_intervals         ->  pocc_start_indices, pocc_end_indices
+ventilator.find_occluded_breaths  ->  pocc_events (at the pressure minimum)
+ventilator.pocc_intervals         ->  pocc_events (with start and end), pressure_baseline
 ventilator.pocc_time_product      ->  pocc_time_products
 ventilator.pocc_quality              (needs all of the above)
 ```
 
 The default limits of `ventilator.pocc_quality` (`dp_up_10_threshold=0.0`, `dp_up_90_threshold=2.0`, `dp_up_90_norm_threshold=0.8`) are the limits of `resurfemg` for the pressure rise after the release of the occlusion (Warnaar et al. 2024).
 
-### Missing and unmatched events
+### Pairing EMG and ventilator breaths
 
-- A quality step with no inputs (no ventilator data, no breaths) gives no results and does not stop the workflow.
-- `emg.evaluate_event_timing` pairs the EMG and the ventilator events by their position. If the two lists have different lengths, it pairs as many as it can, gives `evaluate_event_timing_unmatched_count`, and adds a warning flag `evaluate_event_timing_unmatched`.
-- The results per breath or per occlusion have `breath_id` = the position in the list, counted from 0. Their metadata has the sample of the extremum in `extremum_sample_index`, and its time in seconds in `extremum_time` when the sampling rate is known. `emg.remove_invalid_breaths` finds the breaths of the quality flags by this sample. It also reads the older key `peak_sample_index`, with a `UserWarning`.
+`emg.evaluate_event_timing` pairs each EMG breath with the nearest ventilator breath whose peak is within `pairing_tolerance_seconds` (default: half the median ventilator breath period). A missed or extra breath does not shift the later pairs. The breaths without a partner are not checked; together they give one warning flag, `evaluate_event_timing_unpaired`. Both recordings must be synchronized.
 
-### Array results
+### Values per breath
 
-Results with an array as value (gate masks, wavelet results, bell curve fits) go to `parameter_result_arrays.npz`. Their row in `parameter_results.csv` gives the key, the shape and the data type of the array (see {doc}`how-to/export-results`).
+The values per breath (`IntervalData`) go to the interval data files of `session.export_summary` (see {doc}`how-to/export-results`). In-between arrays such as gate masks and wavelet coefficients stay in the `*_captures` results of the workflow and are not exported.
 
 ## Example workflow files
 
@@ -466,10 +468,10 @@ Some steps write the same result in two forms: an M3Resp object (`Signal`, `Even
 from m3resp.workflows import WorkflowService
 
 service = WorkflowService()
-service.list_capabilities(prefix="eit.")         # all eit.* steps
+service.list_capabilities(prefix="eit.")  # all eit.* steps
 service.describe_capability("eit.detect_rates")  # one step
 service.validate_workflow(spec, readiness=True)  # the check report
-service.compile_workflow(spec)                   # the steps that will run
+service.compile_workflow(spec)  # the steps that will run
 service.run_workflow(spec, event_sink=..., cancellation_token=...)
 ```
 

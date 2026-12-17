@@ -16,15 +16,15 @@ M3Resp makes the folder if it does not exist. Files with the same names in the f
 
 | File | Contents |
 |---|---|
-| `summary.json` | The session metadata, the quality flags, `session.parameters`, the processing history and the {term}`start time` of each {term}`recording`. `session.parameters` holds the results of `postprocess_emg` and the settings of synchronization and of each slice to a {term}`time window`. |
+| `summary.json` | The session metadata, the quality flags, `session.parameters`, the processing history and the {term}`start time` of each {term}`recording`. `session.parameters` holds the settings of `postprocess_emg`, the checks that it skipped, and the settings of synchronization and of each slice to a {term}`time window`. |
 | `<name>.csv` | One file for each list of {term}`events <event>` in `session.events`, for example `eit_breaths.csv` and `emg_breaths.csv`. |
 | `parameters.csv` | The values in `session.parameters`, one row per value. |
 | `session_metadata.json` | The session metadata. |
 | `processing_history.json` | The list of processing steps that made the results (see {doc}`../concepts/provenance`). |
 | `signals_manifest.csv` | One row per {term}`signal` in `session.signals`, with its name, unit and {term}`sampling rate` (see {doc}`../concepts/signals`). |
 | `parameter_results.csv` | One row per {term}`parameter` in `session.parameter_results`. This includes the breath timing parameters between modalities (see {doc}`../concepts/parameters`). |
-| `parameter_result_arrays.npz` | The parameters with an array as value, for example the ECG gate mask of the EMG. The row in `parameter_results.csv` gives the key of the array. |
-| `interval_data.csv` | One row per breath for each value per breath, for example the TIV and EELI of the EIT: the start time, the end time and the value (see {doc}`../concepts/events-and-breaths`). |
+| `parameter_result_arrays.npz` | The parameters with an array as value. The row in `parameter_results.csv` gives the key of the array. |
+| `interval_data.csv` | One row per breath for each value per breath, for example the TIV and EELI of the EIT, or the amplitude, time product and pseudo signal-to-noise ratio of the EMG: the start time, the end time and the value (see {doc}`../concepts/events-and-breaths`). |
 | `interval_data_metadata.json` | The name, unit, method and settings of each value per breath. The `result_index` column in `interval_data.csv` points to its entry. |
 | `interval_data_arrays.npz` | The values per breath that are arrays, for example a pixel TIV map per breath. The first axis of each array is the breath. The columns `array_key` and `array_index` in `interval_data.csv` point to the array. |
 | `pixel_masks.csv` | One row per pixel mask in `session.pixel_masks`, for example a lung mask (see {doc}`../concepts/pixel-maps`). |
@@ -42,11 +42,11 @@ from m3resp.export import export_session_summary
 export_session_summary(
     session,
     "results",
-    summary_json=True,       # summary.json
-    event_csvs=True,         # one CSV file per event list
-    parameters_csv=True,     # parameters.csv
-    postprocessing=True,     # the postprocess_emg results in summary.json and parameters.csv
-    structured_export=False, # all other files in the table above
+    summary_json=True,  # summary.json
+    event_csvs=True,  # one CSV file per event list
+    parameters_csv=True,  # parameters.csv
+    postprocessing=True,  # the postprocess_emg results in summary.json and parameters.csv
+    structured_export=False,  # all other files in the table above
 )
 ```
 

@@ -67,6 +67,7 @@ dev = [
   "mypy>=2.4.0",
   "complexipy>8.2.0",
   "mne",  # the tests read .Poly5 files
+  "ipykernel",  # tests/test_example_notebooks.py runs the notebooks
   "types-PyYAML",
   "pandas-stubs",
   "scipy-stubs",

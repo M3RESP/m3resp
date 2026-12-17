@@ -1,79 +1,83 @@
-# Adapters
+# EMG, ventilator and EIT code
 
-An adapter connects M3Resp to an outside package or a data source. `ReSurfEMGAdapter` calls `resurfemg`, and `VentilatorAdapter` reads ventilator channels from EMG files, EIT files or files with a reader of their own. Each adapter changes its results into the Layer 1 objects of the {doc}`concept guides <../concepts/index>`. The session, the workflow steps and the export read only these M3Resp objects.
+M3Resp has its own code for EIT, EMG and ventilator data. It does not call `eitprocessing` or `resurfemg` when it runs. These packages are needed only for the comparison tests (see {doc}`testing`).
+
+Each modality has the same layout: `io/` reads the files, and `processing/` holds the calculations. The functions take and return the Layer 1 objects of the {doc}`concept guides <../concepts/index>`. The session, the workflow steps and the export read only these M3Resp objects.
 
 ```text
-resurfemg result or ventilator channels
+recording file
     |
     v
-ReSurfEMGAdapter or VentilatorAdapter
-    |   to_signals, to_parameters, to_quality_flags
+m3resp.eit.io, m3resp.emg.io, m3resp.ventilator.io
+    |
     v
-Signal, BreathEvent, ParameterResult, QualityFlag
+m3resp.eit.processing, m3resp.emg.processing, m3resp.ventilator.processing
+    |   take Signal and BreathEvent objects
+    v
+Signal, BreathEvent, IntervalData, QualityFlag
 ```
 
-The session has one adapter of each type: `session.emg_adapter` and `session.ventilator_adapter`.
+## EIT
 
-The EIT code is part of M3Resp and has no adapter. `m3resp.eit.io` reads the files of the EIT devices, `m3resp.eit.processing` holds the EIT calculations and `m3resp.eit.roi` the regions of interest. `session.load_eit` and `session.preprocess_eit` call these modules. A custom EIT loader is given as `M3Session(eit_loader=...)`. It returns an `EITFileData`.
+`m3resp.eit.io` reads the files of the EIT devices, `m3resp.eit.processing` holds the EIT calculations and `m3resp.eit.roi` the regions of interest. `session.load_eit` and `session.preprocess_eit` call these modules. A custom EIT loader is given as `M3Session(eit_loader=...)`. It returns an `EITFileData`.
 
-## The conversion methods
+## EMG
 
-Each adapter has the same conversion methods. They read the result of `preprocess` or `postprocess` and give lists of M3Resp objects:
+`m3resp.emg.io` reads the EMG files. `read_emg_file(path)` gives an `EMGFileData`. Like `EITFileData`, it has the channels as `signals`, and `events` and `intervals` for the marks of the device; the built-in readers fill only `signals`. `load_emg` keeps it as an `EMGRecording`, and `slice_emg` keeps the original times, as `slice_eit` does. `load(path)` gives the dictionary of the built-in readers, with the samples under `"array"`, one row per channel, and the sampling rate in Hz under `metadata["fs"]`. `register_loader(extension, loader)` adds a reader for another file type. A custom EMG reader for one session is given as `M3Session(emg_loader=...)`. `.Poly5` files need the `emg` option, which installs `mne`.
 
-| Method | Gives |
+`m3resp.emg.processing` holds the calculations. All public functions are also available from `m3resp.emg`. They follow one pattern:
+
+- A public function takes a `Signal`, and the breaths as a list of `BreathEvent`, where it needs them.
+- It returns a `Signal`, a list of `BreathEvent`, an `IntervalData` with one value per breath, a `ParameterResult` for one value per recording (the respiratory rate, in Hz, as for EIT), or a list of `QualityFlag`.
+- Extra results, for example a mask or an intermediate array, go into a `captures` dictionary when the caller gives one.
+- Private helpers, with names that start with `_`, do the calculations on plain arrays.
+
+| Module | Functions |
 |---|---|
-| `to_signals(result)` | `list[Signal]` |
-| `to_parameters(result)` | `list[ParameterResult]` |
-| `to_quality_flags(result)` | `list[QualityFlag]` |
-| `detect_breaths(data)` | `list[BreathEvent]` |
+| `filters` | `notch_filter_emg`, `bandpass_filter_emg` |
+| `preprocess` | `emg_envelope`, `preprocess_emg`, `preprocess_emg_recording` |
+| `ecg` | `detect_ecg_peaks`, `gate_ecg`, `wavelet_denoise_ecg` |
+| `baseline` | `moving_baseline`, `slopesum_baseline` |
+| `breath_detection` | `detect_breaths`, `detect_breath_boundaries` |
+| `features` | `amplitude`, `area_under_baseline`, `pseudo_slope`, `respiratory_rate`, `time_product`, `time_to_peak` |
+| `quality` | `snr_pseudo`, `pocc_quality`, `interpeak_distance`, `percentage_under_baseline`, `detect_local_high_aub`, `detect_extreme_time_products`, `detect_non_consecutive_manoeuvres`, `evaluate_bell_curve_error`, `evaluate_event_timing`, `evaluate_respiratory_rates`, `pair_breaths_by_time`, `unpaired_breaths_flag` |
+| `postprocess` | `postprocess_emg`, which runs the baselines, the start and end of each breath, the values per breath and the quality checks in one call, and returns an `EMGPostprocessResult` |
 
-## ReSurfEMGAdapter
+The session methods `load_emg`, `preprocess_emg`, `emg_moving_baseline`, `emg_slopesum_baseline`, `detect_emg_breaths` and `postprocess_emg` call these functions. The workflow steps in `workflows/steps/emg/` call them one by one.
 
-The code is in `src/m3resp/adapters/resurfemg_adapter/`, with one file per task: `_core.py`, `_ecg.py`, `_baseline.py`, `_quality.py` and `_defaults.py`.
+## Ventilator
 
-The methods take plain arrays or the recording dictionary of `load`. This dictionary has the samples under `"array"`, one row per channel, and the sampling rate in Hz under `metadata["fs"]`. The values keep the units of the recording. Times are in seconds, and positions are sample numbers. The last column says which package calculates the result. A `resurfemg` function runs with the settings and defaults of `resurfemg`.
+`m3resp.ventilator` loads and processes ventilator data with plain functions, as `m3resp.emg` does. There is no adapter object.
 
-| Methods | What they do | Calculated by |
-|---|---|---|
-| `load(path)` | Load an EMG file into a recording dictionary. The `VentilatorAdapter` uses it for ventilator channels in the same file. | `resurfemg` (`load_file`). M3Resp reads Biopac `.txt` files. |
-| `select_emg_channel(recording, channel=)` | Take one channel to analyse. Without `channel`, choose it from the channel labels, and leave out ECG/EKG channels. | M3Resp |
-| `notch_filter_emg(values, ...)` | Remove one frequency and its harmonics, for example the mains hum or the frame rate of the EIT | M3Resp (`processing.filters`) |
-| `bandpass_filter_emg(values, ...)` | Band-pass filter, 20 to 500 Hz by default. If 95% of the Nyquist frequency is below 500 Hz, the upper limit is 95% of the Nyquist frequency. | `resurfemg` (`emg_bandpass_butter`) |
-| `emg_envelope(values, ...)` | RMS, ARV or median envelope over a moving window | M3Resp (`processing.windows`) |
-| `preprocess(recording, ...)` | The four methods above in one call. `session.preprocess_emg()` uses it. | As above |
-| `detect_ecg_peaks`, `gate_ecg`, `wavelet_denoise_ecg` | Find and remove the ECG | `resurfemg` |
-| `moving_baseline`, `slopesum_baseline` | Calculate the baseline of the envelope | `resurfemg` |
-| `detect_breaths(processed, ...)` | Find the breaths as envelope peaks above the baseline | M3Resp (`processing.peaks`) |
-| `postprocess(processed, events, ...)` | Calculate the baselines, the start and end of each breath, the parameters of each breath and the quality checks in one call. `session.postprocess_emg()` uses it. | M3Resp for the parameters, `resurfemg` for the baselines and the quality checks |
-| `snr_pseudo`, `pocc_quality`, `interpeak_distance`, `percentage_under_baseline`, `detect_local_high_aub`, `detect_extreme_time_products`, `detect_non_consecutive_manoeuvres`, `evaluate_bell_curve_error`, `evaluate_event_timing`, `evaluate_respiratory_rates` | Run one quality check each | `resurfemg` |
-| `available_postprocessing()`, `run_postprocessing_function(category, name, ...)` | List and call 23 functions of `resurfemg.postprocessing` by name | `resurfemg` |
-| `compute_features(signal, events, compute=...)` | Run a feature function that you give | Your function |
-
-The workflow steps in `workflows/steps/emg/` and `workflows/steps/ventilator/` call these methods one by one.
-
-## VentilatorAdapter
-
-The code is in `src/m3resp/adapters/ventilator_adapter/`. The adapter reads ventilator data from three sources:
+`load(path, ...)` reads ventilator data from three sources:
 
 | Source | Read by |
 |---|---|
-| An EMG file with ventilator channels | `ReSurfEMGAdapter` |
-| An EIT `.bin` file with ventilator waveforms | `m3resp.modalities.eit.load` (the M3Resp EIT readers, or the custom EIT loader of the session) |
-| A file type with a reader of its own | The reader registered for its file extension |
+| An EMG file with ventilator channels | The M3Resp EMG readers (`m3resp.emg.io.loaders.load`), the `loader=` given to `load`, or the session's `ventilator_loader` or `emg_loader` |
+| An EIT `.bin` file with ventilator waveforms | The M3Resp EIT readers, the `eit_loader=` given to `load`, or the session's `eit_loader` |
+| A file type with a reader of its own | The reader registered with `register_ventilator_loader` for its file extension |
 
-`source="eit"`, `"emg"` or `"ventilator"` selects the source. Without `source`, the adapter uses the reader registered for the file extension. Without a registered reader, it reads `.bin` files as EIT and all other files as EMG.
+The file extension selects the source. Without a registered reader, `.bin` files are read as EIT and all other files as EMG.
 
-`preprocess` splits the recording into pressure, flow and volume channels. With `lowpass_hz`, it also filters them with a low-pass filter. `to_parameters` and `to_quality_flags` give empty lists. The `ventilator.*` workflow steps calculate the ventilator parameters and quality checks.
+| Function | What it does |
+|---|---|
+| `preprocess(recording, ...)` | Split the recording into pressure, flow and volume channels. With `lowpass_hz`, also filter them with a low-pass filter. `session.preprocess_ventilator()` uses it. |
+| `detect_breaths(processed, ...)` | Find the breaths as peaks of the volume channel. Gives a list of `BreathEvent`. With `detector=`, use your own function. |
+| `to_signals(processed)` | Give the channels as a list of `Signal` |
+
+The `ventilator.*` workflow steps calculate the ventilator values and quality checks.
+
+The workflow steps in `workflows/steps/ventilator/` take the channels as a dictionary of `Signal` objects (`ventilator_signals`), and give `BreathEvent` lists, `IntervalData` and `QualityFlag` lists, like the EMG steps.
 
 ## Comparison tests
 
-The tests in `tests/regression/` compare the result of each `ReSurfEMGAdapter` method with the direct call of `resurfemg`, and the result of the M3Resp EIT code with `eitprocessing` 1.8.7, with the same settings. Most tests require exactly equal values. If one of these tests fails, look at the adapter method or the M3Resp function first. The EIT comparisons need the `reference` option. The code that builds the `eitprocessing` objects for them is in `tests/reference/eitprocessing/`. See {doc}`testing`.
+The tests in `tests/regression/` compare the M3Resp EMG and ventilator functions with `resurfemg`, and the M3Resp EIT code with `eitprocessing` 1.8.7, with the same settings. Most tests require exactly equal values. If one of these tests fails, look at the M3Resp function first. These tests need the `reference` option. The code that calls the outside packages for them is in `tests/reference/`. See {doc}`testing`.
 
-## Add a function of resurfemg
+## Add a calculation
 
-1. Add a method to the adapter. Give it the same argument names and defaults as the original function.
-2. To store the result in the session, change it into M3Resp objects in a `to_*` method.
-3. Add a test in `tests/regression/` that compares the method with the original function.
-4. To use the method in workflow files, add a step. See {doc}`../how-to/add-a-step`.
+1. Add a public function to the `processing/` folder of the modality. It takes `Signal` and `BreathEvent` objects and returns M3Resp objects. Do the array calculations in private helpers.
+2. Add it to `__all__` in `processing/__init__.py`. For EMG, it is then also available from `m3resp.emg`.
+3. If the function ports a function of `resurfemg` or `eitprocessing`, add a test in `tests/regression/` that compares the two.
+4. To use the function in workflow files, add a step. See {doc}`../how-to/add-a-step`.
 
 Continue with {doc}`preset-contracts`.

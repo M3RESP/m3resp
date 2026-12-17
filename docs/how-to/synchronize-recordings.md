@@ -50,7 +50,9 @@ M3Resp then stores `"none"` for each recording in `session.sync_methods`. `link_
 If you find a better offset after the breath detection, shift the breaths with `synchronize_multimodal_breaths`. This offset adds to the start times:
 
 ```python
-session.synchronize_multimodal_breaths(method="manual_offset", offset_seconds={"emg": 0.2})
+session.synchronize_multimodal_breaths(
+    method="manual_offset", offset_seconds={"emg": 0.2}
+)
 ```
 
 M3Resp stores the shifted breaths in `session.processed["synchronized"]`. `link_breaths` uses these breaths.

@@ -72,19 +72,19 @@ resurfemg     @ git+https://github.com/M3RESP/ReSurfEMG.git@m3resp-integration
 
 ```python
 from m3resp import (
-    M3Session,          # session orchestration
-    run_workflow,       # run a spec dict or file
-    run_spec,           # run a spec file end-to-end (CLI entry point)
-    load_spec,          # parse a YAML/JSON spec into a WorkflowSpec
-    register_step,      # register a custom step
-    available_steps,    # list registered steps
-    WorkflowResult,     # result object returned by run_workflow / run_spec
-    BreathEvent,        # common breath event dataclass
-    Event,              # generic event dataclass
+    M3Session,  # session orchestration
+    run_workflow,  # run a spec dict or file
+    run_spec,  # run a spec file end-to-end (CLI entry point)
+    load_spec,  # parse a YAML/JSON spec into a WorkflowSpec
+    register_step,  # register a custom step
+    available_steps,  # list registered steps
+    WorkflowResult,  # result object returned by run_workflow / run_spec
+    BreathEvent,  # common breath event dataclass
+    Event,  # generic event dataclass
 )
 from m3resp.io import (
-    load_eit,           # load an EIT recording
-    load_emg,           # load an EMG recording
+    load_eit,  # load an EIT recording
+    load_emg,  # load an EMG recording
 )
 ```
 
@@ -100,6 +100,7 @@ Or from Python:
 
 ```python
 from m3resp import run_spec
+
 result = run_spec("workflow.yaml")
 print(result.outputs)
 ```

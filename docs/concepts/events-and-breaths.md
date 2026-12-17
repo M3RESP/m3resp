@@ -15,7 +15,9 @@ All times are in seconds.
 ```python
 from m3resp import Event, Interval
 
-sample = Event("arterial_blood_gas_draw", "ventilator", 125.0, label="before PEEP step 2")
+sample = Event(
+    "arterial_blood_gas_draw", "ventilator", 125.0, label="before PEEP step 2"
+)
 occlusion = Interval("ventilator", 10.0, 12.5, name="occlusion")
 print(occlusion.duration)  # 2.5
 ```
@@ -32,8 +34,8 @@ A `BreathEvent` has all fields of an `Interval`. Its `name` is always `"breath"`
 from m3resp import BreathEvent, Interval
 
 breath = BreathEvent("eit", 1.0, 2.0, extremum_time=1.5)
-print(breath.duration)                # 1.0
-print(isinstance(breath, Interval))   # True
+print(breath.duration)  # 1.0
+print(isinstance(breath, Interval))  # True
 ```
 
 The extremum is the highest or the lowest point of the breath in the signal. Its meaning depends on the signal:
@@ -117,14 +119,14 @@ The EIT steps store their values per breath in `session.interval_data`:
 
 ### Breaths of another modality
 
-Four steps can use breaths of any modality: `eit.continuous_tiv`, `eit.eeli`, and `eit.pixel_tiv` and `eit.pixel_eeli` with the timing `continuous`. Connect the breaths to the input `breaths`. It takes a list of `BreathEvent`s or an `IntervalData` of breaths, for example `breath_intervals` of `eit.detect_breaths`, `emg_breath_events` of `emg.detect_breaths` or `ventilator_breath_events` of `ventilator.normalize_breaths`:
+Four steps can use breaths of any modality: `eit.continuous_tiv`, `eit.eeli`, and `eit.pixel_tiv` and `eit.pixel_eeli` with the timing `continuous`. Connect the breaths to the input `breaths`. It takes a list of `BreathEvent`s or an `IntervalData` of breaths, for example `breath_intervals` of `eit.detect_breaths`, `emg_breath_events` of `emg.detect_breaths` or `ventilator_breath_events` of `ventilator.detect_breaths`:
 
 ```yaml
 - uses: eit.eeli
   in: { signal: global_impedance, breaths: ventilator_breath_events }
 ```
 
-Check the meaning of the breath times first. TIV is the impedance at the end of inspiration (`extremum_time`) minus the impedance at the start of the breath, and EELI is the impedance at the end of the breath. The values are a TIV and an EELI only when the breath times mark these moments in the impedance, as the EIT breaths and the breaths of the EIT device do. The default EMG breaths have the same start, extremum and end time: the highest muscle activity. So their TIV is 0, and their EELI is the impedance at the highest muscle activity. The ventilator breaths of `ventilator.normalize_breaths` are a window of 0.5 s around the volume peak, so their EELI is near the end of inspiration.
+Check the meaning of the breath times first. TIV is the impedance at the end of inspiration (`extremum_time`) minus the impedance at the start of the breath, and EELI is the impedance at the end of the breath. The values are a TIV and an EELI only when the breath times mark these moments in the impedance, as the EIT breaths and the breaths of the EIT device do. The default EMG breaths have the same start, extremum and end time: the highest muscle activity. So their TIV is 0, and their EELI is the impedance at the highest muscle activity. The ventilator breaths of `ventilator.detect_breaths` are a window of `breath_width_seconds` (0.5 s) around the volume peak, so their EELI is near the end of inspiration.
 
 Each modality keeps its breath times on its own clock. The step moves the breaths to the clock of the EIT recording with the start times of the session (see {doc}`../how-to/synchronize-recordings`), and reads each time at the nearest sample. If the recordings were never synchronized, the step gives a warning. A breath that lies partly outside the EIT data, or in a gap of its time axis (for example between two joined files), gets NaN. The result keeps the given breath objects, with their own times, and `metadata["breath_modality"]` gives their modality. The EIT figures (`save_eit_figures`, `plot_eit_processing_summary`) show each value on the EIT clock.
 
@@ -139,7 +141,7 @@ The session stores each list of breaths or events in `session.events`, under a n
 | `"eit_breaths"` | `detect_eit_breaths` |
 | `"emg_breaths"` | `detect_emg_breaths` |
 | `"ecg_peaks"` | The `"emg"` preset and the step `emg.ecg_detect_peaks` |
-| `"ventilator_breaths"` | `detect_ventilator_breaths`, `postprocess_emg` with ventilator data, or the step `ventilator.normalize_breaths` |
+| `"ventilator_breaths"` | `detect_ventilator_breaths`, `postprocess_emg` with ventilator data, or the steps `ventilator.detect_breaths` and `ventilator.detect_pressure_breaths` |
 | `"pocc_breaths"` | The step `ventilator.pocc_intervals`: the occlusions |
 
 To store or read a list yourself:
