@@ -42,7 +42,7 @@ Each argument that is not in `reads` and is not `session` is a {term}`setting` o
 
 The workflow checks each value against the type, the fixed values and the limits before the step runs. A GUI shows the description, the unit and the limits next to the setting.
 
-Put the unit, the limits and the "advanced" flag in a `Setting` marker with `Annotated`:
+Put the unit, the limits and the "advanced" flag in a `Setting` marker with `Annotated`. {py:class}`~m3resp.workflows.Setting` has five fields: `unit`, `minimum`, `maximum`, `advanced` and `path`:
 
 ```python
 from typing import Annotated, Literal
