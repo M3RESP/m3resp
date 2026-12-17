@@ -14,17 +14,17 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from m3resp.adapters.ventilator_adapter import (
-    SUGGESTED_LOWPASS_HZ,
-    VentilatorAdapter,
-    available_ventilator_channels,
-    split_channels,
-    ventilator_payload_from_eit,
-)
 from m3resp.core.exceptions import UnsupportedWorkflowError
 from m3resp.data import Signal
 from m3resp.eit.io import EITFileData
 from m3resp.modalities.eit import EITRecording
+from m3resp.ventilator import (
+    SUGGESTED_LOWPASS_HZ,
+    Ventilator,
+    available_ventilator_channels,
+    split_channels,
+    ventilator_payload_from_eit,
+)
 
 FS = 20.0
 N = 400
@@ -278,7 +278,7 @@ class TestPayloadFeedsTheExistingVentilatorPath:
         }
 
     def test_preprocessing_runs_end_to_end(self):
-        adapter = VentilatorAdapter()
+        adapter = Ventilator()
         processed = adapter.preprocess(
             ventilator_payload_from_eit(_draeger()),
             lowpass_hz=SUGGESTED_LOWPASS_HZ,
@@ -289,7 +289,7 @@ class TestPayloadFeedsTheExistingVentilatorPath:
         assert processed["filter"]["lowpass_hz"] is not None
 
     def test_signals_carry_the_ventilator_categories(self):
-        adapter = VentilatorAdapter()
+        adapter = Ventilator()
         signals = adapter.to_signals(
             adapter.preprocess(ventilator_payload_from_eit(_draeger()))
         )
@@ -303,7 +303,7 @@ class TestPayloadFeedsTheExistingVentilatorPath:
 class TestLoadDispatch:
     def test_a_bin_file_goes_through_the_eit_loader(self):
         recording = _draeger()
-        adapter = VentilatorAdapter(
+        adapter = Ventilator(
             loader=lambda path, **kwargs: pytest.fail("used the sEMG loader"),
             eit_loader=lambda path, **kwargs: recording,
         )
@@ -312,18 +312,18 @@ class TestLoadDispatch:
 
     def test_a_non_bin_file_still_goes_through_the_semg_loader(self):
         payload = {"array": np.vstack([_wave()] * 3), "metadata": {"fs": FS}}
-        adapter = VentilatorAdapter(
+        adapter = Ventilator(
             loader=lambda path, **kwargs: payload,
             eit_loader=lambda path, **kwargs: pytest.fail("used the EIT loader"),
         )
         assert adapter.load("recording.txt") is payload
 
     def test_the_suffix_check_is_case_insensitive(self):
-        adapter = VentilatorAdapter(eit_loader=lambda path, **kwargs: _draeger())
+        adapter = Ventilator(eit_loader=lambda path, **kwargs: _draeger())
         assert adapter.load("RECORDING.BIN")["metadata"]["source"] == "eit"
 
     def test_source_forces_the_eit_path_for_an_odd_extension(self):
-        adapter = VentilatorAdapter(
+        adapter = Ventilator(
             loader=lambda path, **kwargs: pytest.fail("used the sEMG loader"),
             eit_loader=lambda path, **kwargs: _draeger(),
         )
@@ -333,18 +333,18 @@ class TestLoadDispatch:
 
     def test_source_forces_the_semg_path_for_a_bin(self):
         payload = {"array": np.vstack([_wave()] * 3), "metadata": {"fs": FS}}
-        adapter = VentilatorAdapter(loader=lambda path, **kwargs: payload)
+        adapter = Ventilator(loader=lambda path, **kwargs: payload)
         assert adapter.load("recording.bin", source="emg") is payload
 
     def test_an_unknown_source_is_an_error(self):
         with pytest.raises(ValueError, match="must be 'eit', 'emg' or 'ventilator'"):
-            VentilatorAdapter().load("recording.bin", source="impedance")
+            Ventilator().load("recording.bin", source="impedance")
 
     def test_a_standalone_export_can_be_marked_as_its_own_source(self):
         # A ventilator/monitor export readable by the sEMG loader but carrying
         # its own clock, so synchronization aligns it separately.
         payload = {"array": np.vstack([_wave()] * 3), "metadata": {"fs": FS}}
-        adapter = VentilatorAdapter(loader=lambda path, **kwargs: payload)
+        adapter = Ventilator(loader=lambda path, **kwargs: payload)
         assert adapter.load("monitor.txt", source="ventilator") is payload
 
     def test_channel_selection_reaches_the_payload(self):
@@ -355,7 +355,7 @@ class TestLoadDispatch:
                 )
             }
         )
-        adapter = VentilatorAdapter(eit_loader=lambda path, **kwargs: recording)
+        adapter = Ventilator(eit_loader=lambda path, **kwargs: recording)
         payload = adapter.load(
             "recording.bin",
             ventilator_channels=("airway_pressure", "flow", "esophageal_pressure"),

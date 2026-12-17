@@ -7,13 +7,13 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from m3resp.adapters.ventilator_adapter import (
+from m3resp.data.events import BreathEvent
+from m3resp.ventilator import (
     infer_ventilator_duration,
     infer_ventilator_fs,
     iter_ventilator_detections,
     normalize_ventilator_breath,
 )
-from m3resp.data.events import BreathEvent
 
 
 class TestIterVentilatorDetections:

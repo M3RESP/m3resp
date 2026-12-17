@@ -1,4 +1,4 @@
-"""`VentilatorAdapter`: the first adapter with no upstream library behind it.
+"""`Ventilator`: the first adapter with no upstream library behind it.
 
 Neither `eitprocessing` nor `resurfemg` implements ventilator preprocessing, so
 these defaults are native (`m3resp.processing.filters`/`.peaks`) rather than a
@@ -10,13 +10,13 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from m3resp.adapters.ventilator_adapter import (
-    SUGGESTED_LOWPASS_HZ,
-    VentilatorAdapter,
-    split_channels,
-)
 from m3resp.core.exceptions import UnsupportedWorkflowError
 from m3resp.modalities.ventilator import VentilatorRecording
+from m3resp.ventilator import (
+    SUGGESTED_LOWPASS_HZ,
+    Ventilator,
+    split_channels,
+)
 
 FS = 100.0
 N = 1000
@@ -41,9 +41,9 @@ def _payload(fs: float = FS) -> dict:
     }
 
 
-def _adapter(payload: dict | None = None) -> VentilatorAdapter:
+def _adapter(payload: dict | None = None) -> Ventilator:
     data = payload if payload is not None else _payload()
-    return VentilatorAdapter(loader=lambda path, **kwargs: data)
+    return Ventilator(loader=lambda path, **kwargs: data)
 
 
 class TestSplitChannels:
@@ -227,11 +227,11 @@ class TestLoad:
         payload = _payload()
         assert _adapter(payload).load("v.txt") is payload
 
-    def test_falls_back_to_the_resurfemg_loader(self, monkeypatch):
+    def test_falls_back_to_the_emg_file_loader(self, monkeypatch):
         # No injected loader: ventilator files share the sEMG's formats, so
         # loading delegates rather than reimplementing readers.
-        from m3resp.emg import ReSurfEMG
+        import m3resp.emg.io.loaders as emg_io
 
         payload = _payload()
-        monkeypatch.setattr(ReSurfEMG, "load", lambda self, path, **kwargs: payload)
-        assert VentilatorAdapter().load("v.txt") is payload
+        monkeypatch.setattr(emg_io, "load", lambda path, **kwargs: payload)
+        assert Ventilator().load("v.txt") is payload

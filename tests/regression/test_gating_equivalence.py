@@ -142,7 +142,7 @@ def test_windowed_mean(width_):
 
 @pytest.mark.parametrize("width_", [11, 204, 205])
 def test_rolling_rms(width_):
-    """Covers the `# TODO: check correctness` on the `rolling_rms` import."""
+    """`rolling_rms` matches ReSurfEMG's `full_rolling_rms`, also on gated data."""
     sig = _signal()
     sig[5000:5205] = np.nan  # gated region, as fed by _gate_fill_rms
     assert_same(

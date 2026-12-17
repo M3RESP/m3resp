@@ -6,9 +6,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from m3resp.adapters.ventilator_adapter import split_channels
 from m3resp.core.exceptions import MissingModalityDataError
 from m3resp.core.session import M3Session
+from m3resp.ventilator import split_channels
 from m3resp.workflows.steps.ventilator._shared import _airway_pressure
 from m3resp.workflows.steps.ventilator.detection import find_occluded_breaths
 from m3resp.workflows.steps.ventilator.normalization import normalize_breaths

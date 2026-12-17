@@ -11,10 +11,8 @@ from .loaders import (
     _load_poly5,
     _LoaderMixin,
 )
-from .vendors.adinstruments import AdichtReader
 
 __all__ = [
-    "AdichtReader",
     "_LoaderMixin",
     "_load_adicht",
     "_load_biopac_txt",
@@ -35,3 +33,17 @@ def _poly5_reader():
             'Install them with: pip install "m3resp[all]"'
         ) from exc
     return Poly5Reader
+
+
+def __getattr__(name: str):
+    """Import `AdichtReader` only when it is used.
+
+    The ADInstruments reader needs the ADInstruments SDK, which runs on Windows
+    only: on Windows, importing it without the SDK raises ImportError.
+    """
+    if name == "AdichtReader":
+        from .vendors.adinstruments import AdichtReader
+
+        return AdichtReader
+    msg = f"module {__name__!r} has no attribute {name!r}"
+    raise AttributeError(msg)

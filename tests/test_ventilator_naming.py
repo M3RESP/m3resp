@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import numpy as np
 
-from m3resp.adapters.ventilator_adapter import normalize_ventilator_breath
 from m3resp.core.session import M3Session, set_ventilator_raw
 from m3resp.data.events import BreathEvent
 from m3resp.modalities.names import VENTILATOR, normalize_modality
@@ -23,6 +22,7 @@ from m3resp.synchronization.alignment import (
     raw_reference_modality,
     resolve_alignment_offsets,
 )
+from m3resp.ventilator import normalize_ventilator_breath
 
 
 def _recording(n_samples: int = 100, fs: float = 10.0) -> dict:

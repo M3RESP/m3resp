@@ -1220,7 +1220,6 @@ def _postprocess_default(
     _compute_emg_features_default(context)
     _compute_emg_quality_default(context)
     _compute_multimodal_quality_default(context)
-    # TODO update settings
     return {
         "available": m3resp.emg.processing.core.available_postprocessing(),
         "computed": context.computed,
