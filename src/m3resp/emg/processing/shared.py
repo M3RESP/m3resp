@@ -22,27 +22,21 @@ Full attribution notice: see top-level NOTICE.md.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from m3resp.core.exceptions import (
-    OptionalDependencyError,
     UnresolvedChannelError,
 )
+from m3resp.data.event_data import IntervalData
+from m3resp.data.events import BreathEvent, Event
+from m3resp.data.signals import Signal
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-
-# Mapping of postprocessing function names to their module and function path.
-# dict in the form of
-# {ReSurfEMG module:
-#   {ReSurfEMG function name:
-#       (m3resp module, m3resp function name)
-#   }
-# }
-import collections
 
 EMG_PROCESSING_DEFAULT_PARAMETERS = {
     "baseline_window_seconds": 7.5,
@@ -111,105 +105,69 @@ FEATURES_FUNCTIONS = {
         "respiratory_rate": True,
     }
 }
-PostProcessingFunction = collections.namedtuple(
-    "PostProcessingFunction", ["module", "function"]
-)
-POSTPROCESSING_FUNCTIONS: dict[str, dict[str, PostProcessingFunction]] = {
-    "baseline": {
-        "moving_baseline": PostProcessingFunction(
-            "m3resp.emg.processing.baseline._BaselineMixin",
-            "moving_baseline",
-        ),
-        "slopesum_baseline": PostProcessingFunction(
-            "m3resp.emg.processing.baseline._BaselineMixin",
-            "slopesum_baseline",
-        ),
-    },
-    "event_detection": {
-        "find_occluded_breaths": PostProcessingFunction(
-            "m3resp.processing.peaks",
-            "detect_occluded_breath_peaks",
-        ),
-        "onoffpeak_baseline_crossing": PostProcessingFunction(
-            "m3resp.processing.intervals",
-            "onoff_from_baseline_crossings",
-        ),
-        "onoffpeak_slope_extrapolation": PostProcessingFunction(
-            "m3resp.processing.intervals",
-            "onoff_from_slope",
-        ),
-        "detect_ventilator_breath": PostProcessingFunction(
-            "m3resp.processing.peaks",
-            "detect_ventilator_breath_peaks",
-        ),
-        "detect_emg_breaths": PostProcessingFunction(
-            "m3resp.processing.peaks", "detect_emg_breath_peaks"
-        ),
-    },
-    "features": {
-        "time_to_peak": PostProcessingFunction(
-            "m3resp.processing.metrics", "time_to_peak"
-        ),
-        "pseudo_slope": PostProcessingFunction(
-            "m3resp.processing.metrics", "pseudo_slope"
-        ),
-        "amplitude": PostProcessingFunction(
-            "m3resp.processing.metrics", "amplitude_at_peaks"
-        ),
-        "time_product": PostProcessingFunction(
-            "m3resp.processing.metrics", "window_integral"
-        ),
-        "area_under_baseline": PostProcessingFunction(
-            "m3resp.processing.metrics", "area_under_baseline"
-        ),
-        "respiratory_rate": PostProcessingFunction(
-            "m3resp.processing.metrics",
-            "respiratory_rate_from_indices",
-        ),
-    },
-    "quality_assessment": {
-        "snr_pseudo": PostProcessingFunction(
-            "m3resp.emg.processing.quality._QualityMixin",
-            "snr_pseudo",
-        ),
-        "pocc_quality": PostProcessingFunction(
-            "m3resp.emg.processing.quality._QualityMixin",
-            "pocc_quality",
-        ),
-        "interpeak_dist": PostProcessingFunction(
-            "m3resp.emg.processing.quality._QualityMixin",
-            "interpeak_distance",
-        ),
-        "percentage_under_baseline": PostProcessingFunction(
-            "m3resp.emg.processing.quality._QualityMixin",
-            "percentage_under_baseline",
-        ),
-        "detect_local_high_aub": PostProcessingFunction(
-            "m3resp.emg.processing.quality._QualityMixin",
-            "detect_local_high_aub",
-        ),
-        "detect_extreme_time_products": PostProcessingFunction(
-            "m3resp.emg.processing.quality._QualityMixin",
-            "detect_extreme_time_products",
-        ),
-        "detect_non_consecutive_manoeuvres": PostProcessingFunction(
-            "m3resp.emg.processing.quality._QualityMixin",
-            "detect_non_consecutive_manoeuvres",
-        ),
-        "evaluate_bell_curve_error": PostProcessingFunction(
-            "m3resp.emg.processing.quality._QualityMixin",
-            "evaluate_bell_curve_error",
-        ),
-        "evaluate_event_timing": PostProcessingFunction(
-            "m3resp.emg.processing.quality._QualityMixin",
-            "evaluate_event_timing",
-        ),
-        "evaluate_respiratory_rates": PostProcessingFunction(
-            "m3resp.emg.processing.quality._QualityMixin",
-            "evaluate_respiratory_rates",
-        ),
-    },
-}
+
+
+def _event_to_index_array(events: Sequence[Event]) -> np.ndarray:
+    """Convert a list of Event objects to a 1D array of their sample indices."""
+    return np.array([event.sample_index for event in events], dtype=int)
+
+
+def peak_indices_from_events(
+    events: Sequence[BreathEvent] | None, fs: float, *, first_time: float = 0.0
+) -> list[int]:
+    """Get the sample indices of the peak times of `events` at sampling rate `fs`.
+
+    `first_time` is the time of sample 0 of the signal, in seconds: after
+    `M3Session.slice_emg` the EMG keeps its original times (see
+    `_first_time`).
+    """
+    if events is None:
+        return []
+    return [
+        int((event.extremum_time - first_time) * fs)
+        for event in events
+        if event.extremum_time is not None
+    ]
+
+
+def _first_time(signal: Signal) -> float:
+    """Time of the first sample of `signal`, in seconds; 0.0 without samples.
+
+    0 for a loaded EMG file. After `M3Session.slice_emg` the EMG keeps its
+    original times, as EIT does, so an event at sample ``i`` is at
+    ``_first_time(signal) + i / fs``.
+    """
+    time = np.asarray(signal.time, dtype=float)
+    return float(time[0]) if time.size else 0.0
+
+
+def _derived_name(signal: Signal, suffix: str) -> str:
+    """Name of a trace computed from ``signal``: ``<channel>_<suffix>``.
+
+    Uses the channel, not the name, so a chain of steps gives
+    ``EMGdi_envelope`` rather than ``EMGdi_bandpass_filtered_envelope``.
+    """
+    return f"{signal.channel or signal.name}_{suffix}"
+
+
+def _signal_by_channel(signals: Mapping[str, Signal], channel: str | int) -> Signal:
+    """The Signal named ``channel`` (its key), or at position ``channel`` in file order.
+
+    Raises:
+        UnresolvedChannelError: If there is no such channel.
+    """
+    keys = list(signals)
+    if isinstance(channel, int):
+        if 0 <= channel < len(keys):
+            return signals[keys[channel]]
+    elif channel in signals:
+        return signals[channel]
+    msg = (
+        f"No EMG channel {channel!r}; this recording has "
+        + ", ".join(f"{index} ({key!r})" for index, key in enumerate(keys))
+        + "."
+    )
+    raise UnresolvedChannelError(msg)
 
 
 def _require_emg_recording(recording: Any) -> None:
@@ -219,13 +177,6 @@ def _require_emg_recording(recording: Any) -> None:
     if "metadata" not in recording:
         msg = "EMG preprocessing expects recording metadata."
         raise TypeError(msg)
-
-
-def _emg_optional_dependency_error() -> OptionalDependencyError:
-    return OptionalDependencyError(
-        "EMG postprocessing requires the optional dependency `resurfemg`. "
-        'Install with `pip install "m3resp[emg]"`.'
-    )
 
 
 def _convert_to_1d_array(value: np.ndarray) -> np.ndarray:
@@ -294,7 +245,7 @@ def _mask_invalid(values: np.ndarray, validity: np.ndarray) -> np.ndarray:
     return array
 
 
-def _require_integer_valued_sample_frequency(sample_frequency: float) -> int:
+def _require_integer_valued_sample_frequency(sample_frequency: float | None) -> int:
     """Normalize the sample frequency to integer type.
 
     Converts the sample frequency to integer type, for use in methods that require
@@ -303,6 +254,8 @@ def _require_integer_valued_sample_frequency(sample_frequency: float) -> int:
     Raises a ValueError if the sample frequency is not a finite positive number
     or if it is not an exact integer value.
     """
+    if sample_frequency is None:
+        raise ValueError("sample_frequency cannot be None.")
     if not np.isfinite(sample_frequency) or sample_frequency <= 0:
         msg = f"sample_frequency must be finite and positive; got {sample_frequency!r}."
         raise ValueError(msg)
@@ -315,71 +268,35 @@ def _require_integer_valued_sample_frequency(sample_frequency: float) -> int:
     raise ValueError(msg)
 
 
-def _computed_category(postprocessed: dict[str, Any], category: str) -> dict[str, Any]:
-    if not isinstance(postprocessed, dict):
-        return {}
-    return dict(postprocessed.get("computed", {}).get(category, {}))
+def _breaths_to_indices_arrays(
+    emg_breaths: Sequence[BreathEvent] | None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """convert a sequence of EMG breath events to arrays of start,
+    extremum and end indices"""
+    starts: np.ndarray = (
+        np.asarray([p.start_index for p in emg_breaths], dtype=int)
+        if emg_breaths
+        else np.asarray([], dtype=int)
+    )
+    ends: np.ndarray = (
+        np.asarray([p.end_index for p in emg_breaths], dtype=int)
+        if emg_breaths
+        else np.asarray([], dtype=int)
+    )
+    extrema: np.ndarray = (
+        np.asarray([p.extremum_index for p in emg_breaths], dtype=int)
+        if emg_breaths
+        else np.asarray([], dtype=int)
+    )
 
-
-def _as_parameter_value(value: Any) -> float | np.ndarray:
-    if isinstance(value, bool):
-        return float(value)
-    if isinstance(value, (int, float)):
-        return float(value)
-    return np.asarray(value)
-
-
-def _normalize_selected_postprocessing(
-    selected_functions: dict[str, dict[str, bool]] | None,
-) -> set[tuple[str, str]]:
-    if selected_functions is None:
-        return {
-            (category, function_name)
-            for category, functions in POSTPROCESSING_FUNCTIONS.items()
-            for function_name in functions
-        }
-
-    selected: set[tuple[str, str]] = set()
-    for category, functions in POSTPROCESSING_FUNCTIONS.items():
-        configured = selected_functions.get(category, {})
-        for function_name in functions:
-            if configured.get(function_name, False):
-                selected.add((category, function_name))
-    return selected
-
-
-def _category_for_function(function_name: str) -> str | None:
-    for category, functions in POSTPROCESSING_FUNCTIONS.items():
-        if function_name in functions:
-            return category
-    return None
-
-
-def _unavailable_postprocessing_result(
-    *,
-    selected: set[tuple[str, str]],
-    peak_indices: np.ndarray,
-    computed: dict[str, Any],
-    reason: str,
-    settings: dict[str, Any],
-) -> dict[str, Any]:
-    return {
-        "available": {},
-        "computed": computed,
-        "skipped": {
-            f"{category}.{function_name}": reason
-            for category, function_name in sorted(selected)
-        },
-        "peak_indices": peak_indices,
-        "settings": settings,
-    }
+    return (starts, extrema, ends)
 
 
 #: Channel names that mark a heart (ECG) reference channel rather than EMG.
 _ECG_LABELS = ("ecg", "ekg")
 
 
-def _choose_ecg_channel(labels: Sequence[str]) -> int | list[int] | None:
+def _choose_ecg_channel(labels: Sequence[str]) -> list[int] | None:
     """Pick the ECG channel to gate when the user did not name one.
 
     Search for channel(s) whose name says ECG/EKG.
@@ -429,3 +346,26 @@ def _choose_emg_channel(n_channels: int, labels: Sequence[str] | None) -> int:
         'run_pipeline("emg", config={"preprocess": {"channel": 1}}).'
     )
     raise UnresolvedChannelError(msg)
+
+
+def _input_signal_array(signal: Signal) -> np.ndarray:
+    if not isinstance(signal, Signal):
+        raise TypeError(f"Expected a Signal, got {type(signal).__name__}.")
+    values = np.asarray(signal.values, dtype=float)
+    if values.ndim != 1:
+        raise ValueError(f"Expected a 1D signal, got {values.ndim}D.")
+    return values
+
+
+def _input_interval_values(data: IntervalData) -> np.ndarray:
+    """Return the per-interval values of `data` as a 1D float array."""
+    if not isinstance(data, IntervalData):
+        raise TypeError(f"Expected an IntervalData, got {type(data).__name__}.")
+    if data.values is None:
+        raise ValueError(f"IntervalData {data.name!r} has no values.")
+    values = np.asarray(data.values, dtype=float)
+    if values.ndim != 1:
+        raise ValueError(
+            f"Expected one scalar per interval in {data.name!r}, got {values.ndim}D."
+        )
+    return values

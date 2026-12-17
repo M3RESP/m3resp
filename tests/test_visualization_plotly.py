@@ -52,6 +52,7 @@ def titles(fig) -> list[str]:
     return [annotation.text for annotation in fig.layout.annotations]
 
 
+@pytest.mark.emg
 def test_plotly_overview_has_one_panel_per_emg_signal():
     fig = plot_session_overview(emg_session(), max_seconds=None, backend="plotly")
 
@@ -65,6 +66,7 @@ def test_plotly_overview_has_one_panel_per_emg_signal():
     assert list(envelope.y) == [0.0, 0.25, 0.5, 0.25, 0.0]
 
 
+@pytest.mark.emg
 def test_plotly_overview_draws_the_breath_extremum_from_lowest_to_highest_value():
     fig = plot_session_overview(emg_session(), max_seconds=None, backend="plotly")
 
@@ -77,17 +79,23 @@ def test_plotly_overview_draws_the_breath_extremum_from_lowest_to_highest_value(
     assert [trace.showlegend for trace in breath_traces] == [True, False]
 
 
+@pytest.mark.emg
 def test_plotly_overview_limits_the_time_to_max_seconds():
     fig = plot_session_overview(emg_session(), max_seconds=0.002, backend="plotly")
 
     assert list(fig.data[0].x) == [0.0, 0.001, 0.002]
 
 
+@pytest.mark.emg
 def test_unknown_backend_raises_a_clear_error():
     with pytest.raises(ValueError, match="backend must be one of"):
         plot_session_overview(emg_session(), backend="bokeh")
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_plotly_synchronization_comparison_shifts_signal_time_by_alignment_offset():
     session = M3Session()
     session.processed["emg"] = {
@@ -121,6 +129,7 @@ def test_plotly_synchronization_comparison_shifts_signal_time_by_alignment_offse
     assert (first_shape.x0, first_shape.x1) == (0.002, 0.004)
 
 
+@pytest.mark.eit
 def test_plotly_eit_summary_has_signal_tiv_eeli_and_pixel_map():
     session = M3Session()
     session.processed["eit"] = {
@@ -170,6 +179,7 @@ def plotly_pixel_color(trace, value: float) -> tuple[float, ...]:
     return rgba_of(trace.colorscale[2 * step][1])
 
 
+@pytest.mark.eit
 def test_plotly_pixel_map_has_the_matplotlib_colours_of_the_tiv_style():
     style = pixel_map_style("tiv")
     values = np.array([[0.0, 0.5, 1.0], [2.0, -0.5, np.nan]])
@@ -191,11 +201,13 @@ def test_plotly_pixel_map_has_the_matplotlib_colours_of_the_tiv_style():
     assert pixel_map.colorbar.title.text == "TIV (a.u.)"
 
 
+@pytest.mark.eit
 def test_plotly_pixel_map_of_a_mask_style_is_an_error():
     with pytest.raises(ValueError, match="no plotly version"):
         pixel_map_traces(np.ones((2, 2)), style=pixel_map_style("mask"))
 
 
+@pytest.mark.eit
 def test_matplotlib_eit_summary_has_the_tiv_colours():
     pytest.importorskip("matplotlib")
     import matplotlib.pyplot as plt

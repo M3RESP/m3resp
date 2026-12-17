@@ -316,6 +316,13 @@ _AUDITED_SESSION_STEPS = frozenset(
         "emg.detect_breaths",
         "emg.detect_extreme_time_products",
         "emg.detect_local_high_aub",
+        "emg.amplitude",
+        "emg.area_under_baseline",
+        "emg.onoffpeak_slope_extrapolation",
+        "emg.pseudo_slope",
+        "emg.respiratory_rate",
+        "emg.time_product",
+        "emg.time_to_peak",
         "emg.bandpass_filter",
         "emg.ecg_detect_peaks",
         "emg.ecg_gating",
@@ -342,17 +349,24 @@ _AUDITED_SESSION_STEPS = frozenset(
         "sync.estimate_offset",
         "sync.raw_modalities",
         "sync.skip",
+        "ventilator.detect_breaths",
         "ventilator.detect_non_consecutive_manoeuvres",
+        "ventilator.detect_pressure_breaths",
+        "ventilator.find_occluded_breaths",
         "ventilator.load",
-        "ventilator.normalize_breaths",
         "ventilator.pocc_intervals",
         "ventilator.pocc_quality",
         "ventilator.pocc_time_product",
+        "ventilator.respiratory_rate",
         "ventilator.slice_recording",
     }
 )
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_every_session_taking_step_has_been_audited():
     """Every step whose function signature takes ``session`` must be a
     step someone has actually read and classified, not a step that happens
@@ -459,6 +473,7 @@ def test_step_description_holds_the_step_info_fields_plus_capability():
     assert description_fields == [*info_fields, "capability"]
 
 
+@pytest.mark.eit
 def test_describe_step_as_dict_has_every_description_field_in_order(_cleanup):
     @register_step(
         "meta_test.full_description",

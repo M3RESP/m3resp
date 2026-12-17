@@ -186,6 +186,8 @@ def test_spec_requires_non_empty_steps():
         load_spec({"name": "p", "steps": []})
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 def test_public_api_exposes_engine_and_steps():
     import m3resp
 
@@ -200,6 +202,8 @@ def test_public_api_exposes_engine_and_steps():
     } <= (set(steps))
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 def test_apply_estimated_offset_consumes_estimator_output():
     session = M3Session()
     calls: list[dict[str, Any]] = []
@@ -238,6 +242,8 @@ def test_apply_estimated_offset_consumes_estimator_output():
     assert session.parameters["raw_alignment"]["estimated_offset_seconds"] == 12.5
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_emg_postprocessing_registers_one_step_per_function():
     """emg.* postprocessing is decomposed like eit.*: one step per operation."""
 
@@ -248,7 +254,6 @@ def test_emg_postprocessing_registers_one_step_per_function():
     assert {
         "ventilator.load",
         "ventilator.channels",
-        "emg.peak_indices",
         "emg.moving_baseline",
         "emg.slopesum_baseline",
         "ventilator.detect_breaths",
@@ -270,7 +275,6 @@ def test_emg_postprocessing_registers_one_step_per_function():
         "emg.evaluate_bell_curve_error",
         "emg.evaluate_event_timing",
         "emg.evaluate_respiratory_rates",
-        "ventilator.normalize_breaths",
     } <= steps
 
 
@@ -374,6 +378,7 @@ _ROTARC_SPEC: dict[str, Any] = {
 }
 
 
+@pytest.mark.eit
 def test_rotarc_workflow_runs_through_engine(fixed_eit_detections):
     result = run_workflow(_ROTARC_SPEC, session=_fake_eit_session())
 
@@ -384,10 +389,12 @@ def test_rotarc_workflow_runs_through_engine(fixed_eit_detections):
     assert len(result.session.events["eit_breaths"]) == expected_n
 
 
+@pytest.mark.eit
 def test_rotarc_spec_validates():
     validate_spec(load_spec(_ROTARC_SPEC))
 
 
+@pytest.mark.eit
 def test_rotarc_full_selection_spec_has_one_slice():
     """'full' selection: no second slice, detect_breaths reads global_impedance."""
 

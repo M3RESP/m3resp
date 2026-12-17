@@ -218,6 +218,7 @@ def _assert_equals_upstream(
 # Golden files and eitprocessing
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("dataset", DATASETS)
 def test_pixel_breaths_match_golden(dataset: str) -> None:
     pixels, waveform = _golden_data(dataset, "filtered")
@@ -233,6 +234,7 @@ def test_pixel_breaths_match_golden(dataset: str) -> None:
     )
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("kind", ["raw", "filtered"])
 @pytest.mark.parametrize("dataset", DATASETS)
@@ -241,6 +243,7 @@ def test_pixel_breaths_equal_eitprocessing(dataset: str, kind: str, mode: Any) -
     _assert_equals_upstream(pixels, waveform, mode, _breaths(waveform))
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("seed", SEEDS)
 def test_random_pixels_equal_eitprocessing(seed: int) -> None:
     pixels, waveform = _random_data(seed)
@@ -249,6 +252,7 @@ def test_random_pixels_equal_eitprocessing(seed: int) -> None:
         _assert_equals_upstream(pixels, waveform, mode, breaths)
 
 
+@pytest.mark.eit
 def test_random_pixels_cover_every_kind_of_pixel() -> None:
     """Over the seeds, the random data has pixels with a negative mean TIV
     (upside down) and pixels left out for each reason."""
@@ -277,6 +281,7 @@ def test_random_pixels_cover_every_kind_of_pixel() -> None:
     assert upside_down > 0
 
 
+@pytest.mark.eit
 def test_sign_breaths_give_the_sign_as_in_eitprocessing() -> None:
     """eitprocessing takes the sign of each pixel from the breaths of the
     default breath detection, also when the search windows come from other
@@ -302,6 +307,7 @@ def test_sign_breaths_give_the_sign_as_in_eitprocessing() -> None:
 # The result
 
 
+@pytest.mark.eit
 def test_the_result_keeps_the_breaths_and_describes_the_pixel_breaths() -> None:
     pixels, waveform = _golden_data(DATASETS[0], "filtered")
     breaths = _breaths(waveform)
@@ -332,6 +338,7 @@ def test_the_result_keeps_the_breaths_and_describes_the_pixel_breaths() -> None:
     assert np.isin(result.start_time[result.has_breath], pixels.time).all()
 
 
+@pytest.mark.eit
 def test_warnings_come_once_per_kind_with_the_pixel_positions() -> None:
     pixels, waveform = _golden_data("timpel_healthy_volunteer_1_60-120s", "raw")
     breaths = _breaths(waveform)
@@ -353,6 +360,7 @@ def test_warnings_come_once_per_kind_with_the_pixel_positions() -> None:
     assert "more than 25% of their breaths left out" in messages[1]
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("count", [0, 1, 2])
 def test_fewer_than_three_breaths_give_no_pixel_breaths(count: int) -> None:
     pixels, waveform = _golden_data(DATASETS[0], "filtered")
@@ -365,6 +373,7 @@ def test_fewer_than_three_breaths_give_no_pixel_breaths(count: int) -> None:
     assert not result.has_breath.any()
 
 
+@pytest.mark.eit
 def test_the_input_is_left_unchanged() -> None:
     pixels, waveform = _golden_data(DATASETS[0], "raw")
     values, waveform_values = pixels.values.copy(), waveform.values.copy()
@@ -401,6 +410,7 @@ def _sliced(signal: Signal, n_samples: int) -> Signal:
     return _signal(signal.values[:n_samples], signal.time[:n_samples], name=signal.name)
 
 
+@pytest.mark.eit
 def test_breaths_after_the_end_of_the_data_have_no_pixel_breaths() -> None:
     """The last two global breaths end after the data, as for the breaths of
     a whole recording on a slice of its EIT data."""
@@ -433,6 +443,7 @@ def test_breaths_after_the_end_of_the_data_have_no_pixel_breaths() -> None:
     np.testing.assert_array_equal(_times(result)[:-3], _times(expected)[:-1])
 
 
+@pytest.mark.eit
 def test_a_pixel_with_every_breath_left_out_is_listed_with_a_warning() -> None:
     pixels, waveform = _breathing_pixels(30.0)
     values = pixels.values.copy()
@@ -448,6 +459,7 @@ def test_a_pixel_with_every_breath_left_out_is_listed_with_a_warning() -> None:
     assert result.has_breath[1:-1, 0, 0].all()
 
 
+@pytest.mark.eit
 def test_no_pixel_breaths_give_a_warning_with_the_reasons() -> None:
     pixels, waveform = _breathing_pixels(30.0)
 
@@ -465,6 +477,7 @@ def test_no_pixel_breaths_give_a_warning_with_the_reasons() -> None:
     )
 
 
+@pytest.mark.eit
 def test_warnings_about_the_sign_breaths_name_find_pixel_breaths() -> None:
     pixels, waveform = _breathing_pixels(30.0)
     breaths = _breaths(waveform)
@@ -483,6 +496,7 @@ def test_warnings_about_the_sign_breaths_name_find_pixel_breaths() -> None:
 # Wrong input
 
 
+@pytest.mark.eit
 def test_wrong_input_is_refused() -> None:
     pixels, waveform = _golden_data(DATASETS[0], "filtered")
     breaths = _breaths(waveform)
@@ -511,6 +525,10 @@ def test_wrong_input_is_refused() -> None:
         find_pixel_breaths(pixels, signal=waveform, breaths=breaths, sign_breaths=[1.0])  # type: ignore[list-item]
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 @pytest.mark.parametrize("modality", ["emg", "ventilator"])
 def test_breaths_of_another_modality_are_refused(modality: str) -> None:
     """The search windows lie between the ends of inspiration of EIT breaths,

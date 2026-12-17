@@ -115,6 +115,7 @@ def _breath(start: float, extremum: float | None, end: float) -> BreathEvent:
 # Golden files and eitprocessing
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("dataset", DATASETS)
 def test_tiv_and_eeli_match_golden(dataset: str) -> None:
     signal = _golden_waveform(dataset, "filtered")
@@ -135,6 +136,7 @@ def test_tiv_and_eeli_match_golden(dataset: str) -> None:
     )
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("method", TIV_METHODS)
 @pytest.mark.parametrize("kind", ["raw", "filtered"])
 @pytest.mark.parametrize("dataset", DATASETS)
@@ -158,6 +160,7 @@ def test_golden_waveforms_equal_eitprocessing(
     )
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize("seed", SEEDS)
 def test_random_waveforms_equal_eitprocessing(seed: int) -> None:
     signal = _random_waveform(seed)
@@ -172,6 +175,7 @@ def test_random_waveforms_equal_eitprocessing(seed: int) -> None:
     )
 
 
+@pytest.mark.eit
 def test_random_waveforms_cover_nan_and_several_breaths() -> None:
     """At least one random waveform has NaN, and each has breaths."""
 
@@ -182,6 +186,7 @@ def test_random_waveforms_cover_nan_and_several_breaths() -> None:
     )
 
 
+@pytest.mark.eit
 def test_nan_at_a_breath_time_gives_nan_for_that_breath() -> None:
     signal = _golden_waveform(DATASETS[0], "filtered")
     breaths = find_breaths(signal, settings=_settings())
@@ -205,6 +210,7 @@ def test_nan_at_a_breath_time_gives_nan_for_that_breath() -> None:
 # No breaths, one breath, the result
 
 
+@pytest.mark.eit
 def test_no_breaths_give_an_empty_result() -> None:
     signal = _waveform(np.ones(100))
     with warnings.catch_warnings():
@@ -216,6 +222,7 @@ def test_no_breaths_give_an_empty_result() -> None:
     assert tiv.metadata["breath_modality"] is None
 
 
+@pytest.mark.eit
 def test_one_breath_gives_its_values() -> None:
     values = np.array([1.0, 2.0, 5.0, 3.0, 0.5])
     signal = _waveform(values, np.arange(5.0), fs=1.0)
@@ -233,6 +240,7 @@ def test_one_breath_gives_its_values() -> None:
     assert end_expiratory_lung_impedance(signal, breaths=[breath]).values[0] == 0.5
 
 
+@pytest.mark.eit
 def test_the_result_keeps_the_breaths_and_describes_the_values() -> None:
     signal = _golden_waveform(DATASETS[0], "filtered")
     breaths = find_breaths(signal, settings=_settings())
@@ -257,6 +265,10 @@ def test_the_result_keeps_the_breaths_and_describes_the_values() -> None:
     assert eeli.metadata["breath_source"] == "m3resp.eit.processing.find_breaths"
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_breaths_of_several_sources_are_listed() -> None:
     signal = _waveform(np.arange(100.0))
     breaths = [
@@ -268,6 +280,7 @@ def test_breaths_of_several_sources_are_listed() -> None:
     assert metadata["breath_source"] == ["a", "b"]
 
 
+@pytest.mark.eit
 def test_the_input_is_left_unchanged() -> None:
     signal = _golden_waveform(DATASETS[0], "filtered")
     breaths = find_breaths(signal, settings=_settings())
@@ -284,6 +297,7 @@ def test_the_input_is_left_unchanged() -> None:
 # Breaths between samples and outside the data
 
 
+@pytest.mark.eit
 def test_nearest_samples() -> None:
     time = np.array([10.0, 10.5, 11.0, 11.5])
     indices = nearest_samples(
@@ -292,6 +306,7 @@ def test_nearest_samples() -> None:
     assert indices.tolist() == [0, 0, 1, 1, 3, 3, NO_SAMPLE, 0] + [NO_SAMPLE] * 3
 
 
+@pytest.mark.eit
 def test_times_in_a_gap_of_the_time_axis_have_no_sample() -> None:
     # Samples every 0.5 s, with a gap from 11 s to 20 s as between two files.
     time = np.array([10.0, 10.5, 11.0, 20.0, 20.5])
@@ -299,12 +314,14 @@ def test_times_in_a_gap_of_the_time_axis_have_no_sample() -> None:
     assert indices.tolist() == [2, 2, NO_SAMPLE, NO_SAMPLE, NO_SAMPLE, 3, 3]
 
 
+@pytest.mark.eit
 def test_a_step_up_to_one_and_a_half_samples_is_no_gap() -> None:
     # The median step is 0.5 s; the step of 0.7 s from 1.0 s to 1.7 s is no gap.
     time = np.array([0.0, 0.5, 1.0, 1.7, 2.2, 2.7])
     assert nearest_samples(time, [1.3, 1.35, 1.4]).tolist() == [2, 3, 3]
 
 
+@pytest.mark.eit
 def test_breaths_in_a_gap_of_the_time_axis_give_nan_with_a_warning() -> None:
     # Two parts of 10 samples, 1 s apart, with a gap from 9 s to 70 s.
     time = np.concatenate([np.arange(10.0), 70.0 + np.arange(10.0)])
@@ -324,6 +341,7 @@ def test_breaths_in_a_gap_of_the_time_axis_give_nan_with_a_warning() -> None:
     np.testing.assert_array_equal(eeli.values, [6.0, np.nan, 14.0])
 
 
+@pytest.mark.eit
 def test_breaths_between_samples_are_read_at_the_nearest_sample() -> None:
     values = np.array([0.0, 1.0, 4.0, 9.0, 16.0, 25.0, 36.0])
     signal = _waveform(values, np.arange(7.0), fs=1.0)
@@ -333,6 +351,7 @@ def test_breaths_between_samples_are_read_at_the_nearest_sample() -> None:
     assert end_expiratory_lung_impedance(signal, breaths=[breath]).values[0] == 36.0
 
 
+@pytest.mark.eit
 def test_breaths_partly_outside_the_data_give_nan_with_one_warning() -> None:
     signal = _waveform(np.arange(10.0), np.arange(10.0), fs=1.0)
     breaths = [_breath(-2.0, 1.0, 3.0), _breath(2.0, 4.0, 6.0), _breath(8.0, 9.0, 12.0)]
@@ -348,6 +367,7 @@ def test_breaths_partly_outside_the_data_give_nan_with_one_warning() -> None:
     np.testing.assert_array_equal(eeli.values, [np.nan, 6.0, np.nan])
 
 
+@pytest.mark.eit
 def test_a_breath_with_no_extremum_has_no_tiv_but_an_eeli() -> None:
     signal = _waveform(np.arange(10.0), np.arange(10.0), fs=1.0)
     breaths = [_breath(1.0, None, 3.0), _breath(3.0, 4.0, 6.0)]
@@ -365,6 +385,7 @@ def test_a_breath_with_no_extremum_has_no_tiv_but_an_eeli() -> None:
 # Wrong input
 
 
+@pytest.mark.eit
 def test_a_wrong_tiv_method_is_refused_as_by_eitprocessing() -> None:
     signal = _golden_waveform(DATASETS[0], "filtered")
     with pytest.raises(ValueError, match="Unknown TIV method 'peak'"):
@@ -373,6 +394,8 @@ def test_a_wrong_tiv_method_is_refused_as_by_eitprocessing() -> None:
         _upstream(signal, "peak")
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 def test_data_that_is_not_impedance_is_refused() -> None:
     pressure = _waveform(np.arange(10.0), category="airway_pressure")
     with pytest.raises(ValueError, match="impedance data only"):
@@ -388,6 +411,7 @@ def test_data_that_is_not_impedance_is_refused() -> None:
         EELI().compute_parameter(as_continuous_data(pressure))
 
 
+@pytest.mark.eit
 @pytest.mark.parametrize(
     "category", [None, "impedance difference", "relative impedance"]
 )
@@ -399,6 +423,7 @@ def test_impedance_categories_and_no_category_pass(category: str | None) -> None
     )
 
 
+@pytest.mark.eit
 def test_wrong_types_and_shapes_are_refused() -> None:
     with pytest.raises(TypeError, match="needs a Signal"):
         tidal_impedance_variation(np.arange(10.0), breaths=[])  # type: ignore[arg-type]

@@ -66,6 +66,15 @@ def slice_recording(
 ) -> dict[str, Any]:
     """Cut the loaded EMG recording to a window.
 
+    The cut raw signals replace the uncut ones (same names) in
+    ``session.signals``.
+
+    Args:
+        session (M3Session): Session holding the loaded EMG recording.
+        start_seconds (float): Start of the part to keep, in seconds.
+        end_seconds (float | None): End of the part to keep, in seconds; None
+            keeps everything up to the end.
+
     Returns:
         dict[str, Any]: ``emg_slice`` (the kept window, see
             `M3Session.slice_emg`) and the cut recording under the names
@@ -73,7 +82,4 @@ def slice_recording(
     """
 
     summary = session.slice_emg(start_seconds, end_seconds)
-    return {
-        "emg_slice": summary,
-        **_loaded_recording_outputs(session, replace_raw_signals=True),
-    }
+    return {"emg_slice": summary, **_loaded_recording_outputs(session)}

@@ -51,6 +51,10 @@ def _step_spy(calls: Calls, name: str, result: Any = None):
 
 
 class TestPresetRegistry:
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     def test_built_in_presets_are_registered(self):
         assert available_presets() == ["eit", "emg", "multimodal"]
         assert get_preset("eit") is EITPreset
@@ -62,6 +66,7 @@ class TestPresetRegistry:
             get_preset("unknown")
 
 
+@pytest.mark.eit
 class TestEITPreset:
     def test_run_calls_preprocess_then_detect_breaths_with_config(self):
         session = M3Session()
@@ -149,6 +154,8 @@ class TestEMGPreset:
                 import_module(module_name), attribute, _step_spy(calls, attribute)
             )
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_run_calls_methods_in_order_and_returns_session(
         self, monkeypatch: pytest.MonkeyPatch
     ):
@@ -167,6 +174,7 @@ class TestEMGPreset:
         ]
         assert calls[-1] == ("postprocess_emg", {"peep": 5.0})
 
+    @pytest.mark.emg
     def test_ecg_and_envelope_options_are_passed_to_preprocessing(
         self, monkeypatch: pytest.MonkeyPatch
     ):
@@ -190,6 +198,7 @@ class TestEMGPreset:
         called = {name for name, _ in calls}
         assert called.isdisjoint({"ecg_detect_peaks", "ecg_gating", "envelope"})
 
+    @pytest.mark.emg
     def test_ecg_removal_can_be_disabled_through_preprocessing(
         self, monkeypatch: pytest.MonkeyPatch
     ):
@@ -207,6 +216,7 @@ class TestEMGPreset:
             "postprocess_emg",
         ]
 
+    @pytest.mark.emg
     def test_moving_baseline_uses_defaults_and_feeds_breath_detection(self):
         calls: Calls = []
         session = self._session_with_spies(
@@ -221,6 +231,7 @@ class TestEMGPreset:
             {"baseline": "baseline-trace", "min_peak_height": 0.1},
         ) in calls
 
+    @pytest.mark.emg
     def test_baseline_options_override_defaults(self):
         calls: Calls = []
         session = self._session_with_spies(calls, envelope=[1.0, 2.0])
@@ -234,6 +245,7 @@ class TestEMGPreset:
             {"window_seconds": 5.0, "step_seconds": 0.2, "percentile": 50.0},
         ) in calls
 
+    @pytest.mark.emg
     def test_no_envelope_skips_baseline(self):
         """With ``compute_envelope=False`` there is nothing to estimate a
         baseline from, so breath detection gets ``baseline=None``."""
@@ -250,6 +262,7 @@ class TestEMGPreset:
         ]
         assert calls[1] == ("detect_emg_breaths", {"baseline": None})
 
+    @pytest.mark.emg
     def test_unknown_baseline_option_is_rejected(self):
         calls: Calls = []
         session = self._session_with_spies(calls, envelope=[1.0])
@@ -257,6 +270,7 @@ class TestEMGPreset:
         with pytest.raises(TypeError, match=r"config\['baseline'\] accepts"):
             session.run_preset("emg", config={"baseline": {"method": "median"}})
 
+    @pytest.mark.emg
     @pytest.mark.parametrize(
         "group", ["ecg_removal", "ecg_detect_peaks", "ecg_gating", "envelope"]
     )
@@ -268,6 +282,7 @@ class TestEMGPreset:
             session.run_preset("emg", config={group: {}})
         assert calls == []
 
+    @pytest.mark.emg
     def test_unknown_config_group_is_rejected(self):
         calls: Calls = []
         session = self._session_with_spies(calls)
@@ -277,6 +292,10 @@ class TestEMGPreset:
         assert calls == []
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 class TestMultimodalPreset:
     def test_run_calls_synchronize_then_align_in_order(self):
         session = M3Session()
@@ -298,6 +317,7 @@ class TestMultimodalPreset:
         assert calls[-1] == ("synchronize_multimodal_breaths", {"offset_seconds": 0.5})
 
 
+@pytest.mark.eit
 def test_session_run_preset_is_distinct_from_module_level_run_workflow():
     """`session.run_preset(name)` and `m3resp.run_workflow(spec, ...)` are two
     different mechanisms (named presets vs. the declarative workflow

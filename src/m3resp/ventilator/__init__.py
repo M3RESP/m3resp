@@ -4,7 +4,7 @@ Ventilator channels are processed with m3resp code
 (`m3resp.processing.filters` and `m3resp.processing.peaks`); no upstream
 library is wrapped.
 
-`Ventilator.load` reads ventilator channels from three sources:
+`load` reads ventilator channels from three sources:
 
 - the multi-channel file that also holds the sEMG, read with the m3resp EMG
   loader (`m3resp.emg.io.loaders.load`);
@@ -16,23 +16,22 @@ library is wrapped.
   file in another format" shows such a function for a CSV file.
 
 The file extension selects the source. A `loader=`/`eit_loader=` passed to
-`Ventilator.load` replaces the built-in loader for that call; a registered
-loader applies everywhere.
+`load` replaces the built-in loader for that call; a registered loader applies
+everywhere.
 
-The layout mirrors `m3resp.emg`: `io` reads files, `processing` holds the
-mixins `Ventilator` is assembled from.
+The layout mirrors `m3resp.emg`: `io` reads files, `processing` splits,
+filters and converts the channels and finds the breaths. Both are plain
+functions; there is no adapter object.
 """
 
 from __future__ import annotations
-
-from collections.abc import Callable
-from typing import Any
 
 from .io import (
     DEFAULT_EIT_CHANNELS,
     EIT_ORIGIN,
     SENTINEL_CUTOFF,
     available_ventilator_channels,
+    load,
     register_ventilator_loader,
     reset_ventilator_loaders,
     resolve_ventilator_source,
@@ -40,10 +39,6 @@ from .io import (
     ventilator_loaders,
     ventilator_payload_from_eit,
 )
-
-# `processing` must be imported before `io`: `processing.core` imports
-# `io.eit_source`, which imports `processing.channels`. Loading `io` first
-# leaves `eit_source` half-initialized when `core` asks it for names.
 from .processing import (
     CHANNEL_CATEGORIES,
     DEFAULT_CHANNEL_POSITIONS,
@@ -52,15 +47,17 @@ from .processing import (
     DEFAULT_FILTER_ORDER,
     SUGGESTED_LOWPASS_HZ,
     ChannelSpec,
-    _CoreMixin,
-    _DefaultsMixin,
     channel_aliases,
+    detect_breaths,
+    detect_ventilator_breaths,
     infer_ventilator_duration,
     infer_ventilator_fs,
     iter_ventilator_detections,
     load_channel_aliases,
     normalize_channel_label,
     normalize_ventilator_breath,
+    preprocess,
+    preprocess_ventilator,
     primary_channel,
     recording_payload,
     register_channel_alias,
@@ -69,6 +66,7 @@ from .processing import (
     resolve_channels,
     save_channel_aliases,
     split_channels,
+    to_signals,
 )
 
 __all__ = [
@@ -82,16 +80,19 @@ __all__ = [
     "SENTINEL_CUTOFF",
     "SUGGESTED_LOWPASS_HZ",
     "ChannelSpec",
-    "_CoreMixin",
-    "_DefaultsMixin",
     "available_ventilator_channels",
     "channel_aliases",
+    "detect_breaths",
+    "detect_ventilator_breaths",
     "infer_ventilator_duration",
     "infer_ventilator_fs",
     "iter_ventilator_detections",
+    "load",
     "load_channel_aliases",
     "normalize_channel_label",
     "normalize_ventilator_breath",
+    "preprocess",
+    "preprocess_ventilator",
     "primary_channel",
     "recording_payload",
     "register_channel_alias",
@@ -103,30 +104,8 @@ __all__ = [
     "resolve_ventilator_source",
     "save_channel_aliases",
     "split_channels",
+    "to_signals",
     "unregister_ventilator_loader",
     "ventilator_loaders",
     "ventilator_payload_from_eit",
 ]
-
-
-class Ventilator(_CoreMixin, _DefaultsMixin):
-    """Native ventilator pressure/flow/volume loading and processing."""
-
-    def __init__(
-        self,
-        loader: Callable[..., Any] | None = None,
-        *,
-        eit_loader: Callable[..., Any] | None = None,
-    ) -> None:
-        """Create a ventilator adapter.
-
-        Args:
-            loader: Reads the multi-channel file shared with the sEMG.
-                ``None`` uses the m3resp EMG file loader.
-            eit_loader: Reads an EIT ``*.bin``. ``None`` uses the m3resp
-                EIT loader.
-
-        A ``loader=``/``eit_loader=`` passed to `load` itself still wins.
-        """
-        self._loader = loader
-        self._eit_loader = eit_loader

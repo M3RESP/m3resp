@@ -17,7 +17,6 @@ import pytest
 from eit_file_data_cases import stand_in_eit_loader
 
 from m3resp.core.session import M3Session
-from m3resp.emg import ReSurfEMG
 from m3resp.modalities.ventilator import (
     VentilatorRecording,
     keep_samples,
@@ -36,15 +35,19 @@ def _payload(n_samples: int = 100, fs: float = 10.0) -> dict:
 def _session(payload: dict | None = None) -> M3Session:
     data = payload if payload is not None else _payload()
     return M3Session(
-        emg_adapter=ReSurfEMG(loader=lambda path, **kwargs: data),
+        emg_loader=lambda path, **kwargs: data,
     )
 
 
 class TestLoadVentilator:
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_returns_the_loader_payload(self):
         payload = _payload()
         assert _session(payload).load_ventilator("vent.txt") is payload
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_stores_a_recording_on_the_session(self):
         session = _session()
         session.load_ventilator("subject.txt")
@@ -52,6 +55,8 @@ class TestLoadVentilator:
         assert isinstance(session.ventilator, VentilatorRecording)
         assert session.ventilator.path == Path("subject.txt")
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_unpacks_metadata_sample_rate_and_array(self):
         session = _session()
         session.load_ventilator("subject.txt")
@@ -60,6 +65,8 @@ class TestLoadVentilator:
         assert session.ventilator.metadata["labels"] == ["pressure", "flow", "volume"]
         assert session.ventilator.raw.shape == (3, 100)
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_raw_holds_the_recording_under_both_keys(self):
         session = _session()
         session.load_ventilator("subject.txt")
@@ -67,6 +74,8 @@ class TestLoadVentilator:
         assert session.raw["ventilator"] is session.ventilator
         assert session.raw["vent"] is session.ventilator
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_records_provenance_like_the_other_loaders(self):
         session = _session()
         session.load_ventilator("subject.txt")
@@ -76,11 +85,15 @@ class TestLoadVentilator:
         assert entry.modality == "ventilator"
         assert entry.parameters["path"] == "subject.txt"
 
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     def test_sits_alongside_eit_and_emg_in_provenance(self):
 
         session = M3Session(
             eit_loader=stand_in_eit_loader,
-            emg_adapter=ReSurfEMG(loader=lambda path, **kwargs: _payload()),
+            emg_loader=lambda path, **kwargs: _payload(),
         )
         session.load_eit("subject.eit")
         session.load_emg("subject.edf")
@@ -93,13 +106,13 @@ class TestLoadVentilator:
         ]
 
 
-class TestAdapterInjection:
-    def test_defaults_to_a_dedicated_ventilator_adapter(self):
-        from m3resp.ventilator import Ventilator
+@pytest.mark.emg
+@pytest.mark.ventilator
+class TestLoaderInjection:
+    def test_has_no_ventilator_loader_by_default(self):
+        assert _session().ventilator_loader is None
 
-        assert isinstance(_session().ventilator_adapter, Ventilator)
-
-    def test_loading_still_flows_through_the_emg_adapter(self):
+    def test_loading_still_flows_through_the_emg_loader(self):
         # Ventilator channels usually arrive in the same multi-channel file as
         # the sEMG, so injecting one EMG loader must cover both without a
         # second injection - even though processing is now native.
@@ -107,26 +120,27 @@ class TestAdapterInjection:
         session = _session(payload)
         assert session.load_ventilator("shared.txt") is payload
 
-    def test_a_dedicated_adapter_can_be_injected(self):
+    def test_a_dedicated_loader_can_be_injected(self):
         ventilator_payload_dict = _payload()
         session = M3Session(
-            emg_adapter=ReSurfEMG(loader=lambda path, **kwargs: {"emg": True}),
-            ventilator_adapter=ReSurfEMG(
-                loader=lambda path, **kwargs: ventilator_payload_dict
-            ),
+            emg_loader=lambda path, **kwargs: {"emg": True},
+            ventilator_loader=lambda path, **kwargs: ventilator_payload_dict,
         )
         session.load_ventilator("vent.txt")
 
-        assert session.ventilator_adapter is not session.emg_adapter
         assert session.ventilator.data is ventilator_payload_dict
 
 
 class TestPayloadUnwrapping:
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_unwraps_a_recording(self):
         session = _session()
         session.load_ventilator("subject.txt")
         assert ventilator_payload(ventilator_raw(session)) is session.ventilator.data
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_accepts_a_bare_legacy_dict(self):
         # Stage 1 stored the payload directly under `raw["vent"]`.
         session = _session()
@@ -134,6 +148,7 @@ class TestPayloadUnwrapping:
         session.raw["vent"] = payload
         assert ventilator_payload(ventilator_raw(session)) is payload
 
+    @pytest.mark.ventilator
     @pytest.mark.parametrize("value", [None, {}, {"no_array": 1}, object()])
     def test_returns_none_for_anything_without_a_payload(self, value):
         assert ventilator_payload(value) is None
@@ -143,6 +158,8 @@ class TestCuttingALoadedRecording:
     # `keep_samples` is what `slice_ventilator`, `slice_emg` and `slice_eit`
     # use to cut ventilator data. Keeping samples 10 to 100 at 10 Hz removes
     # the first second.
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_cuts_the_payload_in_place(self):
         session = _session()
         session.load_ventilator("subject.txt", source="ventilator")
@@ -151,6 +168,8 @@ class TestCuttingALoadedRecording:
 
         assert session.ventilator.data["array"].shape[1] == 90
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_refreshes_the_recordings_convenience_fields(self):
         # `.raw` must not keep pointing at the array from before the cut.
         session = _session()
@@ -161,6 +180,8 @@ class TestCuttingALoadedRecording:
         assert session.ventilator.raw is session.ventilator.data["array"]
         assert session.ventilator.raw.shape[1] == 90
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_both_raw_keys_observe_the_cut(self):
         session = _session()
         session.load_ventilator("subject.txt", source="ventilator")
@@ -170,6 +191,7 @@ class TestCuttingALoadedRecording:
         assert session.raw["vent"].data["array"].shape[1] == 90
         assert session.raw["ventilator"] is session.raw["vent"]
 
+    @pytest.mark.ventilator
     def test_a_legacy_bare_dict_is_still_cut(self):
         payload = _payload()
 
@@ -178,6 +200,8 @@ class TestCuttingALoadedRecording:
         assert payload["array"].shape[1] == 90
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 class TestWorkflowStepDelegates:
     def test_load_ventilator_step_populates_the_session_recording(self):
         import m3resp.workflows.steps  # noqa: F401 - registers built-in steps
@@ -186,9 +210,7 @@ class TestWorkflowStepDelegates:
         session = _session()
         result = get_step("ventilator.load").func(session=session, file_path="vent.txt")
 
-        # The step still emits the raw payload dict its downstream consumer
-        # (`emg.ventilator_channels`) expects...
-        assert result["ventilator_raw"] is session.ventilator.data
-        # ...while the session now also carries the typed recording.
+        # The step gives the typed recording the session now carries.
+        assert result["ventilator_recording"] is session.ventilator
         assert isinstance(session.ventilator, VentilatorRecording)
         assert session.provenance[-1].action == "load_ventilator"

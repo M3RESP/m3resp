@@ -3,7 +3,7 @@
 `m3resp.ventilator` is the reorganised ventilator module: loading lives in
 `m3resp.ventilator.io`, processing in `m3resp.ventilator.processing`, and the
 per-instance readers of the old adapter are per-call `loader=`/`eit_loader=`
-arguments of `Ventilator.load`. `reference.ventilator_adapter` is a frozen copy
+arguments of `m3resp.ventilator.load`. `reference.ventilator_adapter` is a frozen copy
 of the `VentilatorAdapter` it replaces. For every operation the two share,
 these tests feed both the same inputs and require the same outcome: the same
 return value, or the same exception type and message.
@@ -42,9 +42,7 @@ import m3resp.ventilator as new
 from m3resp import M3Session
 from m3resp.data import Signal
 from m3resp.eit.io import EITFileData
-from m3resp.emg import ReSurfEMG
 from m3resp.modalities.eit import EITRecording
-from m3resp.ventilator import Ventilator
 from m3resp.ventilator.io import eit_source as new_eit_source
 from m3resp.ventilator.processing import breaths as new_breaths
 from m3resp.ventilator.processing import channels as new_channels
@@ -55,6 +53,10 @@ N = 3000  # 30 s: several breaths at 0.25 Hz
 #: Dataclass fields that are unique per object by design (random UUIDs).
 UNIQUE_FIELDS = frozenset({"id"})
 
+#: BreathEvent fields the native port fills in and the reference leaves None,
+#: with the metadata key of the reference that holds the same value.
+ADDED_BREATH_FIELDS = {"extremum_index": "sample_index", "sample_frequency": "fs"}
+
 
 # -- comparison helpers ------------------------------------------------------
 
@@ -63,7 +65,8 @@ def assert_equivalent(actual: Any, expected: Any, path: str = "result") -> None:
     """Recursively assert that two results are exactly equal (NaN == NaN).
 
     Dataclasses are compared field by field and by class name, because each
-    copy defines its own `ChannelSpec`. Fields in `UNIQUE_FIELDS` are skipped.
+    copy defines its own `ChannelSpec`. Fields in `UNIQUE_FIELDS` are skipped;
+    the `ADDED_BREATH_FIELDS` of a breath are checked against its metadata.
     """
 
     if dataclasses.is_dataclass(expected) and not isinstance(expected, type):
@@ -73,6 +76,19 @@ def assert_equivalent(actual: Any, expected: Any, path: str = "result") -> None:
         )
         for field in dataclasses.fields(expected):
             if field.name in UNIQUE_FIELDS:
+                continue
+            if (
+                type(expected).__name__ == "BreathEvent"
+                and field.name in ADDED_BREATH_FIELDS
+                and getattr(expected, field.name) is None
+                and getattr(actual, field.name) is not None
+            ):
+                # New in the native port: it must agree with the metadata.
+                source = expected.metadata.get(ADDED_BREATH_FIELDS[field.name])
+                assert getattr(actual, field.name) == source, (
+                    f"{path}.{field.name}: {getattr(actual, field.name)!r} "
+                    f"!= metadata {source!r}"
+                )
                 continue
             assert_equivalent(
                 getattr(actual, field.name),
@@ -205,24 +221,22 @@ def _draeger(*, drop: tuple[str, ...] = ()) -> EITFileData:
 # -- public surface ------------------------------------------------------------
 
 
+@pytest.mark.ventilator
 def test_new_module_exports_everything_the_adapter_exported():
     expected = set(old.__all__) - {"VentilatorAdapter"}
     missing = sorted(name for name in expected if not hasattr(new, name))
     assert not missing, f"m3resp.ventilator lacks {missing}"
 
 
-def test_ventilator_has_every_adapter_method():
-    for name in (
-        "load",
-        "preprocess",
-        "detect_breaths",
-        "to_signals",
-        "to_parameters",
-        "to_quality_flags",
-    ):
-        assert callable(getattr(Ventilator(), name, None)), name
+@pytest.mark.ventilator
+def test_module_has_every_adapter_method():
+    # `to_parameters`/`to_quality_flags` always returned [] and were dropped.
+    for name in ("load", "preprocess", "detect_breaths", "to_signals"):
+        assert callable(getattr(new, name, None)), name
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 @pytest.mark.parametrize(
     "name",
     [
@@ -241,6 +255,7 @@ def test_constants_match(name):
     assert_equivalent(getattr(new, name), getattr(old, name), name)
 
 
+@pytest.mark.ventilator
 def test_default_channel_aliases_match():
     assert_equivalent(new.channel_aliases(), old.channel_aliases())
 
@@ -248,6 +263,10 @@ def test_default_channel_aliases_match():
 # -- source resolution and load dispatch --------------------------------------
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 @pytest.mark.parametrize(
     ("path", "source", "registered"),
     [
@@ -358,12 +377,16 @@ def _run_load(monkeypatch, implementation: str, path, kwargs, injected, register
             new.register_ventilator_loader(
                 ".mfx", spies["registered"], source=registered
             )
-        result = outcome(Ventilator(**readers).load, path, **dict(kwargs))
+        result = outcome(new.load, path, **readers, **dict(kwargs))
 
     calls = {name: spy.calls for name, spy in spies.items()}
     return result, calls
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 @pytest.mark.parametrize("case", LOAD_CASES.values(), ids=LOAD_CASES.keys())
 def test_load_dispatch_matches(monkeypatch, case):
     path, kwargs, injected, registered = case
@@ -415,34 +438,38 @@ PIPELINE_CASES = {
 }
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 @pytest.mark.parametrize("case", PIPELINE_CASES.values(), ids=PIPELINE_CASES.keys())
 def test_pipeline_matches(case):
     make_payload, kwargs = case
     adapter = VentilatorAdapter()
-    ventilator = Ventilator()
 
     old_bundle = outcome(adapter.preprocess, make_payload(), **kwargs)
-    new_bundle = outcome(ventilator.preprocess, make_payload(), **kwargs)
+    new_bundle = outcome(new.preprocess, make_payload(), **kwargs)
     assert_equivalent(new_bundle, old_bundle, "preprocess")
     if old_bundle[0] == "raised":
         return
     old_bundle, new_bundle = old_bundle[1], new_bundle[1]
 
-    for method in ("to_signals", "to_parameters", "to_quality_flags"):
-        assert_equivalent(
-            outcome(getattr(ventilator, method), new_bundle),
-            outcome(getattr(adapter, method), old_bundle),
-            method,
-        )
+    assert_equivalent(
+        outcome(new.to_signals, new_bundle),
+        outcome(adapter.to_signals, old_bundle),
+        "to_signals",
+    )
 
     for detect_kwargs in ({}, {"breath_width_seconds": 1.0}, {"channel": "flow"}):
         assert_equivalent(
-            outcome(ventilator.detect_breaths, new_bundle, **detect_kwargs),
+            outcome(new.detect_breaths, new_bundle, **detect_kwargs),
             outcome(adapter.detect_breaths, old_bundle, **detect_kwargs),
             f"detect_breaths({detect_kwargs})",
         )
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_custom_preprocess_and_detector_match():
     def preprocess(recording, **kwargs):
         return {"fs": FS, "seen": sorted(kwargs)}
@@ -452,21 +479,22 @@ def test_custom_preprocess_and_detector_match():
 
     for kwargs in ({}, {"lowpass_hz": 3.0}):
         assert_equivalent(
-            Ventilator().preprocess(_payload(), preprocess=preprocess, **kwargs),
+            new.preprocess(_payload(), preprocess=preprocess, **kwargs),
             VentilatorAdapter().preprocess(_payload(), preprocess=preprocess, **kwargs),
         )
-    bundle = Ventilator().preprocess(_payload())
+    bundle = new.preprocess(_payload())
     assert_equivalent(
-        Ventilator().detect_breaths(bundle, detector=detector),
+        new.detect_breaths(bundle, detector=detector),
         VentilatorAdapter().detect_breaths(bundle, detector=detector),
     )
 
 
+@pytest.mark.ventilator
 @pytest.mark.parametrize("bad", [None, [1, 2, 3], {"no": "fs"}])
 def test_errors_on_bad_bundles_match(bad):
     for method in ("detect_breaths", "to_signals"):
         assert_equivalent(
-            outcome(getattr(Ventilator(), method), bad),
+            outcome(getattr(new, method), bad),
             outcome(getattr(VentilatorAdapter(), method), bad),
             method,
         )
@@ -475,7 +503,7 @@ def test_errors_on_bad_bundles_match(bad):
 # -- channels, breaths and EIT helpers (module-level functions) ---------------
 
 PAYLOAD = _payload()
-BUNDLE = Ventilator().preprocess(_payload())
+BUNDLE = new.preprocess(_payload())
 
 FUNCTION_CASES = [
     (new_channels, old_channels, "normalize_channel_label", ("Paw (Draeger)",), {}),
@@ -553,6 +581,10 @@ FUNCTION_CASES = [
 ]
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 @pytest.mark.parametrize(
     ("new_module", "old_module", "name", "args", "kwargs"),
     FUNCTION_CASES,
@@ -575,6 +607,8 @@ EIT_CASES = {
 }
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 @pytest.mark.parametrize("case", EIT_CASES.values(), ids=EIT_CASES.keys())
 def test_eit_payload_matches(case):
     make_recording, kwargs = case
@@ -588,13 +622,15 @@ def test_eit_payload_matches(case):
     )
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_registered_alias_resolves_the_same():
     for module in (old, new):
         module.register_channel_alias("Druck", "airway_pressure", unit="mbar")
     labels = ("Druck", "Flow", "Volume")
     assert_equivalent(new.channel_aliases(), old.channel_aliases())
     assert_equivalent(
-        outcome(Ventilator().preprocess, _payload(labels)),
+        outcome(new.preprocess, _payload(labels)),
         outcome(VentilatorAdapter().preprocess, _payload(labels)),
     )
 
@@ -602,33 +638,45 @@ def test_registered_alias_resolves_the_same():
 # -- through the session -------------------------------------------------------
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_session_load_and_preprocess_match():
-    """The session wiring changed (bound readers instead of the adapter's own);
-    what a session ends up holding must not."""
+    """The session no longer holds an adapter; what it ends up holding must
+    match what the old adapter produced for the same file and options."""
 
-    old_session = M3Session(
-        ventilator_adapter=VentilatorAdapter(loader=lambda *args, **kwargs: _payload())
-    )
-    new_session = M3Session(
-        emg_adapter=ReSurfEMG(loader=lambda *args, **kwargs: _payload())
-    )
+    adapter = VentilatorAdapter(loader=lambda *args, **kwargs: _payload())
+    old_loaded = adapter.load("ventilator.txt", source="ventilator")
+    old_processed = adapter.preprocess(old_loaded, lowpass_hz=5.0)
+    expected = {
+        "loaded": old_loaded,
+        "source_modality": old.resolve_ventilator_source(
+            "ventilator.txt", "ventilator"
+        ),
+        "fs": float(old_loaded["metadata"]["fs"]),
+        "processed": old_processed,
+        **{
+            quantity: old_processed.get(
+                old.primary_channel(old_processed, quantity) or ""
+            )
+            for quantity in ("airway_pressure", "flow", "volume")
+        },
+    }
 
-    results = {}
-    for label, session in (("old", old_session), ("new", new_session)):
-        with warnings.catch_warnings():
-            # The new path goes through the EMG file loader, which warns that
-            # the (fake) file is missing before calling the injected reader.
-            warnings.filterwarnings("ignore", message="File .* does not exist")
-            loaded = session.load_ventilator("ventilator.txt", source="ventilator")
-        processed = session.preprocess_ventilator(lowpass_hz=5.0)
-        results[label] = {
-            "loaded": loaded,
-            "source_modality": session.ventilator.source_modality,
-            "fs": session.ventilator.fs,
-            "processed": processed,
-            "airway_pressure": session.ventilator.airway_pressure,
-            "flow": session.ventilator.flow,
-            "volume": session.ventilator.volume,
-        }
+    session = M3Session(emg_loader=lambda *args, **kwargs: _payload())
+    with warnings.catch_warnings():
+        # The session goes through the EMG file loader, which warns that the
+        # (fake) file is missing before calling the injected reader.
+        warnings.filterwarnings("ignore", message="File .* does not exist")
+        loaded = session.load_ventilator("ventilator.txt", source="ventilator")
+    processed = session.preprocess_ventilator(lowpass_hz=5.0)
+    actual = {
+        "loaded": loaded,
+        "source_modality": session.ventilator.source_modality,
+        "fs": session.ventilator.fs,
+        "processed": processed,
+        "airway_pressure": session.ventilator.airway_pressure,
+        "flow": session.ventilator.flow,
+        "volume": session.ventilator.volume,
+    }
 
-    assert_equivalent(results["new"], results["old"])
+    assert_equivalent(actual, expected)

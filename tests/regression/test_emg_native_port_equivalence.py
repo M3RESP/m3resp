@@ -1,10 +1,12 @@
 """EMG native-port regression tests.
 
-`m3resp.emg.processing.ReSurfEMG` is a native port of the ReSurfEMG algorithms;
-`m3resp.adapters.resurfemg_adapter.ReSurfEMGNative` is the thin adapter that
-calls the upstream `resurfemg` package. For every method the two classes share,
-these tests feed both implementations the same inputs and require identical
-outputs.
+`m3resp.emg.processing` is a native port of the ReSurfEMG algorithms;
+`reference.resurfemg.ReSurfEMGAdapter` is the thin adapter that calls the
+upstream `resurfemg` package. The m3resp functions take `Signal`s, breaths and
+`IntervalData` and return flags; `emg_array_api.EMGArrayAPI` gives them the
+adapter's array signatures (flags become `passed` arrays, the secondary
+outputs come from `captures`). For every method, these tests feed both the same
+inputs and require identical outputs.
 
 Tolerance: exact equality (`assert_array_equal`, NaN == NaN). The port is meant
 to be a line-for-line reimplementation, so any divergence - a reordered float
@@ -33,13 +35,13 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import pytest
+from emg_array_api import EMGArrayAPI
 from known_divergences import *
 from reference.resurfemg import ReSurfEMGAdapter
 from reference.resurfemg import _signals as adapter_signals
 
 from m3resp.data.events import BreathEvent
-from m3resp.emg import ReSurfEMG as ReSurfEMGNative
-from m3resp.emg.processing import signals as native_signals
+from m3resp.emg.processing.shared import peak_indices_from_events
 
 pytest.importorskip("resurfemg")
 pytest.importorskip("pywt")
@@ -88,8 +90,8 @@ def adapter() -> ReSurfEMGAdapter:
 
 
 @pytest.fixture(scope="module")
-def native() -> ReSurfEMGNative:
-    return ReSurfEMGNative()
+def native() -> EMGArrayAPI:
+    return EMGArrayAPI()
 
 
 # -- synthetic inputs --------------------------------------------------------
@@ -255,6 +257,7 @@ def occlusions() -> Occlusions:
 # -- ECG ---------------------------------------------------------------------
 
 
+@pytest.mark.emg
 @pytest.mark.parametrize(
     ("peak_fraction", "peak_width_samples", "peak_distance_samples", "bandpass"),
     [
@@ -288,6 +291,7 @@ def test_detect_ecg_peaks_explicit(
     assert_identical(actual, expected)
 
 
+@pytest.mark.emg
 def test_detect_ecg_peaks_defaults(adapter, native, ecg_signal):
     expected = adapter.detect_ecg_peaks(ecg_signal, sample_frequency=ECG_FS)
     actual = native.detect_ecg_peaks(ecg_signal, sample_frequency=ECG_FS)
@@ -322,6 +326,7 @@ def _gate_cases() -> list[Any]:
     return cases
 
 
+@pytest.mark.emg
 @pytest.mark.parametrize(("layout", "gate_width_samples", "fill_method"), _gate_cases())
 def test_gate_ecg_explicit(
     adapter, native, ecg_signal, layout, gate_width_samples, fill_method
@@ -335,6 +340,7 @@ def test_gate_ecg_explicit(
     np.testing.assert_allclose(actual, expected, rtol=1e-15, atol=0)
 
 
+@pytest.mark.emg
 def test_gate_ecg_detected_peaks_defaults(adapter, native, ecg_signal, ecg_peaks):
     expected = adapter.gate_ecg(ecg_signal, ecg_peaks)
     actual = native.gate_ecg(ecg_signal, ecg_peaks)
@@ -342,6 +348,7 @@ def test_gate_ecg_detected_peaks_defaults(adapter, native, ecg_signal, ecg_peaks
     np.testing.assert_almost_equal(actual, expected, decimal=15)
 
 
+@pytest.mark.emg
 @pytest.mark.parametrize("fill_method", [0, 2, 3])
 def test_gate_ecg_detected_peaks_other_fill_methods(
     adapter, native, ecg_signal, ecg_peaks, fill_method
@@ -356,6 +363,7 @@ def test_gate_ecg_detected_peaks_other_fill_methods(
 
 
 # @WAVELET_THRESHOLD
+@pytest.mark.emg
 @pytest.mark.parametrize("hard_thresholding", [True, False])
 @pytest.mark.parametrize(
     ("levels", "wavelet_type", "fixed_threshold"),
@@ -385,6 +393,7 @@ def test_wavelet_denoise_ecg_explicit(
     assert_identical(actual, expected)
 
 
+@pytest.mark.emg
 def test_wavelet_denoise_ecg_defaults(adapter, native, ecg_signal_padded, ecg_peaks):
     peaks = ecg_peaks[ecg_peaks < len(ecg_signal_padded)]
 
@@ -401,6 +410,7 @@ def test_wavelet_denoise_ecg_defaults(adapter, native, ecg_signal_padded, ecg_pe
 # -- baseline ----------------------------------------------------------------
 
 
+@pytest.mark.emg
 @pytest.mark.parametrize(
     ("window_samples", "step_samples", "percentile"),
     [
@@ -427,6 +437,7 @@ def test_moving_baseline_explicit(
     assert_identical(actual, expected)
 
 
+@pytest.mark.emg
 def test_moving_baseline_defaults(adapter, native, breaths):
     kwargs = {"window_samples": 5 * EMG_FS, "step_samples": EMG_FS // 2}
 
@@ -436,6 +447,7 @@ def test_moving_baseline_defaults(adapter, native, breaths):
     assert_identical(actual, expected)
 
 
+@pytest.mark.emg
 @pytest.mark.parametrize(
     (
         "window_samples",
@@ -478,6 +490,7 @@ def test_slopesum_baseline_explicit(
     assert_identical(actual, expected)
 
 
+@pytest.mark.emg
 def test_slopesum_baseline_defaults(adapter, native, breaths):
     kwargs = {
         "window_samples": 5 * EMG_FS,
@@ -494,6 +507,7 @@ def test_slopesum_baseline_defaults(adapter, native, breaths):
 # -- quality assessment ------------------------------------------------------
 
 
+@pytest.mark.emg
 def test_snr_pseudo_detected_breaths(adapter, native, breaths):
     args = (breaths.envelope, breaths.peaks, breaths.baseline)
 
@@ -503,6 +517,7 @@ def test_snr_pseudo_detected_breaths(adapter, native, breaths):
     assert_identical(actual, expected)
 
 
+@pytest.mark.emg
 def test_snr_pseudo_peaks_at_signal_edges(adapter, native, breaths):
     n = len(breaths.envelope)
     peaks = np.array([0, 10, n // 2, n - 10, n - 1])
@@ -514,6 +529,8 @@ def test_snr_pseudo_peaks_at_signal_edges(adapter, native, breaths):
     assert_identical(actual, expected)
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 @pytest.mark.parametrize(
     ("dp_up_10_threshold", "dp_up_90_threshold", "dp_up_90_norm_threshold"),
     [(0.0, 2.0, 0.8), (-0.1, 0.5, 0.2), (0.05, 5.0, 3.0)],
@@ -544,6 +561,8 @@ def test_pocc_quality_explicit(
     assert_identical(actual, expected)
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_pocc_quality_defaults(adapter, native, occlusions):
     args = (
         occlusions.pressure,
@@ -560,6 +579,7 @@ def test_pocc_quality_defaults(adapter, native, occlusions):
     assert_identical(actual, expected)
 
 
+@pytest.mark.emg
 @pytest.mark.parametrize("threshold", [0.5, 1.1, 5.0, 50.0])
 def test_interpeak_distance_explicit(adapter, native, ecg_peaks, breaths, threshold):
     expected = adapter.interpeak_distance(ecg_peaks, breaths.peaks, threshold=threshold)
@@ -568,6 +588,7 @@ def test_interpeak_distance_explicit(adapter, native, ecg_peaks, breaths, thresh
     assert_identical(actual, expected)
 
 
+@pytest.mark.emg
 def test_interpeak_distance_defaults(adapter, native, ecg_peaks, breaths):
     expected = adapter.interpeak_distance(ecg_peaks, breaths.peaks)
     actual = native.interpeak_distance(ecg_peaks, breaths.peaks)
@@ -575,6 +596,7 @@ def test_interpeak_distance_defaults(adapter, native, ecg_peaks, breaths):
     assert_identical(actual, expected)
 
 
+@pytest.mark.emg
 @pytest.mark.parametrize(
     ("aub_window_samples", "aub_threshold"),
     [(5 * EMG_FS, 40.0), (EMG_FS, 40.0), (2 * EMG_FS, 5.0)],
@@ -601,6 +623,7 @@ def test_percentage_under_baseline_explicit(
     assert_identical(actual, expected)
 
 
+@pytest.mark.emg
 @AUB_REFERENCE_SIGNAL
 def test_percentage_under_baseline_with_reference_signal(adapter, native, breaths):
     """A reference signal distinct from `signal` must be treated identically."""
@@ -624,6 +647,7 @@ def test_percentage_under_baseline_with_reference_signal(adapter, native, breath
     assert_identical(actual, expected)
 
 
+@pytest.mark.emg
 def test_percentage_under_baseline_defaults(adapter, native, breaths):
     args = (
         breaths.envelope,
@@ -639,6 +663,7 @@ def test_percentage_under_baseline_defaults(adapter, native, breaths):
     assert_identical(actual, expected)
 
 
+@pytest.mark.emg
 @pytest.mark.parametrize(
     ("threshold_percentile", "threshold_factor"),
     [(75.0, 4.0), (50.0, 1.5), (90.0, 1.0), (0.0, 2.0), (100.0, 1.0)],
@@ -657,6 +682,7 @@ def test_detect_local_high_aub_explicit(
     assert_identical(actual, expected)
 
 
+@pytest.mark.emg
 def test_detect_local_high_aub_defaults_with_outlier(adapter, native, breaths):
     aubs = breaths.aubs.copy()
     aubs[len(aubs) // 3] = 100 * np.max(np.abs(aubs)) + 1.0
@@ -668,6 +694,7 @@ def test_detect_local_high_aub_defaults_with_outlier(adapter, native, breaths):
     assert_identical(actual, expected)
 
 
+@pytest.mark.emg
 @pytest.mark.parametrize(
     ("upper_percentile", "upper_factor", "lower_percentile", "lower_factor"),
     [
@@ -698,6 +725,7 @@ def test_detect_extreme_time_products_explicit(
     assert_identical(actual, expected)
 
 
+@pytest.mark.emg
 def test_detect_extreme_time_products_defaults_with_outliers(adapter, native, breaths):
     time_products = breaths.time_products.copy()
     time_products[1] = 1e-6
@@ -710,6 +738,8 @@ def test_detect_extreme_time_products_defaults_with_outliers(adapter, native, br
     assert_identical(actual, expected)
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 @pytest.mark.parametrize(
     ("ventilator_breaths", "manoeuvres"),
     [
@@ -754,6 +784,7 @@ def _bell_curve_errors(implementation, breaths: Breaths, **kwargs):
 
 
 # @BELL_CURVE_RETURN_ORDER
+@pytest.mark.emg
 @pytest.mark.parametrize(
     ("bell_window_samples", "bell_threshold"),
     [(5 * EMG_FS, 40.0), (EMG_FS, 40.0), (2 * EMG_FS, 5.0)],
@@ -772,6 +803,7 @@ def test_evaluate_bell_curve_error_explicit(
     assert_identical(actual, expected)
 
 
+@pytest.mark.emg
 def test_evaluate_bell_curve_error_defaults(adapter, native, breaths):
     expected = _bell_curve_errors(adapter, breaths)
     actual = _bell_curve_errors(native, breaths)
@@ -779,6 +811,7 @@ def test_evaluate_bell_curve_error_defaults(adapter, native, breaths):
     assert_identical(actual, expected)
 
 
+@pytest.mark.emg
 def test_evaluate_bell_curve_error_short_breath_padding(adapter, native, breaths):
     """Breaths shorter than 3 samples take the `plus_index` padding branch."""
 
@@ -800,6 +833,7 @@ _EVENT_TIMES_FIRST = np.array([1.0, 5.0, 9.2, 13.0, 17.5, 21.0])
 _EVENT_TIMES_SECOND = np.array([1.3, 4.6, 9.2, 15.5, 17.9, 20.2])
 
 
+@pytest.mark.emg
 @pytest.mark.parametrize(
     ("min_delta", "max_delta"),
     [(0.0, None), (-0.5, 2.0), (0.1, 0.5), (-1.0, None), (0.0, 0.0)],
@@ -817,6 +851,7 @@ def test_evaluate_event_timing_explicit(adapter, native, min_delta, max_delta):
     assert_identical(actual, expected)
 
 
+@pytest.mark.emg
 def test_evaluate_event_timing_defaults(adapter, native):
     expected = adapter.evaluate_event_timing(
         _EVENT_TIMES_FIRST, _EVENT_TIMES_SECOND, min_delta=-0.5, max_delta=2.0
@@ -828,6 +863,8 @@ def test_evaluate_event_timing_defaults(adapter, native):
     assert_identical(actual, expected)
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 @pytest.mark.parametrize(
     ("recording_duration_seconds", "ventilator_respiratory_rate", "minimum_fraction"),
     [(60.0, 15.0, 0.1), (60.0, 15.0, 0.99), (37.5, 22.0, 0.5), (600.0, 30.0, 0.1)],
@@ -850,6 +887,7 @@ def test_evaluate_respiratory_rates_explicit(
     assert_identical(actual, expected)
 
 
+@pytest.mark.emg
 def test_evaluate_respiratory_rates_defaults(adapter, native, breaths):
     args = (breaths.peaks, 60.0, 15.0)
 
@@ -862,21 +900,7 @@ def test_evaluate_respiratory_rates_defaults(adapter, native, breaths):
 # -- signal-shaping helpers --------------------------------------------------
 
 
-def test_ventilator_signals_helper_is_identical():
-    rng = np.random.default_rng(seed=1)
-    recording = {"array": rng.normal(size=(3, 500)), "metadata": {"fs": 100.0}}
-    kwargs = {"airway_pressure_channel": 0, "flow_channel": 1, "volume_channel": 2}
-
-    for fs in (None, 250.0):
-        expected = adapter_signals.ventilator_signals(recording, fs=fs, **kwargs)
-        actual = native_signals.ventilator_signals(recording, fs=fs, **kwargs)
-
-        assert actual.keys() == expected.keys()
-        for key in ("airway_pressure", "flow", "volume", "fs"):
-            assert_identical(actual[key], expected[key], key)
-        assert actual["metadata"] == expected["metadata"]
-
-
+@pytest.mark.emg
 def test_peak_indices_from_events_helper_is_identical():
     events = [
         BreathEvent("emg", 0.0, 1.0, extremum_time=0.4999),
@@ -886,10 +910,10 @@ def test_peak_indices_from_events_helper_is_identical():
 
     for fs in (100.0, 2048.0):
         assert_identical(
-            native_signals.peak_indices_from_events(events, fs),
+            peak_indices_from_events(events, fs),
             adapter_signals.peak_indices_from_events(events, fs),
         )
     assert_identical(
-        native_signals.peak_indices_from_events(None, 100.0),
+        peak_indices_from_events(None, 100.0),
         adapter_signals.peak_indices_from_events(None, 100.0),
     )

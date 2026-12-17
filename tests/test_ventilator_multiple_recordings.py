@@ -18,11 +18,10 @@ import numpy as np
 import pytest
 from eit_file_data_cases import small_eit_file_data
 
+import m3resp.ventilator as vent
 from m3resp.core.exceptions import MissingModalityDataError
 from m3resp.core.session import M3Session
 from m3resp.data import Signal
-from m3resp.emg import ReSurfEMG
-from m3resp.emg.processing.signals import ventilator_signals
 
 FS = 100.0
 N = 500
@@ -50,7 +49,7 @@ def _session(
     """
 
     return M3Session(
-        emg_adapter=ReSurfEMG(loader=lambda path, **kwargs: payloads[str(path)]),
+        emg_loader=lambda path, **kwargs: payloads[str(path)],
         eit_loader=(
             (lambda path, vendor=None, **kwargs: eit_recording)
             if eit_recording is not None
@@ -88,31 +87,33 @@ def _eit_recording() -> object:
 
 
 class TestPositionalProducersNowResolveByName:
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_emg_postprocessing_finds_channels_by_label(self):
         # Columns out of the historical pressure/flow/volume order: only
-        # name resolution gets these right.
-        signals = ventilator_signals(_payload(["Volume", "Paw", "Flow"]))
-        assert signals is not None
-        assert signals["channel_indices"] == {
+        # name resolution gets these right. `postprocess_emg` splits an
+        # unprocessed ventilator recording with this adapter.
+        split = vent.preprocess(_payload(["Volume", "Paw", "Flow"]))
+        assert split["channel_indices"] == {
             "airway_pressure": 1,
             "flow": 2,
             "volume": 0,
         }
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_emg_postprocessing_lets_labels_beat_column_order(self):
         # Postprocessing used to pass columns 0/1/2 itself, which overrode the
         # labels. The same recording with its columns shuffled (and labelled)
-        # must now give the same ventilator breaths and Poccs.
+        # must give the same ventilator breaths and Poccs.
         data = os.path.join(os.path.dirname(__file__), "data")
-        session = M3Session()
-        session.load_emg(
-            os.path.join(data, "emg_data_synth_quiet_breathing.Poly5"), verbose=False
+        reader = M3Session()
+        reader.load_ventilator(
+            os.path.join(data, "vent_data_synth_quiet_breathing.Poly5"),
+            source="ventilator",
+            verbose=False,
         )
-        processed = session.preprocess_emg(channel=0)
-        events = session.detect_emg_breaths()
-        loaded = session.emg_adapter.load(
-            os.path.join(data, "vent_data_synth_quiet_breathing.Poly5"), verbose=False
-        )
+        loaded = reader.ventilator.data
         rows = np.asarray(loaded["array"], dtype=float)
         metadata = {**loaded["metadata"], "labels": ["Paw", "Flow", "Volume"]}
         in_order = {"array": rows, "metadata": metadata}
@@ -121,45 +122,56 @@ class TestPositionalProducersNowResolveByName:
             "metadata": {**metadata, "labels": ["Volume", "Paw", "Flow"]},
         }
 
-        def detections(ventilator):
-            computed = session.emg_adapter.postprocess(
-                processed, events, ventilator=ventilator
-            )["computed"]["event_detection"]
+        def detections(payload):
+            session = M3Session(ventilator_loader=lambda *args, **kwargs: payload)
+            session.load_emg(
+                os.path.join(data, "emg_data_synth_quiet_breathing.Poly5"),
+                verbose=False,
+            )
+            session.preprocess_emg(channel=0)
+            session.detect_emg_breaths()
+            session.load_ventilator("ventilator.Poly5", source="ventilator")
+            session.postprocess_emg()
             return [
-                np.asarray(computed[name]).tolist()
-                for name in ("detect_ventilator_breath", "find_occluded_breaths")
+                [event.extremum_time for event in session.events.get(key, [])]
+                for key in ("ventilator_breaths", "ventilator_occlusions")
             ]
 
-        assert detections(shuffled) == detections(in_order)
+        in_order_detections = detections(in_order)
+        assert in_order_detections[0], "the ventilator breaths were found"
+        assert detections(shuffled) == in_order_detections
 
+    @pytest.mark.ventilator
     def test_an_unlabelled_recording_still_uses_the_old_positions(self):
         payload = {"array": np.vstack([_wave(i + 1) for i in range(3)])}
-        signals = ventilator_signals(payload, fs=FS)
-        assert signals is not None
-        assert signals["channel_indices"] == {
+        split = vent.preprocess(payload, fs=FS)
+        assert split["channel_indices"] == {
             "airway_pressure": 0,
             "flow": 1,
             "volume": 2,
         }
 
+    @pytest.mark.ventilator
     def test_explicit_indices_still_win(self):
-        signals = ventilator_signals(
-            _payload(["Paw", "Flow", "Volume"]), volume_channel=0
-        )
-        assert signals is not None
-        assert signals["channel_indices"]["volume"] == 0
+        split = vent.preprocess(_payload(["Paw", "Flow", "Volume"]), volume_channel=0)
+        assert split["channel_indices"]["volume"] == 0
 
-    def test_no_ventilator_is_still_no_signals(self):
-        assert ventilator_signals(None) is None
+    @pytest.mark.ventilator
+    def test_no_ventilator_is_an_error(self):
+        with pytest.raises(TypeError, match="needs an array"):
+            vent.preprocess(None)
 
+    @pytest.mark.ventilator
     def test_a_missing_array_is_still_an_error(self):
         with pytest.raises(TypeError, match="needs an array"):
-            ventilator_signals({"metadata": {"fs": FS}})
+            vent.preprocess({"metadata": {"fs": FS}})
 
+    @pytest.mark.ventilator
     def test_a_missing_sample_rate_is_still_an_error(self):
         with pytest.raises(TypeError, match="needs a sampling rate"):
-            ventilator_signals({"array": np.vstack([_wave()] * 3), "metadata": {}})
+            vent.preprocess({"array": np.vstack([_wave()] * 3), "metadata": {}})
 
+    @pytest.mark.ventilator
     def test_the_workflow_step_can_select_channels(self):
         from m3resp.workflows.steps.ventilator.loading import (
             channels as ventilator_channels,
@@ -169,12 +181,15 @@ class TestPositionalProducersNowResolveByName:
             _payload(["Paw", "Flow", "Volume", "esophageal pressure (pod)"]),
             channels=("airway_pressure", "esophageal_pressure"),
         )
-        assert set(result["ventilator_signals"]["channels"]) == {
-            "airway_pressure",
-            "esophageal_pressure",
-        }
+        signals = result["ventilator_signals"]
+        assert set(signals) == {"airway_pressure", "esophageal_pressure"}
+        assert signals["esophageal_pressure"].category == "esophageal_pressure"
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 class TestOneRecordingIsUnchanged:
     def test_the_primary_recording_is_still_reachable_the_old_way(self):
         session = _session({"vent.txt": _payload(["Paw", "Flow", "Volume"])})
@@ -223,28 +238,49 @@ class TestTwoRecordings:
         session.load_ventilator("eit_medibus.txt", name="eit")
         return session
 
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     def test_both_are_filed_under_their_names(self):
         session = self._session()
         assert set(session.ventilators) == {"default", "eit"}
 
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     def test_the_first_stays_primary(self):
         session = self._session()
         assert session.primary_ventilator_name() == "default"
         assert session.raw["ventilator"] is session.ventilators["default"]
 
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     def test_a_named_recording_is_retrievable(self):
         session = self._session()
         assert session.get_ventilator("eit") is session.ventilators["eit"]
 
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     def test_an_unknown_name_names_what_is_loaded(self):
         session = self._session()
         with pytest.raises(MissingModalityDataError, match="'eit'"):
             session.get_ventilator("nope")
 
+    @pytest.mark.ventilator
     def test_asking_before_loading_is_an_error(self):
         with pytest.raises(MissingModalityDataError, match="load_ventilator"):
             M3Session().get_ventilator()
 
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     def test_the_second_recordings_channels_are_named_apart(self):
         session = self._session()
         session.preprocess_ventilator()
@@ -254,6 +290,10 @@ class TestTwoRecordings:
         assert {"airway_pressure", "flow", "volume"} <= channels
         assert {"airway_pressure__eit", "flow__eit", "volume__eit"} <= channels
 
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     def test_both_airway_pressures_survive_as_the_same_quantity(self):
         session = self._session()
         session.preprocess_ventilator()
@@ -265,6 +305,10 @@ class TestTwoRecordings:
             "airway_pressure__eit",
         }
 
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     def test_each_pressure_keeps_the_unit_its_device_reported(self):
         session = self._session()
         session.preprocess_ventilator()
@@ -278,6 +322,10 @@ class TestTwoRecordings:
         # channels millilitres.
         assert units == {"volume": "L", "volume__eit": "mL"}
 
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     def test_each_recording_lands_in_its_own_variant(self):
         session = self._session()
         session.preprocess_ventilator()
@@ -285,6 +333,10 @@ class TestTwoRecordings:
 
         assert set(session.processed_variants["ventilator"]) == {"default", "eit"}
 
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     def test_the_named_recording_gets_its_own_channels_back(self):
         session = self._session()
         session.preprocess_ventilator(name="eit")
@@ -295,6 +347,10 @@ class TestTwoRecordings:
         # The primary recording was not touched by preprocessing the other one.
         assert session.ventilators["default"].airway_pressure is None
 
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     def test_the_two_pressures_hold_different_data(self):
         session = _session(
             {
@@ -318,6 +374,10 @@ class TestTwoRecordings:
         )
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 class TestVentilatorInheritsItsHostsClock:
     """Ventilator channels carried inside another modality's file move with it.
 

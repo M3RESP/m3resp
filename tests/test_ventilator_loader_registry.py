@@ -14,9 +14,9 @@ import numpy as np
 import pytest
 from eit_file_data_cases import small_eit_file_data
 
+import m3resp.ventilator as vent
 from m3resp.data import Signal
 from m3resp.ventilator import (
-    Ventilator,
     register_ventilator_loader,
     reset_ventilator_loaders,
     resolve_ventilator_source,
@@ -46,30 +46,37 @@ def _payload() -> dict:
 
 
 class TestRegistration:
+    @pytest.mark.ventilator
     def test_an_extension_can_be_registered_with_or_without_a_leading_dot(self):
         register_ventilator_loader("mfx", lambda path, **kwargs: _payload())
         register_ventilator_loader(".mfy", lambda path, **kwargs: _payload())
         assert ventilator_loaders() == {".mfx": "ventilator", ".mfy": "ventilator"}
 
+    @pytest.mark.ventilator
     def test_matching_is_case_insensitive(self):
         register_ventilator_loader(".MFX", lambda path, **kwargs: _payload())
         assert resolve_ventilator_source("recording.MfX") == "ventilator"
 
+    @pytest.mark.ventilator
     def test_defaults_to_the_standalone_ventilator_clock(self):
         register_ventilator_loader("mfx", lambda path, **kwargs: _payload())
         assert resolve_ventilator_source("recording.mfx") == "ventilator"
 
+    @pytest.mark.eit
+    @pytest.mark.ventilator
     def test_an_invalid_source_is_rejected(self):
         with pytest.raises(ValueError, match="'eit'"):
             register_ventilator_loader(
                 "mfx", lambda path, **kwargs: _payload(), source="impedance"
             )
 
+    @pytest.mark.ventilator
     def test_unregistering_removes_it(self):
         register_ventilator_loader("mfx", lambda path, **kwargs: _payload())
         unregister_ventilator_loader("mfx")
         assert ventilator_loaders() == {}
 
+    @pytest.mark.ventilator
     def test_reset_clears_every_registration(self):
         register_ventilator_loader("mfx", lambda path, **kwargs: _payload())
         register_ventilator_loader("mfy", lambda path, **kwargs: _payload())
@@ -78,12 +85,13 @@ class TestRegistration:
 
 
 class TestDispatch:
+    @pytest.mark.ventilator
     def test_a_registered_extension_is_used_automatically(self):
         payload = _payload()
         register_ventilator_loader("mfx", lambda path, **kwargs: payload)
-        adapter = Ventilator()
-        assert adapter.load("recording.mfx") is payload
+        assert vent.load("recording.mfx") is payload
 
+    @pytest.mark.ventilator
     def test_the_loader_receives_the_path(self):
         seen = {}
 
@@ -92,43 +100,52 @@ class TestDispatch:
             return _payload()
 
         register_ventilator_loader("mfx", reader)
-        Ventilator().load("study.mfx")
+        vent.load("study.mfx")
         assert seen["path"] == "study.mfx"
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_an_unregistered_extension_still_falls_back_to_the_semg_path(self):
         register_ventilator_loader("mfx", lambda path, **kwargs: _payload())
         called = {}
-        adapter = Ventilator(
-            loader=lambda path, **kwargs: called.setdefault("used", True) or _payload()
+        vent.load(
+            "recording.txt",
+            loader=lambda path, **kwargs: called.setdefault("used", True) or _payload(),
         )
-        adapter.load("recording.txt")
         assert called == {"used": True}
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_an_explicit_source_bypasses_the_registry(self):
         # A registered loader for `.mfx`, but the caller insists this
         # particular file is really the sEMG-style path - the injected
         # `loader=` should win, not the registration.
         register_ventilator_loader("mfx", lambda path, **kwargs: _payload())
         semg_payload = _payload()
-        adapter = Ventilator(loader=lambda path, **kwargs: semg_payload)
-        assert adapter.load("recording.mfx", source="emg") is semg_payload
+        loaded = vent.load(
+            "recording.mfx", source="emg", loader=lambda path, **kwargs: semg_payload
+        )
+        assert loaded is semg_payload
 
+    @pytest.mark.ventilator
     def test_the_loaded_payload_preprocesses_like_any_other_recording(self):
         register_ventilator_loader("mfx", lambda path, **kwargs: _payload())
-        adapter = Ventilator()
-        recording = adapter.load("study.mfx")
-        processed = adapter.preprocess(recording)
+        recording = vent.load("study.mfx")
+        processed = vent.preprocess(recording)
         assert processed["airway_pressure"].shape == (N,)
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_a_bin_suffix_can_be_overridden_by_a_registered_extension(self):
         # A registered extension takes priority over the built-in suffix
         # dispatch, even one that would otherwise mean "read as EIT".
         payload = _payload()
         register_ventilator_loader("bin", lambda path, **kwargs: payload, source="emg")
-        adapter = Ventilator()
-        assert adapter.load("recording.bin") is payload
+        assert vent.load("recording.bin") is payload
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 class TestEitSourcedRegistration:
     def _recording(self):
         """The data of an EIT file with airway pressure, flow and volume."""
@@ -160,7 +177,7 @@ class TestEitSourcedRegistration:
         register_ventilator_loader(
             "mfz", lambda path, **kwargs: recording, source="eit"
         )
-        payload = Ventilator().load("study.mfz")
+        payload = vent.load("study.mfz")
         assert payload["metadata"]["source"] == "eit"
         assert payload["array"].shape == (3, N)
 
@@ -173,9 +190,7 @@ class TestEitSourcedRegistration:
             return recording
 
         register_ventilator_loader("mfz", reader, source="eit")
-        Ventilator().load(
-            "study.mfz", ventilator_channels=("airway_pressure",), fs=50.0
-        )
+        vent.load("study.mfz", ventilator_channels=("airway_pressure",), fs=50.0)
         assert "ventilator_channels" not in seen_kwargs
         assert "fs" not in seen_kwargs
 
@@ -184,7 +199,7 @@ class TestEitSourcedRegistration:
         register_ventilator_loader(
             "mfz", lambda path, **kwargs: recording, source="eit"
         )
-        payload = Ventilator().load(
+        payload = vent.load(
             "study.mfz", ventilator_channels=("airway_pressure", "flow")
         )
         assert payload["array"].shape == (2, N)

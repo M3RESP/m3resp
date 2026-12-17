@@ -7,8 +7,12 @@ import numpy as np
 import pytest
 
 from m3resp.core.exceptions import MissingModalityDataError
+from m3resp.core.session import M3Session
+from m3resp.data.signals import Signal
 from m3resp.processing.peaks import detect_pressure_dip_breaths
 from m3resp.workflows.steps.ventilator.detection import detect_pressure_breaths
+
+pytestmark = pytest.mark.ventilator
 
 FS = 100.0
 
@@ -65,18 +69,37 @@ def test_missing_samples_warn_and_never_hold_a_breath():
     assert indices.size >= dip_times.size - 1
 
 
-def test_step_writes_ventilator_breath_indices():
+def _signal(values, name="airway_pressure", category="airway_pressure"):
+    return Signal(
+        values=values,
+        time=np.arange(len(values)) / FS,
+        sample_frequency=FS,
+        name=f"ventilator_{name}",
+        modality="ventilator",
+        channel=name,
+        category=category,
+    )
+
+
+def test_step_writes_one_ventilator_breath_per_dip():
     dip_times = np.arange(3.0, 60.0, 5.0)
-    signals = {
-        "airway_pressure": _pressure(dip_times, np.ones(dip_times.size)),
-        "fs": FS,
-    }
+    pressure = _pressure(dip_times, np.ones(dip_times.size))
+    session = M3Session()
 
-    result = detect_pressure_breaths(signals)
+    result = detect_pressure_breaths(
+        {"airway_pressure": _signal(pressure)}, session=session
+    )
 
-    assert result["ventilator_breath_indices"].size == dip_times.size
+    breaths = result["ventilator_breath_events"]
+    assert len(breaths) == dip_times.size
+    np.testing.assert_allclose(
+        [breath.extremum_time for breath in breaths], dip_times, atol=0.1
+    )
+    assert all(breath.modality == "ventilator" for breath in breaths)
+    assert session.events["ventilator_breaths"] == breaths
 
 
 def test_step_needs_a_pressure_channel():
+    volume = _signal(np.zeros(100), name="volume", category="volume")
     with pytest.raises(MissingModalityDataError, match="airway_pressure"):
-        detect_pressure_breaths({"fs": FS})
+        detect_pressure_breaths({"volume": volume}, session=M3Session())

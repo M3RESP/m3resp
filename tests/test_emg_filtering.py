@@ -11,6 +11,8 @@ import pytest
 from m3resp.core.session import M3Session
 from m3resp.processing.filters import bandpass_filter, lowpass_filter, notch_filter
 
+pytestmark = pytest.mark.emg
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EMG_PATH = REPO_ROOT / "tests" / "data" / "emg_data_synth_quiet_breathing.Poly5"
 
@@ -20,7 +22,8 @@ def emg_recording() -> tuple[np.ndarray, int]:
     """Raw channels and sampling rate of the committed synthetic Poly5 sample."""
     session = M3Session()
     session.load_emg(EMG_PATH, verbose=False)
-    return np.asarray(session.emg.raw, dtype=float), int(session.emg.metadata["fs"])
+    raw = np.vstack([signal.values for signal in session.emg.signals.values()])
+    return np.asarray(raw, dtype=float), int(session.emg.sample_frequency)
 
 
 class TestFiltersKeepShape:

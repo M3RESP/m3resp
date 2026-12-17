@@ -124,9 +124,11 @@ class _CoreMixin:
         if self._loader is not None:
             return self._loader(path, **kwargs)
 
-        from m3resp.emg import ReSurfEMG as ReSurfEMGAdapter
+        # `ReSurfEMG().load`, which this called, was a thin wrapper around
+        # the EMG file reader; that class is gone, so call the reader itself.
+        from m3resp.emg.io.loaders import load as load_emg_file
 
-        return ReSurfEMGAdapter().load(path, **kwargs)
+        return load_emg_file(path, **kwargs)
 
     def _load_from_eit(self, path: str, **kwargs: Any) -> dict[str, Any]:
         """Load ventilator channels out of an EIT recording."""

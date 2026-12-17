@@ -3,9 +3,10 @@
 ``test_registry_coverage.py::test_no_step_module_eagerly_imports_an_optional_package``
 checks that no step module imports an optional package at module scope.
 These tests check that discovery, validation and dry runs keep working when
-``resurfemg`` and ``eitprocessing`` cannot be imported. ``emg.preprocess``
-is the example of a step that needs an optional package (``resurfemg``);
-the EIT steps need none.
+``resurfemg`` and ``eitprocessing`` cannot be imported. No built-in step
+needs an optional package any more (the EMG and EIT steps are native), so
+the tests register ``optional_test.needs_resurfemg``, a step that declares
+``resurfemg``.
 
 ``importlib.util.find_spec(name)`` - what ``step_capability_state`` uses -
 treats ``sys.modules[name] is None`` as the standard "known absent, do not
@@ -25,13 +26,35 @@ import m3resp.workflows.steps  # noqa: F401 - ensure built-in steps are register
 from m3resp.__main__ import EXIT_SUCCESS, main
 from m3resp.workflows.compiler import compile_workflow, validate_workflow
 from m3resp.workflows.registry import (
+    STEP_REGISTRY,
     describe_step,
     describe_steps,
+    register_step,
     step_capability_state,
 )
 from m3resp.workflows.spec import load_spec
 
-pytestmark = pytest.mark.usefixtures("_absent_optional_packages")
+pytestmark = pytest.mark.usefixtures(
+    "_absent_optional_packages", "_step_needing_resurfemg"
+)
+
+#: A step that declares an optional package, registered for these tests.
+NEEDS_RESURFEMG = "optional_test.needs_resurfemg"
+
+
+@pytest.fixture
+def _step_needing_resurfemg():
+    @register_step(
+        NEEDS_RESURFEMG,
+        writes=("x",),
+        description="A test step that needs resurfemg.",
+        optional_packages=("resurfemg",),
+    )
+    def _needs_resurfemg() -> dict:
+        return {"x": 1}
+
+    yield
+    STEP_REGISTRY.pop(NEEDS_RESURFEMG, None)
 
 
 @pytest.fixture
@@ -46,17 +69,24 @@ def _eit_emg_spec() -> dict:
         "inputs": {"emg_file": "does-not-need-to-exist.Poly5"},
         "steps": [
             {"uses": "emg.load", "with": {"file_path": "@emg_file"}},
-            {"uses": "emg.preprocess", "with": {"channel": 0}},
+            {"uses": NEEDS_RESURFEMG},
         ],
     }
 
 
+@pytest.mark.eit
 def test_step_capability_state_reports_available_for_an_eit_step():
     assert step_capability_state("eit.load") == "available"
 
 
-def test_step_capability_state_reports_missing_for_an_emg_step():
-    assert step_capability_state("emg.preprocess") == "missing_optional_dependency"
+@pytest.mark.emg
+def test_step_capability_state_reports_missing_for_a_step_needing_resurfemg():
+    assert step_capability_state(NEEDS_RESURFEMG) == "missing_optional_dependency"
+
+
+@pytest.mark.emg
+def test_the_native_emg_steps_need_no_optional_package():
+    assert step_capability_state("emg.preprocess") == "available"
 
 
 def test_step_capability_state_is_unaffected_for_a_native_step():
@@ -67,6 +97,8 @@ def test_step_capability_state_is_unaffected_for_a_native_step():
     assert step_capability_state("metric.interval_cv") == "available"
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 def test_describe_steps_still_returns_every_step_with_no_import_error():
     descriptions = describe_steps()
     names = {d.name for d in descriptions}
@@ -76,17 +108,22 @@ def test_describe_steps_still_returns_every_step_with_no_import_error():
     json.dumps([d.as_dict() for d in descriptions])
 
 
+@pytest.mark.emg
 def test_describe_step_reports_capability_state_for_a_single_operation():
-    description = describe_step("emg.preprocess")
+    description = describe_step(NEEDS_RESURFEMG)
     assert description.capability == "missing_optional_dependency"
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 def test_compile_workflow_succeeds_without_the_optional_package():
     spec = load_spec(_eit_emg_spec())
     compiled = compile_workflow(spec)
     assert compiled.steps
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 def test_validate_readiness_reports_a_warning_not_a_hard_failure():
     """A missing optional dependency is a *readiness* warning, not a
     structural error - the spec is still valid, just not runnable here."""
@@ -103,6 +140,7 @@ def test_validate_readiness_reports_a_warning_not_a_hard_failure():
     )
 
 
+@pytest.mark.eit
 def test_cli_steps_json_works_without_the_optional_packages(capsys):
     with pytest.raises(SystemExit) as excinfo:
         main(["steps", "--json"])
@@ -112,14 +150,17 @@ def test_cli_steps_json_works_without_the_optional_packages(capsys):
     assert "eit.load" in names
 
 
+@pytest.mark.emg
 def test_cli_describe_reports_missing_dependency_capability(capsys):
     with pytest.raises(SystemExit) as excinfo:
-        main(["describe", "emg.preprocess"])
+        main(["describe", NEEDS_RESURFEMG])
     assert excinfo.value.code == EXIT_SUCCESS
     payload = json.loads(capsys.readouterr().out)
     assert payload["capability"] == "missing_optional_dependency"
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 def test_cli_validate_readiness_succeeds_with_a_warning_diagnostic(tmp_path, capsys):
     import yaml
 
@@ -138,6 +179,8 @@ def test_cli_validate_readiness_succeeds_with_a_warning_diagnostic(tmp_path, cap
     assert "capability_missing_optional_dependency" in codes
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 def test_cli_dry_run_succeeds_without_the_optional_packages(tmp_path, capsys):
     import yaml
 
@@ -150,5 +193,5 @@ def test_cli_dry_run_succeeds_without_the_optional_packages(tmp_path, capsys):
     payload = json.loads(capsys.readouterr().out)
     assert [step["operation_id"] for step in payload["steps"]] == [
         "emg.load",
-        "emg.preprocess",
+        NEEDS_RESURFEMG,
     ]

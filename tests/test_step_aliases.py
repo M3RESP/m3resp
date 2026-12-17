@@ -24,7 +24,6 @@ RENAMED = {
     "emg.load_ventilator": "ventilator.load",
     "emg.ventilator_channels": "ventilator.channels",
     "emg.detect_ventilator_breath": "ventilator.detect_breaths",
-    "emg.normalize_ventilator_breaths": "ventilator.normalize_breaths",
     "emg.ventilator_respiratory_rate": "ventilator.respiratory_rate",
     "emg.find_occluded_breaths": "ventilator.find_occluded_breaths",
     "emg.pocc_intervals": "ventilator.pocc_intervals",
@@ -49,6 +48,8 @@ _LEGACY_SPEC = {
 }
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 class TestRetiredNamesResolve:
     @pytest.mark.parametrize(("old", "new"), sorted(RENAMED.items()))
     def test_the_old_name_returns_the_new_step(self, old, new):
@@ -69,6 +70,8 @@ class TestRetiredNamesResolve:
         } == RENAMED
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 class TestAliasesStayOutOfDiscovery:
     def test_retired_names_are_not_registered_steps(self):
         for old in RENAMED:
@@ -93,6 +96,8 @@ class TestUnknownStepsStillFail:
         with pytest.raises(UnknownStepError, match="genuinely.nonexistent"):
             get_step("genuinely.nonexistent")
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_the_error_lists_canonical_names_not_aliases(self):
         with pytest.raises(UnknownStepError) as excinfo:
             get_step("genuinely.nonexistent")
@@ -102,6 +107,7 @@ class TestUnknownStepsStillFail:
 
 
 class TestAliasRegistrationGuards:
+    @pytest.mark.emg
     def test_aliasing_an_existing_step_is_rejected(self):
         with pytest.raises(ValueError, match="is itself a registered step"):
 
@@ -109,6 +115,8 @@ class TestAliasRegistrationGuards:
             def _clash() -> dict:
                 return {}
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_aliasing_a_name_already_aliased_elsewhere_is_rejected(self):
         try:
             with pytest.raises(ValueError, match="already mapped"):
@@ -119,11 +127,15 @@ class TestAliasRegistrationGuards:
         finally:
             STEP_REGISTRY.pop("t.alias_reuse", None)
 
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_a_rejected_registration_leaves_the_alias_map_untouched(self):
         assert STEP_ALIASES["emg.pocc_quality"] == "ventilator.pocc_quality"
         assert "t.alias_clash" not in STEP_REGISTRY
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 class TestExistingSpecsKeepRunning:
     def test_a_spec_using_retired_ids_still_compiles(self):
         from m3resp.workflows.compiler import compile_workflow

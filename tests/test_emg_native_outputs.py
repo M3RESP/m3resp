@@ -16,6 +16,8 @@ from m3resp.data.units import normalize_unit
 from m3resp.workflows import run_workflow
 from m3resp.workflows.steps.emg import moving_baseline, slopesum_baseline
 
+pytestmark = pytest.mark.emg
+
 np = pytest.importorskip("numpy")
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -39,17 +41,17 @@ class TestEmgLoad:
         signals = result.value("raw_emg_signals")
 
         assert recording is not None
-        assert isinstance(signals, list) and len(signals) == recording.raw.shape[0]
-        for index, signal in enumerate(signals):
+        channels = list(recording.signals.values())
+        assert isinstance(signals, list) and len(signals) == len(channels)
+        for signal, channel in zip(signals, channels, strict=True):
             assert isinstance(signal, Signal)
             assert signal.modality == "emg"
             assert signal.processing_state == "raw"
-            assert signal.sample_frequency == recording.metadata["fs"]
-            assert signal.unit == normalize_unit(recording.metadata["units"][index])
-            assert signal.channel == recording.metadata["labels"][index]
-            np.testing.assert_array_equal(signal.values, recording.raw[index])
+            assert signal.sample_frequency == recording.sample_frequency
+            assert signal.unit == channel.unit
+            assert signal.channel == channel.channel
+            np.testing.assert_array_equal(signal.values, channel.values)
             assert len(signal.time) == len(signal.values)
-            assert signal.metadata["channel_index"] == index
 
         # Every native signal is added to the session's typed collection once.
         assert len(result.session.signals) == len(signals)
@@ -79,7 +81,7 @@ class TestEmgLoad:
 
     def test_injected_loader_still_produces_native_signals(self):
         """A session's custom loader still yields native per-channel signals."""
-        from m3resp.emg import ReSurfEMG
+        # from m3resp.emg import ReSurfEMG
 
         fake_array = np.asarray([[0.0, 1.0, 0.0, -1.0], [2.0, 2.0, 2.0, 2.0]])
 
@@ -94,7 +96,7 @@ class TestEmgLoad:
                 },
             }
 
-        session = M3Session(emg_adapter=ReSurfEMG(loader=fake_loader))
+        session = M3Session(emg_loader=fake_loader)
         result = run_workflow(
             {
                 "name": "emg-load-injected",
@@ -109,46 +111,50 @@ class TestEmgLoad:
         np.testing.assert_array_equal(signals[0].values, fake_array[0])
 
 
-def _fake_processed_emg(*, fs: float = 1000.0, n_samples: int = 5000) -> dict[str, Any]:
+def _fake_envelope(*, fs: float = 1000.0, n_samples: int = 5000) -> Signal:
     rng = np.random.default_rng(0)
-    envelope = np.abs(rng.normal(size=n_samples))
-    return {
-        "envelope": envelope,
-        "fs": fs,
-        "channel": 0,
-        "metadata": {"labels": ["EMGdi"], "units": ["uV"]},
-    }
+    values = np.abs(rng.normal(size=n_samples))
+    return Signal(
+        name="EMGdi_envelope",
+        values=values,
+        time=np.arange(n_samples) / fs,
+        sample_frequency=fs,
+        unit="uV",
+        modality="emg",
+        channel="EMGdi",
+        processing_state="processed",
+    )
 
 
 class TestMovingBaselineNativeOutput:
     """`emg.moving_baseline`: baseline signal output and parameter checks."""
 
     def test_writes_a_derived_signal_matching_the_envelope_time_axis(self):
-        """The baseline is also written as a `Signal` on the envelope's time axis."""
+        """The baseline is a `Signal` on the envelope's time axis."""
         session = M3Session()
-        processed_emg = _fake_processed_emg()
+        envelope = _fake_envelope()
 
         result = moving_baseline(
-            session,
-            processed_emg,
+            envelope,
+            session=session,
             window_seconds=1.0,
             step_seconds=0.1,
             percentile=33.0,
         )
 
-        baseline = result["baseline"]
-        signal = result["baseline_signal"]
+        signal = result["baseline"]
         assert isinstance(signal, Signal)
-        np.testing.assert_array_equal(signal.values, baseline)
-        assert len(signal.time) == len(processed_emg["envelope"])
-        assert signal.sample_frequency == processed_emg["fs"]
+        assert signal.name == "EMGdi_envelope_moving_baseline"
+        np.testing.assert_array_equal(signal.time, envelope.time)
+        assert signal.sample_frequency == envelope.sample_frequency
         assert signal.channel == "EMGdi"
         assert signal.unit == normalize_unit("uV")
         assert signal.processing_state == "derived"
         assert signal.derived_from == "processed"
-        assert signal.method == "resurfemg.moving_baseline"
-        assert signal.metadata["effective_window_samples"] == 1000
-        assert signal.metadata["effective_step_samples"] == 100
+        assert signal.method == "m3resp.emg.processing.baseline.moving_baseline"
+        parameters = signal.metadata["parameters"]
+        assert parameters["window_samples"] == 1000
+        assert parameters["step_samples"] == 100
         assert any(signal is item for item in session.signals)
 
     @pytest.mark.parametrize(
@@ -165,65 +171,58 @@ class TestMovingBaselineNativeOutput:
         """Invalid window, step or percentile values raise ValueError."""
         session = M3Session()
         with pytest.raises(ValueError):
-            moving_baseline(session, _fake_processed_emg(), **kwargs)
+            moving_baseline(_fake_envelope(), session=session, **kwargs)
 
 
 class TestSlopesumBaselineNativeOutput:
     """`emg.slopesum_baseline`: baseline signals, default windows and checks."""
 
     def test_writes_baseline_and_running_mean_std_signals(self):
-        """Baseline, running mean and running std are written as `Signal`s."""
+        """Baseline, running mean and running std are stored as `Signal`s."""
         session = M3Session()
-        processed_emg = _fake_processed_emg()
+        envelope = _fake_envelope()
 
         result = slopesum_baseline(
-            session,
-            processed_emg,
+            envelope,
+            session=session,
             window_seconds=1.0,
             step_seconds=0.1,
             percentile=33.0,
             augmented_percentile=25.0,
         )
 
-        for key in (
-            "baseline_signal",
-            "baseline_running_mean_signal",
-            "baseline_running_std_signal",
-        ):
-            signal = result[key]
+        captures = result["baseline_captures"]
+        signals = [
+            result["baseline"],
+            captures["running_mean"],
+            captures["running_std"],
+        ]
+        for signal in signals:
             assert isinstance(signal, Signal)
-            assert len(signal.time) == len(processed_emg["envelope"])
+            assert len(signal.time) == len(envelope.values)
             assert signal.processing_state == "derived"
-            assert signal.method == "resurfemg.slopesum_baseline"
+            assert signal.method == "m3resp.emg.processing.baseline.slopesum_baseline"
             assert any(signal is item for item in session.signals)
-
-        # The compatibility mapping keeps the pandas series; the native
-        # detail stays NumPy-only and does not cross that boundary.
-        detail = result["slopesum_baseline_detail"]
-        native_detail = result["slopesum_baseline_native_detail"]
-        assert "series" in detail
-        assert "series" not in native_detail
-        assert set(native_detail) == {"running_mean", "running_std"}
-        np.testing.assert_array_equal(
-            native_detail["running_mean"], result["baseline_running_mean_signal"].values
+        assert captures["running_mean"].name == (
+            "EMGdi_envelope_slopesum_baseline_running_mean"
         )
+        assert isinstance(captures["moving_baseline"], Signal)
 
     def test_default_moving_average_and_percentile_window_seconds_match_prior_defaults(
         self,
     ):
         """Default 0.5 s / 1.0 s windows match the old fs//2 and fs sample counts."""
         # Regression: before Phase 2, these were hardcoded as
-        # `max(1, int(fs // 2))` / `max(1, int(fs))` samples. The new
+        # `max(1, int(fs // 2))` / `max(1, int(fs))` samples. The
         # seconds-based defaults (0.5s / 1.0s) must reproduce the same
         # effective sample counts for an integer-valued fs.
         session = M3Session()
-        processed_emg = _fake_processed_emg(fs=2048.0)
 
-        result = slopesum_baseline(session, processed_emg)
+        result = slopesum_baseline(_fake_envelope(fs=2048.0), session=session)
 
-        metadata = result["baseline_signal"].metadata
-        assert metadata["effective_moving_average_samples"] == 2048 // 2
-        assert metadata["effective_percentile_window_samples"] == 2048
+        captures = result["baseline_captures"]
+        assert captures["moving_average_samples"] == 2048 // 2
+        assert captures["percentile_window_samples"] == 2048
 
     @pytest.mark.parametrize(
         "kwargs",
@@ -237,4 +236,4 @@ class TestSlopesumBaselineNativeOutput:
         """Invalid slope-sum baseline parameters raise ValueError."""
         session = M3Session()
         with pytest.raises(ValueError):
-            slopesum_baseline(session, _fake_processed_emg(), **kwargs)
+            slopesum_baseline(_fake_envelope(), session=session, **kwargs)

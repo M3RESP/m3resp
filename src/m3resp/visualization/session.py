@@ -11,6 +11,7 @@ import numpy as np
 from m3resp.core.session import M3Session
 from m3resp.data.event_data import IntervalData
 from m3resp.data.events import BreathEvent
+from m3resp.data.signals import Signal
 from m3resp.synchronization.alignment import align_events_by_modality_offset
 from m3resp.synchronization.start_times import on_clock_of, shared_clock_shifts
 from m3resp.visualization import _plotly_figures
@@ -558,6 +559,8 @@ def _get_emg_rows(
     processed = session.processed.get("emg")
     if not isinstance(processed, dict):
         return []
+    if any(isinstance(value, Signal) for value in processed.values()):
+        return _emg_signal_rows(processed, channel)
 
     fs = float(processed.get("fs", processed.get("metadata", {}).get("fs", 0)))
     if fs <= 0:
@@ -630,6 +633,57 @@ def _get_emg_rows(
         )
 
     return rows
+
+
+_EMG_SIGNAL_ROWS = (
+    ("raw", "EMG raw"),
+    ("filtered", "EMG filtered"),
+    ("ecg_cleaned", "EMG ECG-removed"),
+    ("envelope", "EMG envelope"),
+)
+
+
+def _emg_signal_rows(
+    processed: dict[str, Any], channel: int | None
+) -> list[tuple[str, str, np.ndarray, np.ndarray, str]]:
+    """Return the overview rows of a `preprocess_emg` result of `Signal`s.
+
+    The channel position and label come from the metadata the EMG loader puts
+    on each channel (``index`` and ``label``).
+    """
+    signals = [
+        (value, title)
+        for key, title in _EMG_SIGNAL_ROWS
+        if isinstance(value := processed.get(key), Signal)
+    ]
+    if not signals:
+        return []
+    first = signals[0][0]
+    if first is None:
+        return []
+    processed_channel = first.metadata.get("index") if first is not None else None
+    if (
+        channel is not None
+        and processed_channel is not None
+        and channel != int(processed_channel)
+    ):
+        msg = (
+            f"EMG channel {channel} was requested for plotting, but the available "
+            f"processed data is for channel {processed_channel}. Preprocess the "
+            "requested channel before plotting it."
+        )
+        raise ValueError(msg)
+    label = first.metadata.get("label") or first.channel or first.name
+    return [
+        (
+            "emg",
+            f"{title} ({label})",
+            np.asarray(signal.time, dtype=float),
+            np.asarray(signal.values, dtype=float),
+            _emg_amplitude_label(signal.unit or ""),
+        )
+        for signal, title in signals
+    ]
 
 
 def _emg_amplitude_label(unit: str) -> str:

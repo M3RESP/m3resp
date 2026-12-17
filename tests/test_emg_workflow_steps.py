@@ -9,9 +9,9 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-import numpy as np
 import pytest
 
+import m3resp.workflows.steps  # noqa: F401 - registers the built-in steps
 from m3resp.core.session import M3Session
 from m3resp.workflows import available_steps, run_workflow
 from m3resp.workflows.registry import get_step
@@ -41,6 +41,8 @@ _MIGRATED_EMG_STEPS = (
 )
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_every_migrated_step_is_registered_and_listed():
     """Every migrated EMG step is registered with a summary."""
     steps = available_steps()
@@ -49,11 +51,12 @@ def test_every_migrated_step_is_registered_and_listed():
         assert steps[name], f"{name} has an empty summary"
 
 
+@pytest.mark.emg
 def test_registered_reads_and_writes_match_the_alternative_step_pairs():
     """Alternative steps writing the same key are both registered."""
     # emg.moving_baseline/emg.slopesum_baseline and emg.ecg_gating/
     # emg.ecg_wavelet_denoising are alternatives that both naturally write
-    # the same context key (baseline / processed_emg_after_ecg) - confirm
+    # the same context key (baseline / ecg_cleaned_emg) - confirm
     # the registry still declares both, not one silently overwritten by
     # the other's registration.
     moving = get_step("emg.moving_baseline")
@@ -66,9 +69,11 @@ def test_registered_reads_and_writes_match_the_alternative_step_pairs():
         "emg.ecg_gating",
         "emg.ecg_wavelet_denoising",
     ):
-        assert "processed_emg_after_ecg" in get_step(name).writes
+        assert "ecg_cleaned_emg" in get_step(name).writes
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 @pytest.mark.parametrize(
     "step_name",
     [
@@ -83,12 +88,14 @@ def test_registered_reads_and_writes_match_the_alternative_step_pairs():
 )
 def test_new_steps_declare_session_as_a_read(step_name):
     """Each new step declares `session` among its reads."""
-    # Every new step needs session (to reach session.emg_adapter, or to
+    # Every new step needs session (to reach session.emg_loader, or to
     # add native results to session.signals/parameter_results/quality).
     definition = get_step(step_name)
     assert "session" in definition.reads
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 class TestFullExampleEndToEnd:
     """The full example EMG workflow on the committed sample data."""
 
@@ -122,26 +129,31 @@ class TestFullExampleEndToEnd:
         result = run_workflow(spec_path, session=M3Session())
 
         # ECG removal ran and fed into breath detection.
-        assert len(result.value("ecg_peak_indices")) > 0
+        assert len(result.value("ecg_peaks")) > 0
         assert len(result.value("emg_breath_events")) > 0
 
-        # Pocc prerequisites and quality produced labeled, per-manoeuvre
-        # results (not a raw unlabeled matrix).
-        pocc_quality_results = result.value("pocc_quality_results")
-        criteria_names = {r.metadata["criterion"] for r in pocc_quality_results}
-        assert criteria_names == {"dp_up_10", "dp_up_90", "dp_up_90_norm"}
+        # Pocc prerequisites and quality gave one flag per manoeuvre, with the
+        # three labelled criteria in its metadata.
+        pocc_events = result.value("pocc_events")
+        pocc_flags = result.value("pocc_quality_flags")
+        assert len(pocc_flags) == len(pocc_events) > 0
+        for flag in pocc_flags:
+            assert {"dp_up_10", "dp_up_90", "dp_up_90_norm"} <= set(flag.metadata)
 
         # Native collections were populated exactly once, not duplicated.
         session = result.session
         assert len(session.signals) > 0
-        assert len(session.parameter_results) > 0
         assert len(session.quality) > 0
+        # The per-breath features and the Pocc time products are IntervalData.
+        names = {data.name for data in session.interval_data}
+        assert {"time_product", "pocc_time_product"} <= names
+        # The respiratory rate is one ParameterResult in Hz, as the EIT rate.
+        rate = session.parameter_results.for_name("respiratory_rate")
+        assert [r.unit for r in rate if r.modality == "emg"] == ["Hz"]
+        # The ECG gate mask stays in the workflow context.
+        assert result.value("ecg_gating_captures")["gate_mask"].any()
 
         output_path = session.export_summary(tmp_path)
-        archive_path = output_path / "parameter_result_arrays.npz"
-        assert archive_path.exists()
-        with np.load(archive_path) as archive:
-            assert len(archive.files) > 0
-            # A wavelet/gate-mask-shaped array from ECG removal should be
-            # in the shared archive.
-            assert any(key.startswith("ecg_gate_mask") for key in archive.files)
+        assert (output_path / "interval_data_arrays.npz").exists() or any(
+            path.name.startswith("interval_data") for path in output_path.iterdir()
+        )

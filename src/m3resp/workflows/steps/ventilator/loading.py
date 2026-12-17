@@ -3,26 +3,32 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 from m3resp.core.session import M3Session
-from m3resp.emg.processing.signals import ventilator_signals
-from m3resp.ventilator import DEFAULT_CHANNELS
+from m3resp.ventilator import DEFAULT_CHANNELS, split_channels
 from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
 
-from ._shared import _RESURFEMG, _SESSION_ARTIFACT
+from ._shared import _SESSION_ARTIFACT, VENTILATOR_SIGNALS, _bundle_signals
+
+_RECORDING_ARTIFACT = StepArtifact(
+    name="ventilator_recording",
+    artifact_type="ventilator_recording",
+    default_context_key="ventilator_recording",
+    description="The loaded VentilatorRecording, as in session.ventilators.",
+)
 
 
 @register_step(
     "ventilator.load",
     aliases=("emg.load_ventilator",),
     reads={"session": "session"},
-    writes=("ventilator_raw",),
+    writes=("ventilator_recording",),
     summary="Load a ventilator recording into the session.",
-    description="Load a ventilator recording file through ReSurfEMG.",
+    description="Load a ventilator recording file into the session (M3Session.load_ventilator) and give the loaded VentilatorRecording.",
     category="loading",
     modality="ventilator",
-    optional_packages=_RESURFEMG,
     session_writes=(
         "session.raw.ventilator",
         # A new standalone recording is not synchronized: its start time is
@@ -68,51 +74,43 @@ from ._shared import _RESURFEMG, _SESSION_ARTIFACT
             advanced=True,
         ),
     ),
-    output_artifacts=(
-        StepArtifact(
-            name="ventilator_raw",
-            artifact_type="ventilator_recording",
-            description="Raw upstream ventilator recording dict.",
-            compatibility_only=True,
-        ),
-    ),
+    output_artifacts=(_RECORDING_ARTIFACT,),
 )
 def load(
     session: M3Session,
     *,
-    file_path: str,
+    file_path: str | Path,
     source: str | None = None,
     name: str | None = None,
 ) -> dict[str, Any]:
-    # Delegates to the session method - the same shape as `emg.load` calling
-    # `session.load_emg` - so provenance and `session.raw` bookkeeping happen
-    # in one place. The step still emits the raw payload dict, which is what
-    # `ventilator.channels` downstream expects.
+    """Load a ventilator recording into the session.
+
+    Delegates to `M3Session.load_ventilator`, as ``emg.load`` does to
+    ``load_emg``, so provenance and ``session.raw`` bookkeeping happen in one
+    place.
+
+    Returns:
+        dict[str, Any]: ``ventilator_recording``, the loaded
+            ``VentilatorRecording``.
+    """
+
     options: dict[str, Any] = {"verbose": False}
     if source is not None:
         options["source"] = source
     session.load_ventilator(file_path, name=name, **options)
-    recording = session.get_ventilator(name)
-    return {"ventilator_raw": recording.data}
+    return {"ventilator_recording": session.get_ventilator(name)}
 
 
 @register_step(
     "ventilator.channels",
     aliases=("emg.ventilator_channels",),
-    reads={"ventilator_raw": "ventilator_raw"},
+    reads={"ventilator_recording": "ventilator_recording"},
     writes=("ventilator_signals",),
-    summary="Split a raw ventilator recording into its named channels.",
-    description="Split a raw ventilator recording into named channel arrays plus sample frequency, resolving channels by label where the recording provides them.",
+    summary="Split a ventilator recording into its named channels.",
+    description="Split a ventilator recording into one Signal per named channel (airway pressure, flow, volume, ...), resolving channels by label where the recording provides them. Values keep their recorded units.",
     category="preprocessing",
     modality="ventilator",
-    input_artifacts=(
-        StepArtifact(
-            name="ventilator_raw",
-            artifact_type="ventilator_recording",
-            description="Raw ventilator recording from 'ventilator.load'.",
-            compatibility_only=True,
-        ),
-    ),
+    input_artifacts=(_RECORDING_ARTIFACT,),
     parameters=(
         StepParameter(
             name="channels",
@@ -160,13 +158,13 @@ def load(
     output_artifacts=(
         StepArtifact(
             name="ventilator_signals",
-            artifact_type="ventilator_channel_bundle",
-            description="Mapping of 'airway_pressure'/'flow'/'volume' arrays plus 'fs'.",
+            artifact_type=VENTILATOR_SIGNALS,
+            description="Channel key ('airway_pressure', 'flow', 'volume', ...) -> Signal, the main channel of each quantity first.",
         ),
     ),
 )
 def channels(
-    ventilator_raw: Any,
+    ventilator_recording: Any,
     *,
     channels: Sequence[str] = DEFAULT_CHANNELS,
     airway_pressure_channel: int | None = None,
@@ -177,7 +175,9 @@ def channels(
     """Extract selected ventilator channels by label or explicit index.
 
     Args:
-        ventilator_raw (Any): Recording dict or numeric (channels, samples) array.
+        ventilator_recording (Any): The ``VentilatorRecording`` (or its
+            ``{"array", "metadata"}`` payload). None gives None, for a
+            workflow without a ventilator recording.
         channels (Sequence[str]): Requested quantities. Defaults to
             airway_pressure, flow and volume. Additional options include
             esophageal_pressure, transpulmonary_pressure and gastric_pressure.
@@ -188,8 +188,10 @@ def channels(
         fs (float | None): Sampling rate in Hz; overrides recording metadata.
 
     Returns:
-        dict[str, Any]: ventilator_signals channel bundle with arrays, per-channel
-            labels and units, the primary channel mapping, and fs in Hz.
+        dict[str, Any]: ``ventilator_signals``, channel key -> ``Signal``
+            (modality "ventilator", the quantity in ``category``, the recorded
+            unit, the file label and column in ``metadata``). The main
+            channel of each quantity comes first.
 
     Raises:
         TypeError: If the array or sampling rate is missing.
@@ -198,12 +200,14 @@ def channels(
         IndexError: If a resolved index exceeds the available channels.
     """
 
-    signals = ventilator_signals(
-        ventilator_raw,
+    if ventilator_recording is None:
+        return {"ventilator_signals": None}
+    bundle = split_channels(
+        ventilator_recording,
         channels=tuple(channels),
         airway_pressure_channel=airway_pressure_channel,
         flow_channel=flow_channel,
         volume_channel=volume_channel,
         fs=fs,
     )
-    return {"ventilator_signals": signals}
+    return {"ventilator_signals": _bundle_signals(bundle)}

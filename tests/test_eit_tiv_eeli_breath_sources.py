@@ -67,6 +67,7 @@ def _synchronize(session: M3Session, start_times: dict[str, float]) -> None:
 # EIT breaths
 
 
+@pytest.mark.eit
 def test_eit_breaths_through_the_input_give_the_values_of_the_detector() -> None:
     session = _eit_session()
     waveform = session.eit.raw_global_impedance
@@ -92,6 +93,7 @@ def test_eit_breaths_through_the_input_give_the_values_of_the_detector() -> None
     assert found_tiv.metadata["parameters"]["breaths"] == "breath_detector"
 
 
+@pytest.mark.eit
 def test_timpel_device_breaths_give_the_impedance_at_their_samples() -> None:
     data = read_eit_file(TIMPEL_FILE, "timpel")
     waveform = global_impedance(data.pixel_impedance)
@@ -111,6 +113,7 @@ def test_timpel_device_breaths_give_the_impedance_at_their_samples() -> None:
     assert step_result.metadata["breath_modality"] == "eit"
 
 
+@pytest.mark.eit
 def test_given_breaths_are_refused_when_they_are_not_breath_events() -> None:
     session = _eit_session()
     with pytest.raises(TypeError, match="needs BreathEvent objects"):
@@ -121,6 +124,7 @@ def test_given_breaths_are_refused_when_they_are_not_breath_events() -> None:
         )
 
 
+@pytest.mark.eit
 def test_eitprocessing_breaths_through_the_input_are_refused() -> None:
     pytest.importorskip("eitprocessing")
     from eitprocessing.features.breath_detection import BreathDetection
@@ -134,6 +138,7 @@ def test_eitprocessing_breaths_through_the_input_are_refused() -> None:
         eeli(waveform, session=session, breaths=upstream_breaths)
 
 
+@pytest.mark.eit
 def test_a_step_with_no_breaths_and_no_detector_is_refused() -> None:
     session = _eit_session()
     with pytest.raises(ValueError, match="needs the breaths"):
@@ -151,6 +156,10 @@ def _other_breaths() -> list[BreathEvent]:
     ]
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_breaths_of_another_modality_are_moved_to_the_eit_clock() -> None:
     session = _eit_session()
     _synchronize(session, {"eit": 0.0, "ventilator": 3.0, "emg": -2.0})
@@ -185,6 +194,10 @@ def test_breaths_of_another_modality_are_moved_to_the_eit_clock() -> None:
     assert result.modality == "eit"
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_unsynchronized_breaths_of_another_modality_give_a_warning() -> None:
     session = _eit_session()
     waveform = session.eit.raw_global_impedance
@@ -199,6 +212,10 @@ def test_unsynchronized_breaths_of_another_modality_give_a_warning() -> None:
     np.testing.assert_array_equal(result.values, expected)
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_breaths_of_another_modality_outside_the_eit_data_give_nan() -> None:
     session = _eit_session()
     _synchronize(session, {"eit": 0.0, "ventilator": -1000.0})
@@ -212,6 +229,8 @@ def test_breaths_of_another_modality_outside_the_eit_data_give_nan() -> None:
     assert np.isnan(result["eeli_result"].values).all()
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 def test_on_clock_of_moves_each_modality_by_its_start_time() -> None:
     session = _eit_session()
     _synchronize(session, {"eit": 0.0, "ventilator": 3.0})
@@ -230,6 +249,10 @@ def test_on_clock_of_moves_each_modality_by_its_start_time() -> None:
     assert (moved_eit.start_time, moved_eit.end_time) == (eit.start_time, eit.end_time)
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 @pytest.mark.parametrize("time_from_zero", [False, True])
 def test_the_eeli_figure_shows_breaths_of_another_modality_on_the_eit_clock(
     tmp_path, monkeypatch, time_from_zero
@@ -291,6 +314,10 @@ def _multimodal_spec_with(*steps: StepSpec):
     return dataclasses.replace(spec, steps=(*spec.steps, *steps))
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_the_workflow_type_check_accepts_breaths_and_refuses_other_data() -> None:
     accepted = _multimodal_spec_with(
         StepSpec(
@@ -324,6 +351,10 @@ def test_the_workflow_type_check_accepts_breaths_and_refuses_other_data() -> Non
     assert "'breaths'" in diagnostic.message
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_the_workflow_check_refuses_a_step_with_no_breaths_and_no_detector() -> None:
     spec = _multimodal_spec_with(
         StepSpec(
@@ -340,6 +371,10 @@ def test_the_workflow_check_refuses_a_step_with_no_breaths_and_no_detector() -> 
     assert diagnostic.step_id == "eeli_with_no_breaths"
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_the_workflow_computes_eeli_and_tiv_on_ventilator_and_emg_breaths() -> None:
     pytest.importorskip("eitprocessing")
 

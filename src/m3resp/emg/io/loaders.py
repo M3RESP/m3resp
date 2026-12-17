@@ -1,6 +1,6 @@
 """Loaders for various EMG data formats."""
 
-import platform
+import csv
 import warnings
 from collections.abc import Callable
 from pathlib import Path
@@ -9,7 +9,14 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from m3resp.core.exceptions import OptionalDependencyError
+from m3resp.data.signals import Signal
+
+from .file_data import EMGFileData
+
+#: Units of an electrical potential, lower case. A channel in one of these is
+#: an EMG/ECG lead; anything else (cmH2O, L/min) gets no category at load.
+_POTENTIAL_UNITS = frozenset({"v", "mv", "uv", "µv", "μv", "nv"})
+
 
 # Every loader has the signature loader(file_path, **kwargs) -> dict.
 _LOADERS: dict[str, Callable[..., dict[str, Any]]] = {
@@ -98,6 +105,177 @@ def load(file_path: str, **kwargs) -> dict[str, Any]:
         raise TypeError(msg)
 
     return loader(file_path, **kwargs)
+
+
+def read_emg_file(
+    file_path: str | Path,
+    *,
+    file_format: str | None = None,
+    sample_frequency: float | None = None,
+    loader: Callable[..., Any] | None = None,
+    **options: Any,
+) -> EMGFileData:
+    """Read one EMG file into an ``EMGFileData`` with one Signal per channel.
+
+    The reader is chosen by ``file_format``, or by the file extension when
+    that is None (see `register_loader`). ``loader=`` replaces the reader for
+    this call.
+
+    Args:
+        file_path (str | Path): The file to read.
+        file_format (str | None): ``"poly5"``, ``"txt"``, ``"adi"``, ``"mat"``,
+            ``"npy"``, ``"csv"`` or a registered extension. None: the
+            extension of ``file_path``.
+        sample_frequency (float | None): Samples per second, in Hz. Overrides
+            the rate in the file; needed for formats that store none (.mat,
+            .npy, .csv) to get a time axis in seconds.
+        loader (Callable | None): Called as ``loader(path, **options)``.
+            Returns an ``EMGFileData``, or the ``{"array", "dataframe",
+            "metadata"}`` dict of the built-in readers.
+        **options (Any): Passed to the reader: ``key_name`` (.mat),
+            ``force_col_reading`` (.csv), ``record_index``,
+            ``channel_indexes``, ``resample_channels`` (.adi*).
+
+    Returns:
+        EMGFileData: The channels of the file as Signals.
+
+    Raises:
+        FileNotFoundError: If a built-in reader is used and the file does
+            not exist.
+        TypeError: If ``loader`` is not callable or returns something else.
+        ValueError: If there is no reader for the format, or the reader
+            returned no samples.
+    """
+    path = Path(file_path)
+    if loader is not None:
+        if not callable(loader):
+            msg = "loader should be a callable."
+            raise TypeError(msg)
+        reader, fmt = loader, "custom"
+    else:
+        fmt = _normalize_extension(file_format or path.suffix)
+        registered = _LOADERS.get(fmt)
+        if registered is None:
+            msg = f"No methods available for file extension {fmt}."
+            raise ValueError(msg)
+        reader = registered
+        # Some vendor readers (Poly5) print the error and return an empty
+        # reader for a missing file, which then fails far from the cause.
+        if not path.is_file():
+            msg = f"EMG file not found: {path}"
+            raise FileNotFoundError(msg)
+
+    result = reader(str(path), **options)
+    if isinstance(result, EMGFileData):
+        return result
+    if not isinstance(result, dict):
+        msg = (
+            "An EMG reader must return an EMGFileData or an "
+            f'{{"array", "metadata"}} dict, got {type(result).__name__}.'
+        )
+        raise TypeError(msg)
+    return _file_data_from_payload(
+        result, path=path, file_format=fmt, sample_frequency=sample_frequency
+    )
+
+
+def _file_data_from_payload(
+    payload: dict[str, Any],
+    *,
+    path: Path,
+    file_format: str,
+    sample_frequency: float | None = None,
+) -> EMGFileData:
+    """Turn the dict of a reader into an ``EMGFileData``, one Signal per channel."""
+
+    array = payload.get("array")
+    if array is None or np.size(array) == 0:
+        msg = f"The {file_format} reader returned no samples for {path}."
+        raise ValueError(msg)
+    array = np.asarray(array)
+    if array.ndim == 1:
+        array = array[np.newaxis, :]
+    n_channels, n_samples = array.shape
+
+    metadata = dict(payload.get("metadata") or {})
+    file_fs = metadata.pop("fs", None)
+    fs = sample_frequency if sample_frequency is not None else file_fs
+    fs = float(fs) if fs is not None else None
+    labels = [
+        None if label is None else str(label)
+        for label in _as_list(metadata.pop("labels", None))
+    ]
+    units = [
+        str(unit) if unit else None for unit in _as_list(metadata.pop("units", None))
+    ]
+    for name, values in (("labels", labels), ("units", units)):
+        if values and len(values) != n_channels:
+            msg = (
+                f"{path.name}: {len(values)} {name} for {n_channels} channels; "
+                "the missing ones are left empty."
+            )
+            warnings.warn(msg, UserWarning, stacklevel=3)
+
+    if fs is None:
+        time = np.arange(n_samples, dtype=float)
+        metadata["time_unit"] = "samples"
+    else:
+        time = np.arange(n_samples, dtype=float) / fs
+
+    signals: dict[str, Signal] = {}
+    for index, key in enumerate(_channel_keys(labels, n_channels)):
+        label = labels[index] if index < len(labels) else None
+        unit = units[index] if index < len(units) else None
+        signals[key] = Signal(
+            values=array[index],
+            time=time.copy(),
+            sample_frequency=fs,
+            unit=unit,
+            name=key,
+            modality="emg",
+            category=_category_for_unit(unit),
+            channel=key,
+            source=file_format,
+            processing_state="raw",
+            metadata={"index": index, "label": label, "recorded_unit": unit},
+        )
+
+    return EMGFileData(
+        path=path,
+        file_format=file_format,
+        sample_frequency=fs,
+        signals=signals,
+        dataframe=payload.get("dataframe"),
+        metadata=metadata,
+    )
+
+
+def _channel_keys(labels: list[str | None], n_channels: int) -> list[str]:
+    """Unique keys for the channels: the label, ``channel_<i>`` without one,
+    and ``_2``, ``_3``, ... after a repeated label."""
+
+    keys: list[str] = []
+    seen: dict[str, int] = {}
+    for index in range(n_channels):
+        label = labels[index] if index < len(labels) else None
+        base = (label or "").strip() or f"channel_{index}"
+        seen[base] = seen.get(base, 0) + 1
+        keys.append(base if seen[base] == 1 else f"{base}_{seen[base]}")
+    return keys
+
+
+def _as_list(values: Any) -> list[Any]:
+    """``values`` as a list; None gives an empty list (labels may be an array)."""
+
+    return [] if values is None else list(values)
+
+
+def _category_for_unit(unit: str | None) -> str | None:
+    """``"electrical_potential"`` for a voltage unit, else None."""
+
+    if unit is not None and unit.strip().lower() in _POTENTIAL_UNITS:
+        return "electrical_potential"
+    return None
 
 
 def _load_biopac_txt(path: str) -> dict[str, Any]:
@@ -257,7 +435,7 @@ def _load_mat(file_path: str, key_name: str | None = None) -> dict[str, Any]:
     if isinstance(key_name, str):
         array = mat_dict[key_name]
         if array.shape[0] > array.shape[1]:
-            array = np.rot90(array)
+            array = array.T  # (n_samples, n_channels) -> channel-major
         dataframe = pd.DataFrame(array.T)
 
     else:
@@ -298,39 +476,41 @@ def _load_csv(
         df_header = pd.read_csv(filepath_or_buffer=file_path, nrows=nrows)
         return tuple(dataframe.dtypes) != tuple(df_header.dtypes)
 
-    def _chech_row_wise(file_path: str, nrows: int = 20) -> bool:
-        with Path(file_path).open("r") as f:
-            n_lines = sum(1 for _ in f)
+    def _check_one_sample_per_line(file_path: str, nrows: int = 20) -> bool:
+        """True when the file has one sample per line (channels in columns).
 
-        with Path(file_path).open("r") as f:
-            col_lg_row = 0
-            i = 0
-            for i, line in enumerate(f):
-                if len(line) > n_lines:
-                    col_lg_row += 1
-                if i > nrows or col_lg_row > nrows:
-                    break
-            return not (col_lg_row > nrows // 2 or col_lg_row == n_lines)
+        A file with one channel per line has far more fields per line than
+        lines; a file with one sample per line has far fewer.
+        """
+        with Path(file_path).open("r", newline="") as f:
+            reader = csv.reader(f)
+            field_counts = [len(row) for _, row in zip(range(nrows), reader)]
+            n_lines = len(field_counts) + sum(1 for _ in f)
+        if not field_counts:
+            return True
+        return max(field_counts) <= n_lines
 
-    row_wise = _chech_row_wise(file_path, nrows=20)
-    if (row_wise is False) and (force_col_reading is not True):
-        msg = [
-            "The provided .csv is row based. ",
-            "This could yield significant loading durations.",
-            "If you want to proceed, set force_col_reading=True",
-        ]
-        raise UserWarning(msg)
+    one_sample_per_line = _check_one_sample_per_line(file_path, nrows=20)
+    if not one_sample_per_line and not force_col_reading:
+        msg = (
+            "The .csv has one channel per line, which is slow to read. "
+            "Pass force_col_reading=True to read it anyway."
+        )
+        raise ValueError(msg)
 
     metadata = {}
 
-    if row_wise and _has_header(file_path):
+    if one_sample_per_line and _has_header(file_path):
         dataframe = pd.read_csv(file_path)
-        array = dataframe.to_numpy()
-        metadata["labels"] = dataframe.columns.values
-    else:
+        metadata["labels"] = list(dataframe.columns)
+    elif one_sample_per_line:
         dataframe = pd.read_csv(file_path, header=None)
-        array = dataframe.to_numpy()
+    else:
+        # One channel per line (force_col_reading=True): turn it into one
+        # column per channel, like the other readers' dataframes.
+        dataframe = pd.read_csv(file_path, header=None).T
 
+    array = dataframe.to_numpy().T  # channel-major (n_channels, n_samples)
     return {"array": array, "dataframe": dataframe, "metadata": metadata}
 
 
@@ -365,16 +545,9 @@ def _load_adicht(
             channel_indexes are provided.
 
     """
-    if platform.system() != "Windows":
-        msg = (
-            "AdichtReader is only available on Windows. "
-            "Please use a Windows machine to load .adicht files."
-        )
-        warnings.warn(msg, UserWarning, stacklevel=2)
-        return {}
-    from .vendors.adinstruments import AdichtReader
+    from . import _adicht_reader
 
-    adi_data = AdichtReader(file_path)
+    adi_data = _adicht_reader()(file_path)
 
     adi_metadata = adi_data.generate_metadata()
     if channel_indexes is None:
@@ -429,9 +602,9 @@ def _load_npy(file_path: str) -> dict[str, Any]:
     """
     array = np.load(file_path)
     if array.shape[0] > array.shape[1]:
-        array = np.rot90(array)
+        array = array.T  # (n_samples, n_channels) -> channel-major
 
-    dataframe = pd.DataFrame(array)
+    dataframe = pd.DataFrame(array.T)  # one column per channel, like the other readers
 
     return {"array": array, "dataframe": dataframe, "metadata": {}}
 
@@ -441,18 +614,11 @@ def _sio() -> Any:
     try:
         import scipy.io as sio
     except ImportError as e:
+        from m3resp.core.exceptions import OptionalDependencyError
+
         msg = (
             "scipy is required for loading .mat files. "
             "Please install scipy and try again."
         )
         raise OptionalDependencyError(msg) from e
     return sio
-
-
-class _LoaderMixin:
-    def load(self, file_path: str, **kwargs: Any) -> dict[str, Any]:
-        """Load a file, using this adapter's injected loader if it has one."""
-        injected = getattr(self, "_loader", None)
-        if injected is not None:
-            kwargs.setdefault("loader", injected)
-        return load(file_path, **kwargs)

@@ -18,6 +18,10 @@ from m3resp.synchronization.alignment import (
 )
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 class TestNormalizeModality:
     @pytest.mark.parametrize(
         "modality, expected",
@@ -33,6 +37,10 @@ class TestNormalizeModality:
         assert normalize_modality(modality) == expected
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 class TestResolveAlignmentOffsets:
     def test_scalar_offset_applies_only_to_emg(self):
         offsets = resolve_alignment_offsets(1.5)
@@ -43,6 +51,10 @@ class TestResolveAlignmentOffsets:
         assert offsets == {"eit": 0.5, "emg": 0.0, "ventilator": -0.25}
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 class TestOffsetsRelativeToReference:
     def test_subtracts_reference_offset_from_every_modality(self):
         offsets = offsets_relative_to_reference(
@@ -51,6 +63,7 @@ class TestOffsetsRelativeToReference:
         assert offsets == {"eit": 0.0, "emg": 0.5, "ventilator": -0.5}
 
 
+@pytest.mark.ventilator
 class TestNormalizeOffsetKey:
     def test_a_modality_key_is_normalized(self):
         assert normalize_offset_key("Vent") == "ventilator"
@@ -60,11 +73,17 @@ class TestNormalizeOffsetKey:
 
 
 class TestRawReferenceModality:
+    @pytest.mark.emg
+    @pytest.mark.ventilator
     def test_the_requested_reference_wins(self):
         session = M3Session()
         session.raw["emg"] = object()
         assert raw_reference_modality(session, "Vent:Monitor") == "ventilator:Monitor"
 
+    @pytest.mark.emg
+    @pytest.mark.eit
+    @pytest.mark.ventilator
+    @pytest.mark.multimodal
     @pytest.mark.parametrize(
         "loaded, expected",
         [
@@ -83,13 +102,17 @@ class TestRawReferenceModality:
 
 
 class TestBreathReferenceModality:
+    @pytest.mark.emg
     def test_the_requested_reference_wins(self):
         assert breath_reference_modality(M3Session(), "EMG") == ("emg", None)
 
+    @pytest.mark.ventilator
     def test_ventilator_breaths_make_the_ventilator_the_reference(self):
         session = M3Session()
         session.add_events("ventilator_breaths", [BreathEvent("ventilator", 1.0, 2.0)])
         assert breath_reference_modality(session, None) == ("ventilator", None)
 
+    @pytest.mark.eit
+    @pytest.mark.ventilator
     def test_without_ventilator_breaths_it_falls_back_to_eit(self):
         assert breath_reference_modality(M3Session(), None) == ("eit", "eit")

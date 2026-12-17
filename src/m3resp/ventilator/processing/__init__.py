@@ -26,8 +26,13 @@ from .channels import (
     save_channel_aliases,
     split_channels,
 )
-from .core import _CoreMixin
-from .defaults import DEFAULT_FILTER_ORDER, SUGGESTED_LOWPASS_HZ, _DefaultsMixin
+from .core import detect_breaths, preprocess, to_signals
+from .defaults import (
+    DEFAULT_FILTER_ORDER,
+    SUGGESTED_LOWPASS_HZ,
+    detect_ventilator_breaths,
+    preprocess_ventilator,
+)
 
 __all__ = [
     "CHANNEL_CATEGORIES",
@@ -37,15 +42,17 @@ __all__ = [
     "DEFAULT_FILTER_ORDER",
     "SUGGESTED_LOWPASS_HZ",
     "ChannelSpec",
-    "_CoreMixin",
-    "_DefaultsMixin",
     "channel_aliases",
+    "detect_breaths",
+    "detect_ventilator_breaths",
     "infer_ventilator_duration",
     "infer_ventilator_fs",
     "iter_ventilator_detections",
     "load_channel_aliases",
     "normalize_channel_label",
     "normalize_ventilator_breath",
+    "preprocess",
+    "preprocess_ventilator",
     "primary_channel",
     "recording_payload",
     "register_channel_alias",
@@ -54,4 +61,5 @@ __all__ = [
     "resolve_channels",
     "save_channel_aliases",
     "split_channels",
+    "to_signals",
 ]

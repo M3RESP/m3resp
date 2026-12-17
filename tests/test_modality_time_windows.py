@@ -4,23 +4,16 @@ tests/test_eit_slice.py, which needs a real eitprocessing Sequence."""
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import numpy as np
 import pytest
+from emg_array_api import emg_array, emg_recording
 
 from m3resp.modalities import emg, ventilator
 from m3resp.modalities.emg import EMGRecording
 
 
 def _emg(n_samples: int = 100, fs: float = 10.0) -> EMGRecording:
-    return EMGRecording(
-        data={
-            "array": np.arange(float(n_samples)).reshape(1, n_samples),
-            "metadata": {"fs": fs},
-        },
-        path=Path("synthetic.npy"),
-    )
+    return emg_recording(np.arange(float(n_samples)).reshape(1, n_samples), fs)
 
 
 def _ventilator(n_samples: int = 100, fs: float | None = 10.0) -> dict:
@@ -28,6 +21,7 @@ def _ventilator(n_samples: int = 100, fs: float | None = 10.0) -> dict:
     return {"array": np.vstack([np.arange(float(n_samples))] * 3), "metadata": metadata}
 
 
+@pytest.mark.emg
 class TestEmgSampleWindow:
     def test_seconds_become_sample_numbers(self):
         window = emg.sample_window(_emg(), 1.0, 5.0)
@@ -49,25 +43,30 @@ class TestEmgSampleWindow:
             emg.sample_window(_emg(), start, end)
 
 
+@pytest.mark.emg
 class TestEmgKeepSamples:
     def test_keeping_every_sample_changes_nothing(self):
         recording = _emg()
-        before = recording.data["array"].copy()
+        before = emg_array(recording).copy()
 
         emg.keep_samples(recording, 0, 100)
 
-        np.testing.assert_array_equal(recording.data["array"], before)
+        np.testing.assert_array_equal(emg_array(recording), before)
 
-    def test_cuts_the_recording_in_place_and_refreshes_raw(self):
+    def test_cuts_every_channel_in_place_keeping_the_original_times(self):
         recording = _emg()
 
         emg.keep_samples(recording, 10, 100)
 
-        assert recording.data["array"].shape == (1, 90)
-        assert recording.data["array"][0, 0] == 10.0
-        assert recording.raw is recording.data["array"]
+        assert emg_array(recording).shape == (1, 90)
+        assert emg_array(recording)[0, 0] == 10.0
+        [signal] = recording.signals.values()
+        # As EIT: the kept samples keep their times (sample 10 at 10 Hz is 1 s).
+        assert signal.time[0] == pytest.approx(1.0)
+        assert len(signal.time) == 90
 
 
+@pytest.mark.ventilator
 class TestVentilatorCutting:
     def test_sample_window_names_the_recording_in_errors(self):
         with pytest.raises(ValueError, match="'monitor'"):

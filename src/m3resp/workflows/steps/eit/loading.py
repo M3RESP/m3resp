@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 from m3resp.core.session import M3Session
@@ -123,7 +124,7 @@ _LOAD_OUTPUTS = (
 def load(
     session: M3Session,
     *,
-    file_path: str | list[str],
+    file_path: str | list[str] | Path | list[Path],
     vendor: str,
     sample_frequency: float | None = None,
     first_frame: int = 0,

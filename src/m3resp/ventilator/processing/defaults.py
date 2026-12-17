@@ -25,7 +25,7 @@ SUGGESTED_LOWPASS_HZ = 20.0
 DEFAULT_FILTER_ORDER = 4
 
 
-def _preprocess_default(
+def preprocess_ventilator(
     recording: Any,
     *,
     channels: Any = DEFAULT_CHANNELS,
@@ -121,7 +121,7 @@ def _preprocess_default(
     }
 
 
-def _detect_breaths_default(
+def detect_ventilator_breaths(
     processed_ventilator: Any,
     *,
     breath_width_seconds: float = 0.5,
@@ -179,10 +179,3 @@ def _resolve_cutoff(lowpass_hz: float | None, sample_frequency: float) -> float 
     if nyquist <= 0:
         return None
     return float(min(float(lowpass_hz), nyquist * 0.95))
-
-
-class _DefaultsMixin:
-    """Default ventilator channel extraction and breath detection."""
-
-    _preprocess_default = staticmethod(_preprocess_default)
-    _detect_breaths_default = staticmethod(_detect_breaths_default)

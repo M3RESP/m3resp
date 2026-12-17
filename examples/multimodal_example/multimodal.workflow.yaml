@@ -73,25 +73,22 @@ steps:
   # EMG processing
   # This channel's synthetic EMG has ECG mixed directly into it (no separate
   # reference ECG channel here, unlike the data_from_repo fixture), so ECG
-  # detection reads it from processed_emg (source="raw_channel", the
-  # default) rather than a raw ecg_channel index.
+  # detection reads it from the raw EMG channel (raw_emg) rather than a
+  # separate ecg_channel. On the 20-80 Hz high-passed EMG (filtered_emg, the
+  # step's default) each heartbeat gives two peaks.
   # Channel 1 is the diaphragm EMG: the generator gives it a 5.0 uV breathing
   # signal. Channel 0 carries only 2.0 uV of noise.
   - uses: emg.preprocess
     with: { channel: 1, high_pass_hz: 80 }
-    out: { processed_emg: processed_emg_before_ecg }
 
   - uses: emg.ecg_detect_peaks
-    in: { processed_emg: processed_emg_before_ecg }
+    in: { signal: raw_emg }
 
   - uses: emg.ecg_gating
-    in: { processed_emg: processed_emg_before_ecg }
     with: { fill_method: 1 }
 
   - uses: emg.envelope
-    in: { processed_emg: processed_emg_after_ecg }
     with: { window_seconds: 0.25, method: rms }
-    out: { processed_emg_with_envelope: processed_emg }
 
   # The baseline comes first: a breath is a rise above the local quiet level,
   # and the detection threshold is taken from the envelope above that level.
@@ -103,8 +100,6 @@ steps:
   # first breath, which is cut off at the start of the recording.
   - uses: emg.detect_breaths
     with: { min_breath_width_seconds: 1.0 }
-
-  - uses: emg.peak_indices
 
   - uses: ventilator.channels
     with:
@@ -124,9 +119,6 @@ steps:
     with: { breath_width_seconds: 0.5 }
 
   - uses: ventilator.detect_non_consecutive_manoeuvres
-
-  - uses: ventilator.normalize_breaths
-    with: { breath_width_seconds: 0.5 }
 
   # No explicit export step needed — the `outputs:` section above handles
   # creating the timestamped directory and calling export_session_summary.

@@ -12,9 +12,10 @@ documented by the test below rather than silently folded into something else.
 from __future__ import annotations
 
 import pytest
+from emg_array_api import breaths, events, interval_data, signal
 
 from m3resp.core.session import M3Session
-from m3resp.data import ParameterResult
+from m3resp.data import IntervalData
 from m3resp.workflows.steps.emg import (
     detect_extreme_time_products,
     interpeak_dist,
@@ -22,74 +23,59 @@ from m3resp.workflows.steps.emg import (
     snr_pseudo,
 )
 
+pytestmark = pytest.mark.emg
+
 np = pytest.importorskip("numpy")
+
+FS = 100.0
 
 
 class TestEmptyInputs:
-    """Quality steps given no peaks."""
+    """Quality steps given no breaths."""
 
-    def test_snr_pseudo_with_no_peaks_produces_no_results_not_a_crash(self):
-        """`snr_pseudo` with no peaks returns empty results and stores nothing."""
-        session = M3Session()
-        processed_emg = {
-            "envelope": np.zeros(100),
-            "fs": 100.0,
-            "channel": 0,
-            "metadata": {"labels": ["x"], "units": ["uV"]},
-        }
+    def test_snr_pseudo_with_no_breaths_produces_no_values_not_a_crash(self):
+        """`snr_pseudo` with no breaths returns an empty `IntervalData`."""
+        out = snr_pseudo(
+            signal(np.zeros(100), FS),
+            [],
+            signal(np.zeros(100), FS),
+            session=M3Session(),
+        )
 
-        out = snr_pseudo(session, processed_emg, np.array([], dtype=int), np.zeros(100))
-
-        assert out["snr_pseudo_results"] == []
-        assert out["snr_pseudo_flags"] == []
-        assert len(session.parameter_results) == 0
+        result = out["snr_pseudo"]
+        assert isinstance(result, IntervalData)
+        assert len(result.values) == 0
+        assert result.intervals == []
 
 
 class TestNaNPropagation:
     """Quality steps given NaN data."""
 
-    def test_nan_envelope_produces_nan_measurements_not_silent_passing(self):
-        """A NaN envelope gives NaN SNR values, not passing flags."""
-        session = M3Session()
-        processed_emg = {
-            "envelope": np.full(100, np.nan),
-            "fs": 100.0,
-            "channel": 0,
-            "metadata": {"labels": ["x"], "units": ["uV"]},
-        }
-
+    def test_nan_envelope_produces_nan_values_not_silent_passing(self):
+        """A NaN envelope gives NaN SNR values."""
         out = snr_pseudo(
-            session, processed_emg, np.array([10, 20]), np.full(100, np.nan)
+            signal(np.full(100, np.nan), FS),
+            breaths([10, 20], FS, starts=[5, 15], ends=[15, 25]),
+            signal(np.full(100, np.nan), FS),
+            session=M3Session(),
         )
 
-        results = out["snr_pseudo_results"]
-        assert len(results) == 2
-        for result in results:
-            assert isinstance(result, ParameterResult)
-            assert np.isnan(result.value)
+        values = np.asarray(out["snr_pseudo"].values, dtype=float)
+        assert len(values) == 2
+        assert np.all(np.isnan(values))
 
 
-class TestMismatchedLengths:
-    """Quality steps given arrays of different lengths."""
+class TestInvalidBreaths:
+    """Quality steps given breaths without a start before their end."""
 
-    def test_percentage_under_baseline_step_rejects_mismatched_arrays(self):
-        """Mismatched start/end arrays raise ValueError."""
-        session = M3Session()
-        processed_emg = {
-            "envelope": np.zeros(100),
-            "fs": 100.0,
-            "channel": 0,
-            "metadata": {"labels": ["x"], "units": ["uV"]},
-        }
-
-        with pytest.raises(ValueError, match="equal length"):
+    def test_percentage_under_baseline_rejects_a_breath_ending_before_it_starts(self):
+        """A breath whose end comes before its start raises ValueError."""
+        with pytest.raises(ValueError, match="start"):
             percentage_under_baseline(
-                session,
-                processed_emg,
-                np.array([10, 20]),
-                np.array([5]),  # one too few
-                np.array([15, 25]),
-                np.zeros(100),
+                signal(np.zeros(100), FS),
+                breaths([10, 20], FS, starts=[5, 25], ends=[15, 22]),
+                signal(np.zeros(100), FS),
+                session=M3Session(),
             )
 
 
@@ -99,40 +85,35 @@ class TestZeroDenominator:
     def test_interpeak_dist_with_degenerate_ecg_peaks_returns_inf_not_a_crash(self):
         """Identical ECG peaks give an infinite ratio instead of ZeroDivisionError."""
         # Regression: this previously raised a raw ZeroDivisionError from
-        # Python float division; fixed to use NumPy division, matching
-        # upstream interpeak_dist's own behavior (a RuntimeWarning plus an
-        # inf/nan ratio, not a raised exception) for a degenerate peak set
-        # (three identical ECG "peaks" -> a zero median interval).
-        session = M3Session()
-        processed_emg = {"fs": 100.0}
+        # Python float division; it now matches upstream interpeak_dist (a
+        # RuntimeWarning plus an inf ratio, not a raised exception) for a
+        # degenerate peak set (three identical ECG "peaks" -> a zero median
+        # interval).
+        with np.errstate(divide="ignore"):
+            flag = interpeak_dist(
+                events([100, 100, 100], FS),
+                breaths([50, 150, 250], FS),
+                session=M3Session(),
+            )["interpeak_dist_flag"]
 
-        out = interpeak_dist(
-            session,
-            np.array([100, 100, 100]),
-            np.array([50, 150, 250]),
-            processed_emg,
-        )
-
-        ratio_result = next(
-            r for r in out["interpeak_dist_result"] if r.name == "interpeak_dist_ratio"
-        )
-        assert np.isinf(ratio_result.value)
+        assert np.isinf(flag.value)
         # inf >= threshold is True, matching upstream's own comparison.
-        assert out["interpeak_dist_flag"].passed is True
+        assert flag.passed is True
 
 
 class TestFailedFit:
     """Quality steps whose statistics cannot be estimated."""
 
     def test_extreme_time_products_with_a_single_value_does_not_crash(self):
-        """A single time product still yields one flag and degenerate bounds."""
-        # A single-element input degenerates the percentile-based bounds
-        # (upper == lower == the one value), which is a legitimate "cannot
-        # meaningfully evaluate extremeness" case, not a crash.
-        session = M3Session()
-        out = detect_extreme_time_products(session, np.array([5.0]), np.array([42]))
+        """A single time product still yields one flag."""
+        # A single value degenerates the percentile-based bounds (both are a
+        # multiple of the one value), a legitimate "cannot meaningfully
+        # evaluate extremeness" case, not a crash.
+        products = interval_data([5.0], breaths([42], FS), name="time_product")
 
-        assert len(out["detect_extreme_time_products_flags"]) == 1
-        bounds = out["detect_extreme_time_products_bounds_result"]
-        assert np.isfinite(bounds.metadata["lower_bound"])
-        assert np.isfinite(bounds.metadata["upper_bound"])
+        flags = detect_extreme_time_products(products, session=M3Session())[
+            "detect_extreme_time_products_flags"
+        ]
+
+        assert len(flags) == 1
+        assert flags[0].value == 5.0

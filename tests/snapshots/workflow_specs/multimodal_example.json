@@ -150,9 +150,7 @@
     {
       "id": "step_012_emg_preprocess",
       "in": {},
-      "out": {
-        "processed_emg": "processed_emg_before_ecg"
-      },
+      "out": {},
       "uses": "emg.preprocess",
       "with": {
         "channel": 1,
@@ -162,7 +160,7 @@
     {
       "id": "step_013_emg_ecg_detect_peaks",
       "in": {
-        "processed_emg": "processed_emg_before_ecg"
+        "signal": "raw_emg"
       },
       "out": {},
       "uses": "emg.ecg_detect_peaks",
@@ -170,9 +168,7 @@
     },
     {
       "id": "step_014_emg_ecg_gating",
-      "in": {
-        "processed_emg": "processed_emg_before_ecg"
-      },
+      "in": {},
       "out": {},
       "uses": "emg.ecg_gating",
       "with": {
@@ -181,12 +177,8 @@
     },
     {
       "id": "step_015_emg_envelope",
-      "in": {
-        "processed_emg": "processed_emg_after_ecg"
-      },
-      "out": {
-        "processed_emg_with_envelope": "processed_emg"
-      },
+      "in": {},
+      "out": {},
       "uses": "emg.envelope",
       "with": {
         "method": "rms",
@@ -214,14 +206,7 @@
       }
     },
     {
-      "id": "step_018_emg_peak_indices",
-      "in": {},
-      "out": {},
-      "uses": "emg.peak_indices",
-      "with": {}
-    },
-    {
-      "id": "step_019_ventilator_channels",
+      "id": "step_018_ventilator_channels",
       "in": {},
       "out": {},
       "uses": "ventilator.channels",
@@ -232,35 +217,35 @@
       }
     },
     {
-      "id": "step_020_ventilator_find_occluded_breaths",
+      "id": "step_019_ventilator_find_occluded_breaths",
       "in": {},
       "out": {},
       "uses": "ventilator.find_occluded_breaths",
       "with": {}
     },
     {
-      "id": "step_021_ventilator_pocc_intervals",
+      "id": "step_020_ventilator_pocc_intervals",
       "in": {},
       "out": {},
       "uses": "ventilator.pocc_intervals",
       "with": {}
     },
     {
-      "id": "step_022_ventilator_pocc_time_product",
+      "id": "step_021_ventilator_pocc_time_product",
       "in": {},
       "out": {},
       "uses": "ventilator.pocc_time_product",
       "with": {}
     },
     {
-      "id": "step_023_ventilator_pocc_quality",
+      "id": "step_022_ventilator_pocc_quality",
       "in": {},
       "out": {},
       "uses": "ventilator.pocc_quality",
       "with": {}
     },
     {
-      "id": "step_024_ventilator_detect_breaths",
+      "id": "step_023_ventilator_detect_breaths",
       "in": {},
       "out": {},
       "uses": "ventilator.detect_breaths",
@@ -269,20 +254,11 @@
       }
     },
     {
-      "id": "step_025_ventilator_detect_non_consecutive_manoeuvres",
+      "id": "step_024_ventilator_detect_non_consecutive_manoeuvres",
       "in": {},
       "out": {},
       "uses": "ventilator.detect_non_consecutive_manoeuvres",
       "with": {}
-    },
-    {
-      "id": "step_026_ventilator_normalize_breaths",
-      "in": {},
-      "out": {},
-      "uses": "ventilator.normalize_breaths",
-      "with": {
-        "breath_width_seconds": 0.5
-      }
     }
   ]
 }

@@ -98,13 +98,20 @@ def recording_start_time(
 def own_first_time(session: M3Session, modality: str) -> float:
     """Time of the recording's first sample, on the recording's own clock (s).
 
-    0.0 for EMG and ventilator data. For EIT, the first value of the loaded
-    time axis, which is often the time of day rather than 0.
+    0.0 for ventilator data. For EIT, the first value of the loaded time
+    axis, which is often the time of day rather than 0. For EMG, the time
+    of the first sample: 0 for a loaded file, later after `slice_emg`, which
+    keeps the original times as `slice_eit` does.
     """
 
-    if normalize_modality(modality) != "eit" or session.eit is None:
+    modality = normalize_modality(modality)
+    if modality == "emg" and session.emg is not None:
+        objects: tuple[Any, ...] = tuple(session.emg.signals.values())
+    elif modality == "eit" and session.eit is not None:
+        objects = (session.eit.pixel_impedance, *session.eit.signals.values())
+    else:
         return 0.0
-    for obj in (session.eit.pixel_impedance, *session.eit.signals.values()):
+    for obj in objects:
         time = getattr(obj, "time", None)
         if time is None:
             continue

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from m3resp import M3Session
 from m3resp.processing.peaks import merge_close_peaks
@@ -75,24 +76,26 @@ class TestMergeClosePeaks:
         assert kept.tolist() == [10, 20, 30]
 
 
+@pytest.mark.emg
 def test_wavelet_step_removes_the_envelope_of_the_uncleaned_signal():
+    from emg_array_api import events, signal
 
     from m3resp.workflows.steps.emg.ecg_wavelet import ecg_wavelet_denoising
 
     session = M3Session()
     # Long enough for the 7.5 s background window around each heartbeat.
-    filtered = _noise(20.0)
-    processed = {
-        "fs": FS,
-        "channel": 0,
+    filtered = signal(_noise(20.0), FS, name="EMGdi_bandpass_filtered")
+    session.processed["emg"] = {
+        "raw": None,
         "filtered": filtered,
-        "envelope": np.abs(filtered),
-        "filter": {"envelope_window_seconds": 0.5, "envelope_method": "median"},
+        "ecg_cleaned": None,
+        "envelope": signal(np.abs(filtered.values), FS, name="EMGdi_envelope"),
+        "ecg_peaks": None,
     }
-    peaks = np.arange(1000, len(filtered) - 1000, 1600)
+    peaks = events(np.arange(1000, len(filtered.values) - 1000, 1600), FS)
 
-    result = ecg_wavelet_denoising(session, processed, peaks, source="filtered")
+    result = ecg_wavelet_denoising(filtered, peaks, session=session)
 
-    after = result["processed_emg_after_ecg"]
+    after = session.processed["emg"]
     assert after["envelope"] is None
-    assert after["ecg_cleaned"] is not None
+    assert after["ecg_cleaned"] is result["ecg_cleaned_emg"]

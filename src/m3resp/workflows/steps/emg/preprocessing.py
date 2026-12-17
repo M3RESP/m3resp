@@ -1,190 +1,163 @@
 """Registered EMG preprocessing steps: channel, notch filter, band-pass filter, envelope.
 
-Each step reads a processed EMG bundle (a dictionary holding the chosen
-channel's samples, the sampling rate ``fs`` in Hz and the traces made so far)
-and returns an updated copy. The usual order is
+Each step takes an EMG trace as a ``Signal`` and returns a new ``Signal``.
+The usual order is
 
-    emg.select_channel -> emg.notch_filter -> emg.bandpass_filter
-    -> ECG removal -> emg.envelope
+    emg.select_channel -> emg.bandpass_filter -> [emg.notch_filter]
+    -> ECG removal (emg.ecg_detect_peaks + emg.ecg_gating or
+       emg.ecg_wavelet_denoising) -> emg.envelope
 
-with the notch filter optional and placed before or after the band-pass
-filter. ``emg.preprocess`` runs channel selection and both filters in one
-step. The returned bundle also becomes the session's current processed EMG,
-which breath detection reads.
+``emg.preprocess`` runs channel selection and both filters in one step. The
+notch filter reads and replaces ``filtered_emg``, so by default it runs after
+the band-pass filter; to run it before, connect ``raw_emg`` to it and its
+output to the band-pass filter with ``in:`` and ``out:``.
+
+Each step also adds its trace to ``session.signals`` and keeps
+``session.processed["emg"]`` up to date (the keys of
+`M3Session.preprocess_emg`), so the session summary and the export see the
+results.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from typing import Any, cast
 
-import numpy as np
-
+import m3resp.emg.processing as emg_processing
 from m3resp.core.session import M3Session
 from m3resp.data import Signal
-from m3resp.data.signals import ProcessingState
-from m3resp.emg.processing.defaults import (
-    default_low_pass_hz,
-    notch_max_frequency_hz,
+from m3resp.emg.processing.preprocess import (
+    DEFAULT_ENVELOPE_METHOD,
+    DEFAULT_ENVELOPE_WINDOW_SECONDS,
+    DEFAULT_HIGH_PASS_HZ,
+    DEFAULT_NOTCH_QUALITY_FACTOR,
+    _notch_max_frequency_hz,
+)
+from m3resp.emg.processing.shared import (
+    _choose_emg_channel,
+    _derived_name,
+    _require_integer_valued_sample_frequency,
+    _signal_by_channel,
 )
 from m3resp.processing.windows import ENVELOPE_METHODS, EnvelopeMethod
 from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
 
 from ._shared import (
-    _RESURFEMG,
     _SESSION_ARTIFACT,
-    _processed_channel_label_and_unit,
-    _require_positive_seconds,
-    _store_processed_emg,
-    _upstream_metadata,
-    resolve_emg_source,
+    EMG_SIGNAL,
+    _as_optional_signal,
+    _as_signal,
+    _require_positive,
+    _step_provenance,
+    _store_signal,
+    _update_processed_emg,
+    _with_provenance,
 )
 
-_PROCESSED_EMG_INPUT = StepArtifact(
-    name="processed_emg",
-    artifact_type="emg_processed_bundle",
-    description="Processed EMG bundle from an earlier preprocessing step.",
+_CHANNEL_PARAMETER = StepParameter(
+    name="channel",
+    value_type="integer",
+    required=False,
+    default=None,
+    minimum=0,
+    description=(
+        "Zero-based channel index. Left unset, the channel is chosen "
+        "from the channel labels, leaving out ECG/EKG channels."
+    ),
 )
 
 
-def _filter_input(processed_emg: Any, step_name: str) -> tuple[str, np.ndarray]:
-    """The trace a filter step works on: the filtered one, else the raw channel.
+def _select_channel_signal(session: M3Session, channel: int | str | None) -> Signal:
+    """The raw Signal of one channel of the loaded EMG recording."""
 
-    Filters run before ECG removal, so a bundle that already holds an
-    ECG-cleaned trace is refused.
-    """
-
-    if not isinstance(processed_emg, Mapping):
-        msg = f"{step_name} needs a processed EMG bundle."
-        raise TypeError(msg)
-    if processed_emg.get("ecg_cleaned") is not None:
-        msg = (
-            f"{step_name} filters the EMG before ECG removal, and this "
-            "processed EMG has already been cleaned of ECG. Move the filter "
-            "step before the ECG-removal step."
-        )
-        raise ValueError(msg)
-    key = "filtered" if processed_emg.get("filtered") is not None else "raw_channel"
-    if processed_emg.get(key) is None:
-        msg = (
-            f"{step_name}: the processed EMG holds no samples; start it with "
-            "'emg.select_channel' or 'emg.preprocess'."
-        )
-        raise ValueError(msg)
-    return key, np.asarray(processed_emg[key], dtype=float)
-
-
-def _trace_signal(
-    processed_emg: Mapping[str, Any],
-    values: np.ndarray,
-    *,
-    suffix: str,
-    processing_state: ProcessingState,
-    method: str,
-    source: str,
-    metadata: dict[str, Any],
-) -> Signal:
-    """A `Signal` for one trace of the bundle, on a time axis starting at 0 s."""
-
-    label, unit = _processed_channel_label_and_unit(processed_emg)
-    fs = float(processed_emg["fs"])
-    return Signal(
-        values=values,
-        time=np.arange(len(values), dtype=float) / fs,
-        sample_frequency=fs,
-        unit=unit,
-        name=f"{label}_{suffix}",
-        modality="emg",
-        category="electrical_potential",
-        channel=label,
-        source=source,
-        processing_state=processing_state,
-        derived_from="processed",
-        method=method,
-        metadata=metadata,
-    )
+    recording = session._require_raw("emg")
+    signals = recording.signals
+    if channel is None:
+        labels = [
+            signal.metadata.get("label") or key for key, signal in signals.items()
+        ]
+        channel = _choose_emg_channel(len(signals), labels)
+    return _signal_by_channel(signals, channel)
 
 
 @register_step(
     "emg.select_channel",
     reads={"session": "session"},
-    writes=("processed_emg",),
+    writes=("raw_emg",),
     summary="Choose the EMG channel to analyse.",
-    description="Start a processed EMG bundle from one channel of the loaded EMG recording. The filter steps and the envelope step work on this bundle.",
+    description="Take the raw Signal of one channel of the loaded EMG recording. The filter steps work on it.",
     category="preprocessing",
     modality="emg",
     session_reads=("session.raw.emg",),
     session_writes=("session.processed.emg",),
     alternatives=("emg.preprocess",),
     input_artifacts=(_SESSION_ARTIFACT,),
-    parameters=(
-        StepParameter(
-            name="channel",
-            value_type="integer",
-            required=False,
-            default=None,
-            minimum=0,
-            description=(
-                "Zero-based channel index. Left unset, the channel is chosen "
-                "from the channel labels, leaving out ECG/EKG channels."
-            ),
-        ),
-    ),
+    parameters=(_CHANNEL_PARAMETER,),
     output_artifacts=(
         StepArtifact(
-            name="processed_emg",
-            artifact_type="emg_processed_bundle",
-            description="Processed EMG bundle holding the chosen channel ('raw_channel'), 'fs' and 'channel'.",
+            name="raw_emg",
+            artifact_type=EMG_SIGNAL,
+            description="The raw Signal of the chosen channel.",
         ),
     ),
     record=True,
 )
-def select_channel(session: M3Session, *, channel: int | None = None) -> dict[str, Any]:
-    """Start a processed EMG bundle from one channel of the loaded recording.
+def select_channel(
+    session: M3Session, *, channel: int | str | None = None
+) -> dict[str, Any]:
+    """Take the raw Signal of one channel of the loaded recording.
 
     Args:
-        session: Session holding the loaded EMG recording.
-        channel: Zero-based channel index; None chooses it from the labels.
+        session (M3Session): Session holding the loaded EMG recording.
+        channel (int | str | None): Zero-based channel index or channel name;
+            None chooses it from the labels.
 
     Returns:
-        dict[str, Any]: ``processed_emg``, the new bundle.
+        dict[str, Any]: ``raw_emg``, the raw ``Signal`` of the channel.
 
     Raises:
         MissingModalityDataError: If no EMG recording is loaded.
-        UnresolvedChannelError: If channel is None and the labels do not
-            point to one EMG channel.
+        UnresolvedChannelError: If there is no such channel, or channel is
+            None and the labels do not point to one EMG channel.
     """
 
-    recording = session._require_raw("emg")
-    processed_emg = session.emg_adapter.select_emg_channel(
-        recording.data, channel=channel
-    )
-    _store_processed_emg(session, processed_emg)
+    raw = _select_channel_signal(session, channel)
+    _update_processed_emg(session, raw=raw)
     return {
-        "processed_emg": processed_emg,
-        "_provenance": _upstream_metadata(
-            source_function="m3resp.emg.select_emg_channel",
+        "raw_emg": raw,
+        "_provenance": _step_provenance(
+            source_function="m3resp.emg.processing.shared._choose_emg_channel",
+            implementation="m3resp.emg.processing.shared",
             operation="emg.select_channel",
-            parameters={
-                "requested_channel": channel,
-                "channel": processed_emg["channel"],
-            },
-            source_package="m3resp",
-            implementation="m3resp",
+            parameters={"requested_channel": channel, "channel": raw.channel},
         ),
     }
 
 
 @register_step(
     "emg.notch_filter",
-    reads={"session": "session", "processed_emg": "processed_emg"},
-    writes=("processed_emg_after_notch", "notch_filtered_signal"),
+    reads={"signal": "filtered_emg", "session": "session"},
+    writes=("filtered_emg",),
+    replaces=("filtered_emg",),
     summary="Remove a frequency and its harmonics from the EMG.",
-    description="Notch-filter the EMG at a base frequency and its harmonics, for mains hum (e.g. 50 Hz) or the comb an EIT device adds at its frame rate. Works on the filtered trace, or on the raw channel when no filter has run yet.",
+    description=(
+        "Notch-filter the EMG at a base frequency and its harmonics "
+        "(m3resp.emg.processing.notch_filter_emg), for mains hum (e.g. 50 Hz) "
+        "or the comb an EIT device adds at its frame rate. Reads and replaces "
+        "'filtered_emg', so it runs after the band-pass filter; connect "
+        "'raw_emg' with 'in:' to run it before."
+    ),
     category="preprocessing",
     modality="emg",
     session_writes=("session.processed.emg", "session.signals"),
-    input_artifacts=(_SESSION_ARTIFACT, _PROCESSED_EMG_INPUT),
+    input_artifacts=(
+        StepArtifact(
+            name="signal",
+            artifact_type=EMG_SIGNAL,
+            default_context_key="filtered_emg",
+            description="EMG trace to filter: the band-passed trace, or the raw channel.",
+        ),
+        _SESSION_ARTIFACT,
+    ),
     parameters=(
         StepParameter(
             name="base_frequency",
@@ -207,7 +180,7 @@ def select_channel(session: M3Session, *, channel: int | None = None) -> dict[st
             name="quality_factor",
             value_type="number",
             required=False,
-            default=30.0,
+            default=DEFAULT_NOTCH_QUALITY_FACTOR,
             minimum=0,
             description="Quality factor of each notch; higher is narrower.",
             advanced=True,
@@ -215,115 +188,99 @@ def select_channel(session: M3Session, *, channel: int | None = None) -> dict[st
     ),
     output_artifacts=(
         StepArtifact(
-            name="processed_emg_after_notch",
-            artifact_type="emg_processed_bundle",
-            description="Processed EMG bundle with the notch-filtered trace as 'filtered'.",
-        ),
-        StepArtifact(
-            name="notch_filtered_signal",
-            artifact_type="signal",
-            description="Native Signal wrapping the notch-filtered EMG.",
+            name="filtered_emg",
+            artifact_type=EMG_SIGNAL,
+            description="The notch-filtered EMG as a Signal.",
         ),
     ),
     record=True,
 )
 def notch_filter(
-    session: M3Session,
-    processed_emg: Any,
+    signal: Any,
     *,
+    session: M3Session,
     base_frequency: float,
     max_frequency: float | None = None,
-    quality_factor: float = 30.0,
+    quality_factor: float = DEFAULT_NOTCH_QUALITY_FACTOR,
 ) -> dict[str, Any]:
     """Notch-filter the EMG at a base frequency and its harmonics.
 
     Args:
-        session: Session whose current processed EMG is updated.
-        processed_emg: Bundle from an earlier preprocessing step.
-        base_frequency: Lowest frequency to remove, in Hz.
-        max_frequency: Highest harmonic to remove, in Hz; None uses Nyquist.
-            A value above Nyquist is lowered to it, with a warning.
-        quality_factor: Quality factor of each notch.
+        signal (Any): The EMG trace, a ``Signal``.
+        session (M3Session): Session that receives the filtered Signal.
+        base_frequency (float): Lowest frequency to remove, in Hz.
+        max_frequency (float | None): Highest harmonic to remove, in Hz; None
+            uses the Nyquist frequency. A value above it is lowered to it,
+            with a warning.
+        quality_factor (float): Quality factor of each notch.
 
     Returns:
-        dict[str, Any]: ``processed_emg_after_notch`` (the bundle with the
-            result as ``"filtered"``) and ``notch_filtered_signal``.
+        dict[str, Any]: ``filtered_emg``, the filtered ``Signal``, named
+            ``"<channel>_notch_filtered"``.
 
     Raises:
-        ValueError: If a frequency is not positive, or the bundle already
-            holds an ECG-cleaned trace.
+        TypeError: If ``signal`` is not a ``Signal``.
+        ValueError: If a frequency or the quality factor is not above 0.
     """
 
-    _require_positive_seconds("base_frequency", base_frequency)
+    step = "emg.notch_filter"
+    trace = _as_signal(signal, name="signal", step=step)
+    _require_positive("base_frequency", base_frequency, step=step)
     if max_frequency is not None:
-        _require_positive_seconds("max_frequency", max_frequency)
-    _require_positive_seconds("quality_factor", quality_factor)
-    source, values = _filter_input(processed_emg, "emg.notch_filter")
-    fs = float(processed_emg["fs"])
-    max_frequency = notch_max_frequency_hz(fs, max_frequency)
-    filtered = session.emg_adapter.notch_filter_emg(
-        values,
-        sample_frequency=fs,
-        base_frequency=base_frequency,
-        max_frequency=max_frequency,
-        quality_factor=quality_factor,
+        _require_positive("max_frequency", max_frequency, step=step)
+    _require_positive("quality_factor", quality_factor, step=step)
+    fs = _require_integer_valued_sample_frequency(trace.sample_frequency)
+    effective_max_frequency = _notch_max_frequency_hz(fs, max_frequency)
+    provenance = _step_provenance(
+        source_function="m3resp.emg.processing.notch_filter_emg",
+        implementation="m3resp.emg.processing.filters",
+        operation=step,
+        parameters={
+            "source": trace.name,
+            "base_frequency": base_frequency,
+            "max_frequency": effective_max_frequency,
+            "quality_factor": quality_factor,
+        },
     )
-    settings = {
-        "notch_base_frequency": base_frequency,
-        "notch_max_frequency": max_frequency,
-        "notch_quality_factor": quality_factor,
-        # True when the band-pass filter has not run yet.
-        "notch_before_bandpass": "high_pass_hz"
-        not in (processed_emg.get("filter") or {}),
-    }
-    processed_after = {
-        **processed_emg,
-        "filtered": filtered,
-        "envelope": None,
-        "envelope_source": None,
-        "filter": {**(processed_emg.get("filter") or {}), **settings},
-    }
-    _store_processed_emg(session, processed_after)
-    signal = _trace_signal(
-        processed_after,
-        filtered,
-        suffix="notch_filtered",
-        processing_state="intermediate",
-        method="m3resp.harmonic_notch_filter",
-        source="m3resp",
-        metadata={"source": source, **settings},
-    )
-    session.signals.add(signal)
-    return {
-        "processed_emg_after_notch": processed_after,
-        "notch_filtered_signal": signal,
-        "_provenance": _upstream_metadata(
-            source_function="m3resp.processing.filters.harmonic_notch_filter",
-            operation="emg.notch_filter",
-            parameters={"source": source, **settings},
-            source_package="m3resp",
-            implementation="m3resp.processing.filters",
+    filtered = _with_provenance(
+        emg_processing.notch_filter_emg(
+            trace,
+            base_frequency=base_frequency,
+            max_frequency=effective_max_frequency,
+            quality_factor=quality_factor,
+            name=_derived_name(trace, "notch_filtered"),
         ),
-    }
+        provenance,
+    )
+    _store_signal(session, filtered)
+    _update_processed_emg(session, filtered=filtered)
+    return {"filtered_emg": filtered, "_provenance": provenance}
 
 
 @register_step(
     "emg.bandpass_filter",
-    reads={"session": "session", "processed_emg": "processed_emg"},
-    writes=("processed_emg_after_bandpass", "bandpass_filtered_signal"),
+    reads={"signal": "raw_emg", "session": "session"},
+    writes=("filtered_emg",),
     summary="Band-pass filter the EMG.",
-    description="Band-pass filter the EMG with ReSurfEMG's Butterworth filter (20-500 Hz by default, the range used in respiratory-sEMG literature). Works on the filtered trace, or on the raw channel when no filter has run yet.",
+    description="Band-pass filter the EMG with a Butterworth filter (m3resp.emg.processing.bandpass_filter_emg; 20-500 Hz by default, the range used in respiratory-sEMG literature).",
     category="preprocessing",
     modality="emg",
-    optional_packages=_RESURFEMG,
     session_writes=("session.processed.emg", "session.signals"),
-    input_artifacts=(_SESSION_ARTIFACT, _PROCESSED_EMG_INPUT),
+    input_artifacts=(
+        StepArtifact(
+            name="signal",
+            artifact_type=EMG_SIGNAL,
+            default_context_key="raw_emg",
+            description="EMG trace to filter: the raw channel, or a notch-filtered one.",
+        ),
+        _SESSION_ARTIFACT,
+    ),
     parameters=(
         StepParameter(
             name="high_pass_hz",
             value_type="number",
             required=False,
-            default=20.0,
+            default=DEFAULT_HIGH_PASS_HZ,
             unit="Hz",
             minimum=0,
             description="Lower cutoff frequency.",
@@ -340,109 +297,112 @@ def notch_filter(
     ),
     output_artifacts=(
         StepArtifact(
-            name="processed_emg_after_bandpass",
-            artifact_type="emg_processed_bundle",
-            description="Processed EMG bundle with the band-passed trace as 'filtered'.",
-        ),
-        StepArtifact(
-            name="bandpass_filtered_signal",
-            artifact_type="signal",
-            description="Native Signal wrapping the band-passed EMG.",
+            name="filtered_emg",
+            artifact_type=EMG_SIGNAL,
+            description="The band-passed EMG as a Signal.",
         ),
     ),
     record=True,
 )
 def bandpass_filter(
-    session: M3Session,
-    processed_emg: Any,
+    signal: Any,
     *,
-    high_pass_hz: float = 20.0,
+    session: M3Session,
+    high_pass_hz: float = DEFAULT_HIGH_PASS_HZ,
     low_pass_hz: float | None = None,
 ) -> dict[str, Any]:
     """Band-pass filter the EMG.
 
     Args:
-        session: Session whose current processed EMG is updated.
-        processed_emg: Bundle from an earlier preprocessing step.
-        high_pass_hz: Lower cutoff in Hz.
-        low_pass_hz: Upper cutoff in Hz; None uses the smaller of 500 Hz and
-            95 % of the Nyquist frequency.
+        signal (Any): The EMG trace, a ``Signal``.
+        session (M3Session): Session that receives the filtered Signal.
+        high_pass_hz (float): Lower cutoff in Hz.
+        low_pass_hz (float | None): Upper cutoff in Hz; None uses the smaller
+            of 500 Hz and 95 % of the Nyquist frequency.
 
     Returns:
-        dict[str, Any]: ``processed_emg_after_bandpass`` (the bundle with the
-            result as ``"filtered"``) and ``bandpass_filtered_signal``.
+        dict[str, Any]: ``filtered_emg``, the filtered ``Signal``, named
+            ``"<channel>_bandpass_filtered"``.
 
     Raises:
-        ValueError: If a cutoff is not positive, the lower cutoff is not below
-            the upper one, or the bundle already holds an ECG-cleaned trace.
-        OptionalDependencyError: If ReSurfEMG is unavailable.
+        TypeError: If ``signal`` is not a ``Signal``.
+        ValueError: If a cutoff is not above 0, or the lower cutoff is not
+            below the upper one.
     """
 
-    source, values = _filter_input(processed_emg, "emg.bandpass_filter")
-    fs = float(processed_emg["fs"])
-    effective_low_pass_hz = (
-        default_low_pass_hz(fs) if low_pass_hz is None else float(low_pass_hz)
-    )
-    _require_positive_seconds("high_pass_hz", high_pass_hz)
-    _require_positive_seconds("low_pass_hz", effective_low_pass_hz)
-    if high_pass_hz >= effective_low_pass_hz:
-        msg = (
-            f"emg.bandpass_filter: high_pass_hz ({high_pass_hz}) must be below "
-            f"low_pass_hz ({effective_low_pass_hz})."
-        )
-        raise ValueError(msg)
-    filtered = session.emg_adapter.bandpass_filter_emg(
-        values,
-        sample_frequency=fs,
+    step = "emg.bandpass_filter"
+    trace = _as_signal(signal, name="signal", step=step)
+    captures: dict[str, Any] = {}
+    _require_positive("high_pass_hz", high_pass_hz, step=step)
+    if low_pass_hz is not None:
+        _require_positive("low_pass_hz", low_pass_hz, step=step)
+        if high_pass_hz >= low_pass_hz:
+            msg = (
+                f"{step}: high_pass_hz ({high_pass_hz}) must be below "
+                f"low_pass_hz ({low_pass_hz})."
+            )
+            raise ValueError(msg)
+    filtered = emg_processing.bandpass_filter_emg(
+        trace,
         high_pass_hz=high_pass_hz,
-        low_pass_hz=effective_low_pass_hz,
+        low_pass_hz=low_pass_hz,
+        name=_derived_name(trace, "bandpass_filtered"),
+        captures=captures,
     )
-    settings = {"high_pass_hz": high_pass_hz, "low_pass_hz": effective_low_pass_hz}
-    processed_after = {
-        **processed_emg,
-        "filtered": filtered,
-        "envelope": None,
-        "envelope_source": None,
-        "filter": {**(processed_emg.get("filter") or {}), **settings},
-    }
-    _store_processed_emg(session, processed_after)
-    signal = _trace_signal(
-        processed_after,
-        filtered,
-        suffix="bandpass_filtered",
-        processing_state="intermediate",
-        method="resurfemg.emg_bandpass_butter",
-        source="resurfemg",
-        metadata={"source": source, **settings},
+    provenance = _step_provenance(
+        source_function="m3resp.emg.processing.bandpass_filter_emg",
+        implementation="m3resp.emg.processing.filters",
+        operation=step,
+        parameters={
+            "source": trace.name,
+            "high_pass_hz": high_pass_hz,
+            "low_pass_hz": captures.get("low_pass_hz", low_pass_hz),
+        },
     )
-    session.signals.add(signal)
-    return {
-        "processed_emg_after_bandpass": processed_after,
-        "bandpass_filtered_signal": signal,
-        "_provenance": _upstream_metadata(
-            source_function="resurfemg.preprocessing.filtering.emg_bandpass_butter",
-            operation="emg.bandpass_filter",
-            parameters={"source": source, **settings},
-        ),
-    }
+    filtered = _with_provenance(filtered, provenance)
+    _store_signal(session, filtered)
+    _update_processed_emg(session, filtered=filtered)
+    return {"filtered_emg": filtered, "_provenance": provenance}
 
 
 @register_step(
     "emg.envelope",
-    reads={"session": "session", "processed_emg": "processed_emg"},
-    writes=("processed_emg_with_envelope", "envelope_signal"),
+    reads={
+        "ecg_cleaned": "ecg_cleaned_emg",
+        "filtered": "filtered_emg",
+        "session": "session",
+    },
+    optional_reads=("ecg_cleaned", "filtered"),
+    one_of_reads=(("ecg_cleaned", "filtered"),),
+    writes=("emg_envelope",),
     summary="Compute the EMG envelope.",
-    description="Compute the EMG envelope over a moving window (RMS, ARV or median of the absolute signal). Works on the ECG-cleaned trace when ECG removal has run, else on the filtered trace. Baselines, breath detection and per-breath measures read this envelope.",
+    description="Compute the EMG envelope over a moving window (RMS, ARV or median of the absolute signal; m3resp.emg.processing.emg_envelope). Works on the ECG-cleaned trace when ECG removal has run, else on the filtered trace. Baselines, breath detection and per-breath values read this envelope.",
     category="preprocessing",
     modality="emg",
     session_writes=("session.processed.emg", "session.signals"),
-    input_artifacts=(_SESSION_ARTIFACT, _PROCESSED_EMG_INPUT),
+    input_artifacts=(
+        StepArtifact(
+            name="ecg_cleaned",
+            artifact_type=EMG_SIGNAL,
+            required=False,
+            default_context_key="ecg_cleaned_emg",
+            description="ECG-cleaned EMG from 'emg.ecg_gating' or 'emg.ecg_wavelet_denoising'. Used when present.",
+        ),
+        StepArtifact(
+            name="filtered",
+            artifact_type=EMG_SIGNAL,
+            required=False,
+            default_context_key="filtered_emg",
+            description="Filtered EMG, used when there is no ECG-cleaned trace.",
+        ),
+        _SESSION_ARTIFACT,
+    ),
     parameters=(
         StepParameter(
             name="window_seconds",
             value_type="number",
             required=False,
-            default=0.25,
+            default=DEFAULT_ENVELOPE_WINDOW_SECONDS,
             unit="s",
             minimum=0,
             description="Window length, converted to at least one sample (rounded down).",
@@ -451,7 +411,7 @@ def bandpass_filter(
             name="method",
             value_type="choice",
             required=False,
-            default="rms",
+            default=DEFAULT_ENVELOPE_METHOD,
             choices=ENVELOPE_METHODS,
             description=(
                 "rms (root mean square, the usual sEMG envelope), arv (average "
@@ -459,109 +419,80 @@ def bandpass_filter(
                 "which ignores short spikes such as heartbeat leftovers)."
             ),
         ),
-        StepParameter(
-            name="source",
-            value_type="choice",
-            required=False,
-            default=None,
-            choices=("ecg_cleaned", "filtered", "raw_channel"),
-            description="Trace to compute the envelope from. Left unset: the ECG-cleaned trace when present, else the filtered one.",
-            advanced=True,
-        ),
     ),
     output_artifacts=(
         StepArtifact(
-            name="processed_emg_with_envelope",
-            artifact_type="emg_processed_bundle",
-            description="Processed EMG bundle with the result as 'envelope'.",
-        ),
-        StepArtifact(
-            name="envelope_signal",
-            artifact_type="signal",
-            description="Native Signal wrapping the envelope.",
+            name="emg_envelope",
+            artifact_type=EMG_SIGNAL,
+            description="The envelope as a Signal, one value per sample, in the units of the trace.",
         ),
     ),
     record=True,
 )
 def envelope(
     session: M3Session,
-    processed_emg: Any,
+    ecg_cleaned: Any = None,
     *,
-    window_seconds: float = 0.25,
-    method: str = "rms",
-    source: str | None = None,
+    filtered: Any = None,
+    window_seconds: float = DEFAULT_ENVELOPE_WINDOW_SECONDS,
+    method: str = DEFAULT_ENVELOPE_METHOD,
 ) -> dict[str, Any]:
     """Compute the EMG envelope.
 
     Args:
-        session: Session whose current processed EMG is updated.
-        processed_emg: Bundle from a filter or ECG-removal step.
-        window_seconds: Window length in seconds.
-        method: ``"rms"``, ``"arv"`` or ``"median"``.
-        source: Trace to use; None takes the ECG-cleaned trace when present,
-            else the filtered one.
+        session (M3Session): Session that receives the envelope.
+        ecg_cleaned (Any): The ECG-cleaned trace, a ``Signal``; used when
+            given.
+        filtered (Any): The filtered trace, a ``Signal``; used when there is
+            no ECG-cleaned trace.
+        window_seconds (float): Window length in seconds.
+        method (str): ``"rms"``, ``"arv"`` or ``"median"``.
 
     Returns:
-        dict[str, Any]: ``processed_emg_with_envelope`` (the bundle with the
-            result as ``"envelope"``, in the units of the trace, one value per
-            sample) and ``envelope_signal``.
+        dict[str, Any]: ``emg_envelope``, the envelope ``Signal``, named
+            ``"<channel>_envelope"``.
 
     Raises:
-        ValueError: If the window is not positive, the method is unknown, or
-            the bundle has no such trace.
+        TypeError: If a trace is not a ``Signal``.
+        ValueError: If neither trace is given, the window is not above 0, or
+            the method is unknown.
     """
 
-    _require_positive_seconds("window_seconds", window_seconds)
-
-    if method not in ENVELOPE_METHODS:
-        msg = f"emg.envelope: method must be one of {ENVELOPE_METHODS}; got {method!r}."
+    step = "emg.envelope"
+    trace = _as_optional_signal(ecg_cleaned, name="ecg_cleaned", step=step)
+    if trace is None:
+        trace = _as_optional_signal(filtered, name="filtered", step=step)
+    if trace is None:
+        msg = f"{step} needs the ECG-cleaned or the filtered EMG."
         raise ValueError(msg)
-    source = resolve_emg_source(processed_emg, source, "emg.envelope")
-    fs = float(processed_emg["fs"])
-    values = np.asarray(processed_emg[source], dtype=float)
-    envelope_values = session.emg_adapter.emg_envelope(
-        values,
-        sample_frequency=fs,
+    _require_positive("window_seconds", window_seconds, step=step)
+    if method not in ENVELOPE_METHODS:
+        msg = f"{step}: method must be one of {ENVELOPE_METHODS}; got {method!r}."
+        raise ValueError(msg)
+    captures: dict[str, Any] = {}
+    result = emg_processing.emg_envelope(
+        trace,
         window_seconds=window_seconds,
-        method=cast(EnvelopeMethod, method),
+        method=cast(EnvelopeMethod, method),  # checked above
+        name=_derived_name(trace, "envelope"),
+        captures=captures,
     )
-    settings = {
-        "envelope_window_seconds": window_seconds,
-        "envelope_method": method,
-    }
-    processed_after = {
-        **processed_emg,
-        "envelope": envelope_values,
-        "envelope_source": source,
-        "filter": {**(processed_emg.get("filter") or {}), **settings},
-    }
-    _store_processed_emg(session, processed_after)
-    parameters = {
-        "source": source,
-        **settings,
-        "envelope_window_samples": max(1, int(window_seconds * fs)),
-    }
-    signal = _trace_signal(
-        processed_after,
-        envelope_values,
-        suffix="envelope",
-        processing_state="processed",
-        method=f"m3resp.rolling_envelope.{method}",
-        source="m3resp",
-        metadata=dict(parameters),
+    fs = _require_integer_valued_sample_frequency(trace.sample_frequency)
+    provenance = _step_provenance(
+        source_function="m3resp.emg.processing.emg_envelope",
+        implementation="m3resp.emg.processing.preprocess",
+        operation=step,
+        parameters={
+            "source": trace.name,
+            "window_seconds": window_seconds,
+            "method": method,
+            "window_samples": max(1, int(window_seconds * fs)),
+        },
     )
-    session.signals.add(signal)
-    return {
-        "processed_emg_with_envelope": processed_after,
-        "envelope_signal": signal,
-        "_provenance": _upstream_metadata(
-            source_function="m3resp.processing.windows.rolling_envelope",
-            operation="emg.envelope",
-            parameters=parameters,
-            source_package="m3resp",
-            implementation="m3resp.processing.windows",
-        ),
-    }
+    result = _with_provenance(result, provenance)
+    _store_signal(session, result)
+    _update_processed_emg(session, envelope=result)
+    return {"emg_envelope": result, "_provenance": provenance}
 
 
 _ENVELOPE_SETTINGS = ("envelope_window_seconds", "envelope_method", "compute_envelope")
@@ -570,36 +501,27 @@ _ENVELOPE_SETTINGS = ("envelope_window_seconds", "envelope_method", "compute_env
 @register_step(
     "emg.preprocess",
     reads={"session": "session"},
-    writes=("processed_emg",),
+    writes=("raw_emg", "filtered_emg"),
     summary="Choose the EMG channel and filter it.",
     description=(
-        "Run emg.select_channel, emg.notch_filter (when a notch frequency is "
-        "set) and emg.bandpass_filter in one step. The envelope is computed "
-        "afterwards by emg.envelope, after ECG removal."
+        "Run emg.select_channel, emg.bandpass_filter and emg.notch_filter "
+        "(when a notch frequency is set) in one step, through "
+        "M3Session.preprocess_emg. ECG removal and the envelope are separate "
+        "steps."
     ),
     category="preprocessing",
     modality="emg",
-    optional_packages=_RESURFEMG,
+    session_reads=("session.raw.emg",),
     session_writes=("session.processed.emg", "session.signals"),
     alternatives=("emg.select_channel",),
     input_artifacts=(_SESSION_ARTIFACT,),
     parameters=(
-        StepParameter(
-            name="channel",
-            value_type="integer",
-            required=False,
-            default=None,
-            minimum=0,
-            description=(
-                "Zero-based channel index. Left unset, the channel is chosen "
-                "from the channel labels, leaving out ECG/EKG channels."
-            ),
-        ),
+        _CHANNEL_PARAMETER,
         StepParameter(
             name="high_pass_hz",
             value_type="number",
             required=False,
-            default=20.0,
+            default=DEFAULT_HIGH_PASS_HZ,
             unit="Hz",
             minimum=0,
             description="Band-pass lower cutoff frequency.",
@@ -636,7 +558,7 @@ _ENVELOPE_SETTINGS = ("envelope_window_seconds", "envelope_method", "compute_env
             name="notch_quality_factor",
             value_type="number",
             required=False,
-            default=30.0,
+            default=DEFAULT_NOTCH_QUALITY_FACTOR,
             minimum=0,
             description="Quality factor of each notch; higher is narrower.",
             advanced=True,
@@ -660,21 +582,26 @@ _ENVELOPE_SETTINGS = ("envelope_window_seconds", "envelope_method", "compute_env
     ),
     output_artifacts=(
         StepArtifact(
-            name="processed_emg",
-            artifact_type="emg_processed_bundle",
-            description="Mapping of 'raw_channel'/'filtered'/'fs'/'channel'/'filter'/'metadata'; 'envelope' is None until emg.envelope runs.",
+            name="raw_emg",
+            artifact_type=EMG_SIGNAL,
+            description="The raw Signal of the chosen channel.",
+        ),
+        StepArtifact(
+            name="filtered_emg",
+            artifact_type=EMG_SIGNAL,
+            description="The filtered EMG as a Signal.",
         ),
     ),
 )
 def preprocess(
     session: M3Session,
     *,
-    channel: int | None = None,
-    high_pass_hz: float = 20.0,
+    channel: int | str | None = None,
+    high_pass_hz: float = DEFAULT_HIGH_PASS_HZ,
     low_pass_hz: float | None = None,
     notch_base_frequency: float | None = None,
     notch_max_frequency: float | None = None,
-    notch_quality_factor: float = 30.0,
+    notch_quality_factor: float = DEFAULT_NOTCH_QUALITY_FACTOR,
     notch_before_bandpass: bool = False,
     variant: str | None = None,
     **kwargs: Any,
@@ -682,27 +609,32 @@ def preprocess(
     """Choose the EMG channel and filter it, through `M3Session.preprocess_emg`.
 
     Args:
-        session: Session holding the loaded EMG recording.
-        channel: Zero-based channel index; None chooses it from the labels.
-        high_pass_hz: Band-pass lower cutoff in Hz.
-        low_pass_hz: Band-pass upper cutoff in Hz; None uses the smaller of
-            500 Hz and 95 % of the Nyquist frequency.
-        notch_base_frequency: Notch frequency in Hz (with its harmonics);
-            None applies no notch filter.
-        notch_max_frequency: Highest harmonic notched, in Hz; None uses Nyquist.
-        notch_quality_factor: Quality factor of each notch.
-        notch_before_bandpass: Notch before the band-pass filter when True.
-        variant: Name to store the result under; None is the default slot.
-        **kwargs: Other keyword arguments for `M3Session.preprocess_emg`.
+        session (M3Session): Session holding the loaded EMG recording.
+        channel (int | str | None): Zero-based channel index or channel
+            name; None chooses it from the labels.
+        high_pass_hz (float): Band-pass lower cutoff in Hz.
+        low_pass_hz (float | None): Band-pass upper cutoff in Hz; None uses
+            the smaller of 500 Hz and 95 % of the Nyquist frequency.
+        notch_base_frequency (float | None): Notch frequency in Hz (with its
+            harmonics); None applies no notch filter.
+        notch_max_frequency (float | None): Highest harmonic notched, in Hz;
+            None uses the Nyquist frequency.
+        notch_quality_factor (float): Quality factor of each notch.
+        notch_before_bandpass (bool): Notch before the band-pass filter when
+            True.
+        variant (str | None): Name to store the result under; None is the
+            default slot.
+        **kwargs (Any): Other keyword arguments for
+            `M3Session.preprocess_emg`.
 
     Returns:
-        dict[str, Any]: ``processed_emg``, the filtered bundle with
-            ``"envelope"`` None.
+        dict[str, Any]: ``raw_emg`` and ``filtered_emg``, both ``Signal``s.
 
     Raises:
         ValueError: If envelope settings are given; they belong to
             ``emg.envelope``.
     """
+
     envelope_settings = sorted(set(_ENVELOPE_SETTINGS) & kwargs.keys())
     if envelope_settings:
         msg = (
@@ -711,7 +643,7 @@ def preprocess(
             "removal. Set them there."
         )
         raise ValueError(msg)
-    processed_emg = session.preprocess_emg(
+    result = session.preprocess_emg(
         variant=variant,
         channel=channel,
         high_pass_hz=high_pass_hz,
@@ -724,4 +656,4 @@ def preprocess(
         remove_ecg=False,
         **kwargs,
     )
-    return {"processed_emg": processed_emg}
+    return {"raw_emg": result["raw"], "filtered_emg": result["filtered"]}

@@ -42,7 +42,7 @@ def run_spec(
     path: str | Path,
     *,
     session: M3Session | None = None,
-    emg_adapter: Any = None,
+    emg_loader: Any = None,
     eit_loader: Any = None,
     event_sink: EventSink | None = None,
     cancellation_token: CancellationToken | None = None,
@@ -57,7 +57,7 @@ def run_spec(
         path: YAML or JSON workflow file. Relative paths within the file are
             resolved against its parent directory.
         session: Session to process; None creates a new session.
-        emg_adapter: EMG adapter used when creating a new session.
+        emg_loader: EMG adapter used when creating a new session.
         eit_loader: Custom EIT loader of a new session (see
             ``M3Session(eit_loader=...)``), for ``eit.load_custom``.
         event_sink: Optional synchronous progress-event receiver.
@@ -135,7 +135,7 @@ def run_spec(
         result = run_workflow(
             parsed,
             session=session,
-            emg_adapter=emg_adapter,
+            emg_loader=emg_loader,
             eit_loader=eit_loader,
             extra_context=extra,
             event_sink=event_sink,

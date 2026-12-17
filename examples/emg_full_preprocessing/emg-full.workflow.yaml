@@ -1,11 +1,13 @@
-# Full EMG/ventilator preprocessing workflow (Stage 2 ReSurfEMG gap
-# migration, Phase 7: plan/stage2/2_resurfemg_gap_migration_implementation_plan.md).
+# Full EMG/ventilator preprocessing workflow.
 #
-# Exercises every EMG/ventilator operation the gap migration closed onto
-# `ReSurfEMGAdapter`: loading, ECG peak detection + gating, EMG breath
-# detection, moving-baseline, on/offset detection, breath features,
-# ventilator-breath and Pocc-manoeuvre detection, Pocc prerequisites, and all
-# ten clinical quality operations. Run with:
+# Exercises every EMG/ventilator operation: loading, ECG peak detection +
+# gating, EMG breath detection, moving-baseline, on/offset detection, breath
+# features, ventilator-breath and Pocc-manoeuvre detection, Pocc
+# prerequisites, and all ten clinical quality operations. The steps pass
+# m3resp data between each other: a Signal per trace (raw_emg, filtered_emg,
+# ecg_cleaned_emg, emg_envelope, baseline, ventilator_signals), BreathEvents
+# for the breaths (emg_breath_events, ventilator_breath_events, pocc_events),
+# an IntervalData per per-breath value and QualityFlags per check. Run with:
 #
 #   m3resp run examples/emg_full_preprocessing/emg-full.workflow.yaml
 #
@@ -18,7 +20,7 @@
 # this workflow picks emg.ecg_gating and emg.moving_baseline; short YAML
 # snippets showing the emg.ecg_wavelet_denoising / emg.slopesum_baseline
 # substitutes are in the docs rather than run here too, since both write the
-# same context keys (processed_emg / baseline) and are not meant to run
+# same context keys (ecg_cleaned_emg / baseline) and are not meant to run
 # together in one workflow.
 #
 # `schema_version: 1` enables strict parsing (Stage 2 Phase 2/9); every step
@@ -61,28 +63,24 @@ steps:
   # Channel 1 ("EMGdi") is the diaphragm EMG channel in this fixture; channel
   # 0 ("ECG") is a dedicated reference ECG channel used for peak detection
   # below instead of the (also ECG-contaminated) EMG channel itself.
-  # emg.preprocess chooses the channel and band-pass filters it; the envelope
-  # is computed after ECG gating, from the gated signal.
+  # emg.preprocess chooses the channel and band-pass filters it
+  # (raw_emg, filtered_emg); the envelope is computed after ECG gating, from
+  # the gated signal (ecg_cleaned_emg).
   - id: preprocess
     uses: emg.preprocess
     with: { channel: 1 }
-    out: { processed_emg: processed_emg_before_ecg }
 
   - id: ecg_detect_peaks
     uses: emg.ecg_detect_peaks
-    in: { processed_emg: processed_emg_before_ecg }
     with: { ecg_channel: 0 }
 
   - id: ecg_gating
     uses: emg.ecg_gating
-    in: { processed_emg: processed_emg_before_ecg }
     with: { fill_method: 1 }
 
   - id: envelope
     uses: emg.envelope
-    in: { processed_emg: processed_emg_after_ecg }
     with: { window_seconds: 0.25, method: rms }
-    out: { processed_emg_with_envelope: processed_emg }
 
   # -- EMG breath detection ---------------------------------------------------
   # The baseline comes first: a breath is a rise above the local quiet level,
@@ -100,9 +98,6 @@ steps:
   - id: detect_breaths
     uses: emg.detect_breaths
     with: { min_breath_width_seconds: 0.5 }
-
-  - id: peak_indices
-    uses: emg.peak_indices
 
   - id: onoffpeak_baseline_crossing
     uses: emg.onoffpeak_baseline_crossing
@@ -122,6 +117,8 @@ steps:
     uses: emg.respiratory_rate
 
   # -- Ventilator breath and Pocc-manoeuvre detection -------------------------
+  # The breaths go to session.events["ventilator_breaths"] and the Pocc
+  # manoeuvres to session.events["pocc_breaths"].
   - id: detect_ventilator_breath
     uses: ventilator.detect_breaths
     with: { breath_width_seconds: 0.25 }
@@ -137,10 +134,6 @@ steps:
 
   - id: pocc_time_product
     uses: ventilator.pocc_time_product
-
-  - id: normalize_ventilator_breaths
-    uses: ventilator.normalize_breaths
-    with: { breath_width_seconds: 0.5 }
 
   # -- Clinical quality steps (run whenever their inputs are present) --------
   - id: snr_pseudo

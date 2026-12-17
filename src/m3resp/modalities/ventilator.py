@@ -62,30 +62,20 @@ class VentilatorRecording:
     source_modality: str = "ventilator"
 
 
-def load(
-    path: str | Path,
-    *,
-    adapter: Any = None,
-    **kwargs: Any,
-) -> VentilatorRecording:
-    """Load a ventilator recording through the ventilator adapter.
+def load(path: str | Path, **kwargs: Any) -> VentilatorRecording:
+    """Load a ventilator recording with `m3resp.ventilator.load`.
 
-    ``adapter`` defaults to
-    :class:`~m3resp.ventilator.Ventilator`, which reads
-    both sources ventilator data arrives from and picks between them by file
-    suffix: the multi-channel file shared with the sEMG (e.g. a Biopac export,
-    delegated to `ReSurfEMG`), and the EIT ``*.bin``, which stores
-    ventilator waveforms beside its impedance frames.
+    The file suffix picks the source: the multi-channel file shared with the
+    sEMG (e.g. a Biopac export), or the EIT ``*.bin``, which stores ventilator
+    waveforms beside its impedance frames. ``loader=``/``eit_loader=`` replace
+    the built-in reader for that source.
     """
 
-    from m3resp.ventilator import (
-        Ventilator,
-        resolve_ventilator_source,
-    )
+    from m3resp.ventilator import load as load_ventilator
+    from m3resp.ventilator import resolve_ventilator_source
 
-    ventilator_adapter = adapter or Ventilator()
     source_modality = resolve_ventilator_source(path, kwargs.get("source"))
-    recording = ventilator_adapter.load(str(path), **kwargs)
+    recording = load_ventilator(str(path), **kwargs)
     is_dict = isinstance(recording, dict)
     metadata = recording.get("metadata") if is_dict else None
     sample_frequency = metadata.get("fs") if isinstance(metadata, dict) else None

@@ -29,41 +29,36 @@ def summarize_eit(session: M3Session) -> dict[str, Any]:
     return summary
 
 
+def _n_samples(signal: Any) -> int | None:
+    """The number of samples of a `Signal`, or None for a step that did not run."""
+    return None if signal is None else len(signal.values)
+
+
 def summarize_emg(session: M3Session) -> dict[str, Any]:
     emg = session.processed["emg"]
     postprocessing = session.parameters.get("emg_postprocessing", {})
+    filtered = emg["filtered"]
     summary = {
-        "channel": emg["channel"],
-        "fs": emg["fs"],
-        "filter": emg["filter"],
-        "n_raw_samples": len(emg["raw_channel"]),
-        "n_filtered_samples": len(emg["filtered"]),
-        # Present once an ECG-removal step has run; the band-passed signal
-        # above is kept alongside it.
-        "n_ecg_cleaned_samples": (
-            None if emg.get("ecg_cleaned") is None else len(emg["ecg_cleaned"])
-        ),
-        # None when preprocessing skipped the envelope because ECG gating
-        # recomputes it (`compute_envelope=False`).
-        "n_envelope_samples": (
-            None if emg.get("envelope") is None else len(emg["envelope"])
-        ),
+        "channel": filtered.channel,
+        "fs": filtered.sample_frequency,
+        "n_raw_samples": _n_samples(emg.get("raw")),
+        "n_filtered_samples": _n_samples(filtered),
+        # None without ECG removal; the band-passed signal above is kept
+        # alongside it.
+        "n_ecg_cleaned_samples": _n_samples(emg.get("ecg_cleaned")),
+        # None when preprocessing did not compute the envelope.
+        "n_envelope_samples": _n_samples(emg.get("envelope")),
         "n_ventilator_breaths": len(session.events.get("ventilator_breaths", [])),
     }
     if "emg_breaths" in session.events:
         summary["n_emg_breaths"] = len(session.events["emg_breaths"])
     if postprocessing:
-        pp = postprocessing
-        summary["postprocessing_available"] = {
-            category: len(functions)
-            for category, functions in pp.get("available", {}).items()
-        }
         summary["postprocessing_computed"] = {
-            category: list(results)
-            for category, results in pp.get("computed", {}).items()
-            if results
+            category: list(names)
+            for category, names in postprocessing.get("computed", {}).items()
+            if names
         }
-        summary["postprocessing_skipped"] = pp.get("skipped", {})
+        summary["postprocessing_skipped"] = postprocessing.get("skipped", {})
     return summary
 
 
@@ -81,11 +76,7 @@ def summarize_multimodal(
         for key in ("n_emg_breaths", "n_ventilator_breaths"):
             if key in emg_summary:
                 summary[key] = emg_summary[key]
-        for key in (
-            "postprocessing_available",
-            "postprocessing_computed",
-            "postprocessing_skipped",
-        ):
+        for key in ("postprocessing_computed", "postprocessing_skipped"):
             if key in emg_summary:
                 summary[f"emg_{key}"] = emg_summary[key]
     return summary

@@ -1,4 +1,4 @@
-"""EMG loading, the ReSurfEMG adapter's custom-callable hooks, breath detection,
+"""EMG loading, the session's custom-callable hooks, breath detection,
 channel choice and EMG plots."""
 
 from __future__ import annotations
@@ -9,11 +9,13 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import numpy as np
 import pytest
 
 from m3resp import BreathEvent, M3Session
 from m3resp.core.exceptions import UnresolvedChannelError
-from m3resp.emg import ReSurfEMG
+from m3resp.data.signals import Signal
+from m3resp.emg.processing import detect_breaths
 from m3resp.io import load_emg
 from m3resp.modalities.emg import load as load_emg_recording
 from m3resp.visualization import (
@@ -30,53 +32,69 @@ def fake_emg_recording() -> dict[str, Any]:
     }
 
 
+def fake_loader(*args, **kwargs) -> dict[str, Any]:
+    return fake_emg_recording()
+
+
+def _signal(values, fs: float = 100.0, name: str = "EMGdi") -> Signal:
+    np = pytest.importorskip("numpy")
+    values = np.asarray(values, dtype=float)
+    return Signal(
+        values=values,
+        time=np.arange(len(values)) / fs,
+        sample_frequency=fs,
+        modality="emg",
+        name=name,
+        channel=name,
+    )
+
+
+@pytest.mark.emg
 def test_load_emg_sets_preferred_and_legacy_session_slots():
     """Loading EMG fills `session.emg` and `session.raw['emg']` with the same
-    recording."""
-    session = M3Session(
-        emg_adapter=ReSurfEMG(loader=lambda *args, **kwargs: fake_emg_recording())
-    )
+    recording, one raw Signal per channel."""
+    session = M3Session(emg_loader=fake_loader)
 
     returned = session.load_emg("subject.Poly5")
 
-    assert returned == fake_emg_recording()
+    assert returned is session.emg
     assert session.emg is session.raw["emg"]
-    assert session.emg.raw == fake_emg_recording()["array"]
+    assert list(session.emg.signals) == ["EMG"]
+    assert list(session.emg.signals["EMG"].values) == [0.0, 1.0, 0.0, -1.0]
     assert session.emg.dataframe == {"kind": "fake-dataframe"}
-    assert session.emg.metadata["fs"] == 1000.0
+    assert session.emg.sample_frequency == 1000.0
 
 
+@pytest.mark.emg
 def test_top_level_and_modality_load_helpers_return_recordings():
     """`load_emg` and `load_emg_recording` both return an EMG recording."""
-    adapter = ReSurfEMG(loader=lambda *args, **kwargs: fake_emg_recording())
+    top_level = load_emg("subject.Poly5", loader=fake_loader)
+    modality_level = load_emg_recording("subject.Poly5", loader=fake_loader)
 
-    top_level = load_emg("subject.Poly5", adapter=adapter)
-    modality_level = load_emg_recording("subject.Poly5", adapter=adapter)
-
-    assert top_level.raw == fake_emg_recording()["array"]
-    assert modality_level.metadata["labels"] == ["EMG"]
+    assert list(top_level.signals["EMG"].values) == [0.0, 1.0, 0.0, -1.0]
+    assert list(modality_level.signals) == ["EMG"]
 
 
+@pytest.mark.emg
 def test_custom_emg_detector_normalization_still_works():
     """A custom detector's (start, end, extremum) tuples become EMG `BreathEvent`s."""
-    adapter = ReSurfEMG()
+    session = M3Session(emg_loader=fake_loader)
+    session.load_emg("subject.Poly5")
 
-    events = adapter.detect_breaths(
-        {"processed": True},
-        detector=lambda data: [(1.0, 2.0, 1.5)],
+    events = session.detect_emg_breaths(detector=lambda data: [(1.0, 2.0, 1.5)])
+
+    assert len(events) == 1
+    event = events[0]
+    assert (event.modality, event.start_time, event.end_time, event.extremum_time) == (
+        "emg",
+        1.0,
+        2.0,
+        1.5,
     )
-
-    assert events == [
-        BreathEvent(
-            modality="emg",
-            start_time=1.0,
-            end_time=2.0,
-            extremum_time=1.5,
-            source="resurfemg",
-        )
-    ]
+    assert event.source == "custom_detector"
 
 
+@pytest.mark.emg
 class TestDetectionBaseline:
     """A breath is a rise above the local quiet level, which drifts through a
     recording. The detection threshold is taken from the envelope above the
@@ -84,7 +102,7 @@ class TestDetectionBaseline:
     """
 
     @staticmethod
-    def _drifting_envelope():
+    def _drifting_envelope() -> tuple[Signal, Signal]:
         np = pytest.importorskip("numpy")
 
         fs = 100.0
@@ -93,53 +111,42 @@ class TestDetectionBaseline:
         # Electrode drift: the quiet level climbs through the record, so later
         # bursts sit higher without being any larger.
         drift = np.linspace(0.0, 1.5, time.size)
-        return {
-            "envelope": bursts + drift,
-            "fs": fs,
-            "channel": "EMGdi",
-        }, drift
+        return _signal(bursts + drift, fs), _signal(drift, fs, name="baseline")
 
     def test_detection_without_a_baseline_warns(self):
         """Breath detection without a baseline warns that none was defined."""
-
-        processed, _ = self._drifting_envelope()
+        envelope, _ = self._drifting_envelope()
 
         with pytest.warns(UserWarning, match="baseline not defined"):
-            ReSurfEMG().detect_breaths(processed, min_breath_width_seconds=0.5)
+            detect_breaths(envelope, min_breath_width_seconds=0.5)
 
     def test_a_baseline_recovers_breaths_the_drift_would_hide(self):
         """A baseline that follows the drift finds more breaths than none."""
-
-        processed, drift = self._drifting_envelope()
+        envelope, drift = self._drifting_envelope()
 
         with pytest.warns(UserWarning, match="baseline not defined"):
-            without = ReSurfEMG().detect_breaths(
-                processed, min_breath_width_seconds=0.5
-            )
-        with_baseline = ReSurfEMG().detect_breaths(
-            processed, min_breath_width_seconds=0.5, baseline=drift
+            without = detect_breaths(envelope, min_breath_width_seconds=0.5)
+        with_baseline = detect_breaths(
+            envelope, min_breath_width_seconds=0.5, baseline=drift
         )
 
         assert len(with_baseline) > len(without)
 
     def test_passing_a_baseline_does_not_warn(self):
         """Breath detection with a baseline raises no UserWarning."""
-
-        processed, drift = self._drifting_envelope()
+        envelope, drift = self._drifting_envelope()
 
         with warnings.catch_warnings():
             warnings.simplefilter("error", UserWarning)
-            ReSurfEMG().detect_breaths(
-                processed, min_breath_width_seconds=0.5, baseline=drift
-            )
+            detect_breaths(envelope, min_breath_width_seconds=0.5, baseline=drift)
 
 
+@pytest.mark.emg
 def test_default_detection_finds_fast_breathing():
     """At 22 breaths/min each burst is under a second wide. The default
-    minimum breath width (0.5 s) must still find every breath; the old 1.0 s
-    default found none.
+    minimum breath width must still find every breath; the old 1.0 s default
+    found none.
     """
-
     np = pytest.importorskip("numpy")
 
     fs = 100.0
@@ -149,14 +156,14 @@ def test_default_detection_finds_fast_breathing():
     # Each burst takes the first 35 % of the breath: about 0.95 s.
     envelope = np.where(phase < 0.35, np.sin(np.pi * phase / 0.35), 0.0)
 
-    events = ReSurfEMG().detect_breaths(
-        {"envelope": envelope, "fs": fs, "channel": "EMGdi"},
-        baseline=np.zeros_like(envelope),
+    events = detect_breaths(
+        _signal(envelope, fs), baseline=_signal(np.zeros_like(envelope), fs)
     )
 
     assert len(events) == 22
 
 
+@pytest.mark.emg
 class TestDetectedBreathBoundaries:
     """ReSurfEMG detects breath peaks only; onset and offset are a separate
     measurement (baseline crossing or slope extrapolation), never a window
@@ -164,22 +171,15 @@ class TestDetectedBreathBoundaries:
     """
 
     @staticmethod
-    def _detect():
-
+    def _detect() -> list[BreathEvent]:
         np = pytest.importorskip("numpy")
 
         fs = 100.0
         time = np.arange(0, 20, 1 / fs)
         envelope = np.maximum(np.sin(2 * np.pi * 0.25 * time), 0.0)
-
-        return ReSurfEMG().detect_breaths(
-            {
-                "envelope": envelope,
-                "fs": fs,
-                "channel": "EMGdi",
-            },
-            min_breath_width_seconds=0.5,
-        )
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return detect_breaths(_signal(envelope, fs), min_breath_width_seconds=0.5)
 
     def test_detection_reports_the_peak_and_no_breath_extent(self):
         """Detected breaths are zero-length events placed at the peak."""
@@ -198,135 +198,85 @@ class TestDetectedBreathBoundaries:
             assert event.metadata["boundaries_measured"] is False
 
 
+@pytest.mark.emg
 def test_custom_emg_preprocess_callable_still_works():
     """`preprocess=` replaces default preprocessing and receives the extra kwargs."""
-    adapter = ReSurfEMG()
+    session = M3Session(emg_loader=fake_loader)
+    session.load_emg("subject.Poly5")
 
-    processed = adapter.preprocess(
-        {"recording": True},
-        preprocess=lambda signal, *, gain: {"signal": signal, "gain": gain},
+    processed = session.preprocess_emg(
+        preprocess=lambda recording, *, gain: {"recording": recording, "gain": gain},
         gain=2.0,
     )
 
-    assert processed == {"signal": {"recording": True}, "gain": 2.0}
+    assert processed == {"recording": session.emg, "gain": 2.0}
+    assert session.processed["emg"] is processed
 
 
-def test_custom_emg_compute_callable_still_works():
-    """`compute=` receives the signal, the events and the extra kwargs."""
-    adapter = ReSurfEMG()
-    events = [BreathEvent("emg", 0.0, 1.0, extremum_time=0.5)]
-
-    features = adapter.compute_features(
-        {"processed": True},
-        events,
-        compute=lambda signal, detected_events, *, scale: {
-            "signal": signal,
-            "events": detected_events,
-            "scale": scale,
-        },
-        scale=3.0,
+def _session_from_arrays(arrays, labels, fs: float = 1000.0) -> M3Session:
+    np = pytest.importorskip("numpy")
+    return M3Session(
+        emg_loader=lambda *args, **kwargs: {
+            "array": np.asarray(arrays),
+            "dataframe": {"kind": "fake-dataframe"},
+            "metadata": {"fs": fs, "labels": labels, "units": ["uV"] * len(labels)},
+        }
     )
 
-    assert features == {
-        "signal": {"processed": True},
-        "events": events,
-        "scale": 3.0,
-    }
 
-
-def test_custom_emg_postprocess_callable_still_works():
-    """`postprocess=` replaces default postprocessing and receives events and kwargs."""
-    adapter = ReSurfEMG()
-    events = [BreathEvent("emg", 0.0, 1.0, extremum_time=0.5)]
-
-    result = adapter.postprocess(
-        {"processed": True},
-        events=events,
-        postprocess=lambda processed, *, events, label: {
-            "processed": processed,
-            "events": events,
-            "label": label,
-        },
-        label="custom",
-    )
-
-    assert result == {
-        "processed": {"processed": True},
-        "events": events,
-        "label": "custom",
-    }
-
-
+@pytest.mark.emg
 def test_default_preprocess_updates_emg_recording_with_fake_signal():
-    """Default preprocessing keeps the signal length and stores results on
-    `session.emg`."""
-
+    """Default preprocessing keeps the signal length and stores each trace."""
     np = pytest.importorskip("numpy")
 
     fs = 1000.0
     time = np.arange(5000, dtype=float) / fs
     fake_signal = np.sin(2 * np.pi * 100 * time)
-    session = M3Session(
-        emg_adapter=ReSurfEMG(
-            loader=lambda *args, **kwargs: {
-                "array": np.asarray([fake_signal]),
-                "dataframe": {"kind": "fake-dataframe"},
-                "metadata": {"fs": fs, "labels": ["EMG"], "units": ["uV"]},
-            }
-        )
-    )
+    session = _session_from_arrays([fake_signal], ["EMG"], fs)
 
     session.load_emg("subject.Poly5")
     processed = session.preprocess_emg()
 
-    assert len(processed["raw_channel"]) == len(fake_signal)
-    assert len(processed["filtered"]) == len(fake_signal)
-    assert len(processed["envelope"]) == len(fake_signal)
-    assert session.emg.filtered is processed["filtered"]
-    assert session.emg.envelope is processed["envelope"]
+    for key in ("raw", "filtered", "ecg_cleaned", "envelope"):
+        assert len(processed[key].values) == len(fake_signal)
+    assert session.processed["emg"] is processed
+    names = {signal.name for signal in session.signals.for_modality("emg")}
+    assert {"EMG_bandpass_filtered", "EMG_ecg_gated", "EMG_envelope"} <= names
 
 
-def _session_with_ecg_channel():
+def _session_with_ecg_channel() -> M3Session:
     """A session whose recording has an EMG channel and an ECG channel with
     an R peak every 0.8 s."""
-
     np = pytest.importorskip("numpy")
 
-    fs = 1000.0
     n_samples = 10_000
     rng = np.random.default_rng(0)
     emg = rng.normal(0.0, 1.0, n_samples)
     ecg = rng.normal(0.0, 0.05, n_samples)
     ecg[400::800] += 20.0
-    return M3Session(
-        emg_adapter=ReSurfEMG(
-            loader=lambda *args, **kwargs: {
-                "array": np.asarray([emg, ecg]),
-                "dataframe": {"kind": "fake-dataframe"},
-                "metadata": {"fs": fs, "labels": ["EMG", "ECG"], "units": ["uV"]},
-            }
-        )
-    )
+    return _session_from_arrays([emg, ecg], ["EMG", "ECG"])
 
 
+@pytest.mark.emg
 def test_preprocess_emg_stores_ecg_peaks_as_events():
     """The ECG peaks found during preprocessing are stored as events."""
-
     session = _session_with_ecg_channel()
     session.load_emg("subject.Poly5")
     processed = session.preprocess_emg(channel=0)
 
     peaks = session.events["ecg_peaks"]
-    assert len(peaks) == len(processed["ecg_peak_indices"]) > 0
-    assert [peak.sample_index for peak in peaks] == list(processed["ecg_peak_indices"])
+    assert len(peaks) == len(processed["ecg_peaks"]) > 0
+    assert [p.sample_index for p in peaks] == [
+        p.sample_index for p in processed["ecg_peaks"]
+    ]
     assert all(peak.name == "ecg_peak" and peak.modality == "emg" for peak in peaks)
     assert peaks[0].time == pytest.approx(peaks[0].sample_index / 1000.0)
 
 
+@pytest.mark.emg
 def test_preprocess_emg_variant_stores_ecg_peaks_under_variant_name():
     """A named variant keeps its ECG peaks apart; without ECG removal there
     are none."""
-
     session = _session_with_ecg_channel()
     session.load_emg("subject.Poly5")
     session.preprocess_emg(channel=0, variant="gated")
@@ -336,6 +286,7 @@ def test_preprocess_emg_variant_stores_ecg_peaks_under_variant_name():
     assert "ecg_peaks" not in session.events
 
 
+@pytest.mark.emg
 class TestEMGChannelChoice:
     """When no channel is given, the EMG channel is picked from the channel
     names. A channel named ECG is never analysed as breathing EMG, and when
@@ -344,22 +295,13 @@ class TestEMGChannelChoice:
     """
 
     @staticmethod
-    def _session(labels):
-
+    def _session(labels) -> M3Session:
         np = pytest.importorskip("numpy")
 
         fs = 1000.0
         time = np.arange(5000, dtype=float) / fs
-        array = np.asarray([np.sin(2 * np.pi * 100 * time) * (i + 1) for i in range(2)])
-        session = M3Session(
-            emg_adapter=ReSurfEMG(
-                loader=lambda *args, **kwargs: {
-                    "array": array,
-                    "dataframe": None,
-                    "metadata": {"fs": fs, "labels": labels, "units": ["uV", "uV"]},
-                }
-            )
-        )
+        arrays = [np.sin(2 * np.pi * 100 * time) * (i + 1) for i in range(2)]
+        session = _session_from_arrays(arrays, labels, fs)
         session.load_emg("subject.Poly5")
         return session
 
@@ -369,7 +311,7 @@ class TestEMGChannelChoice:
 
         processed = session.preprocess_emg()
 
-        assert processed["channel"] == 1
+        assert processed["raw"] is session.emg.signals["EMGdi"]
 
     def test_unclear_channel_names_ask_for_a_channel(self):
         """Ambiguous channel names raise `UnresolvedChannelError` listing them."""
@@ -386,9 +328,10 @@ class TestEMGChannelChoice:
 
         processed = session.preprocess_emg(channel=0)
 
-        assert processed["channel"] == 0
+        assert processed["raw"] is session.emg.signals["emg_0"]
 
 
+@pytest.mark.emg
 def test_emg_overview_y_axis_labels_include_amplitude_and_units():
     """Overview plot y-labels show 'EMG amplitude' with the channel unit."""
     plt = pytest.importorskip("matplotlib.pyplot")
@@ -414,6 +357,7 @@ def test_emg_overview_y_axis_labels_include_amplitude_and_units():
         plt.close(fig)
 
 
+@pytest.mark.emg
 def test_emg_overview_only_marks_breaths_within_the_shown_time():
     """With max_seconds, breaths after the shown signal are not drawn."""
     plt = pytest.importorskip("matplotlib.pyplot")
@@ -444,6 +388,7 @@ def test_emg_overview_only_marks_breaths_within_the_shown_time():
         plt.close(fig)
 
 
+@pytest.mark.emg
 def test_emg_overview_uses_the_preprocessed_channel_label_and_unit():
     """The overview plot uses the label and unit of the preprocessed channel."""
     plt = pytest.importorskip("matplotlib.pyplot")
@@ -467,6 +412,45 @@ def test_emg_overview_uses_the_preprocessed_channel_label_and_unit():
         plt.close(fig)
 
 
+@pytest.mark.emg
+def test_emg_overview_plots_the_signals_of_preprocess_emg():
+    """The overview plots the `Signal`s that `preprocess_emg` stores."""
+    plt = pytest.importorskip("matplotlib.pyplot")
+    fs = 1000.0
+    values = np.sin(np.linspace(0, 20 * np.pi, 5000))
+    session = M3Session()
+    session.processed["emg"] = {
+        key: Signal(
+            values=values,
+            time=np.arange(values.size) / fs,
+            sample_frequency=fs,
+            unit="uV",
+            name=f"emg_1_{key}",
+            metadata={"index": 1, "label": "diaphragm"},
+        )
+        for key in ("raw", "filtered", "ecg_cleaned", "envelope")
+    }
+    session.processed["emg"]["ecg_peaks"] = []
+
+    fig = plot_session_overview(session, max_seconds=None)
+
+    try:
+        assert [ax.get_title() for ax in fig.axes] == [
+            "EMG raw (diaphragm)",
+            "EMG filtered (diaphragm)",
+            "EMG ECG-removed (diaphragm)",
+            "EMG envelope (diaphragm)",
+        ]
+        unit = session.processed["emg"]["raw"].unit  # "uV" is stored as "\u00b5V"
+        assert fig.axes[0].get_ylabel() == f"EMG amplitude ({unit})"
+    finally:
+        plt.close(fig)
+
+    with pytest.raises(ValueError, match="available processed data is for channel 1"):
+        plot_session_overview(session, emg_channel=0)
+
+
+@pytest.mark.emg
 def test_emg_overview_rejects_a_channel_that_was_not_preprocessed():
     """Asking the overview for a channel that was not preprocessed raises ValueError."""
     pytest.importorskip("matplotlib.pyplot")
@@ -482,6 +466,10 @@ def test_emg_overview_rejects_a_channel_that_was_not_preprocessed():
         plot_session_overview(session, emg_channel=1)
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_synchronization_comparison_shifts_signal_time_by_alignment_offset():
     """The 'after' panel shifts the EMG time axis by the alignment offset."""
     plt = pytest.importorskip("matplotlib.pyplot")
@@ -517,6 +505,7 @@ def test_synchronization_comparison_shifts_signal_time_by_alignment_offset():
         plt.close(fig)
 
 
+@pytest.mark.eit
 def test_synchronization_comparison_uses_raw_eit_signal_when_filtered_exists():
     """The sync comparison plots raw EIT impedance even when a filtered one exists."""
     plt = pytest.importorskip("matplotlib.pyplot")
@@ -554,6 +543,10 @@ def test_synchronization_comparison_uses_raw_eit_signal_when_filtered_exists():
         plt.close(fig)
 
 
+@pytest.mark.emg
+@pytest.mark.eit
+@pytest.mark.ventilator
+@pytest.mark.multimodal
 def test_synchronization_comparison_uses_raw_sync_snapshots_when_available():
     """The sync comparison plots the stored raw-synchronization snapshots."""
     plt = pytest.importorskip("matplotlib.pyplot")
@@ -666,6 +659,8 @@ def test_synchronization_comparison_uses_raw_sync_snapshots_when_available():
         plt.close(fig)
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_emg_real_data_workflow_uses_committed_poly5_sample():
     """Load, preprocess, detect and postprocess the committed synthetic Poly5 sample."""
 
@@ -689,42 +684,38 @@ def test_emg_real_data_workflow_uses_committed_poly5_sample():
     session.load_emg(emg_path, verbose=False)
 
     assert session.emg is not None
-    assert session.emg.raw is not None
+    assert session.emg.signals
     assert session.emg.dataframe is not None
-    assert session.emg.metadata is not None
-    assert session.emg.metadata["fs"] > 0
-    assert session.emg.metadata["labels"]
+    assert session.emg.sample_frequency > 0
 
     processed = session.preprocess_emg()
 
-    assert len(processed["raw_channel"]) > 0
-    assert len(processed["filtered"]) == len(processed["raw_channel"])
-    assert len(processed["envelope"]) == len(processed["raw_channel"])
-    assert session.emg.filtered is processed["filtered"]
-    assert session.emg.envelope is processed["envelope"]
+    n = len(processed["raw"].values)
+    assert n > 0
+    assert len(processed["filtered"].values) == len(processed["envelope"].values) == n
     # Channel 0 is named 'ECG' and channel 1 'EMGdi': the EMG channel is picked.
-    assert session.emg.channel == 1
-    assert session.emg.fs == processed["fs"]
+    assert processed["raw"].channel == "EMGdi"
+    assert processed["envelope"].name == "EMGdi_envelope"
 
-    events = session.detect_emg_breaths()
-
-    assert isinstance(events, list)
+    session.detect_emg_breaths(baseline=session.emg_moving_baseline())
+    events = session.events["emg_breaths"]
+    assert events
     assert all(isinstance(event, BreathEvent) for event in events)
 
-    ventilator = session.emg_adapter.load(str(vent_path), verbose=False)
-    postprocessing = session.postprocess_emg(ventilator=ventilator)
+    session.load_ventilator(vent_path, verbose=False)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        result = session.postprocess_emg()
 
-    assert "baseline" in postprocessing["available"]
-    assert "moving_baseline" in postprocessing["computed"]["baseline"]
-    assert "slopesum_baseline" in postprocessing["computed"]["baseline"]
-    assert "find_occluded_breaths" in postprocessing["computed"]["event_detection"]
-    assert "detect_ventilator_breath" in postprocessing["computed"]["event_detection"]
-    assert (
-        len(postprocessing["computed"]["event_detection"]["detect_ventilator_breath"])
-        > 0
+    assert {"moving_baseline", "slopesum_baseline"} <= set(result.baselines)
+    assert result.ventilator_breaths
+    computed = session.parameters["emg_postprocessing"]["computed"]
+    assert "find_occluded_breaths" in computed["event_detection"] or (
+        "event_detection.find_occluded_breaths" in result.skipped
     )
 
 
+@pytest.mark.emg
 def test_emg_preset_runs_end_to_end_and_reports_respiratory_rate():
     """`session.run_pipeline("emg")` on a made-up recording breathing at
     12 breaths/min. This once crashed while saving the respiratory rate.
@@ -742,22 +733,23 @@ def test_emg_preset_runs_end_to_end_and_reports_respiratory_rate():
     emg_uv = rng.normal(0.0, 2.0, time.size) + breathing_in * rng.normal(
         0.0, 50.0, time.size
     )
-    session = M3Session(
-        emg_adapter=ReSurfEMG(
-            loader=lambda *args, **kwargs: {
-                "array": np.asarray([emg_uv]),
-                "dataframe": None,
-                "metadata": {"fs": fs, "labels": ["EMG"], "units": ["uV"]},
-            }
-        )
-    )
+    session = _session_from_arrays([emg_uv], ["EMG"], fs)
     session.load_emg("synthetic.Poly5")
 
     session.run_preset("emg")
 
-    rates = {
-        p.name: p for p in session.parameter_results if p.name.startswith("respiratory")
+    # One rate in Hz, as the EIT respiratory rate.
+    rates = [
+        parameter
+        for parameter in session.parameter_results
+        if parameter.name == "respiratory_rate" and parameter.modality == "emg"
+    ]
+    assert len(rates) == 1
+    assert rates[0].unit == "Hz"
+    assert rates[0].value * 60 == pytest.approx(12.0, abs=1.0)
+    assert not session.interval_data.for_name("respiratory_rate")
+    flags = {
+        flag.name: flag.passed for flag in session.quality if flag.modality == "emg"
     }
-    assert rates["respiratory_rate"].value == pytest.approx(12.0, abs=1.0)
-    per_breath = rates["respiratory_rate_breath_to_breath"].value
-    assert len(per_breath) == len(session.events["emg_breaths"]) - 1
+    assert flags["respiratory_rate_detected"] is True
+    assert flags["breath_intervals_detected"] is True

@@ -1,6 +1,6 @@
 """Milestone 2.7 - EMG regression tests (plan_stage2.md Sec 25).
 
-`ReSurfEMG` reimplements the `resurfemg` algorithms in M3Resp's own codebase,
+`m3resp.emg.processing` reimplements the `resurfemg` algorithms in M3Resp's own codebase,
 so that the EMG workflow can be run without calling the `resurfemg` library directly.
 
 These tests pin that down - on synthetic data (no private/clinical recordings needed, per
@@ -20,9 +20,12 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from emg_array_api import EMGArrayAPI, signal
 from known_divergences import *
 
-from m3resp.emg import ReSurfEMG
+from m3resp.emg.processing import detect_breaths, preprocess_emg
+
+pytestmark = pytest.mark.emg
 
 pytest.importorskip("resurfemg")
 
@@ -64,9 +67,8 @@ def test_preprocess_reproduces_resurfemg_filtering_and_envelope_exactly():
     envelope_window_samples = int(envelope_window_seconds * fs)
     expected_envelope = full_rolling_arv(expected_filtered, envelope_window_samples)
 
-    adapter = ReSurfEMG()
-    processed = adapter.preprocess(
-        {"array": [raw], "metadata": {"fs": fs}},
+    processed = preprocess_emg(
+        signal(raw, fs),
         high_pass_hz=high_pass_hz,
         low_pass_hz=low_pass_hz,
         envelope_window_seconds=envelope_window_seconds,
@@ -74,8 +76,8 @@ def test_preprocess_reproduces_resurfemg_filtering_and_envelope_exactly():
         remove_ecg=False,
     )
 
-    np.testing.assert_array_equal(processed["filtered"], expected_filtered)
-    np.testing.assert_array_equal(processed["envelope"], expected_envelope)
+    np.testing.assert_array_equal(processed["filtered"].values, expected_filtered)
+    np.testing.assert_array_equal(processed["envelope"].values, expected_envelope)
 
 
 def test_preprocess_envelope_defaults_to_rms_not_arv():
@@ -90,40 +92,36 @@ def test_preprocess_envelope_defaults_to_rms_not_arv():
 
     fs = 1000.0
     raw = _synthetic_emg_signal(fs=fs)
-    recording = {"array": [raw], "metadata": {"fs": fs}}
-    adapter = ReSurfEMG()
+    settings = {"high_pass_hz": 80.0, "low_pass_hz": 250.0, "remove_ecg": False}
 
-    processed = adapter.preprocess(
-        recording,
-        high_pass_hz=80.0,
-        low_pass_hz=250.0,
-        remove_ecg=False,
-    )
-
-    assert processed["filter"]["envelope_method"] == "rms"
+    envelope = preprocess_emg(signal(raw, fs), **settings)["envelope"].values
+    rms = preprocess_emg(signal(raw, fs), envelope_method="rms", **settings)
+    np.testing.assert_array_equal(envelope, rms["envelope"].values)
 
     arv_envelope = full_rolling_arv(
         emg_bandpass_butter(emg_raw=raw, high_pass=80.0, low_pass=250.0, fs_emg=fs),
         int(0.5 * fs),
     )
-    assert not np.allclose(processed["envelope"], arv_envelope)
+    assert not np.allclose(envelope, arv_envelope)
     # RMS >= ARV by Cauchy-Schwarz, over every window with any variation.
-    assert np.nanmean(processed["envelope"]) > np.nanmean(arv_envelope)
+    assert np.nanmean(envelope) > np.nanmean(arv_envelope)
 
 
 def test_preprocess_bandpass_defaults_to_the_literature_range():
     """20-500 Hz, capped by Nyquist. The high-pass deliberately does not sit
     low enough to double as ECG suppression - `emg.ecg_gating` owns that.
     """
+    from resurfemg.preprocessing.filtering import emg_bandpass_butter
+
     fs = 2000.0
-    adapter = ReSurfEMG()
+    raw = _synthetic_emg_signal(fs=fs)
 
-    processed = adapter.preprocess(
-        {"array": [_synthetic_emg_signal(fs=fs)], "metadata": {"fs": fs}}
+    processed = preprocess_emg(signal(raw, fs), remove_ecg=False)
+
+    expected = emg_bandpass_butter(
+        emg_raw=raw, high_pass=20.0, low_pass=500.0, fs_emg=fs
     )
-
-    assert processed["filter"]["high_pass_hz"] == 20.0
-    assert processed["filter"]["low_pass_hz"] == 500.0
+    np.testing.assert_array_equal(processed["filtered"].values, expected)
 
 
 def test_detect_breaths_reproduces_resurfemg_peak_detection_exactly():
@@ -131,15 +129,15 @@ def test_detect_breaths_reproduces_resurfemg_peak_detection_exactly():
 
     fs = 1000.0
     raw = _synthetic_emg_signal(fs=fs)
-    adapter = ReSurfEMG()
-    processed = adapter.preprocess({"array": [raw], "metadata": {"fs": fs}})
+    envelope = preprocess_emg(signal(raw, fs))["envelope"]
 
     min_width_samples = int(1.0 * fs)
     expected_peaks = detect_emg_breaths(
-        emg_env=processed["envelope"], min_peak_width_s=min_width_samples
+        emg_env=envelope.values, min_peak_width_s=min_width_samples
     )
 
-    events = adapter.detect_breaths(processed)
+    with pytest.warns(UserWarning, match="baseline"):
+        events = detect_breaths(envelope, min_breath_width_seconds=1.0)
 
     actual_peak_indices = [round(event.extremum_time * fs) for event in events]
     assert actual_peak_indices == [int(p) for p in expected_peaks]
@@ -175,7 +173,7 @@ def test_detect_ecg_peaks_reproduces_resurfemg_exactly():
     signal = _synthetic_ecg_contaminated_signal(fs=fs)
     expected = detect_ecg_peaks(signal, int(fs))
 
-    adapter = ReSurfEMG()
+    adapter = EMGArrayAPI()
     actual = adapter.detect_ecg_peaks(signal, sample_frequency=fs)
 
     np.testing.assert_array_equal(actual, expected)
@@ -194,7 +192,7 @@ def test_gate_ecg_reproduces_resurfemg_exactly_for_every_fill_method(fill_method
 
     expected = gating(signal, peaks, gate_width=205, method=fill_method)
 
-    adapter = ReSurfEMG()
+    adapter = EMGArrayAPI()
     actual = adapter.gate_ecg(
         signal, peaks, gate_width_samples=205, fill_method=fill_method
     )
@@ -220,7 +218,7 @@ def test_wavelet_denoise_ecg_reproduces_resurfemg_exactly_including_padding():
         wavelet_denoising(signal, peaks, int(fs))
     )
 
-    adapter = ReSurfEMG()
+    adapter = EMGArrayAPI()
     actual_cleaned, actual_decomposition, actual_thresholds, actual_mask = (
         adapter.wavelet_denoise_ecg(signal, peaks, sample_frequency=fs)
     )
@@ -247,7 +245,7 @@ def test_moving_baseline_reproduces_resurfemg_exactly():
         envelope, window_samples, step_samples, set_percentile=33.0
     )
 
-    adapter = ReSurfEMG()
+    adapter = EMGArrayAPI()
     actual = adapter.moving_baseline(
         envelope,
         window_samples=window_samples,
@@ -275,7 +273,7 @@ def test_slopesum_baseline_reproduces_resurfemg_exactly():
         augm_percentile=25.0,
     )
 
-    adapter = ReSurfEMG()
+    adapter = EMGArrayAPI()
     actual_baseline, actual_mean, actual_std, actual_series = adapter.slopesum_baseline(
         envelope,
         window_samples=window_samples,

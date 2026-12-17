@@ -19,6 +19,13 @@ from m3resp.workflows import run_workflow
 from m3resp.workflows.compiler import compile_workflow, validate_workflow
 from m3resp.workflows.spec import load_spec
 
+pytestmark = [
+    pytest.mark.emg,
+    pytest.mark.eit,
+    pytest.mark.ventilator,
+    pytest.mark.multimodal,
+]
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES_DIR = REPO_ROOT / "examples"
 
@@ -136,7 +143,7 @@ def test_multimodal_full_example_runs_end_to_end():
     assert result.value("size_filtered_roi_result").shape == (32, 32)
 
     # Full EMG/ventilator chain, through the clinical quality steps.
-    assert len(result.value("ecg_peak_indices")) > 0
+    assert len(result.value("ecg_peaks")) > 0
     # The recording's muscle pressure (p_mus) has 14 breath efforts. When the
     # -2 s EMG offset cut the first 2 s off the EMG, the first breath sat too
     # close to the new start to be found, so only 13 were. The offset now sets
@@ -144,7 +151,7 @@ def test_multimodal_full_example_runs_end_to_end():
     # A count well above this means the detector is picking up noise or
     # heartbeats (as it did on the weak channel 0).
     assert len(result.value("emg_breath_events")) == 14
-    assert len(result.value("ventilator_breath_indices")) > 0
+    assert len(result.value("ventilator_breath_events")) > 0
 
     # Native collections were populated exactly once, not duplicated.
     session = result.session
