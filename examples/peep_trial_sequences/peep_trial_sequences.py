@@ -12,15 +12,18 @@ The script:
 1. loads the EIT and the ventilator data of the file into one session,
 2. makes one sequence for each PEEP step and saves the ten sequences to a
    YAML file,
-3. cuts the session into ten new sessions, one for each sequence,
-4. finds the TIV of each breath and the pixel TIV in each new session, and
-   the tidal volume and the driving pressure from the ventilator data,
+3. cuts the session into ten parts, one for each sequence; the parts stay
+   in the session (``session.parts``),
+4. finds the TIV of each breath and the pixel TIV in each part, and the
+   tidal volume and the driving pressure from the ventilator data,
 5. prints the respiratory system compliance (tidal volume / driving
    pressure) and the mean pixel compliance of the ventral and dorsal halves
    of the lung for each PEEP step,
 6. analyses the two periods with PEEP 12 (in the trial and after it) as one
    sequence with two windows: each window is processed on its own, and the
-   breaths of both windows are joined.
+   breaths of both windows are joined into one part,
+7. exports the session with all its parts to one folder, and writes one
+   table with the TIV of every breath of every part.
 
 Run it from the root of the repository:
 
@@ -39,11 +42,7 @@ from m3resp import M3Session, RecordingSequence
 from m3resp.data import Signal
 from m3resp.eit.io import EITFileData
 from m3resp.processing.ventilator import estimate_peep
-from m3resp.synchronization import (
-    join_window_sessions,
-    read_sequences,
-    save_sequences,
-)
+from m3resp.synchronization import read_sequences, save_sequences
 
 PEEP_STEPS = (20, 18, 16, 14, 12, 10, 8, 6, 4, 2)  # cmH2O
 #: The PEEP after the trial, in cmH2O.
@@ -189,7 +188,7 @@ def analyse_windows(session: M3Session, sequence: RecordingSequence) -> dict:
     windows = session.cut_windows(sequence)
     for part in windows:
         part.preprocess_eit(filter_mode="lowpass")
-    joined = join_window_sessions(windows)
+    joined = session.join_windows(windows)
     tiv = joined.interval_data.for_name("continuous_tivs")[0]
     per_window = [
         np.asarray(part.interval_data.for_name("continuous_tivs")[0].values)
@@ -209,7 +208,8 @@ def main(output_dir: str | os.PathLike[str] | None = None) -> list[dict]:
 
     Args:
         output_dir (str | os.PathLike[str] | None): Folder for the sequence
-            file. None uses a new temporary folder.
+            file, the export (folder ``results``) and the TIV table
+            (``tiv_per_breath.csv``). None uses a new temporary folder.
 
     Returns:
         list[dict]: One row for each sequence, in the order of the file: the
@@ -254,8 +254,8 @@ def main(output_dir: str | os.PathLike[str] | None = None) -> list[dict]:
     )
     path = save_sequences(sequences, folder / "peep_trial.sequences.yaml")
 
-    # 3 and 4. A new session for each sequence; the whole session stays as
-    # it is.
+    # 3 and 4. A part of the session for each sequence, in session.parts;
+    # the recordings of the session stay whole.
     results: list[dict] = []
     for sequence in read_sequences(path).values():
         if len(sequence.windows) > 1:
@@ -263,6 +263,13 @@ def main(output_dir: str | os.PathLike[str] | None = None) -> list[dict]:
             continue
         part = session.cut_sequence(sequence)
         results.append({"sequence": sequence.name, **analyse_step(part)})
+
+    # 7. One export for the session and its parts (results/sequences/<name>/),
+    # and one table with the TIV of every breath of every part.
+    session.export_summary(folder / "results")
+    session.sequence_table("continuous_tivs").to_csv(
+        folder / "tiv_per_breath.csv", index=False
+    )
     return results
 
 

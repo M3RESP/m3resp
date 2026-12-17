@@ -5,11 +5,13 @@ from __future__ import annotations
 import copy
 import dataclasses
 import os
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
+import pandas as pd
 
 from m3resp.adapters.ventilator_adapter import (
     RECORDING_KEY,
@@ -54,6 +56,7 @@ from m3resp.eit.processing.preprocess import (
 from m3resp.eit.processing.quality import TIMING_ERRORS_FLAG, timing_error_flag
 from m3resp.emg import ReSurfEMG
 from m3resp.export.session_export import export_session_summary
+from m3resp.export.tables import interval_data_to_rows_and_archive
 from m3resp.modalities.eit import (
     EITLoader,
     EITLoaderChoice,
@@ -94,6 +97,12 @@ from m3resp.synchronization.breath_timing_parameters import (
 from m3resp.synchronization.clock import MANUAL, NONE, SessionClock
 from m3resp.synchronization.linking import link_breaths_by_time
 from m3resp.synchronization.raw_traces import raw_synchronization_traces, shift_trace
+from m3resp.synchronization.sequences import RecordingSequence, save_sequences
+from m3resp.synchronization.window_join import (
+    WINDOW_KEY,
+    join_window_sessions,
+    window_numbers,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -101,7 +110,6 @@ if TYPE_CHECKING:
     from m3resp.data.events import BreathEvent
     from m3resp.data.linked_breath import LinkedBreath
     from m3resp.datamodel.recorder import DataModelRecorder
-    from m3resp.synchronization.sequences import RecordingSequence
 
 ALIGNMENT_EVENT_LISTS = {
     "eit": "eit_breaths",
@@ -187,6 +195,80 @@ def _read_defaults(
         return check_step_defaults(defaults, source="session defaults")
     return read_step_defaults(defaults)
 
+
+#: Characters that a folder name cannot hold on every operating system.
+_FOLDER_NAME_CHARACTERS = re.compile(r'[/\\:*?"<>|]')
+
+
+def _check_nested_part_folders(session: Any) -> None:
+    """Check the export folder names of the parts of the parts of a session.
+
+    Args:
+        session (M3Session): The session to export.
+
+    Raises:
+        ValueError: As for `_part_folders`, for any part at any depth.
+    """
+
+    for part in session.parts.values():
+        _part_folders(part.parts)
+        _check_nested_part_folders(part)
+
+
+def _part_folders(parts: Mapping[str, Any]) -> dict[str, str]:
+    """Return the export folder name of each part.
+
+    The folder name is the name of the part with ``_`` for each character
+    that a folder name cannot hold, and without dots and spaces at the end.
+
+    Args:
+        parts (Mapping[str, Any]): The parts of a session, by name.
+
+    Returns:
+        dict[str, str]: The folder name of each part, by part name.
+
+    Raises:
+        ValueError: If a name gives an empty folder name (for example
+            ``".."``), or two names give the same folder name.
+    """
+
+    folders = {
+        name: _FOLDER_NAME_CHARACTERS.sub("_", name).rstrip(". ") for name in parts
+    }
+    for name, folder in folders.items():
+        if not folder:
+            msg = f"The part {name!r} cannot be a folder name; rename its sequence."
+            raise ValueError(msg)
+    by_folder: dict[str, list[str]] = {}
+    for name, folder in folders.items():
+        by_folder.setdefault(folder.casefold(), []).append(name)
+    clashes = [names for names in by_folder.values() if len(names) > 1]
+    if clashes:
+        msg = (
+            f"The parts {clashes[0]} get the same export folder name; rename "
+            "one of their sequences."
+        )
+        raise ValueError(msg)
+    return folders
+
+
+#: The records that describe the loaded recordings: loading, synchronization
+#: and cuts. A part of a session (`M3Session.cut_sequence`) starts with a copy
+#: of these records, so its own records name the recording files.
+_RECORDING_ACTIONS = frozenset(
+    {
+        "load_eit",
+        "load_emg",
+        "load_ventilator",
+        "synchronize_raw_modalities",
+        "skip_synchronization",
+        "slice_eit",
+        "slice_emg",
+        "slice_ventilator",
+        "apply_sequence",
+        "cut_sequence",
+    }
+)
 
 #: Built-in settings of `M3Session.emg_moving_baseline`.
 _MOVING_BASELINE_DEFAULTS: dict[str, float] = {
@@ -313,6 +395,9 @@ class M3Session:
         self.defaults: dict[str, dict[str, Any]] = _read_defaults(defaults)
         # The workflow engine records each step's settings and timing here.
         self.processing_history = ProcessingHistory()
+        # The parts of this session, by sequence name: one session for each
+        # sequence cut with `cut_sequence` or joined with `join_windows`.
+        self.parts: dict[str, M3Session] = {}
         # Attach a recorder to save processing history and results in the data model.
         self.datamodel: DataModelRecorder | None = None
 
@@ -333,6 +418,7 @@ class M3Session:
             (len(self.pixel_masks), "mask"),
             (len(self.parameter_results), "parameter"),
             (len(self.quality), "flag"),
+            (len(self.parts), "part"),
         ]
         return _display.short_repr(
             "M3Session",
@@ -348,8 +434,8 @@ class M3Session:
 
         Returns:
             str: The ``repr`` of the session, then one line per recording and
-                per collection that holds items, and the names of the event
-                lists.
+                per collection that holds items, the names of the event
+                lists, and the names of the parts.
         """
 
         lines = [repr(self)]
@@ -376,6 +462,8 @@ class M3Session:
             lines.append(
                 "  " + _display.count_text(len(self.linked_breaths), "linked breath")
             )
+        if self.parts:
+            lines.append("  parts: " + ", ".join(self.parts))
         return "\n".join(lines)
 
     def load_eit(
@@ -1278,36 +1366,126 @@ class M3Session:
         self._record("slice_ventilator", VENTILATOR, parameters=summary)
         return summary
 
-    def cut_sequence(self, sequence: RecordingSequence) -> M3Session:
-        """Return a new session with the recordings cut to a sequence.
+    def cut_sequence(
+        self, sequence: RecordingSequence, *, overwrite: bool = False
+    ) -> M3Session:
+        """Cut the recordings to a sequence and store the result as a part.
 
-        The new session holds copies of the loaded recordings of the
-        modalities of the sequence, cut to the window of the sequence
+        The part is a session that holds copies of the loaded recordings of
+        the modalities of the sequence, cut to the window of the sequence
         (``start <= t < end``). It takes the start times and synchronization
         methods of this session, and those that the sequence holds replace
         them, so the kept samples have the same times on the shared clock as
-        in this session. It has the loaders and the
-        changed default settings of this session, and none of its results:
-        run the processing on the new session.
+        in this session. It has the loaders and the changed default settings
+        of this session, and none of its results: run the processing on the
+        part.
 
-        This session stays as it is, so one session gives one new session for
-        each sequence, for example one for each PEEP step of a PEEP trial.
+        The part is stored in ``session.parts`` under the name of the
+        sequence, so one session holds one part for each sequence, for
+        example one for each PEEP step of a PEEP trial. This session stays
+        as it is and records ``add_part``. The records of the part start
+        with the records of this session that describe the recordings
+        (loading, synchronization and earlier cuts), then the cut.
 
         Args:
             sequence (RecordingSequence): The sequence, with one window.
+            overwrite (bool): Replace a part with the same name.
+                ``session.allow_overwrite`` also allows the replacement.
 
         Returns:
-            M3Session: The new session. ``parameters["sequence"]`` holds the
-                sequence, and ``parameters["eit_slice"]``,
-                ``parameters["emg_slice"]`` and
+            M3Session: The part, also in ``session.parts[sequence.name]``.
+                ``parameters["sequence"]`` holds the sequence, and
+                ``parameters["eit_slice"]``, ``parameters["emg_slice"]`` and
                 ``parameters["ventilator_slice"]`` the cuts.
 
         Raises:
             MissingModalityDataError: If a modality of the sequence has no
                 loaded recording.
-            ValueError: If the sequence has several windows, ventilator data
-                from the EIT or EMG file is chosen without that modality, or
-                a recording has no sample in the window.
+            ValueError: If a part with the name of the sequence exists and
+                ``overwrite`` is False, the sequence has several windows,
+                ventilator data from the EIT or EMG file is chosen without
+                that modality, or a recording has no sample in the window.
+        """
+
+        self._check_part_name(sequence.name, overwrite)
+        part = self._cut(sequence)
+        self._add_part(sequence.name, part)
+        return part
+
+    def _check_part_name(self, name: str, overwrite: bool) -> None:
+        """Check that a part named `name` can be stored.
+
+        Args:
+            name (str): The name of the new part.
+            overwrite (bool): Allow the replacement of a part with this name.
+
+        Raises:
+            ValueError: If a part named ``name`` exists and neither
+                ``overwrite`` nor ``session.allow_overwrite`` is True.
+        """
+
+        if name in self.parts and not (overwrite or self.allow_overwrite):
+            msg = (
+                f"The session has a part named {name!r} already. Pass "
+                "overwrite=True to replace it, or give the sequence another name."
+            )
+            raise ValueError(msg)
+
+    def _add_part(self, name: str, part: M3Session) -> None:
+        """Store a part and record ``add_part`` with its name and sequence.
+
+        A replaced part keeps its earlier ``add_part`` record.
+
+        Args:
+            name (str): The name of the part.
+            part (M3Session): The part.
+        """
+
+        self.parts[name] = part
+        self._record(
+            "add_part",
+            parameters={
+                "name": name,
+                "sequence": copy.deepcopy(part.parameters.get("sequence")),
+            },
+        )
+
+    def _recording_records(self, modalities: Sequence[str]) -> list[ProvenanceRecord]:
+        """Return copies of the records that describe the recordings.
+
+        Args:
+            modalities (Sequence[str]): The modalities of the new part. A
+                record without a modality (a synchronization) is always
+                copied.
+
+        Returns:
+            list[ProvenanceRecord]: Copies of the records of this session
+                whose action is in ``_RECORDING_ACTIONS``, in their order.
+        """
+
+        return [
+            copy.deepcopy(item)
+            for item in self.provenance
+            if item.action in _RECORDING_ACTIONS
+            and (item.modality is None or item.modality in modalities)
+        ]
+
+    def _cut(self, sequence: RecordingSequence) -> M3Session:
+        """Return a session with the recordings cut to the window of a sequence.
+
+        The cut is the one that `cut_sequence` makes, without the storage in
+        ``self.parts``.
+
+        Args:
+            sequence (RecordingSequence): The sequence, with one window.
+
+        Returns:
+            M3Session: The cut session.
+
+        Raises:
+            MissingModalityDataError: If a modality of the sequence has no
+                loaded recording.
+            ValueError: As for `cut_sequence`.
         """
 
         start, end = sequence.window
@@ -1342,6 +1520,7 @@ class M3Session:
             eit_loader=self.eit_loader,
             defaults=self.defaults,
         )
+        new.provenance = self._recording_records(sequence.modalities)
         # One deepcopy for all recordings, so an object that two recordings
         # share stays one object in the copy. The EMG copy leaves out the
         # filtered EMG and the envelope of an earlier preprocessing.
@@ -1394,7 +1573,8 @@ class M3Session:
         Each window is cut as `cut_sequence` cuts a sequence with one window,
         so the filters, the baseline and the breath detection run on each
         window on its own. Run the processing on each new session, then join
-        the per-breath results, with the window number as label.
+        the per-breath results with `join_windows`, which stores them as one
+        part of this session. The window sessions themselves are not stored.
 
         A sequence with several windows covers, for example, two periods with
         the same ventilator setting, or one period with an interference
@@ -1423,7 +1603,7 @@ class M3Session:
         sessions = []
         for number, (start, end) in enumerate(sequence.windows, start=1):
             part = dataclasses.replace(sequence, windows=((start, end),))
-            new = self.cut_sequence(part)
+            new = self._cut(part)
             new.parameters["sequence_window"] = {
                 "sequence": sequence.name,
                 "window": number,
@@ -1433,6 +1613,145 @@ class M3Session:
             }
             sessions.append(new)
         return sessions
+
+    def join_windows(
+        self, windows: Sequence[M3Session], *, overwrite: bool = False
+    ) -> M3Session:
+        """Join the processed window sessions of one sequence into one part.
+
+        The results are joined as `join_window_sessions` joins them: the
+        breaths and the values per breath of all windows one after the
+        other, in window order, each with its window number. The joined
+        session is stored in ``session.parts`` under the name of the
+        sequence, and this session records ``add_part``. The records of the
+        joined part hold the records of each window, with the window number
+        in their ``parameters``, so the records of the recordings appear once
+        for each window.
+
+        Args:
+            windows (Sequence[M3Session]): Window sessions from
+                `cut_windows` of one sequence, after their processing. Leave
+                a window out to join only the others.
+            overwrite (bool): Replace a part with the same name.
+                ``session.allow_overwrite`` also allows the replacement.
+
+        Returns:
+            M3Session: The joined part, also in ``session.parts``.
+                ``parameters["sequence"]`` holds the sequence with the
+                windows that were joined.
+
+        Raises:
+            ValueError: If ``windows`` is empty, a session does not come from
+                `cut_windows`, the sessions come from different sequences, a
+                window is given twice, or a part with the name of the
+                sequence exists and ``overwrite`` is False.
+        """
+
+        if not windows:
+            msg = "join_windows needs one or more window sessions from cut_windows."
+            raise ValueError(msg)
+        names = {
+            (window.parameters.get("sequence_window") or {}).get("sequence")
+            for window in windows
+        }
+        if None in names:
+            msg = "join_windows takes only window sessions from cut_windows."
+            raise ValueError(msg)
+        if len(names) > 1:
+            msg = (
+                "join_windows takes the windows of one sequence; got windows "
+                f"of {sorted(str(name) for name in names)}."
+            )
+            raise ValueError(msg)
+        name = str(names.pop())
+        numbers = window_numbers(windows)
+        repeated = sorted({number for number in numbers if numbers.count(number) > 1})
+        if repeated:
+            msg = f"join_windows got window {repeated[0]} of {name!r} more than once."
+            raise ValueError(msg)
+        self._check_part_name(name, overwrite)
+        in_order = [
+            window
+            for _, window in sorted(
+                zip(numbers, windows, strict=True), key=lambda pair: pair[0]
+            )
+        ]
+        joined = join_window_sessions(in_order)
+        joined.parameters["sequence"] = {
+            **in_order[0].parameters["sequence"],
+            "windows": [
+                [
+                    window.parameters["sequence_window"]["start_time"],
+                    window.parameters["sequence_window"]["end_time"],
+                ]
+                for window in in_order
+            ],
+        }
+        self._add_part(name, joined)
+        return joined
+
+    def sequence_table(self, name: str) -> pd.DataFrame:
+        """Return one table with a result per breath of every part.
+
+        For example ``session.sequence_table("continuous_tivs")`` gives the
+        TIV of each breath of each PEEP step, to compare the steps of a PEEP
+        trial.
+
+        Args:
+            name (str): The name of an ``IntervalData`` result of the parts,
+                for example ``"continuous_tivs"``.
+
+        Returns:
+            pandas.DataFrame: One row per breath, in the order of the parts
+                and of the breaths. The column ``sequence`` holds the name of
+                the part, and ``window`` the window number of the breath in
+                a part from `join_windows` (None in other parts); the other
+                columns are those of
+                ``interval_data.csv`` in the export (``start_time``,
+                ``end_time`` and ``value`` in the unit of the result, among
+                others). A part without the result gives no rows.
+
+        Raises:
+            ValueError: If the session has no parts, no part has a result
+                named ``name``, or the result holds arrays (for example pixel
+                maps) and so has no single number per breath.
+        """
+
+        if not self.parts:
+            msg = "The session has no parts; make them with cut_sequence."
+            raise ValueError(msg)
+        rows: list[dict[str, Any]] = []
+        found = False
+        for part_name, part in self.parts.items():
+            results = part.interval_data.for_name(name)
+            found = found or bool(results)
+            part_rows, archive, _ = interval_data_to_rows_and_archive(results)
+            if archive:
+                msg = (
+                    f"The result {name!r} of part {part_name!r} holds arrays, "
+                    "for example pixel maps; sequence_table needs one number "
+                    "per breath."
+                )
+                raise ValueError(msg)
+            window_of_breath = [
+                interval.metadata.get(WINDOW_KEY)
+                for item in results
+                for interval in item.intervals
+            ]
+            for row, window in zip(part_rows, window_of_breath, strict=True):
+                del row["result_index"]
+                rows.append({"sequence": part_name, "window": window, **row})
+        if not found:
+            names = sorted(
+                {
+                    item.name
+                    for part in self.parts.values()
+                    for item in part.interval_data
+                }
+            )
+            msg = f"No part has a result named {name!r}. The parts have: {names}."
+            raise ValueError(msg)
+        return pd.DataFrame(rows)
 
     def apply_sequence(
         self, sequence: RecordingSequence, modality: str, *, name: str | None = None
@@ -2273,6 +2592,15 @@ class M3Session:
         Creates the destination directory and records the export in the session's
         provenance after writing. See `export_session_summary` for file contents.
 
+        A session with parts (`cut_sequence`, `join_windows`) also writes the
+        folder ``sequences``: the file ``sequences.yaml`` with the sequence of
+        each part, and one folder per part with the same export files. The
+        folder of a part has the name of its sequence, with each of the
+        characters ``/ \\ : * ? " < > |`` replaced by ``_`` and without dots
+        and spaces at the end. A part with parts of its own writes them in
+        the same way inside its folder. Each part records its export too.
+        Folders of earlier parts in ``output_dir`` stay.
+
         Args:
             output_dir: Destination folder; existing export files are replaced.
             processing_run_id: Optional ProcessingRun identifier, typically from
@@ -2284,11 +2612,32 @@ class M3Session:
 
         Raises:
             OSError: If the directory or an export file cannot be written.
+            ValueError: If two parts of one session get the same folder name,
+                or the name of a part gives an empty folder name. Nothing is
+                written then.
         """
 
+        folders = _part_folders(self.parts)
+        _check_nested_part_folders(self)
         output_path = export_session_summary(
             self, output_dir, processing_run_id=processing_run_id
         )
+        if self.parts:
+            sequences_path = output_path / "sequences"
+            sequences_path.mkdir(exist_ok=True)
+            save_sequences(
+                [
+                    RecordingSequence.from_dict(part.parameters["sequence"])
+                    for part in self.parts.values()
+                    if part.parameters.get("sequence")
+                ],
+                sequences_path / "sequences.yaml",
+            )
+            for name, part in self.parts.items():
+                part.export_summary(
+                    sequences_path / folders[name],
+                    processing_run_id=processing_run_id,
+                )
         self._record("export_summary", parameters={"output_dir": str(output_path)})
         return output_path
 

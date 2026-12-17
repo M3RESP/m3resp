@@ -20,7 +20,10 @@ import pytest
 
 from m3resp import M3Session, RecordingSequence, read_sequence
 from m3resp.core.exceptions import MissingModalityDataError
+from m3resp.core.provenance import record
 from m3resp.data import Signal
+from m3resp.data.event_data import IntervalData
+from m3resp.data.events import BreathEvent
 from m3resp.eit.io import EITFileData
 from m3resp.emg import ReSurfEMG
 from m3resp.modalities.emg import first_sample_time
@@ -482,6 +485,259 @@ class TestCutWindows:
         assert "sequence_window" not in session.parameters
 
 
+def _tiv(starts: list[float], values: list[float]) -> IntervalData:
+    breaths = [
+        BreathEvent("eit", start, start + 3.0, extremum_time=start + 1.5)
+        for start in starts
+    ]
+    return IntervalData("tiv", "eit", breaths, values=np.asarray(values), unit="AU")
+
+
+_two_windows = TestCutWindows._two_windows
+
+
+class TestParts:
+    def test_a_cut_is_stored_as_a_part_of_the_session(self):
+        session = _session()
+
+        part = session.cut_sequence(_sequence())
+
+        assert session.parts == {"PEEP 10": part}
+        assert session.provenance[-1].action == "add_part"
+        assert session.provenance[-1].parameters == {
+            "name": "PEEP 10",
+            "sequence": _sequence().to_dict(),
+        }
+
+    def test_a_second_cut_with_the_same_name_is_refused(self):
+        session = _session()
+        part = session.cut_sequence(_sequence())
+
+        with pytest.raises(ValueError, match="part named 'PEEP 10'"):
+            session.cut_sequence(_sequence(30.0, 40.0))
+
+        assert session.parts == {"PEEP 10": part}
+
+    def test_overwrite_replaces_the_part(self):
+        session = _session()
+        session.cut_sequence(_sequence())
+
+        part = session.cut_sequence(_sequence(30.0, 40.0), overwrite=True)
+
+        assert session.parts["PEEP 10"] is part
+        assert part.parameters["sequence"]["windows"] == [[30.0, 40.0]]
+
+    def test_the_summary_lists_the_parts(self):
+        session = _session()
+        session.cut_sequence(_sequence(10.0, 20.0, "PEEP 10"))
+        session.cut_sequence(_sequence(20.0, 30.0, "PEEP 8"))
+
+        assert "2 parts" in repr(session)
+        assert session.summary().endswith("  parts: PEEP 10, PEEP 8")
+
+    def test_the_window_sessions_are_not_stored(self):
+        session = _session()
+
+        session.cut_windows(_two_windows())
+
+        assert session.parts == {}
+
+
+class TestPartRecords:
+    def test_a_part_starts_with_the_records_of_the_recordings(self):
+        session = _session()
+        session.provenance.append(record("preprocess_eit", "eit"))
+
+        part = session.cut_sequence(_sequence())
+
+        actions = [item.action for item in part.provenance]
+        assert actions == [
+            "load_eit",
+            "load_emg",
+            "load_ventilator",
+            "slice_eit",
+            "slice_emg",
+            "slice_ventilator",
+            "cut_sequence",
+        ]
+        assert part.provenance[0] == session.provenance[0]
+        assert part.provenance[0] is not session.provenance[0]
+
+    def test_a_part_copies_only_the_records_of_its_modalities(self):
+        session = _session()
+        sequence = RecordingSequence(
+            name="EIT only", windows=((10.0, 20.0),), modalities=("eit",)
+        )
+
+        part = session.cut_sequence(sequence)
+
+        assert [item.action for item in part.provenance] == [
+            "load_eit",
+            "slice_eit",
+            "cut_sequence",
+        ]
+
+    def test_a_synchronization_record_is_copied_for_every_part(self):
+        session = _session()
+        session.skip_synchronization()
+        sequence = RecordingSequence(
+            name="EIT only", windows=((10.0, 20.0),), modalities=("eit",)
+        )
+
+        part = session.cut_sequence(sequence)
+
+        assert "skip_synchronization" in [item.action for item in part.provenance]
+
+    def test_a_part_of_a_part_keeps_both_cuts(self):
+        session = _session()
+        part = session.cut_sequence(_sequence(10.0, 30.0, "first 20 s"))
+
+        smaller = part.cut_sequence(_sequence(10.0, 20.0, "first 10 s"))
+
+        actions = [item.action for item in smaller.provenance]
+        assert actions.count("cut_sequence") == 2
+        assert "add_part" not in actions
+        assert part.parts == {"first 10 s": smaller}
+
+    def test_the_export_of_a_part_names_the_recording_file(self, tmp_path):
+        session = _session()
+        part = session.cut_sequence(_sequence())
+
+        part.export_summary(tmp_path)
+
+        assert "study.bin" in (tmp_path / "processing_history.json").read_text()
+
+
+class TestJoinWindows:
+    def test_the_joined_windows_are_stored_as_one_part(self):
+        session = _session()
+        first, second = session.cut_windows(_two_windows())
+        first.interval_data.add(_tiv([11.0, 15.0], [1.0, 2.0]))
+        second.interval_data.add(_tiv([41.0], [3.0]))
+
+        joined = session.join_windows([first, second])
+
+        assert session.parts == {"PEEP 12": joined}
+        assert joined.parameters["sequence"] == _two_windows().to_dict()
+        np.testing.assert_array_equal(
+            joined.interval_data.for_name("tiv")[0].values, [1.0, 2.0, 3.0]
+        )
+        assert session.provenance[-1].action == "add_part"
+
+    def test_windows_of_two_sequences_are_refused(self):
+        session = _session()
+        (first,) = session.cut_windows(_sequence(10.0, 20.0, "PEEP 10"))
+        (second,) = session.cut_windows(_sequence(30.0, 40.0, "PEEP 8"))
+
+        with pytest.raises(ValueError, match="windows of one sequence"):
+            session.join_windows([first, second])
+
+    def test_a_session_without_a_window_is_refused(self):
+        session = _session()
+        part = session.cut_sequence(_sequence())
+
+        with pytest.raises(ValueError, match="only window sessions"):
+            session.join_windows([part])
+
+    def test_a_second_join_with_the_same_name_is_refused(self):
+        session = _session()
+        session.join_windows(session.cut_windows(_two_windows()))
+
+        with pytest.raises(ValueError, match="part named 'PEEP 12'"):
+            session.join_windows(session.cut_windows(_two_windows()))
+
+
+class TestExportParts:
+    def test_the_export_writes_a_folder_for_each_part(self, tmp_path):
+        session = _session()
+        session.cut_sequence(_sequence(10.0, 20.0, "PEEP 10"))
+        session.cut_sequence(_sequence(20.0, 30.0, "PEEP 8/9"))
+
+        session.export_summary(tmp_path)
+
+        folder = tmp_path / "sequences"
+        assert (tmp_path / "processing_history.json").exists()
+        assert (folder / "PEEP 10" / "processing_history.json").exists()
+        assert (folder / "PEEP 8_9" / "processing_history.json").exists()
+        assert list(read_sequences(folder / "sequences.yaml")) == [
+            "PEEP 10",
+            "PEEP 8/9",
+        ]
+
+    def test_a_session_without_parts_writes_no_sequences_folder(self, tmp_path):
+        session = _session()
+
+        session.export_summary(tmp_path)
+
+        assert not (tmp_path / "sequences").exists()
+
+    @pytest.mark.parametrize(
+        ("names", "message"),
+        [
+            (["a/b", "a:b"], "same export folder name"),
+            (["PEEP 10", "peep 10"], "same export folder name"),
+            ([".."], "cannot be a folder name"),
+        ],
+    )
+    def test_a_name_that_gives_no_safe_folder_is_refused(
+        self, tmp_path, names, message
+    ):
+        session = _session()
+        for name in names:
+            session.cut_sequence(_sequence(name=name))
+
+        with pytest.raises(ValueError, match=message):
+            session.export_summary(tmp_path)
+
+        assert list(tmp_path.iterdir()) == []
+
+
+class TestSequenceTable:
+    def test_one_row_per_breath_of_each_part(self):
+        session = _session()
+        session.cut_sequence(_sequence(10.0, 20.0, "PEEP 10"))
+        session.cut_sequence(_sequence(20.0, 30.0, "PEEP 8"))
+        session.parts["PEEP 10"].interval_data.add(_tiv([11.0, 15.0], [1.0, 2.0]))
+        session.parts["PEEP 8"].interval_data.add(_tiv([21.0], [3.0]))
+
+        table = session.sequence_table("tiv")
+
+        assert list(table["sequence"]) == ["PEEP 10", "PEEP 10", "PEEP 8"]
+        assert list(table["value"]) == [1.0, 2.0, 3.0]
+        assert list(table["start_time"]) == [11.0, 15.0, 21.0]
+        assert table.columns[0] == "sequence"
+        assert set(table["unit"]) == {"a.u."}
+
+    def test_a_part_without_the_result_gives_no_rows(self):
+        session = _session()
+        session.cut_sequence(_sequence(10.0, 20.0, "PEEP 10"))
+        session.cut_sequence(_sequence(20.0, 30.0, "PEEP 8"))
+        session.parts["PEEP 8"].interval_data.add(_tiv([21.0], [3.0]))
+
+        table = session.sequence_table("tiv")
+
+        assert list(table["sequence"]) == ["PEEP 8"]
+
+    def test_an_unknown_result_is_refused(self):
+        session = _session()
+        session.cut_sequence(_sequence())
+        session.parts["PEEP 10"].interval_data.add(_tiv([11.0], [1.0]))
+
+        with pytest.raises(ValueError, match=r"No part has a result named 'eeli'.*tiv"):
+            session.sequence_table("eeli")
+
+    def test_a_result_with_pixel_maps_is_refused(self):
+        session = _session()
+        session.cut_sequence(_sequence())
+        breaths = [BreathEvent("eit", 11.0, 14.0, extremum_time=12.5)]
+        session.parts["PEEP 10"].interval_data.add(
+            IntervalData("pixel_tiv", "eit", breaths, values=[np.ones((2, 2))])
+        )
+
+        with pytest.raises(ValueError, match="holds arrays"):
+            session.sequence_table("pixel_tiv")
+
+
 class TestApplySequence:
     def test_a_loaded_recording_takes_the_start_time_and_the_window(self):
         session = _new_session()
@@ -740,3 +996,115 @@ class TestWorkflow:
 
         assert len(caught) == 1
         assert "wavelet ECG removal" in str(caught[0].message)
+
+
+class TestPartEdgeCases:
+    def test_allow_overwrite_replaces_the_part(self):
+        session = _session()
+        session.allow_overwrite = True
+        session.cut_sequence(_sequence())
+
+        part = session.cut_sequence(_sequence(30.0, 40.0))
+
+        assert session.parts["PEEP 10"] is part
+
+    def test_a_failed_cut_stores_no_part(self):
+        session = _new_session()
+        session.load_eit("study.bin", loader="custom")
+        actions = [item.action for item in session.provenance]
+
+        with pytest.raises(MissingModalityDataError):
+            session.cut_sequence(_sequence())
+
+        assert session.parts == {}
+        assert [item.action for item in session.provenance] == actions
+
+    def test_windows_given_out_of_order_are_joined_in_time_order(self):
+        session = _session()
+        first, second = session.cut_windows(_two_windows())
+        first.interval_data.add(_tiv([11.0], [1.0]))
+        second.interval_data.add(_tiv([41.0], [2.0]))
+
+        joined = session.join_windows([second, first])
+
+        assert joined.parameters["sequence"]["windows"] == [[10.0, 20.0], [40.0, 45.0]]
+        np.testing.assert_array_equal(
+            joined.interval_data.for_name("tiv")[0].values, [1.0, 2.0]
+        )
+
+    def test_a_window_given_twice_is_refused(self):
+        session = _session()
+        first, _ = session.cut_windows(_two_windows())
+
+        with pytest.raises(ValueError, match="window 1 of 'PEEP 12' more than once"):
+            session.join_windows([first, first])
+
+        assert session.parts == {}
+
+    def test_one_window_can_be_left_out(self):
+        session = _session()
+        _, second = session.cut_windows(_two_windows())
+
+        joined = session.join_windows([second])
+
+        assert joined.parameters["sequence"]["windows"] == [[40.0, 45.0]]
+
+    def test_the_joined_part_holds_the_records_of_each_window(self):
+        session = _session()
+        sequence = RecordingSequence(
+            name="EIT only", windows=((10.0, 20.0), (40.0, 45.0)), modalities=("eit",)
+        )
+
+        joined = session.join_windows(session.cut_windows(sequence))
+
+        assert [
+            (item.action, item.parameters.get("window")) for item in joined.provenance
+        ] == [
+            ("load_eit", 1),
+            ("slice_eit", 1),
+            ("cut_sequence", 1),
+            ("load_eit", 2),
+            ("slice_eit", 2),
+            ("cut_sequence", 2),
+            ("join_windows", None),
+        ]
+
+    def test_the_table_gives_the_window_of_each_breath(self):
+        session = _session()
+        first, second = session.cut_windows(_two_windows())
+        first.interval_data.add(_tiv([11.0, 15.0], [1.0, 2.0]))
+        second.interval_data.add(_tiv([41.0], [3.0]))
+        session.join_windows([first, second])
+        session.cut_sequence(_sequence(20.0, 30.0, "PEEP 8"))
+        session.parts["PEEP 8"].interval_data.add(_tiv([21.0], [4.0]))
+
+        table = session.sequence_table("tiv")
+
+        assert list(table.columns[:2]) == ["sequence", "window"]
+        assert table["window"].tolist()[:3] == [1, 1, 2]
+        assert table["window"].isna().tolist()[3]
+
+    def test_a_table_of_a_session_without_parts_is_refused(self):
+        with pytest.raises(ValueError, match="no parts"):
+            _session().sequence_table("tiv")
+
+    def test_a_clash_in_the_parts_of_a_part_stops_the_export_before_writing(
+        self, tmp_path
+    ):
+        session = _session()
+        part = session.cut_sequence(_sequence(10.0, 30.0, "first 20 s"))
+        part.cut_sequence(_sequence(10.0, 15.0, "a/b"))
+        part.cut_sequence(_sequence(15.0, 20.0, "a:b"))
+
+        with pytest.raises(ValueError, match="same export folder name"):
+            session.export_summary(tmp_path)
+
+        assert list(tmp_path.iterdir()) == []
+
+    def test_dots_and_spaces_at_the_end_of_a_folder_name_are_removed(self, tmp_path):
+        session = _session()
+        session.cut_sequence(_sequence(name="PEEP 10. "))
+
+        session.export_summary(tmp_path)
+
+        assert (tmp_path / "sequences" / "PEEP 10" / "summary.json").exists()

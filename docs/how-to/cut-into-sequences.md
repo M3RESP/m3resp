@@ -2,7 +2,7 @@
 
 This guide cuts the recordings of one session into named parts, for example one part for each PEEP step of a PEEP trial, and analyses each part on its own.
 
-A {term}`sequence` is a named time window of the recordings on the shared clock. `session.cut_sequence(sequence)` gives a new session with the recordings cut to the window. The session itself stays whole, so you can cut it into as many sequences as you need. See {doc}`../concepts/slicing` for the rules of every cut.
+A {term}`sequence` is a named time window of the recordings on the shared clock. `session.cut_sequence(sequence)` cuts the recordings to the window and stores the result as a part of the session, in `session.parts`. Each part is a session of its own, so its filters and breath detection use only its window. The recordings of the session stay whole, so you can cut it into as many sequences as you need. See {doc}`../concepts/slicing` for the rules of every cut.
 
 ## Put the recordings on one clock
 
@@ -63,7 +63,7 @@ sequences:
 
 ## Analyse each sequence
 
-`cut_sequence` gives a new session for each sequence. Run the processing on the new session:
+`cut_sequence` gives the part of a sequence and stores it in `session.parts` under the name of the sequence. Run the processing on the part:
 
 ```python
 for name, sequence in sequences.items():
@@ -73,7 +73,9 @@ for name, sequence in sequences.items():
     print(name, len(tiv.values), "breaths")
 ```
 
-The new session has the loaders and the changed default settings of the session, and none of its results. `part.parameters["sequence"]` holds the sequence.
+The part has the loaders and the changed default settings of the session, and none of its results. `part.parameters["sequence"]` holds the sequence. The records of the part (`part.provenance`) start with the records of the session that describe the recordings: the loaded files, the synchronization and earlier cuts. A second cut with the same name stops with an error; give `overwrite=True` to replace the part.
+
+Process each part on its own when the recording changes between the sequences, as at each step of a PEEP trial. A filter on the whole recording runs across those changes: a band-pass filter spreads each PEEP change into the breaths next to it and changes their TIV. To take the breaths of one sequence from the results of the whole recording, use `slice_intervals` (see {doc}`../concepts/slicing`).
 
 The example `examples/peep_trial_sequences/peep_trial_sequences.py` does this for a synthetic PEEP trial. For each PEEP step it finds the TIV and the pixel TIV, and the tidal volume, the driving pressure and the compliance from the ventilator data. Part of its output:
 
@@ -92,11 +94,10 @@ PEEP 12, in and after the trial: 12 breaths, mean TIV 2147.6 (window 1: 6 breath
 
 ## Join several windows
 
-A sequence can hold several windows, for example two periods with PEEP 12 in one trial, or one period with a cough left out. `session.cut_windows(sequence)` gives one new session for each window. Process each window session on its own, so no filter, moving baseline or breath detection runs across the time between two windows. Then join the results with `join_window_sessions`:
+A sequence can hold several windows, for example two periods with PEEP 12 in one trial, or one period with a cough left out. `session.cut_windows(sequence)` gives one new session for each window. Process each window session on its own, so no filter, moving baseline or breath detection runs across the time between two windows. Then join them with `session.join_windows`, which stores the joined results as one part under the name of the sequence:
 
 ```python
 from m3resp import RecordingSequence
-from m3resp.synchronization import join_window_sessions
 
 peep_12 = RecordingSequence.from_session(
     session, "PEEP 12", [(120.0, 150.0), (330.0, 360.0)]
@@ -104,14 +105,14 @@ peep_12 = RecordingSequence.from_session(
 windows = session.cut_windows(peep_12)
 for part in windows:
     part.preprocess_eit(filter_mode="lowpass")
-joined = join_window_sessions(windows)
+joined = session.join_windows(windows)  # also session.parts["PEEP 12"]
 tiv = joined.interval_data.for_name("continuous_tivs")[0]
 print(len(tiv.values), "breaths, mean TIV", tiv.values.mean())
 ```
 
-The joined session holds:
+The joined part holds:
 
-| Result | In the joined session |
+| Result | In the joined part |
 |---|---|
 | Breaths and other events, values per breath (`IntervalData`) and values per event (`EventData`) | one list, in window order |
 | A `ParameterResult` with one value per breath (a 1-D array), for example the EMG amplitude per breath | one result with the values of all windows |
@@ -130,6 +131,17 @@ The breaths at the edges of each window follow the `partial` rule of a slice (se
 | EIT MDN filter and low-pass filter | 15 s; in a 10 s window the breath detection can miss breaths, and the rate detection uses a 30 s Welch window |
 | EIT band-pass filter (0.05 Hz high-pass) | 40 s or more; the high-pass filter needs about 20 s to settle. Use the MDN or the low-pass filter for short windows |
 | Ventilator breath detection | one breath |
+
+## Export the parts and make one table
+
+`session.export_summary(folder)` writes the files of the session, then a folder `sequences` with the file `sequences.yaml` (the sequence of each part) and one folder for each part with the same files. The folder of a part has the name of its sequence, with `_` for each of the characters `/ \ : * ? " < > |` and without dots and spaces at the end.
+
+`session.sequence_table(name)` gives one table (a `pandas.DataFrame`) with a row for each breath of every part: the column `sequence`, the column `window` (the window number of a breath in a joined part), then the columns of `interval_data.csv`, for example `start_time`, `end_time` and `value`. The mean TIV of each PEEP step:
+
+```python
+table = session.sequence_table("continuous_tivs")
+print(table.groupby("sequence", sort=False)["value"].mean())
+```
 
 ## Use a sequence in a workflow
 
@@ -154,5 +166,5 @@ For a sequence with several windows, the workflow runs the steps once for each w
 ## Limits
 
 - `cut_sequence` and `apply_sequence` take a sequence with one window. Use `cut_windows`, or a workflow, for a sequence with several windows.
-- The new session holds a copy of each chosen recording while it cuts it. For long EIT recordings, cut the sequences one after the other and keep only the results you need.
+- While it cuts, a part holds a copy of each chosen recording; after the cut, it holds only its window. The parts stay in the session, so for long EIT recordings remove a part after its export with `del session.parts[name]`.
 - Ventilator data from the EIT or EMG file is cut with that file, so a sequence with `"ventilator"` also needs `"eit"` or `"emg"` for such data.

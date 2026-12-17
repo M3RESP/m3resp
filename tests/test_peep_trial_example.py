@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from m3resp.synchronization import read_sequences
@@ -85,3 +86,19 @@ def test_both_peep_12_periods_are_one_sequence_with_two_windows(rows):
         repeated["window_mean_tiv"][0], rel=1e-6
     )
     assert repeated["mean_tiv"] == pytest.approx(in_trial["mean_tiv"], rel=1e-6)
+
+
+def test_one_export_and_one_table_hold_every_part(rows):
+    results, folder = rows
+
+    parts = folder / "results" / "sequences"
+    table = pd.read_csv(folder / "tiv_per_breath.csv")
+
+    assert list(read_sequences(parts / "sequences.yaml")) == [
+        row["sequence"] for row in results
+    ]
+    for row in results:
+        assert (parts / row["sequence"] / "interval_data.csv").exists()
+    breaths = table.groupby("sequence", sort=False).size()
+    assert list(breaths.index) == [row["sequence"] for row in results]
+    assert list(breaths) == [row["eit_breaths"] for row in results]
