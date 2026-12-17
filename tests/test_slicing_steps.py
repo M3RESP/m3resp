@@ -34,6 +34,8 @@ def _signal() -> Signal:
     )
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 class TestStepNames:
     @pytest.mark.parametrize(
         ("old_name", "new_name"),
@@ -53,6 +55,7 @@ class TestStepNames:
         assert "emg.slice" not in names
 
 
+@pytest.mark.eit
 class TestSliceSignalOnAnM3respSignal:
     def test_native_slicing_stays_available_without_eitprocessing(self, monkeypatch):
         import importlib.util

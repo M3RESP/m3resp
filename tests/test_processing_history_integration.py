@@ -139,6 +139,7 @@ def _nested_result_step():
     STEP_REGISTRY.pop("history_test.nested", None)
 
 
+@pytest.mark.eit
 def test_dict_of_lists_of_native_results_is_recorded_recursively(_nested_result_step):
     session = M3Session()
     session.datamodel = DataModelRecorder(session)
@@ -160,6 +161,7 @@ def test_dict_of_lists_of_native_results_is_recorded_recursively(_nested_result_
     assert "flags" not in nested_provenance
 
 
+@pytest.mark.eit
 def test_a_lone_quality_flag_still_records_without_a_provenance_entry(
     _nested_result_step,
 ):
@@ -195,6 +197,7 @@ def _signal_producing_step():
     STEP_REGISTRY.pop("history_test.load_like", None)
 
 
+@pytest.mark.eit
 def test_workflow_result_links_produced_signal_files_to_the_run(
     _signal_producing_step, tmp_path
 ):

@@ -114,6 +114,9 @@ addopts = "-m 'not real_data'"
 markers = [
   "real_data: runs on recorded data from tests/regression/real_data/datasets.yaml",
   "reference: compares m3resp with eitprocessing or resurfemg; needs the `reference` extra",
+  "eit: EIT modality tests",
+  "emg: EMG modality tests",
+  "ventilator: ventilator modality tests",
 ]
 xfail_strict = true
 

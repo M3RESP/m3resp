@@ -18,6 +18,7 @@ from m3resp.processing.metrics import (
 pytest.importorskip("resurfemg")
 
 
+@pytest.mark.emg
 def test_resurfemg_feature_primitives_match_upstream():
     pytest.importorskip("resurfemg.postprocessing.features")
     from resurfemg.postprocessing.features import (
@@ -91,6 +92,8 @@ def test_resurfemg_feature_primitives_match_upstream():
     np.testing.assert_array_equal(actual_rate[1], expected_rate[1])
 
 
+@pytest.mark.emg
+@pytest.mark.ventilator
 def test_window_integral_matches_upstream_time_product_for_negative_deflections():
     """Stage 2 ReSurfEMG gap migration Phase 4 (plan/stage2/
     2_resurfemg_gap_migration_implementation_plan.md) requires this before
@@ -120,6 +123,7 @@ def test_window_integral_matches_upstream_time_product_for_negative_deflections(
     )
 
 
+@pytest.mark.eit
 def test_eit_tidal_variation_matches_tiv_private_calculation():
     pytest.importorskip("eitprocessing")
     from eitprocessing.datahandling.breath import Breath

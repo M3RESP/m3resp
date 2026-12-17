@@ -28,6 +28,8 @@ import numpy as np
 import pytest
 from reference.eitprocessing import EITProcessingAdapter
 
+pytestmark = pytest.mark.eit
+
 pytest.importorskip("eitprocessing")
 
 

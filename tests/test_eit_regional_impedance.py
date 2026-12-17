@@ -26,6 +26,8 @@ from m3resp.eit.processing import (
 )
 from m3resp.workflows.registry import describe_step, get_step
 
+pytestmark = pytest.mark.eit
+
 FS = 20.0
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GOLDEN_DIR = os.path.join(REPO_ROOT, "tests", "regression", "golden", "eit")

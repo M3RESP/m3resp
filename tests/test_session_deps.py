@@ -23,18 +23,23 @@ from m3resp.workflows.spec import load_spec
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.eit
 def test_resources_match_exact():
     assert resources_match("session.raw.eit", "session.raw.eit")
 
 
+@pytest.mark.eit
 def test_resources_match_coarse_writer_covers_specific_reader():
     assert resources_match("session.raw", "session.raw.eit")
 
 
+@pytest.mark.eit
 def test_resources_match_specific_writer_covers_coarse_reader():
     assert resources_match("session.raw.eit", "session.raw")
 
 
+@pytest.mark.emg
+@pytest.mark.eit
 def test_resources_match_unrelated_resources_do_not_match():
     assert not resources_match("session.raw.eit", "session.raw.emg")
 

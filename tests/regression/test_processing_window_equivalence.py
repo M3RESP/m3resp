@@ -38,6 +38,7 @@ def _synthetic_signal(fs: float = 1000.0, duration_seconds: float = 3.0):
     )
 
 
+@pytest.mark.eit
 def test_moving_average_reproduces_eitprocessing_exactly():
     pytest.importorskip("eitprocessing")
     from eitprocessing.features.moving_average import MovingAverage
@@ -59,6 +60,7 @@ def test_moving_average_reproduces_eitprocessing_exactly():
     np.testing.assert_array_equal(actual, expected)
 
 
+@pytest.mark.eit
 def test_moving_average_shortens_overlong_window_like_eitprocessing():
     pytest.importorskip("eitprocessing")
     from eitprocessing.features.moving_average import MovingAverage
@@ -71,6 +73,7 @@ def test_moving_average_shortens_overlong_window_like_eitprocessing():
     np.testing.assert_array_equal(actual, expected)
 
 
+@pytest.mark.emg
 def test_resurfemg_rms_and_arv_envelopes_match_shared_windows_exactly():
     _add_sibling_checkout_to_path("ReSurfEMG")
 
@@ -99,6 +102,7 @@ def test_resurfemg_rms_and_arv_envelopes_match_shared_windows_exactly():
     )
 
 
+@pytest.mark.emg
 def test_resurfemg_rolling_rms_ci_matches_shared_windows_exactly():
     """Where ReSurfEMG's RMS interval is defined, the native one is identical."""
     _add_sibling_checkout_to_path("ReSurfEMG")
@@ -117,6 +121,7 @@ def test_resurfemg_rolling_rms_ci_matches_shared_windows_exactly():
     np.testing.assert_array_equal(actual[1], expected[1])
 
 
+@pytest.mark.emg
 def test_rolling_rms_ci_is_defined_where_resurfemg_returns_nan():
     """Deliberate divergence: ReSurfEMG returns NaN where the native one does not.
 
@@ -151,6 +156,7 @@ def test_rolling_rms_ci_is_defined_where_resurfemg_returns_nan():
     assert np.all(actual[0] >= 0)
 
 
+@pytest.mark.emg
 def test_rolling_arv_ci_is_centred_like_resurfemg_with_rectified_width():
     """Deliberate divergence: same centre as ReSurfEMG, different width.
 

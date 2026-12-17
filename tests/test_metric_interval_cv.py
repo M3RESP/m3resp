@@ -22,6 +22,7 @@ def _check(result: dict) -> None:
     assert result["cv"] == pytest.approx(EXPECTED_STD / EXPECTED_MEAN, abs=1e-12)
 
 
+@pytest.mark.ventilator
 def test_durations_of_m3resp_intervals():
     intervals = [
         Interval("ventilator", start, start + duration, name="breath")
@@ -30,6 +31,7 @@ def test_durations_of_m3resp_intervals():
     _check(interval_cv(SimpleNamespace(intervals=intervals)))
 
 
+@pytest.mark.eit
 def test_durations_of_breath_events():
     breaths = [
         BreathEvent(

@@ -77,6 +77,7 @@ class TestAStoreThatFailsIsNotWritten:
         assert os.path.isfile(written["quality_annotations"])
 
 
+@pytest.mark.eit
 class TestARecordedStore:
     def test_passes_the_default_checks(self, tmp_path):
         written = export_store(_recorded_store(), tmp_path)

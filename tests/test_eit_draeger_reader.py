@@ -118,6 +118,7 @@ def _assert_same_as_upstream(ours, sequence) -> None:
     assert len(sequence.interval_data) == 0
 
 
+@pytest.mark.eit
 class TestGoldenFile:
     """The Draeger test file against the saved eitprocessing 1.8.7 results."""
 
@@ -179,6 +180,7 @@ class TestGoldenFile:
 class TestSameAsEitprocessing:
     """Small written files, read by both readers."""
 
+    @pytest.mark.eit
     @pytest.mark.parametrize("fmt", ["original", "pressure_pod"])
     def test_both_file_formats(self, tmp_path, fmt):
         path = _regular_file(tmp_path, fmt=fmt)
@@ -189,6 +191,8 @@ class TestSameAsEitprocessing:
         n_waveforms = 6 if fmt == "original" else 10
         assert len(ours.signals) == n_waveforms + 1  # and the global impedance
 
+    @pytest.mark.eit
+    @pytest.mark.ventilator
     def test_flags_markers_nan_and_midnight(self, tmp_path):
         path = _marked_file(tmp_path)
 
@@ -203,6 +207,7 @@ class TestSameAsEitprocessing:
             "event 3",
         ]
 
+    @pytest.mark.eit
     @pytest.mark.parametrize(
         ("first_frame", "max_frames"), [(0, 5), (10, None), (11, 9), (25, None)]
     )
@@ -214,6 +219,7 @@ class TestSameAsEitprocessing:
 
         _assert_same_as_upstream(ours, _upstream_load(path, **options))
 
+    @pytest.mark.eit
     def test_given_sample_frequency(self, tmp_path):
         path = _regular_file(tmp_path)
 
@@ -226,6 +232,7 @@ class TestSameAsEitprocessing:
         _assert_same_as_upstream(ours, sequence)
 
 
+@pytest.mark.eit
 class TestChecks:
     def test_unknown_file_size_raises(self, tmp_path):
         path = _write(tmp_path / "short.bin", [b"\x00" * 100])
@@ -288,6 +295,8 @@ class TestChecks:
         assert ours.sample_frequency == 20.0
 
 
+@pytest.mark.eit
+@pytest.mark.ventilator
 def test_signals_are_tagged():
     ours = read_draeger(DRAEGER_FILE)
 

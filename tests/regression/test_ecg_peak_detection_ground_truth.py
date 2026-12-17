@@ -26,6 +26,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+pytestmark = pytest.mark.emg
+
 pytest.importorskip("resurfemg")
 
 neurokit2 = pytest.importorskip("neurokit2")

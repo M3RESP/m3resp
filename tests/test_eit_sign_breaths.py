@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 import m3resp.workflows.steps.eit._shared as shared
 from m3resp.core.session import M3Session
 from m3resp.data import Signal
 from m3resp.eit.processing import BreathDetectionSettings
+
+pytestmark = pytest.mark.eit
 
 
 def _waveform() -> Signal:

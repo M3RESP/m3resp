@@ -57,6 +57,7 @@ def _write_spec(tmp_path, raw: dict[str, Any]):
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.eit
 def test_steps_command_still_works(capsys):
     exit_code = _run_cli(["steps"])
     assert exit_code == EXIT_SUCCESS

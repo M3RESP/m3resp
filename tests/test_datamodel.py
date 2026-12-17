@@ -19,6 +19,7 @@ from m3resp.datamodel import (
 from m3resp.datamodel.entities import DerivedFeature, TargetType
 
 
+@pytest.mark.eit
 def test_entities_reject_unknown_coded_values():
     with pytest.raises(ValidationError):
         Device(device_type="eit", calibration_status="not_a_real_status")
@@ -31,6 +32,7 @@ def test_device_type_accepts_any_string():
     assert device.device_type == "not_a_real_device_type"
 
 
+@pytest.mark.eit
 def test_store_enforces_foreign_keys():
     store = DataModelStore()
     stream = SignalStream(
@@ -55,6 +57,7 @@ def test_store_rejects_quality_annotation_for_an_unknown_target():
         )
 
 
+@pytest.mark.eit
 def test_store_accepts_quality_annotations_for_every_target_type():
     store = DataModelStore()
     case = store.add_case(Case())
@@ -144,6 +147,7 @@ def test_validate_store_flags_a_quality_annotation_that_ends_before_it_starts():
     )
 
 
+@pytest.mark.eit
 def test_store_builds_case_session_stream_file_run_feature_chain():
     store = DataModelStore()
 
@@ -193,6 +197,7 @@ def test_store_builds_case_session_stream_file_run_feature_chain():
     assert validate_store(store, require_complete=True) == []
 
 
+@pytest.mark.emg
 def test_validate_store_flags_incomplete_signal_stream():
     store = DataModelStore()
     case = store.add_case(Case())

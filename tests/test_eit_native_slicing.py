@@ -14,6 +14,8 @@ from m3resp.eit.io import EITFileData, read_eit_file
 from m3resp.eit.processing.slicing import slice_file_data
 from m3resp.processing.slicing import slice_by_time, time_slice_indices
 
+pytestmark = pytest.mark.eit
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GOLDEN = os.path.join(ROOT, "tests", "regression", "golden", "eit")
 with open(os.path.join(GOLDEN, "manifest.json"), encoding="utf-8") as handle:

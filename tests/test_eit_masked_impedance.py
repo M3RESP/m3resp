@@ -6,6 +6,8 @@ import pytest
 from m3resp.data import PixelMask, Signal
 from m3resp.eit.processing import functional_impedance, regional_impedance
 
+pytestmark = pytest.mark.eit
+
 # Each function with the name of its mask input.
 CALCULATIONS = [(regional_impedance, "mask"), (functional_impedance, "lung_space")]
 

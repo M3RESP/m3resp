@@ -16,6 +16,8 @@ from m3resp.data import (
     pixel_breath_events,
 )
 
+pytestmark = pytest.mark.eit
+
 
 class TestPixelMap:
     def test_values_are_stored_as_a_float_grid(self):

@@ -17,6 +17,8 @@ from reference.eitprocessing import (
 from m3resp.core.session import M3Session
 from m3resp.eit.io import EITFileData, join_eit_file_data, read_eit_file
 
+pytestmark = pytest.mark.eit
+
 pytest.importorskip("eitprocessing")
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")

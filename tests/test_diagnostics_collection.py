@@ -324,6 +324,7 @@ def _artifact_type_steps():
         STEP_REGISTRY.pop(f"artifact_type_test.{name}", None)
 
 
+@pytest.mark.eit
 def test_matching_artifact_types_report_no_diagnostic(_artifact_type_steps):
     spec = load_spec(
         {
@@ -337,6 +338,7 @@ def test_matching_artifact_types_report_no_diagnostic(_artifact_type_steps):
     assert collect_diagnostics(spec) == []
 
 
+@pytest.mark.eit
 def test_mismatched_artifact_types_report_a_diagnostic(_artifact_type_steps):
     spec = load_spec(
         {
@@ -355,6 +357,7 @@ def test_mismatched_artifact_types_report_a_diagnostic(_artifact_type_steps):
     assert "type_b" in diagnostics[0].message
 
 
+@pytest.mark.eit
 def test_any_artifact_type_producer_is_exempt_from_the_check(_artifact_type_steps):
     spec = load_spec(
         {
@@ -368,6 +371,7 @@ def test_any_artifact_type_producer_is_exempt_from_the_check(_artifact_type_step
     assert collect_diagnostics(spec) == []
 
 
+@pytest.mark.eit
 def test_undeclared_artifact_type_on_either_side_is_skipped_not_flagged(
     _artifact_type_steps,
 ):
@@ -400,6 +404,7 @@ def _artifact_type_diagnostics(producer: str, consumer: str) -> list[Any]:
     return collect_diagnostics(spec)
 
 
+@pytest.mark.eit
 def test_a_signal_input_accepts_eit_pixels_and_impedance_waveforms(
     _artifact_type_steps,
 ):
@@ -407,6 +412,7 @@ def test_a_signal_input_accepts_eit_pixels_and_impedance_waveforms(
     assert _artifact_type_diagnostics("produce_waveform", "consume_signal") == []
 
 
+@pytest.mark.eit
 def test_an_eit_image_input_refuses_a_waveform_and_a_plain_signal(
     _artifact_type_steps,
 ):
@@ -523,6 +529,7 @@ def test_default_output_binding_never_collides_with_a_reserved_key(_reserved_key
     assert collect_diagnostics(spec) == []
 
 
+@pytest.mark.emg
 def test_emg_ecg_gating_declares_its_real_mutually_exclusive_group():
     """Locks in the actual wiring on the built-in step this feature was
     built for - a spec setting both forms should fail at validate time, not

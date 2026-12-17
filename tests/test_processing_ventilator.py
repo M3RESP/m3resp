@@ -10,6 +10,8 @@ import pytest
 from m3resp.core.exceptions import MissingModalityDataError
 from m3resp.processing.ventilator import estimate_peep
 
+pytestmark = pytest.mark.ventilator
+
 np = pytest.importorskip("numpy")
 
 FS = 100.0

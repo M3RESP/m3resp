@@ -7,6 +7,8 @@ import pytest
 
 from m3resp.emg.io.loaders import _load_biopac_txt
 
+pytestmark = [pytest.mark.emg, pytest.mark.ventilator]
+
 _HEADER = """Paw_EMG.gtl
 0.5 msec/sample
 3 channels
