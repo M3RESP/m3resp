@@ -20,14 +20,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from m3resp.adapters.ventilator_adapter import (
+from m3resp.core.exceptions import UnsupportedWorkflowError
+from m3resp.data import Signal
+from m3resp.eit.io import EITFileData
+from m3resp.ventilator import (
     SENTINEL_CUTOFF,
     available_ventilator_channels,
     ventilator_payload_from_eit,
 )
-from m3resp.core.exceptions import UnsupportedWorkflowError
-from m3resp.data import Signal
-from m3resp.eit.io import EITFileData
 
 FS = 100.0
 N = 300

@@ -14,15 +14,15 @@ import numpy as np
 import pytest
 from eit_file_data_cases import small_eit_file_data
 
-from m3resp.adapters.ventilator_adapter import (
-    VentilatorAdapter,
+from m3resp.data import Signal
+from m3resp.ventilator import (
+    Ventilator,
     register_ventilator_loader,
     reset_ventilator_loaders,
     resolve_ventilator_source,
     unregister_ventilator_loader,
     ventilator_loaders,
 )
-from m3resp.data import Signal
 
 FS = 100.0
 N = 300
@@ -81,7 +81,7 @@ class TestDispatch:
     def test_a_registered_extension_is_used_automatically(self):
         payload = _payload()
         register_ventilator_loader("mfx", lambda path, **kwargs: payload)
-        adapter = VentilatorAdapter()
+        adapter = Ventilator()
         assert adapter.load("recording.mfx") is payload
 
     def test_the_loader_receives_the_path(self):
@@ -92,13 +92,13 @@ class TestDispatch:
             return _payload()
 
         register_ventilator_loader("mfx", reader)
-        VentilatorAdapter().load("study.mfx")
+        Ventilator().load("study.mfx")
         assert seen["path"] == "study.mfx"
 
     def test_an_unregistered_extension_still_falls_back_to_the_semg_path(self):
         register_ventilator_loader("mfx", lambda path, **kwargs: _payload())
         called = {}
-        adapter = VentilatorAdapter(
+        adapter = Ventilator(
             loader=lambda path, **kwargs: called.setdefault("used", True) or _payload()
         )
         adapter.load("recording.txt")
@@ -110,12 +110,12 @@ class TestDispatch:
         # `loader=` should win, not the registration.
         register_ventilator_loader("mfx", lambda path, **kwargs: _payload())
         semg_payload = _payload()
-        adapter = VentilatorAdapter(loader=lambda path, **kwargs: semg_payload)
+        adapter = Ventilator(loader=lambda path, **kwargs: semg_payload)
         assert adapter.load("recording.mfx", source="emg") is semg_payload
 
     def test_the_loaded_payload_preprocesses_like_any_other_recording(self):
         register_ventilator_loader("mfx", lambda path, **kwargs: _payload())
-        adapter = VentilatorAdapter()
+        adapter = Ventilator()
         recording = adapter.load("study.mfx")
         processed = adapter.preprocess(recording)
         assert processed["airway_pressure"].shape == (N,)
@@ -125,7 +125,7 @@ class TestDispatch:
         # dispatch, even one that would otherwise mean "read as EIT".
         payload = _payload()
         register_ventilator_loader("bin", lambda path, **kwargs: payload, source="emg")
-        adapter = VentilatorAdapter()
+        adapter = Ventilator()
         assert adapter.load("recording.bin") is payload
 
 
@@ -160,7 +160,7 @@ class TestEitSourcedRegistration:
         register_ventilator_loader(
             "mfz", lambda path, **kwargs: recording, source="eit"
         )
-        payload = VentilatorAdapter().load("study.mfz")
+        payload = Ventilator().load("study.mfz")
         assert payload["metadata"]["source"] == "eit"
         assert payload["array"].shape == (3, N)
 
@@ -173,7 +173,7 @@ class TestEitSourcedRegistration:
             return recording
 
         register_ventilator_loader("mfz", reader, source="eit")
-        VentilatorAdapter().load(
+        Ventilator().load(
             "study.mfz", ventilator_channels=("airway_pressure",), fs=50.0
         )
         assert "ventilator_channels" not in seen_kwargs
@@ -184,7 +184,7 @@ class TestEitSourcedRegistration:
         register_ventilator_loader(
             "mfz", lambda path, **kwargs: recording, source="eit"
         )
-        payload = VentilatorAdapter().load(
+        payload = Ventilator().load(
             "study.mfz", ventilator_channels=("airway_pressure", "flow")
         )
         assert payload["array"].shape == (2, N)

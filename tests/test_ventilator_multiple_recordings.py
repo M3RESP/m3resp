@@ -331,7 +331,7 @@ class TestVentilatorInheritsItsHostsClock:
     """
 
     def test_a_bin_is_recognised_as_carrying_the_eit_clock(self):
-        from m3resp.adapters.ventilator_adapter import resolve_ventilator_source
+        from m3resp.ventilator import resolve_ventilator_source
 
         assert resolve_ventilator_source("study.bin") == "eit"
         assert resolve_ventilator_source("study.txt") == "emg"

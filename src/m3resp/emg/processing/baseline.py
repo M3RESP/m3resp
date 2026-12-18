@@ -118,7 +118,6 @@ def slopesum_baseline(
     _require_positive_int("step_samples", step_samples)
     _require_percentile("percentile", percentile)
     _require_percentile("augmented_percentile", augmented_percentile)
-    # TODO check the comments here
     # `slopesum_baseline` derives `ma_window = fs // 2` internally and
     # feeds it straight into a pandas rolling window when
     # `moving_average_samples` is omitted - same int-only constraint as

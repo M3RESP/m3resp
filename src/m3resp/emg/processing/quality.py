@@ -500,7 +500,6 @@ def evaluate_bell_curve_error(
             bell_error[peak_number] = np.nan
             continue
 
-        # TODO port math operations module!
         try:
             popt, *_ = curve_fit(
                 bell_curve,

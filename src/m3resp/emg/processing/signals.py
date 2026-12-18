@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from m3resp.adapters.ventilator_adapter import DEFAULT_CHANNELS, split_channels
+from m3resp.ventilator.processing.defaults import DEFAULT_CHANNELS, split_channels
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -14,7 +14,6 @@ if TYPE_CHECKING:
     from m3resp.data.events import BreathEvent
 
 
-# TODO
 def ventilator_signals(
     ventilator: Any | None,
     *,

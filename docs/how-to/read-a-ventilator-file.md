@@ -40,7 +40,7 @@ Register the reader once at the start of the script, before you load a file:
 
 ```python
 from m3resp import M3Session
-from m3resp.adapters.ventilator_adapter import register_ventilator_loader
+from m3resp.ventilator import register_ventilator_loader
 
 register_ventilator_loader(".csv", read_ventilator_csv)
 
