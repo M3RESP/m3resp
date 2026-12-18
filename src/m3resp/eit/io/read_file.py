@@ -22,11 +22,9 @@ Modified for M3RESP:
       that `max_n_frames` is at least 1 is added, with the same error for
       all three vendors.
     - The vendor is a text: ``"draeger"``, ``"sentec"`` or ``"timpel"``
-      (or an object whose ``value`` is one of these, such as the
-      eitprocessing ``Vendor``).
-    - Bug fix: ``"simulated"`` gives the NotImplementedError of an unknown
-      vendor. eitprocessing 1.8.7 accepts the name and then fails with a
-      KeyError, because it has no reader for simulated data.
+      (or an object whose ``value`` is one of these).
+    - ``"simulated"`` gives the NotImplementedError of an unknown vendor,
+      because there is no reader for simulated data.
     - Docstrings are reworded.
 
 The original copyright and license notices are retained per Apache-2.0 §4.

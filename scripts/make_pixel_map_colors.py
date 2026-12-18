@@ -3,11 +3,10 @@
 ``m3resp.visualization.pixel_map_style`` reads the colours of each pixel map
 style from ``src/m3resp/visualization/pixel_map_colors.json``, so it gives the
 same colours to matplotlib figures and to the GUI without matplotlib. This
-script makes that file: it builds the colour maps of eitprocessing 1.8.7
-(``plotting/pixelmap.py``) with matplotlib and stores, for each one, the
-colour of every step (red, green and blue from 0 to 1), the colours for
-values below and above the scale and for NaN, and the background colour of
-the axes.
+script makes that file: it builds the colour maps of the styles with
+matplotlib and stores, for each one, the colour of every step (red, green
+and blue from 0 to 1), the colours for values below and above the scale and
+for NaN, and the background colour of the axes.
 
 Run it again after a matplotlib update and check the test
 ``tests/test_pixel_map_style.py``.
@@ -51,8 +50,7 @@ def color_maps() -> dict[str, Colormap]:
     """Return the colour maps of the pixel map styles, by name.
 
     Returns:
-        dict[str, Colormap]: One matplotlib colour map per name, made as in
-            the plot settings of eitprocessing 1.8.7.
+        dict[str, Colormap]: One matplotlib colour map per name.
     """
 
     return {

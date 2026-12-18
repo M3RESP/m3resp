@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import os
 import warnings
 from pathlib import Path
 from typing import Any
 
+from m3resp.core.exceptions import OldNameWarning
 from m3resp.core.session import M3Session
 from m3resp.workflows.context import (
     RESOLVED_OUTPUT_DIR_KEY,
@@ -46,6 +48,7 @@ def run_spec(
     eit_loader: Any = None,
     event_sink: EventSink | None = None,
     cancellation_token: CancellationToken | None = None,
+    defaults_file: str | os.PathLike[str] | None = None,
 ) -> WorkflowResult:
     """Run a workflow file, write its manifest and apply its export settings.
 
@@ -62,6 +65,9 @@ def run_spec(
             ``M3Session(eit_loader=...)``), for ``eit.load_custom``.
         event_sink: Optional synchronous progress-event receiver.
         cancellation_token: Optional flag checked between steps.
+        defaults_file: A defaults file with changed step settings that
+            replaces the ``defaults_file`` of the workflow for this run. A
+            relative path is resolved against the current working directory.
 
     Returns:
         WorkflowResult: The executed workflow's results, with its resolved
@@ -83,14 +89,14 @@ def run_spec(
     from m3resp.workflows.manifest import build_manifest, write_manifest_atomic
     from m3resp.workflows.utils import default_run_timestamp, resolve_output_dir
 
-    parsed = load_spec(path)
+    parsed = load_spec(path, defaults_file=defaults_file)
     mode, inferred = _resolve_output_mode(parsed)
     if inferred:
         warnings.warn(
             f"Workflow outputs.mode was not set; inferred {mode!r} from the "
             "presence/absence of an 'export.*' step. This becomes required "
             "once 'schema_version' is set.",
-            FutureWarning,
+            OldNameWarning,
             stacklevel=2,
         )
 
@@ -269,7 +275,21 @@ def _apply_outputs(spec: WorkflowSpec, result: WorkflowResult, *, mode: str) -> 
 def _maybe_assemble_eit(result: WorkflowResult) -> None:
     """Store the available EIT context outputs in session.processed when raw_eit exists."""
 
-    ctx = result.context.values
+    section_keys = (
+        {
+            key
+            for step in result.compiled_workflow.steps
+            if step.scope
+            for key in step.output_bindings.values()
+        }
+        if result.compiled_workflow
+        else set()
+    )
+    ctx = {
+        key: value
+        for key, value in result.context.values.items()
+        if key not in section_keys
+    }
     if "raw_eit" not in ctx:
         return
 
@@ -307,13 +327,25 @@ def _infer_filter_mode(filtered_eit: Any) -> str:
 
     Returns:
         str: ``"mdn"``, the Butterworth mode (``"lowpass"``, ``"highpass"``,
-            ``"bandpass"`` or ``"bandstop"``), or ``"none"``.
+            ``"bandpass"`` or ``"bandstop"``), ``"sections"`` for mixed filtering,
+            or ``"none"``.
     """
 
     if filtered_eit is None:
         return "none"
     metadata = getattr(filtered_eit, "metadata", None) or {}
     operation = metadata.get("operation")
+    if "recombination" in metadata:
+        sections = metadata["recombination"]
+        modes = {
+            "mdn"
+            if piece.get("operation") == "eit.mdn_filter"
+            else piece.get("parameters", {}).get("mode", "none")
+            for piece in sections["sections"]
+        }
+        if len(modes) == 1 and not sections["filled_ranges"]:
+            return str(next(iter(modes)))
+        return "sections"
     if operation == "eit.mdn_filter":
         return "mdn"
     if operation == "eit.butterworth_filter":

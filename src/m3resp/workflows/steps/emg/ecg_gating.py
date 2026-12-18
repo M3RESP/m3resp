@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 import numpy as np
 
 from m3resp.data import ParameterResult, Signal
-from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
+from m3resp.modalities.emg import first_sample_time, sample_times
+from m3resp.workflows.registry import StepArtifact, register_step
+from m3resp.workflows.step_settings import Setting
 
 from ._shared import (
     _RESURFEMG,
@@ -29,12 +31,6 @@ if TYPE_CHECKING:
         "processed_emg": "processed_emg",
         "ecg_peak_indices": "ecg_peak_indices",
     },
-    writes=(
-        "ecg_gated_emg",
-        "processed_emg_after_ecg",
-        "ecg_gated_signal",
-        "ecg_gate_mask_result",
-    ),
     summary="Remove ECG peaks from EMG by gating (zero/interpolate/replace).",
     description="Remove ECG peaks from an EMG channel by gating each detected peak (zero/interpolate/replace), via ReSurfEMG.gate_ecg.",
     category="preprocessing",
@@ -60,42 +56,11 @@ if TYPE_CHECKING:
             description="ECG peak indices from 'emg.ecg_detect_peaks'.",
         ),
     ),
-    parameters=(
-        StepParameter(
-            name="source",
-            value_type="string",
-            required=False,
-            default=None,
-            description="Key into processed_emg to gate. Defaults to the most-processed trace present: the ECG-cleaned signal when an earlier removal step produced one, otherwise the band-passed signal.",
-        ),
-        StepParameter(
-            name="gate_width_seconds",
-            value_type="number",
-            required=False,
-            default=None,
-            unit="s",
-            description="Gate width in seconds. Mutually exclusive with 'gate_width_samples'.",
-        ),
-        StepParameter(
-            name="gate_width_samples",
-            value_type="integer",
-            required=False,
-            default=None,
-            minimum=1,
-            description="Gate width in samples. Mutually exclusive with 'gate_width_seconds'. Defaults to 205 samples (resurfemg's own default) when both are unset.",
-        ),
-        StepParameter(
-            name="fill_method",
-            value_type="integer",
-            default=1,
-            choices=(0, 1, 2, 3),
-            description="Gate fill strategy: 0 zeros, 1 interpolation, 2 mean of a neighboring segment, 3 running-RMS-based replacement.",
-        ),
-    ),
     output_artifacts=(
         StepArtifact(
             name="ecg_gated_emg",
             artifact_type="signal_array",
+            quantity="electrical_potential",
             description="Gated EMG array.",
         ),
         StepArtifact(
@@ -107,6 +72,7 @@ if TYPE_CHECKING:
         StepArtifact(
             name="ecg_gated_signal",
             artifact_type="signal",
+            quantity="electrical_potential",
             description="Native Signal wrapping the gated EMG.",
         ),
         StepArtifact(
@@ -123,9 +89,9 @@ def ecg_gating(
     ecg_peak_indices: Any,
     *,
     source: str | None = None,
-    gate_width_seconds: float | None = None,
-    gate_width_samples: int | None = None,
-    fill_method: int = 1,
+    gate_width_seconds: Annotated[float | None, Setting(unit="s")] = None,
+    gate_width_samples: Annotated[int | None, Setting(minimum=1)] = None,
+    fill_method: Literal[0, 1, 2, 3] = 1,
 ) -> dict[str, Any]:
     """Remove ECG peaks from an EMG channel by gating each detected peak.
 
@@ -137,14 +103,16 @@ def ecg_gating(
         session (M3Session): The M3Session object.
         processed_emg (Any): The processed EMG bundle supplying 'source' and 'fs'.
         ecg_peak_indices (Any): The ECG peak indices from 'emg.ecg_detect_peaks'.
-        source (str): Key into processed_emg to gate.
+        source (str | None): Key into processed_emg to gate. Defaults to the
+            most-processed trace present: the ECG-cleaned signal when an earlier removal
+            step produced one, otherwise the band-passed signal.
         gate_width_seconds (float | None): Gate width in seconds. Mutually exclusive
             with 'gate_width_samples'.
         gate_width_samples (int | None): Gate width in samples. Mutually exclusive with
-            'gate_width_seconds'.
-        fill_method (int): Gate fill strategy. Available options are:
-            0: zeros, 1: interpolation, 2: mean of a neighboring segment,
-            3: running-RMS-based replacement.
+            'gate_width_seconds'. Defaults to 205 samples (resurfemg's own default) when
+            both are unset.
+        fill_method (int): Gate fill strategy: 0 zeros, 1 interpolation, 2 mean of a
+            neighboring segment, 3 running-RMS-based replacement.
 
     Returns:
         ecg_gated_emg (signal_array): Gated EMG array.
@@ -195,7 +163,7 @@ def ecg_gating(
     _store_processed_emg(session, processed_emg_after_ecg)
 
     label, unit = _processed_channel_label_and_unit(processed_emg)
-    time = np.arange(len(gated), dtype=float) / fs
+    time = sample_times(len(gated), fs, first_sample_time(processed_emg))
     gating_parameters = {
         "source": source,
         "requested_gate_width_seconds": gate_width_seconds,

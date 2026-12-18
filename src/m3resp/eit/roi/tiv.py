@@ -20,11 +20,8 @@ Portions of this module are derived from eitprocessing.
 Modified for M3RESP:
     - The class `TIVLungspace` and its method `apply` are one function,
       `tiv_lungspace`, with the pixel impedance as a `Signal`. The global breaths
-      are an input, given by name (eitprocessing runs `BreathDetection` with
-      the default settings on the timing data).
-    - The TIV per breath comes from `pixel_tidal_impedance_variation`
-      (eitprocessing: `TIV.compute_pixel_parameter` with
-      `tiv_timing="continuous"`); the numbers are the same.
+      are an input, given by name.
+    - The TIV per breath comes from `pixel_tidal_impedance_variation`.
     - The capture "TIV per breath" is an `IntervalData` with one `PixelMap`
       per breath; "mean TIV" is a `PixelMap` of kind "tiv".
     - The mask has a `name`, and `metadata` with the settings and the count
@@ -148,7 +145,6 @@ def mean_map_and_mask(
         category=first.category,
         unit=first.unit,
         kind="tiv" if quantity == "TIV" else "amplitude",
-        suppress_negative_warning=quantity == "TIV",
     )
     capture_value(captures, f"mean {quantity}", mean)
     return mean, mean.create_mask_from_threshold(threshold, fraction_of_max=True)

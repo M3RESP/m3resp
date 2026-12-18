@@ -25,13 +25,13 @@ from reference.eitprocessing import (
 )
 
 import m3resp.workflows.steps  # noqa: F401 - registers the steps
+from m3resp.core.exceptions import BreathWarning
 from m3resp.core.session import M3Session
 from m3resp.data import PixelBreaths
 from m3resp.eit.processing import (
     pixel_end_expiratory_lung_impedance,
     pixel_tidal_impedance_variation,
 )
-from m3resp.synchronization.start_times import on_clock_of
 from m3resp.workflows import WorkflowExecutionError, run_workflow
 from m3resp.workflows.compiler import compile_workflow, validate_workflow
 from m3resp.workflows.spec import StepSpec, load_spec
@@ -103,6 +103,7 @@ def test_the_pixel_timing_uses_the_pixel_breaths_of_an_earlier_step() -> None:
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
+        warnings.simplefilter("ignore", BreathWarning)
         result = run_workflow(spec, session=M3Session())
 
     assert result.status == "succeeded"
@@ -183,6 +184,7 @@ def test_pixel_timing_in_a_workflow_gives_the_values_of_eitprocessing() -> None:
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
+        warnings.simplefilter("ignore", BreathWarning)
         result = run_workflow(spec, session=M3Session())
 
     assert result.status == "succeeded"
@@ -209,6 +211,7 @@ def test_pixel_timing_in_a_workflow_gives_the_values_of_eitprocessing() -> None:
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
+        warnings.simplefilter("ignore", BreathWarning)
         upstream = TIV(
             breath_detection=BreathDetection(minimum_duration=EIT_FULL_MINIMUM_DURATION)
         ).compute_pixel_parameter(
@@ -256,7 +259,7 @@ def test_continuous_timing_takes_breaths_of_another_modality() -> None:
     with pytest.warns(UserWarning, match="1 of 13 breaths lie partly outside"):
         expected = pixel_end_expiratory_lung_impedance(
             as_signal(result.value("filtered_eit")),
-            breaths=on_clock_of(session, ventilator_breaths, "eit"),
+            breaths=session.clock.on_clock_of(ventilator_breaths, "eit"),
         )
     np.testing.assert_array_equal(_maps(pixel_eeli), _maps(expected))
     assert np.isfinite(_maps(pixel_eeli)).any()

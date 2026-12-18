@@ -11,6 +11,7 @@ events-and-breaths
 parameters
 pixel-maps
 quality
+warnings
 synchronization
 synchronization-overview
 slicing

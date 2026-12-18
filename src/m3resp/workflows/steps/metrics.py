@@ -30,7 +30,6 @@ def _seconds(name: str, description: str) -> StepArtifact:
 @register_step(
     "metric.interval_durations",
     reads={"intervals": "breath_intervals"},
-    writes=("cv", "mean", "std", "median", "p05", "q1", "q3", "p95", "n"),
     summary="Statistics of interval durations: mean, SD, CV, median and percentiles.",
     description=(
         "Statistics of the interval durations (end time minus start time): "
@@ -40,7 +39,6 @@ def _seconds(name: str, description: str) -> StepArtifact:
         "and for other intervals."
     ),
     category="reducer",
-    parameters_reviewed=True,
     input_artifacts=(
         StepArtifact(
             name="intervals",

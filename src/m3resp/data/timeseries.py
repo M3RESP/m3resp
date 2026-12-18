@@ -15,6 +15,7 @@ from typing import Any
 
 import numpy as np
 
+from m3resp.core.exceptions import M3RespWarning
 from m3resp.data import _display
 from m3resp.data.units import normalize_unit
 
@@ -85,6 +86,7 @@ class TimeSeries:
                 "is always taken as the time axis), but double-check that "
                 "the array wasn't transposed, since a mixup here can't be "
                 "distinguished from a coincidental shape match.",
+                M3RespWarning,
                 stacklevel=2,
             )
 

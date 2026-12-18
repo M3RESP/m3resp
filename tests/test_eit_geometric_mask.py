@@ -17,6 +17,7 @@ import numpy as np
 import pytest
 
 import m3resp.workflows.steps  # noqa: F401 - registers the steps
+from m3resp.core.exceptions import BreathWarning
 from m3resp.core.session import M3Session
 from m3resp.data import PixelMask, PixelMaskCollection, Signal
 from m3resp.eit.processing import regional_impedance
@@ -240,6 +241,7 @@ def test_ventral_impedance_in_a_workflow():
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
+        warnings.simplefilter("ignore", BreathWarning)
         result = run_workflow(spec, session=M3Session())
 
     assert result.status == "succeeded"

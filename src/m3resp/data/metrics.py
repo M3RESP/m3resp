@@ -1,23 +1,4 @@
-"""Canonical metric-name normalization.
-
-The same drift that affects unit strings (see `m3resp.data.units`) affects
-metric names: the same quantity gets called ``"rr"``, ``"resp_rate"``,
-``"respiratory_rate"`` by different steps/loaders, which makes results hard to
-group or compare across runs. This module maps a small set of known aliases
-to a canonical *metric type*.
-
-Unlike `normalize_unit`, an unrecognized name returns ``None`` rather than the
-input unchanged: `ParameterResult.name` stays a free-form, human-readable
-label, and `metric_type` is set only when the name is confidently a known
-standardized metric - so a custom/experimental metric is never mislabelled as
-a standard one.
-
-The vocabulary is small and open: register project-specific
-metrics with `register_metric_alias`, and persist a custom vocabulary with
-`save_metric_aliases`/`load_metric_aliases`, which round-trip the map through a
-YAML or JSON file using the same dual-format convention as the workflow-spec
-loader (`m3resp.workflows.spec.load_spec`) - mirroring `m3resp.data.units`.
-"""
+"""Standard names (metric types) for the names of parameters."""
 
 from __future__ import annotations
 
@@ -60,11 +41,24 @@ _METRIC_ALIASES: dict[str, str] = dict(_DEFAULT_METRIC_ALIASES)
 
 
 def normalize_metric_name(name: str | None) -> str | None:
-    """Return the canonical metric type for `name`, or ``None`` if unknown.
+    """Return the standard metric type of a parameter name.
 
-    Matches case-insensitively after stripping whitespace. Returning ``None``
-    for an unrecognized name is intentional: it means "this is a custom label,
-    not a known standardized metric", so callers don't tag it as one.
+    Steps and loaders can give one quantity different names, for example
+    ``"rr"``, ``"resp_rate"`` and ``"respiratory_rate"``. This function gives
+    the standard name (the metric type) for a known name, so results of
+    different runs can be grouped and compared. ``ParameterResult.name``
+    stays free text, and ``ParameterResult.metric_type`` is set only for a
+    known name, so a custom parameter gets no standard type. Add names with
+    ``register_metric_alias``, and keep them in a YAML or JSON file with
+    ``save_metric_aliases`` and ``load_metric_aliases``.
+
+    Args:
+        name (str | None): The parameter name. Case and spaces at the ends
+            do not count.
+
+    Returns:
+        str | None: The metric type, or None for None and for an unknown
+            name.
     """
 
     if name is None:

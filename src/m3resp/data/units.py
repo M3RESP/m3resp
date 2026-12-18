@@ -1,19 +1,4 @@
-"""Canonical unit-string normalization.
-
-Free-form unit strings drift ("uV" vs "µV", "au"/"a.u"/"A.U." for arbitrary
-units), which makes them hard to compare across signals/parameters produced
-by different loaders. This isn't a closed enum - `normalize_unit` maps a
-small set of known aliases to one canonical spelling and passes anything
-else through unchanged, so an unrecognized unit is never rejected, only left
-un-normalized until an alias for it is registered.
-
-Registrations made with `register_unit_alias` only live for the current
-process. To persist a custom vocabulary, `save_unit_aliases`/
-`load_unit_aliases` round-trip the map through a YAML or JSON file, using the
-same dual-format convention as the workflow-spec loader
-(`m3resp.workflows.spec.load_spec`), so a project can keep its unit map
-alongside its workflow specs and load it before a run.
-"""
+"""Standard spelling of unit names."""
 
 from __future__ import annotations
 
@@ -44,10 +29,24 @@ _UNIT_ALIASES: dict[str, str] = dict(_DEFAULT_UNIT_ALIASES)
 
 
 def normalize_unit(unit: str | None) -> str | None:
-    """Return the canonical spelling for `unit` if a known alias matches.
+    """Return the standard spelling of a unit name.
 
-    Falls back to `unit` unchanged (including its original casing) when no
-    alias is registered for it.
+    Units can be written in several ways, for example ``"uV"`` and ``"µV"``,
+    or ``"au"``, ``"a.u"`` and ``"A.U."`` for arbitrary units. This function
+    gives one spelling for a known name, so the units of signals and
+    parameters from different loaders can be compared. An unknown unit
+    stays as it is. Add names with ``register_unit_alias``; a name added
+    this way lasts until Python stops. Keep them in a YAML or JSON file with
+    ``save_unit_aliases`` and ``load_unit_aliases``, for example next to the
+    workflow files of a project.
+
+    Args:
+        unit (str | None): The unit name. Case and spaces at the ends do not
+            count.
+
+    Returns:
+        str | None: The standard spelling, or ``unit`` as it is when the name
+            is unknown. None gives None.
     """
 
     if unit is None:

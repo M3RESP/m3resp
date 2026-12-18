@@ -103,7 +103,7 @@ def test_the_result_describes_the_filter(images: dict) -> None:
     assert filtered.name == "Bandpass-filtered EIT data"
     assert filtered.source == "sentec"
     assert filtered.processing_state == "intermediate"
-    assert filtered.method == "m3resp.eit.processing.butterworth_filter_pixels"
+    assert filtered.method == "m3resp.processing.filters.butterworth_filter"
     assert filtered.metadata["source_package"] == "m3resp"
     assert filtered.metadata["parameters"]["mode"] == "bandpass"
     assert _infer_filter_mode(filtered) == "bandpass"
@@ -136,7 +136,7 @@ def test_a_pixel_missing_at_some_samples_is_refused(images: dict) -> None:
         source="draeger",
     )
 
-    with pytest.raises(ValueError, match="missing samples for part"):
+    with pytest.raises(ValueError, match="NaN or infinite values at some samples only"):
         _run_step(gap)
 
 
@@ -205,7 +205,7 @@ def test_preprocess_gives_the_eitprocessing_pixels_and_signal_captures(
     assert filtered.metadata["label"] == f"{mode}_filtered"
     assert result["filter_mode"] == mode
     assert result["filtered_global_impedance"].name == (
-        f"Global impedance ({mode}_filtered)"
+        f"global_impedance_{mode}_filtered"
     )
     captures = result["filter_captures"]
     assert captures["filtered_data"] is filtered

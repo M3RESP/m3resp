@@ -29,7 +29,6 @@ from m3resp.workflows.registry import STEP_REGISTRY
 Calls = list[tuple[str, dict[str, Any]]]
 
 #: Moving-baseline settings `EMGPreset` uses when config has no ``baseline``.
-_BASELINE_DEFAULTS = {"window_seconds": 7.5, "step_seconds": 0.2, "percentile": 33.0}
 
 
 def _spy(calls: Calls, name: str, result: Any = None):
@@ -215,7 +214,9 @@ class TestEMGPreset:
 
         session.run_preset("emg", config={"detect_breaths": {"min_peak_height": 0.1}})
 
-        assert ("emg_moving_baseline", _BASELINE_DEFAULTS) in calls
+        # The preset passes no baseline settings; the session method uses
+        # its changed defaults and then the built-in ones.
+        assert ("emg_moving_baseline", {}) in calls
         assert (
             "detect_emg_breaths",
             {"baseline": "baseline-trace", "min_peak_height": 0.1},
@@ -231,7 +232,7 @@ class TestEMGPreset:
 
         assert (
             "emg_moving_baseline",
-            {"window_seconds": 5.0, "step_seconds": 0.2, "percentile": 50.0},
+            {"window_seconds": 5.0, "percentile": 50.0},
         ) in calls
 
     def test_no_envelope_skips_baseline(self):

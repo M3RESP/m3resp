@@ -1,51 +1,5 @@
 """Colours and colour scale of each kind of pixel map.
 
-A :class:`PixelMapStyle` says how a pixel map is drawn: the colour table, the
-colours for values below and above the scale and for NaN pixels, the rule
-that sets the ends of the colour scale, the background colour, and the colour
-bar. :func:`pixel_map_style` gives the style of each ``PixelMap.kind``, of a
-plain map (kind None) and of a ``PixelMask`` (``"mask"``):
-
-========================  ====================================  ==============
-Style                     Colours                               Scale
-========================  ====================================  ==============
-None (plain map)          ``viridis``                           data range
-``"tiv"``                 reversed ``Blues`` (dark blue = 0,    from 0
-                          white = most), purple below 0
-``"amplitude"``           as ``"tiv"``                          from 0
-``"odcl"``                white - black - dark orange           centred on 0,
-                                                                -1 to 1
-``"difference"``          ``vanimo``                            centred on 0
-``"perfusion"``           black to red                          from 0
-``"pendelluft"``          black to forest green                 from 0
-``"signed_pendelluft"``   deep pink - black - forest green      centred on 0
-``"integer"``             ``tab20`` (20 colours)                one colour per
-                                                                whole number
-``"mask"``                one colour (``tab:blue``)             0 to 2
-========================  ====================================  ==============
-
-The colour tables come from matplotlib, stored once in
-``pixel_map_colors.json`` by ``scripts/make_pixel_map_colors.py``. This
-module reads that file, so the PNG figures
-(``m3resp.visualization.pixel_maps``) and the GUI plot data
-(``m3resp.visualization.eit_plot_data``) use the same colours.
-
-:func:`scale_limits` gives the two ends of the colour scale for a grid of
-values, and :func:`pixel_colors` gives the colour of each pixel, with the
-rules of matplotlib.
-
-The GUI draws pixel maps in the browser (``m3resp.visualization.eit_plot_data``),
-and the interactive figures use Plotly
-(``m3resp.visualization._plotly_figures``). Both work without matplotlib, so
-this module holds a copy of the matplotlib colour maps and norms: the colour
-tables in ``pixel_map_colors.json``, and in :func:`scale_limits` and
-:func:`pixel_colors` the rules that matplotlib uses to give a colour to a
-value (the norm, and the colours below and above the scale and for NaN). The copy depends on the matplotlib version stored in the
-file (``matplotlib_version``) and on the plot settings of eitprocessing
-1.8.7. After a matplotlib update, run ``scripts/make_pixel_map_colors.py``
-again. ``tests/test_pixel_map_style.py`` compares the colours and the scale
-ends with matplotlib and eitprocessing.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -79,9 +33,7 @@ Modified for M3RESP:
     - `scale_limits` and `pixel_colors` give the scale ends and the pixel
       colours that matplotlib gives with the colour map and the norm.
     - A map with the scale "from_zero" and only negative values gets the
-      scale from its largest value to 0. In eitprocessing the scale goes
-      from 0 down to the largest value: matplotlib raises ValueError, or,
-      with a colour bar, turns the scale around and widens it by 10 %.
+      scale from its largest value to 0.
 
 The original copyright and license notices are retained per Apache-2.0 §4.
 Full attribution notice: see top-level NOTICE.md.
@@ -350,6 +302,27 @@ def _styles() -> dict[str | None, PixelMapStyle]:
 def pixel_map_style(kind: str | None = None, **changes: Any) -> PixelMapStyle:
     """Return the style of a kind of pixel map.
 
+    ========================  ====================================  ==============
+    Style                     Colours                               Scale
+    ========================  ====================================  ==============
+    None (plain map)          ``viridis``                           data range
+    ``"tiv"``                 reversed ``Blues`` (dark blue = 0,    from 0
+                              white = most), purple below 0
+    ``"amplitude"``           as ``"tiv"``                          from 0
+    ``"odcl"``                white - black - dark orange           centred on 0,
+                                                                    -1 to 1
+    ``"difference"``          ``vanimo``                            centred on 0
+    ``"perfusion"``           black to red                          from 0
+    ``"pendelluft"``          black to forest green                 from 0
+    ``"signed_pendelluft"``   deep pink - black - forest green      centred on 0
+    ``"integer"``             ``tab20`` (20 colours)                one colour per
+                                                                    whole number
+    ``"mask"``                one colour (``tab:blue``)             0 to 2
+    ========================  ====================================  ==============
+
+    The colour tables come from matplotlib, stored in ``pixel_map_colors.json``,
+    so the PNG figures and the GUI plot data use the same colours.
+
     Args:
         kind (str | None): A ``PixelMap.kind`` (see
             :data:`~m3resp.data.pixel_maps.PIXEL_MAP_KINDS`), None for a
@@ -395,7 +368,7 @@ def style_of(item: PixelMap | PixelMask) -> PixelMapStyle:
 
 
 def normalized_values(values: Any) -> np.ndarray:
-    """Return the values divided by their largest value, as eitprocessing does.
+    """Return the values divided by their largest value.
 
     The divisor is the largest value or 1, whichever is larger, so a map
     whose largest value is below 1 keeps its values. NaN pixels stay NaN.
@@ -419,6 +392,10 @@ def scale_limits(style: PixelMapStyle, *, values: Any) -> tuple[float, float]:
     that depends on the values is 0 for a grid that is NaN everywhere, as in
     matplotlib. With the scale ``"from_zero"`` and only negative values, the
     scale goes from the largest value to 0.
+
+    The GUI and the Plotly figures work without matplotlib, so this function
+    holds a copy of the matplotlib rule. ``tests/test_pixel_map_style.py``
+    compares the result with matplotlib.
 
     Args:
         style (PixelMapStyle): The style.
@@ -460,6 +437,10 @@ def pixel_colors(
     ``under_color`` or ``over_color`` (for ``scale="whole_numbers"``: the
     first or the last colour), and NaN pixels get ``bad_color``. When both
     ends are the same, every value gets the first colour.
+
+    The GUI and the Plotly figures work without matplotlib, so this function
+    holds a copy of the matplotlib rule. ``tests/test_pixel_map_style.py``
+    compares the result with matplotlib.
 
     Args:
         style (PixelMapStyle): The style.

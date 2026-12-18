@@ -47,7 +47,7 @@ session.synchronize_raw_modalities(
     offset_seconds={"eit": 0.0, "emg": -2.0, "ventilator": 0.0},
     reference_modality="eit",
 )
-print("Start times (s):", session.start_times)
+print("Start times (s):", session.clock.start_times)
 
 # %%
 # M3Resp does not change or remove samples. Each recording keeps its own clock. M3Resp adds the start time when it compares the breaths of two modalities.

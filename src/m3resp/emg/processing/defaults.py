@@ -15,7 +15,12 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 import numpy as np
 
 import m3resp.processing.intervals
-from m3resp.core.exceptions import UnsupportedWorkflowError
+from m3resp.core.exceptions import (
+    FilterSettingWarning,
+    ProcessingWarning,
+    UnsupportedWorkflowError,
+)
+from m3resp.modalities.emg import first_sample_time
 from m3resp.processing.filters import (
     bandpass_filter,
     harmonic_notch_filter,
@@ -108,7 +113,7 @@ def notch_max_frequency_hz(
             f"Notch filter max_frequency ({max_frequency} Hz) is above the "
             f"Nyquist frequency ({nyquist} Hz for a sampling rate of "
             f"{sample_frequency} Hz); harmonics are removed up to {nyquist} Hz.",
-            UserWarning,
+            FilterSettingWarning,
             stacklevel=3,
         )
         return nyquist
@@ -156,6 +161,7 @@ def bandpass_filter_emg(
     sample_frequency: float,
     high_pass_hz: float = 20.0,
     low_pass_hz: float | None = None,
+    order: int = 3,
 ) -> np.ndarray:
     """Band-pass filter an EMG trace with ReSurfEMG's Butterworth filter.
 
@@ -167,6 +173,8 @@ def bandpass_filter_emg(
         high_pass_hz: Lower cutoff in Hz.
         low_pass_hz: Upper cutoff in Hz. None uses the smaller of 500 Hz
             and 95 percent of the Nyquist frequency.
+        order: Order of the Butterworth filter. The filter runs forwards
+            and backwards, so the effective order is twice this value.
 
     Returns:
         numpy.ndarray: The filtered trace, same length and units.
@@ -180,6 +188,7 @@ def bandpass_filter_emg(
         values=values,
         cutoff_frequency=(high_pass_hz, low_pass_hz),
         sample_frequency=sample_frequency,
+        order=order,
     )
 
 
@@ -287,11 +296,12 @@ def _preprocess_default(
 
     # Preprocessing pipeline customization
     ## Filtering
-    filtering is performed via 3rd order Butterworth filtering with
-    customizable pass band:
+    filtering is performed via Butterworth filtering with customizable pass
+    band:
     - ``high_pass_hz``: high-pass cutoff frequency in Hz (default: 20.0)
     - ``low_pass_hz``: low-pass cutoff frequency in Hz
         (default: min(fs / 2 * 0.95, 500))
+    - ``bandpass_order``: order of the Butterworth filter (default: 3)
 
     An optional harmonic notch filter can be applied to the band-passed signal,
     with customizable parameters:
@@ -366,6 +376,7 @@ def _preprocess_default(
 
     high_pass_hz: float = kwargs.pop("high_pass_hz", None) or 20.0
     low_pass_hz: float = kwargs.pop("low_pass_hz", None) or min(fs / 2 * 0.95, 500)
+    bandpass_order: int = kwargs.pop("bandpass_order", 3)
     compute_envelope: bool = kwargs.pop("compute_envelope", True)
     remove_ecg: bool = kwargs.pop("remove_ecg", True)
     envelope_window_seconds = kwargs.pop("envelope_window_seconds", 0.25)
@@ -408,6 +419,7 @@ def _preprocess_default(
         values=filtered,
         cutoff_frequency=(high_pass_hz, low_pass_hz),
         sample_frequency=fs,
+        order=bandpass_order,
     )
     if notch_base_frequency is not None and not notch_before_bandpass:
         filtered = notch(values=filtered, base_frequency=notch_base_frequency)
@@ -479,6 +491,7 @@ def _preprocess_default(
         "filter": {
             "high_pass_hz": high_pass_hz,
             "low_pass_hz": low_pass_hz,
+            "bandpass_order": bandpass_order,
             "envelope_window_seconds": envelope_window_seconds,
             "envelope_method": envelope_method,
             "ecg_removal_method": ecg_removal_method,
@@ -526,7 +539,7 @@ def _detect_breaths_default(
             "zero. Run `emg.moving_baseline` or `emg.slopesum_baseline` "
             "before `emg.detect_breaths` so the detection threshold "
             "follows the drifting quiet level.",
-            UserWarning,
+            ProcessingWarning,
             stacklevel=2,
         )
 
@@ -545,7 +558,7 @@ def _detect_breaths_default(
 
     events = []
     for peak_index in peak_indices:
-        peak_time = int(peak_index) / fs
+        peak_time = first_sample_time(processed_emg) + int(peak_index) / fs
         events.append(
             {
                 "start_time": peak_time,
@@ -1209,7 +1222,13 @@ def _postprocess_default(
     context: _PostprocessingContext = _build_context(
         envelope=processed_emg["envelope"],
         fs=processed_emg["fs"],
-        peak_indices=np.asarray(peak_indices_from_events(events, processed_emg["fs"])),
+        peak_indices=np.asarray(
+            peak_indices_from_events(
+                events,
+                processed_emg["fs"],
+                first_time=first_sample_time(processed_emg),
+            )
+        ),
         **kwargs,
     )
     _normalize_selected_postprocessing(context.selected_functions)

@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import copy
 import dataclasses
+import os
+import re
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
+import pandas as pd
 
 from m3resp.adapters.ventilator_adapter import (
     RECORDING_KEY,
@@ -51,6 +56,7 @@ from m3resp.eit.processing.preprocess import (
 from m3resp.eit.processing.quality import TIMING_ERRORS_FLAG, timing_error_flag
 from m3resp.emg import ReSurfEMG
 from m3resp.export.session_export import export_session_summary
+from m3resp.export.tables import interval_data_to_rows_and_archive
 from m3resp.modalities.eit import (
     EITLoader,
     EITLoaderChoice,
@@ -59,15 +65,14 @@ from m3resp.modalities.eit import (
     keep_frames,
 )
 from m3resp.modalities.eit import load as load_eit_recording
-from m3resp.modalities.emg import EMGRecording
+from m3resp.modalities.emg import EMGRecording, first_sample_time
 from m3resp.modalities.emg import keep_samples as keep_emg_samples
 from m3resp.modalities.emg import load as load_emg_recording
 from m3resp.modalities.emg import sample_window as emg_sample_window
-from m3resp.modalities.names import VENTILATOR
+from m3resp.modalities.names import VENTILATOR, normalize_modality
 from m3resp.modalities.ventilator import (
     DEFAULT_VENTILATOR_NAME,
     VentilatorRecording,
-    cut_seconds_off_ends,
     ventilator_clock,
     ventilator_payload,
     ventilator_raw,
@@ -76,6 +81,8 @@ from m3resp.modalities.ventilator import (
 from m3resp.modalities.ventilator import keep_samples as keep_ventilator_samples
 from m3resp.modalities.ventilator import load as load_ventilator_recording
 from m3resp.modalities.ventilator import sample_window as ventilator_sample_window
+from m3resp.modalities.ventilator import window_indices as ventilator_window_indices
+from m3resp.processing.slicing import SLICE_CLOCKS, PartialInterval, SliceClock
 from m3resp.synchronization.alignment import (
     breath_reference_modality,
     offsets_relative_to_reference,
@@ -87,26 +94,19 @@ from m3resp.synchronization.breath_timing_parameters import (
     compute_breath_timing_parameters,
     is_breath_timing_result,
 )
+from m3resp.synchronization.clock import MANUAL, NONE, SessionClock
 from m3resp.synchronization.linking import link_breaths_by_time
-from m3resp.synchronization.raw_traces import raw_synchronization_traces
-from m3resp.synchronization.start_times import (
-    loaded_modalities,
-    on_shared_clock,
-    recording_start_time,
-    shared_clock_shift,
-    shared_clock_shifts,
-    shift_trace,
-)
-from m3resp.synchronization.sync_methods import (
-    MANUAL,
-    NONE,
-    clock_key,
-    recording_keys,
-    warn_if_not_synchronized,
+from m3resp.synchronization.raw_traces import raw_synchronization_traces, shift_trace
+from m3resp.synchronization.result_cut import cut_results
+from m3resp.synchronization.sequences import RecordingSequence, save_sequences
+from m3resp.synchronization.window_join import (
+    WINDOW_KEY,
+    join_window_sessions,
+    window_numbers,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Sequence
 
     from m3resp.data.events import BreathEvent
     from m3resp.data.linked_breath import LinkedBreath
@@ -183,6 +183,134 @@ def _eit_event_key(variant: str | None) -> str:
     return "eit_breaths" if variant is None else f"eit_breaths:{variant}"
 
 
+def _read_defaults(
+    defaults: str | os.PathLike[str] | Mapping[str, Mapping[str, Any]] | None,
+) -> dict[str, dict[str, Any]]:
+    """Return the checked changed step settings given to a session."""
+
+    if defaults is None:
+        return {}
+    from m3resp.workflows.defaults import check_step_defaults, read_step_defaults
+
+    if isinstance(defaults, Mapping):
+        return check_step_defaults(defaults, source="session defaults")
+    return read_step_defaults(defaults)
+
+
+#: Characters that a folder name cannot hold on every operating system.
+_FOLDER_NAME_CHARACTERS = re.compile(r'[/\\:*?"<>|]')
+
+
+def _check_nested_part_folders(session: Any) -> None:
+    """Check the export folder names of the parts of the parts of a session.
+
+    Args:
+        session (M3Session): The session to export.
+
+    Raises:
+        ValueError: As for `_part_folders`, for any part at any depth.
+    """
+
+    for part in session.parts.values():
+        _part_folders(part.parts)
+        _check_nested_part_folders(part)
+
+
+def _number_results(parts: Mapping[str, Any]) -> list[str]:
+    """Return the names of the results of the parts with one number per breath.
+
+    Args:
+        parts (Mapping[str, Any]): The parts of a session, by name.
+
+    Returns:
+        list[str]: The names of the ``IntervalData`` results whose values
+            hold one number per interval in every part, sorted.
+    """
+
+    numbers: set[str] = set()
+    arrays: set[str] = set()
+    for part in parts.values():
+        for item in part.interval_data:
+            if item.values is None:
+                continue
+            if all(np.ndim(value) == 0 for value in item.values):
+                numbers.add(item.name)
+            else:
+                arrays.add(item.name)
+    return sorted(numbers - arrays)
+
+
+def _part_folders(parts: Mapping[str, Any]) -> dict[str, str]:
+    """Return the export folder name of each part.
+
+    The folder name is the name of the part with ``_`` for each character
+    that a folder name cannot hold, and without dots and spaces at the end.
+
+    Args:
+        parts (Mapping[str, Any]): The parts of a session, by name.
+
+    Returns:
+        dict[str, str]: The folder name of each part, by part name.
+
+    Raises:
+        ValueError: If a name gives an empty folder name (for example
+            ``".."``), or two names give the same folder name.
+    """
+
+    folders = {
+        name: _FOLDER_NAME_CHARACTERS.sub("_", name).rstrip(". ") for name in parts
+    }
+    for name, folder in folders.items():
+        if not folder:
+            msg = f"The part {name!r} cannot be a folder name; rename its sequence."
+            raise ValueError(msg)
+    by_folder: dict[str, list[str]] = {}
+    for name, folder in folders.items():
+        by_folder.setdefault(folder.casefold(), []).append(name)
+    clashes = [names for names in by_folder.values() if len(names) > 1]
+    if clashes:
+        msg = (
+            f"The parts {clashes[0]} get the same export folder name; rename "
+            "one of their sequences."
+        )
+        raise ValueError(msg)
+    return folders
+
+
+#: The records that describe the loaded recordings: loading, synchronization
+#: and cuts. A part of a session (`M3Session.cut_sequence`) starts with a copy
+#: of these records, so its own records name the recording files.
+_RECORDING_ACTIONS = frozenset(
+    {
+        "load_eit",
+        "load_emg",
+        "load_ventilator",
+        "synchronize_raw_modalities",
+        "skip_synchronization",
+        "slice_eit",
+        "slice_emg",
+        "slice_ventilator",
+        "apply_sequence",
+        "cut_sequence",
+    }
+)
+
+#: Built-in settings of `M3Session.emg_moving_baseline`.
+_MOVING_BASELINE_DEFAULTS: dict[str, float] = {
+    "window_seconds": 7.5,
+    "step_seconds": 0.2,
+    "percentile": 33.0,
+}
+
+#: Built-in settings of `M3Session.emg_slopesum_baseline`.
+_SLOPESUM_BASELINE_DEFAULTS: dict[str, float] = {
+    **_MOVING_BASELINE_DEFAULTS,
+    "augmented_percentile": 25.0,
+    "moving_average_seconds": 0.5,
+    "percentile_window_seconds": 1.0,
+}
+
+
 class M3Session:
     """Recordings, processing results and provenance for a multimodal study session."""
 
@@ -194,6 +322,10 @@ class M3Session:
         allow_overwrite: bool = False,
         ventilator_adapter: Any | None = None,
         eit_loader: EITLoader | None = None,
+        defaults: str
+        | os.PathLike[str]
+        | Mapping[str, Mapping[str, Any]]
+        | None = None,
     ):
         """Create a session for recordings, processing results and their history.
 
@@ -211,6 +343,18 @@ class M3Session:
                 cannot read. It is called as ``eit_loader(path, vendor=...,
                 **options)`` and returns an ``m3resp.eit.io.EITFileData``.
                 ``load_eit`` and ``eit.load_custom`` use it.
+            defaults: Changed default settings of the workflow steps, as a
+                defaults file or as a mapping of step names to settings (see
+                `m3resp.workflows.defaults`). The session methods that run a
+                step (for example ``preprocess_emg`` for ``emg.preprocess``)
+                use them for every setting the call leaves out, and a
+                workflow run on this session uses them with the lowest
+                priority.
+
+        Raises:
+            WorkflowSpecError: If ``defaults`` names an unknown step or
+                setting, or gives a value that the setting does not accept.
+            OSError: If the defaults file cannot be read.
         """
 
         self.eit_loader = eit_loader
@@ -239,16 +383,9 @@ class M3Session:
         # primary one, so code that only ever loads one is unaffected.
         self.ventilators: dict[str, VentilatorRecording] = {}
         self.raw: dict[str, Any] = {}
-        # Where each recording's first sample sits on the shared clock, in
-        # seconds, set by `synchronize_raw_modalities`. Empty means every
-        # recording is taken to have started at the same moment. See
-        # `m3resp.synchronization.start_times`.
-        self.start_times: dict[str, float] = {}
-        # How each recording was placed on the shared clock ("manual",
-        # "none", ...), keyed like `start_times`. A recording missing here was
-        # never synchronized, and steps that compare it with a recording on
-        # another clock warn. See `m3resp.synchronization.sync_methods`.
-        self.sync_methods: dict[str, str] = {}
+        # The start time of each recording on the shared clock, and how it was
+        # found. See `m3resp.synchronization.clock`.
+        self.clock = SessionClock(self)
         self.processed: dict[str, Any] = {}
         # Named alternate preprocessing results, e.g. for algorithms that
         # need the same raw recording preprocessed differently (see
@@ -279,10 +416,20 @@ class M3Session:
         self.linked_breaths: list[LinkedBreath] = []
         self.metadata = _coerce_metadata(metadata)
         self.provenance: list[ProvenanceRecord] = []
+        # Changed step settings: step name -> setting name -> value.
+        self.defaults: dict[str, dict[str, Any]] = _read_defaults(defaults)
         # The workflow engine records each step's settings and timing here.
         self.processing_history = ProcessingHistory()
+        # The parts of this session, by sequence name: one session for each
+        # sequence cut with `cut_sequence` or joined with `join_windows`.
+        self.parts: dict[str, M3Session] = {}
         # Attach a recorder to save processing history and results in the data model.
         self.datamodel: DataModelRecorder | None = None
+
+    @property
+    def sequence_results(self) -> dict[str, M3Session]:
+        """Results of each named selection, also available as ``parts``."""
+        return self.parts
 
     def _loaded_modalities(self) -> list[str]:
         """Return the names of the loaded recordings, for example ``["eit", "ventilator"]``."""
@@ -301,6 +448,7 @@ class M3Session:
             (len(self.pixel_masks), "mask"),
             (len(self.parameter_results), "parameter"),
             (len(self.quality), "flag"),
+            (len(self.parts), "part"),
         ]
         return _display.short_repr(
             "M3Session",
@@ -316,8 +464,8 @@ class M3Session:
 
         Returns:
             str: The ``repr`` of the session, then one line per recording and
-                per collection that holds items, and the names of the event
-                lists.
+                per collection that holds items, the names of the event
+                lists, and the names of the parts.
         """
 
         lines = [repr(self)]
@@ -344,6 +492,8 @@ class M3Session:
             lines.append(
                 "  " + _display.count_text(len(self.linked_breaths), "linked breath")
             )
+        if self.parts:
+            lines.append("  parts: " + ", ".join(self.parts))
         return "\n".join(lines)
 
     def load_eit(
@@ -390,7 +540,7 @@ class M3Session:
         )
         self.eit = recording
         self.raw["eit"] = recording
-        self._forget_synchronization("eit")
+        self.clock.forget("eit")
         recorded_path: str | list[str] = (
             [str(item) for item in recording.paths]
             if not isinstance(path, str | Path)
@@ -420,7 +570,7 @@ class M3Session:
         recording = load_emg_recording(path, adapter=self.emg_adapter, **kwargs)
         self.emg = recording
         self.raw["emg"] = recording
-        self._forget_synchronization("emg")
+        self.clock.forget("emg")
         self._record("load_emg", "emg", path=str(path))
         return recording.data
 
@@ -477,7 +627,7 @@ class M3Session:
             self.ventilator = recording
             set_ventilator_raw(self.raw, recording)
         if ventilator_clock(recording) == VENTILATOR:
-            self._forget_synchronization(ventilator_start_key(key))
+            self.clock.forget(ventilator_start_key(key))
         self._record("load_ventilator", VENTILATOR, path=str(path), name=key)
         return recording.data
 
@@ -556,6 +706,8 @@ class M3Session:
                 replacement is disabled.
         """
 
+        kwargs = self._with_changed_defaults("preprocess_eit", kwargs)
+
         recording = self._require_raw("eit")
         name = variant if variant is not None else "default"
         if (
@@ -628,6 +780,8 @@ class M3Session:
                 found for ECG removal.
         """
 
+        kwargs = self._with_changed_defaults("preprocess_emg", kwargs)
+
         recording = self._require_raw("emg")
         name = variant if variant is not None else "default"
         if (
@@ -658,13 +812,14 @@ class M3Session:
             self.events.pop(event_key, None)
         else:
             fs = float(result["fs"])
+            first_time = first_sample_time(result)
             self.add_events(
                 event_key,
                 [
                     Event(
                         name="ecg_peak",
                         modality="emg",
-                        time=float(index) / fs,
+                        time=first_time + float(index) / fs,
                         sample_index=int(index),
                         signal_name="filtered",
                         sample_frequency=fs,
@@ -785,12 +940,12 @@ class M3Session:
         """Set when each loaded recording started, on one shared clock.
 
         No samples are removed: every recording keeps its full length. The
-        start times are stored in `session.start_times` and are added to
+        start times are stored in `session.clock.start_times` and are added to
         breath times only when modalities are compared
         (`synchronize_multimodal_breaths`, `link_breaths`), so each
         modality's own results stay on its own clock. Calling this again
         replaces the start times rather than adding to them. See
-        `m3resp.synchronization.start_times`.
+        `m3resp.synchronization.clock`.
 
         Args:
             method (str): How the start times are found. Only
@@ -825,18 +980,19 @@ class M3Session:
         self._check_ventilator_start_keys(configured_offsets)
         resolved_reference = raw_reference_modality(self, reference_modality)
         offsets = offsets_relative_to_reference(configured_offsets, resolved_reference)
-        self.start_times = {
+        clock = self.clock
+        clock.start_times = {
             modality: float(offset) for modality, offset in offsets.items()
         }
         for key in self._synchronizable_keys():
-            self.sync_methods[key] = MANUAL
+            clock.sync_methods[key] = MANUAL
 
         synchronized: dict[str, Any] = {}
         traces: dict[str, Any] = {}
-        for modality in loaded_modalities(self):
-            start_time = recording_start_time(self, modality)
+        for modality in clock.loaded_modalities():
+            start_time = clock.recording_start_time(modality)
             synchronized[modality] = {"start_time_seconds": start_time}
-            shift = shared_clock_shift(self, modality)
+            shift = clock.shared_clock_shift(modality)
             for trace_name, before in raw_synchronization_traces(
                 self, modality
             ).items():
@@ -845,9 +1001,9 @@ class M3Session:
                     "after": shift_trace(before, shift),
                     "start_time_seconds": start_time,
                 }
-        for key in self.start_times:
+        for key in clock.start_times:
             if key.startswith(ventilator_start_key("")):
-                synchronized[key] = {"start_time_seconds": self.start_times[key]}
+                synchronized[key] = {"start_time_seconds": clock.start_times[key]}
 
         self.processed["raw_synchronization"] = traces
         self.parameters["raw_alignment"] = {
@@ -856,7 +1012,7 @@ class M3Session:
             "requested_reference_modality": reference_modality,
             "offset_seconds": offsets,
             "configured_offset_seconds": configured_offsets,
-            "start_time_seconds": dict(self.start_times),
+            "start_time_seconds": dict(clock.start_times),
             "synchronized_modalities": sorted(synchronized),
         }
         self._record(
@@ -866,37 +1022,92 @@ class M3Session:
                 "reference_modality": resolved_reference,
                 "offset_seconds": offsets,
                 "configured_offset_seconds": configured_offsets,
-                "start_time_seconds": dict(self.start_times),
+                "start_time_seconds": dict(clock.start_times),
             },
         )
         return synchronized
 
+    def _own_clock_window(
+        self,
+        modality: str,
+        start_time: float | None,
+        end_time: float | None,
+        clock: str,
+        name: str | None = None,
+    ) -> tuple[float | None, float | None]:
+        """Return a time window on the clock of one recording.
+
+        Args:
+            modality (str): ``"eit"``, ``"emg"`` or ``"ventilator"``.
+            start_time (float | None): Start of the window, in seconds.
+            end_time (float | None): End of the window, in seconds.
+            clock (str): ``"own"`` when the times are on the clock of the
+                recording, ``"shared"`` when they are on the shared clock.
+            name (str | None): The ventilator recording.
+
+        Returns:
+            tuple[float | None, float | None]: The start and the end on the
+                clock of the recording.
+
+        Raises:
+            ValueError: If ``clock`` is not ``"own"`` or ``"shared"``.
+        """
+
+        if clock not in SLICE_CLOCKS:
+            choices = " or ".join(repr(choice) for choice in SLICE_CLOCKS)
+            msg = f"clock must be {choices}; got {clock!r}."
+            raise ValueError(msg)
+        if clock == "own":
+            return start_time, end_time
+        shift = self.clock.shared_clock_shift(modality, name)
+        return (
+            None if start_time is None else float(start_time) - shift,
+            None if end_time is None else float(end_time) - shift,
+        )
+
     def slice_emg(
-        self, start_seconds: float, end_seconds: float | None = None
+        self,
+        *,
+        start_time: float | None = None,
+        end_time: float | None = None,
+        clock: SliceClock = "own",
+        end_inclusive: bool = False,
     ) -> dict[str, Any]:
         """Keep only the part of the loaded EMG recording between two times.
 
-        Times are in seconds from the start of the recording as it is now
-        (after any earlier slicing). ``end_seconds=None`` keeps everything up
-        to the end. Ventilator channels recorded in the same file (for
-        example airway pressure on a Biopac export) are cut the same way, so
-        they stay lined up with the EMG. After slicing, EMG times count from
-        the new start, and the EMG start time in `session.start_times` moves
-        later by `start_seconds`, so the EMG stays lined up with the other
-        modalities.
+        The kept part holds the samples with ``start_time <= t < end_time``,
+        or ``start_time <= t <= end_time`` with ``end_inclusive``. With
+        ``clock="own"`` the times are on the clock of the EMG recording: 0 s
+        is the first sample of the file. With ``clock="shared"`` they are on
+        the shared clock of the session (`synchronize_raw_modalities`).
+        Ventilator channels recorded in the same file (for example airway
+        pressure on a Biopac export) keep their own samples in the same
+        window, so they stay lined up with the EMG.
 
-        Run this before `preprocess_emg`. The removed samples are gone from
-        the loaded recording; reload the file to get them back.
+        The kept samples keep their times, and the EMG start time in
+        `session.clock.start_times` moves later, so the EMG stays lined up
+        with the other recordings. Run this before `preprocess_emg`. The
+        removed samples are gone from the loaded recording; reload the file
+        to get them back.
 
         Args:
-            start_seconds (float): Start of the part to keep, in seconds.
-            end_seconds (float | None): End of the part to keep, in seconds.
-                None keeps everything up to the end.
+            start_time (float | None): Start of the part to keep, in seconds.
+                None keeps everything from the first sample.
+            end_time (float | None): End of the part to keep, in seconds.
+                None keeps everything up to the last sample.
+            clock (str): ``"own"`` or ``"shared"``: the clock of the two
+                times.
+            end_inclusive (bool): Also keep a sample at ``end_time``.
 
         Returns:
-            dict[str, Any]: The times used and the number of samples removed
-                from the start and the end and kept. Also stored in
+            dict[str, Any]: The window, its clock, and the number of samples
+                removed from the start and the end and kept. Also stored in
                 `session.parameters["emg_slice"]`.
+
+        Raises:
+            MissingModalityDataError: If no EMG recording is loaded.
+            ValueError: If ``clock`` is unknown, or no sample lies in the
+                window.
         """
 
         recording = self.emg
@@ -907,27 +1118,31 @@ class M3Session:
         ):
             msg = "slice_emg needs a loaded EMG recording."
             raise MissingModalityDataError(msg)
-        window = emg_sample_window(recording, start_seconds, end_seconds)
-        if window.sample_frequency is None:
-            msg = "slice_emg: the EMG recording has no sampling rate."
-            raise ValueError(msg)
-        removed_end_seconds = (
-            window.n_samples - window.end_index
-        ) / window.sample_frequency
-
-        keep_emg_samples(recording, window.start_index, window.end_index)
-        # Ventilator channels from the same file share the EMG's clock, so the
-        # same stretch of time is cut off both ends of them, counted at their
-        # own sampling rate.
-        for item in ventilator_recordings(self):
-            if ventilator_clock(item) == "emg":
-                cut_seconds_off_ends(item, window.shift_seconds, removed_end_seconds)
-        self.start_times["emg"] = (
-            self.start_times.get("emg", 0.0) + window.shift_seconds
+        own_start, own_end = self._own_clock_window("emg", start_time, end_time, clock)
+        window = emg_sample_window(
+            recording, own_start, own_end, end_inclusive=end_inclusive
         )
+        # Ventilator channels from the same file are on the EMG clock, so
+        # they keep their own samples in the same time window. All windows are
+        # found first, so an error leaves every recording as it was.
+        on_emg_clock = []
+        for item in ventilator_recordings(self):
+            if ventilator_clock(item) != "emg":
+                continue
+            indices = ventilator_window_indices(
+                item, own_start, own_end, end_inclusive=end_inclusive
+            )
+            if indices is not None:
+                on_emg_clock.append((item, indices))
+        keep_emg_samples(recording, window.start_index, window.end_index)
+        for item, (first, last) in on_emg_clock:
+            keep_ventilator_samples(item, first, last)
+        self.clock.move_start("emg", window.shift_seconds)
         summary = {
-            "start_seconds": window.start_seconds,
-            "end_seconds": window.end_seconds,
+            "start_time": start_time,
+            "end_time": end_time,
+            "clock": clock,
+            "end_inclusive": end_inclusive,
             "removed_samples_start": window.start_index,
             "removed_samples_end": window.n_samples - window.end_index,
             "kept_samples": window.end_index - window.start_index,
@@ -937,35 +1152,56 @@ class M3Session:
         return summary
 
     def slice_eit(
-        self, start_seconds: float, end_seconds: float | None = None
+        self,
+        *,
+        start_time: float | None = None,
+        end_time: float | None = None,
+        clock: SliceClock = "own",
+        end_inclusive: bool = False,
+        partial: PartialInterval | None = None,
     ) -> dict[str, Any]:
         """Keep only the part of the loaded EIT recording between two times.
 
-        Times are in seconds from the first frame of the recording as it is
-        now (after any earlier slicing), not the time of day stored in the
-        file. ``end_seconds=None`` keeps everything up to the end. The kept
-        part runs from the first frame at or after `start_seconds` up to,
-        but not including, the first frame at or after `end_seconds`.
+        The kept part holds the frames with ``start_time <= t < end_time``,
+        or ``start_time <= t <= end_time`` with ``end_inclusive``. With
+        ``clock="own"`` the times are the frame times of the file: for a
+        Draeger file often the time of day, for example 36528.6 s. With
+        ``clock="shared"`` they are on the shared clock of the session
+        (`synchronize_raw_modalities`).
 
         m3resp cuts the pixel impedance, waveforms, device marks and breaths
         together. A ventilator recording from the same EIT file is cut at
-        those frames too, so it stays lined up with the EIT. EIT frame times keep their original values; the EIT
-        start time in `session.start_times` moves later by the part cut off
-        the front, so the EIT stays lined up with the other recordings.
+        those frames too, so it stays lined up with the EIT. EIT frame times
+        keep their values; the EIT start time in `session.clock.start_times`
+        moves later, so the EIT stays lined up with the other recordings.
 
         Run this before `preprocess_eit`. The removed frames are gone from
         the loaded recording; reload the file to get them back.
 
         Args:
-            start_seconds (float): Start of the part to keep, in seconds.
-            end_seconds (float | None): End of the part to keep, in seconds.
-                None keeps everything up to the end.
+            start_time (float | None): Start of the part to keep, in seconds.
+                None keeps everything from the first frame.
+            end_time (float | None): End of the part to keep, in seconds.
+                None keeps everything up to the last frame.
+            clock (str): ``"own"`` or ``"shared"``: the clock of the two
+                times.
+            end_inclusive (bool): Also keep a frame at ``end_time``.
+            partial (str | None): What happens to a breath or another
+                interval partly inside the window: ``"drop"`` leaves it out,
+                ``"keep"`` keeps all of it, ``"cut"`` keeps the part inside.
+                None uses the choice stored with each list of intervals, and
+                ``"drop"`` when there is none.
 
         Returns:
-            dict[str, Any]: The times used, the number of frames removed from
-                the start and the end and kept, and how many ventilator
-                recordings were cut with the EIT. Also stored in
+            dict[str, Any]: The window, its clock, the number of frames
+                removed from the start and the end and kept, and how many
+                ventilator recordings were cut with the EIT. Also stored in
                 `session.parameters["eit_slice"]`.
+
+        Raises:
+            MissingModalityDataError: If no EIT recording is loaded.
+            ValueError: If the EIT was already preprocessed, ``clock`` is
+                unknown, or no frame lies in the window.
         """
 
         recording = self.eit
@@ -980,7 +1216,10 @@ class M3Session:
             )
             raise ValueError(msg)
 
-        window = frame_window(recording, start_seconds, end_seconds)
+        own_start, own_end = self._own_clock_window("eit", start_time, end_time, clock)
+        window = frame_window(
+            recording, own_start, own_end, end_inclusive=end_inclusive
+        )
 
         # Ventilator data loaded from the same EIT file has one sample per EIT
         # frame, so it is cut at exactly the same frames.
@@ -1003,16 +1242,17 @@ class M3Session:
                 )
                 raise ValueError(msg)
 
-        keep_frames(recording, window.start_index, window.end_index)
+        keep_frames(recording, window.start_index, window.end_index, partial=partial)
         for item in on_eit_clock:
             keep_ventilator_samples(item, window.start_index, window.end_index)
 
-        self.start_times["eit"] = (
-            self.start_times.get("eit", 0.0) + window.shift_seconds
-        )
+        self.clock.move_start("eit", window.shift_seconds)
         summary = {
-            "start_seconds": window.start_seconds,
-            "end_seconds": window.end_seconds,
+            "start_time": start_time,
+            "end_time": end_time,
+            "clock": clock,
+            "end_inclusive": end_inclusive,
+            "partial": partial,
             "removed_frames_start": window.start_index,
             "removed_frames_end": window.n_samples - window.end_index,
             "kept_frames": window.end_index - window.start_index,
@@ -1024,9 +1264,11 @@ class M3Session:
 
     def slice_ventilator(
         self,
-        start_seconds: float,
-        end_seconds: float | None = None,
         *,
+        start_time: float | None = None,
+        end_time: float | None = None,
+        clock: SliceClock = "own",
+        end_inclusive: bool = False,
         name: str | None = None,
     ) -> dict[str, Any]:
         """Keep only the part of standalone ventilator recordings between two
@@ -1039,31 +1281,46 @@ class M3Session:
         asking to cut it here raises an error, since cutting it alone would
         move it out of line with its host recording.
 
-        Times are in seconds from the start of the recording as it is now
-        (after any earlier slicing). ``end_seconds=None`` keeps everything up
-        to the end. After slicing, a recording without reader times
-        (``"time"``) counts its times from the new start; a
-        recording with reader times keeps them, so they start at the time of
-        the first kept sample. Its start time moves later by `start_seconds`:
-        it is stored under its own ``"ventilator:<name>"`` entry in
-        `session.start_times`, so the recording stays lined up with the
-        other modalities and no other recording moves.
+        The kept part holds the samples with ``start_time <= t < end_time``,
+        or ``start_time <= t <= end_time`` with ``end_inclusive``. With
+        ``clock="own"`` the times are on the clock of each recording: the
+        times that the reader gave, or seconds from the first sample of the
+        file. With ``clock="shared"`` they are on the shared clock of the
+        session, so recordings with different clocks are cut at the same
+        moment.
+
+        The kept samples keep their times. The start time of each cut
+        recording moves later: it is stored under its own
+        ``"ventilator:<name>"`` entry in `session.clock.start_times`, so the
+        recording stays lined up with the other modalities and no other
+        recording moves.
 
         Run this before `preprocess_ventilator`. The removed samples are
         gone from the loaded recording; reload the file to get them back.
 
         Args:
-            start_seconds (float): Start of the part to keep, in seconds.
-            end_seconds (float | None): End of the part to keep, in seconds.
-                None keeps everything up to the end.
+            start_time (float | None): Start of the part to keep, in seconds.
+                None keeps everything from the first sample.
+            end_time (float | None): End of the part to keep, in seconds.
+                None keeps everything up to the last sample.
+            clock (str): ``"own"`` or ``"shared"``: the clock of the two
+                times.
+            end_inclusive (bool): Also keep a sample at ``end_time``.
             name (str | None): Cut only the recording loaded under this name.
                 None cuts every standalone ventilator recording.
 
         Returns:
-            dict[str, Any]: The times used and, under ``"recordings"``, the
-                number of samples removed from the start and the end and kept
-                for each recording that was cut. Also stored in
-                `session.parameters["ventilator_slice"]`.
+            dict[str, Any]: The window, its clock and, under
+                ``"recordings"``, the number of samples removed from the start
+                and the end and kept for each recording that was cut. Also
+                stored in `session.parameters["ventilator_slice"]`.
+
+        Raises:
+            MissingModalityDataError: If no ventilator recording is loaded,
+                or none has this name.
+            ValueError: If the data came inside the EIT or EMG file, the
+                ventilator was already preprocessed, ``clock`` is unknown, or
+                no sample lies in the window.
         """
 
         named = self.ventilators or (
@@ -1108,25 +1365,24 @@ class M3Session:
             )
             raise ValueError(msg)
 
-        windows = {
-            key: ventilator_sample_window(
-                recording, start_seconds, end_seconds, name=key
+        windows = {}
+        for key, recording in standalone.items():
+            own_start, own_end = self._own_clock_window(
+                VENTILATOR, start_time, end_time, clock, key
             )
-            for key, recording in standalone.items()
-        }
+            windows[key] = ventilator_sample_window(
+                recording, own_start, own_end, name=key, end_inclusive=end_inclusive
+            )
         for key, window in windows.items():
-            # Read the start time before storing anything, so a recording that
-            # still used the shared "ventilator" entry keeps its value.
-            new_start = (
-                recording_start_time(self, VENTILATOR, key) + window.shift_seconds
-            )
             keep_ventilator_samples(
                 standalone[key], window.start_index, window.end_index
             )
-            self.start_times[ventilator_start_key(key)] = new_start
+            self.clock.move_start(VENTILATOR, window.shift_seconds, key)
         summary = {
-            "start_seconds": float(start_seconds),
-            "end_seconds": None if end_seconds is None else float(end_seconds),
+            "start_time": start_time,
+            "end_time": end_time,
+            "clock": clock,
+            "end_inclusive": end_inclusive,
             "recordings": {
                 key: {
                     "removed_samples_start": window.start_index,
@@ -1139,6 +1395,606 @@ class M3Session:
         self.parameters["ventilator_slice"] = summary
         self._record("slice_ventilator", VENTILATOR, parameters=summary)
         return summary
+
+    def cut_sequence(
+        self,
+        sequence: RecordingSequence,
+        *,
+        overwrite: bool = False,
+        keep_results: bool = False,
+    ) -> M3Session:
+        """Cut the recordings to a sequence and store the result as a part.
+
+        The part is a session that holds copies of the loaded recordings of
+        the modalities of the sequence, cut to the window of the sequence
+        (``start <= t < end``). It takes the start times and synchronization
+        methods of this session, and those that the sequence holds replace
+        them, so the kept samples have the same times on the shared clock as
+        in this session. It has the loaders and the changed default settings
+        of this session.
+
+        Two orders of processing are possible:
+
+        - ``keep_results=False`` (the default): the part has none of the
+          results of this session. Run the processing on the part, so the
+          filters and the breath detection see only its window, and never
+          run across a change of setting such as a PEEP step. A short part
+          gives less reliable rates; pass the rates of the whole recording
+          to ``preprocess_eit`` (``respiratory_rate_hz``, ``heart_rate_hz``).
+        - ``keep_results=True``: the part also gets the results of this
+          session inside its window: the signals (for example the filtered
+          global impedance and the EMG envelope), the values per breath, the
+          breaths and the pixel masks (`cut_results`). The filters then ran
+          once over the whole recording, so the part loses no breaths at its
+          edges. ``parameters["kept_results"]`` names the kept results.
+
+        The part is stored in ``session.parts`` under the name of the
+        sequence, so one session holds one part for each sequence, for
+        example one for each PEEP step of a PEEP trial. This session stays
+        as it is and records ``add_part``. The records of the part start
+        with the records of this session that describe the recordings
+        (loading, synchronization and earlier cuts), then the cut.
+
+        Args:
+            sequence (RecordingSequence): The sequence, with one window.
+            overwrite (bool): Replace a part with the same name.
+                ``session.allow_overwrite`` also allows the replacement.
+            keep_results (bool): Also give the part the results of this
+                session inside the window.
+
+        Returns:
+            M3Session: The part, also in ``session.parts[sequence.name]``.
+                ``parameters["sequence"]`` holds the sequence, and
+                ``parameters["eit_slice"]``, ``parameters["emg_slice"]`` and
+                ``parameters["ventilator_slice"]`` the cuts.
+
+        Raises:
+            MissingModalityDataError: If a modality of the sequence has no
+                loaded recording.
+            ValueError: If a part with the name of the sequence exists and
+                ``overwrite`` is False, the sequence has several windows,
+                ventilator data from the EIT or EMG file is chosen without
+                that modality, or a recording has no sample in the window.
+        """
+
+        self._check_part_name(sequence.name, overwrite)
+        part = self._cut(sequence, keep_results=keep_results)
+        self._add_part(sequence.name, part)
+        return part
+
+    def add_part(self, part: M3Session, *, overwrite: bool = False) -> M3Session:
+        """Store a processed session as a part of this session.
+
+        A workflow that runs its steps once for each sequence stores each
+        result in this way. The name of the part is the name of the sequence
+        in ``part.parameters["sequence"]``.
+
+        Args:
+            part (M3Session): The part, with the sequence in
+                ``parameters["sequence"]`` (a dictionary of
+                `RecordingSequence.to_dict`).
+            overwrite (bool): Replace a part with the same name.
+                ``session.allow_overwrite`` also allows the replacement.
+
+        Returns:
+            M3Session: The part, also in ``session.parts[name]``.
+
+        Raises:
+            ValueError: If the part has no sequence, or a part with the same
+                name exists and ``overwrite`` is False.
+        """
+
+        sequence = part.parameters.get("sequence")
+        if not isinstance(sequence, Mapping) or not sequence.get("name"):
+            msg = (
+                "add_part needs the sequence of the part in "
+                "part.parameters['sequence'], with its name."
+            )
+            raise ValueError(msg)
+        name = str(sequence["name"])
+        self._check_part_name(name, overwrite)
+        self._add_part(name, part)
+        return part
+
+    def _check_part_name(self, name: str, overwrite: bool) -> None:
+        """Check that a part named `name` can be stored.
+
+        Args:
+            name (str): The name of the new part.
+            overwrite (bool): Allow the replacement of a part with this name.
+
+        Raises:
+            ValueError: If a part named ``name`` exists and neither
+                ``overwrite`` nor ``session.allow_overwrite`` is True.
+        """
+
+        if name in self.parts and not (overwrite or self.allow_overwrite):
+            msg = (
+                f"The session has a part named {name!r} already. Pass "
+                "overwrite=True to replace it, or give the sequence another name."
+            )
+            raise ValueError(msg)
+
+    def _add_part(self, name: str, part: M3Session) -> None:
+        """Store a part and record ``add_part`` with its name and sequence.
+
+        A replaced part keeps its earlier ``add_part`` record.
+
+        Args:
+            name (str): The name of the part.
+            part (M3Session): The part.
+        """
+
+        self.parts[name] = part
+        self._record(
+            "add_part",
+            parameters={
+                "name": name,
+                "sequence": copy.deepcopy(part.parameters.get("sequence")),
+            },
+        )
+
+    def _recording_records(
+        self, modalities: Sequence[str], *, keep_results: bool = False
+    ) -> list[ProvenanceRecord]:
+        """Return copies of the records that describe the data of a new part.
+
+        Args:
+            modalities (Sequence[str]): The modalities of the new part. A
+                record without a modality (a synchronization) is always
+                copied.
+            keep_results (bool): Also copy the records of the processing, for
+                a part that gets the results of this session.
+
+        Returns:
+            list[ProvenanceRecord]: Copies of the records of this session
+                whose action is in ``_RECORDING_ACTIONS`` (with
+                ``keep_results``: every record except ``add_part`` and
+                ``export_summary``), in their order.
+        """
+
+        def wanted(action: str) -> bool:
+            if keep_results:
+                return action not in {"add_part", "export_summary"}
+            return action in _RECORDING_ACTIONS
+
+        return [
+            copy.deepcopy(item)
+            for item in self.provenance
+            if wanted(item.action)
+            and (item.modality is None or item.modality in modalities)
+        ]
+
+    def _cut(
+        self, sequence: RecordingSequence, *, keep_results: bool = False
+    ) -> M3Session:
+        """Return a session with the recordings cut to the window of a sequence.
+
+        The cut is the one that `cut_sequence` makes, without the storage in
+        ``self.parts``.
+
+        Args:
+            sequence (RecordingSequence): The sequence, with one window.
+            keep_results (bool): Also cut the results of this session to the
+                window (`cut_results`).
+
+        Returns:
+            M3Session: The cut session.
+
+        Raises:
+            MissingModalityDataError: If a modality of the sequence has no
+                loaded recording.
+            ValueError: As for `cut_sequence`.
+        """
+
+        start, end = sequence.window
+        loaded = self.clock.loaded_modalities()
+        missing = [item for item in sequence.modalities if item not in loaded]
+        if missing:
+            msg = (
+                f"Sequence {sequence.name!r} covers {list(sequence.modalities)}, "
+                f"but the session has no {' or '.join(missing)} recording loaded."
+            )
+            raise MissingModalityDataError(msg)
+        ventilators: dict[str, Any] = {}
+        if VENTILATOR in sequence.modalities:
+            ventilators = dict(self.ventilators) or {
+                DEFAULT_VENTILATOR_NAME: ventilator_raw(self)
+            }
+        for name, recording in ventilators.items():
+            host = ventilator_clock(recording)
+            if host != VENTILATOR and host not in sequence.modalities:
+                msg = (
+                    f"Sequence {sequence.name!r}: the ventilator recording "
+                    f"{name!r} came inside the {host.upper()} file and is cut "
+                    f"with it. Add {host!r} to the modalities of the sequence."
+                )
+                raise ValueError(msg)
+
+        new = M3Session(
+            emg_adapter=self.emg_adapter,
+            metadata=copy.deepcopy(self.metadata),
+            allow_overwrite=self.allow_overwrite,
+            ventilator_adapter=self.ventilator_adapter,
+            eit_loader=self.eit_loader,
+            defaults=self.defaults,
+        )
+        new.provenance = self._recording_records(
+            sequence.modalities, keep_results=keep_results
+        )
+        # One deepcopy for all recordings, so an object that two recordings
+        # share stays one object in the copy. The EMG copy leaves out the
+        # filtered EMG and the envelope of an earlier preprocessing.
+        eit, emg, ventilators = copy.deepcopy(
+            (
+                self.eit if "eit" in sequence.modalities else None,
+                self.emg if "emg" in sequence.modalities else None,
+                ventilators,
+            )
+        )
+        if eit is not None:
+            new.eit = eit
+            new.raw["eit"] = eit
+        if emg is not None:
+            new.emg = dataclasses.replace(
+                emg, filtered=None, ecg_cleaned=None, envelope=None
+            )
+            new.raw["emg"] = new.emg
+        for name, recording in ventilators.items():
+            new.ventilators[name] = recording
+        if ventilators:
+            primary = self.primary_ventilator_name()
+            new.ventilator = (
+                ventilators[primary]
+                if primary in ventilators
+                else next(iter(ventilators.values()))
+            )
+            set_ventilator_raw(new.raw, new.ventilator)
+        new.clock.start_times = {**self.clock.start_times, **sequence.start_times}
+        new.clock.sync_methods = {**self.clock.sync_methods, **sequence.sync_methods}
+
+        window: dict[str, Any] = {
+            "start_time": start,
+            "end_time": end,
+            "clock": sequence.clock,
+        }
+        if new.eit is not None:
+            new.slice_eit(**window)
+        if new.emg is not None:
+            new.slice_emg(**window)
+        if any(ventilator_clock(item) == VENTILATOR for item in ventilators.values()):
+            new.slice_ventilator(**window)
+        new.parameters["sequence"] = sequence.to_dict()
+        record: dict[str, Any] = {"sequence": sequence.to_dict()}
+        if keep_results:
+            kept = cut_results(
+                self,
+                new,
+                (start, end),
+                clock=sequence.clock,
+                modalities=sequence.modalities,
+            )
+            new.parameters["kept_results"] = kept
+            record["kept_results"] = kept
+        new._record("cut_sequence", parameters=record)
+        return new
+
+    def cut_windows(
+        self, sequence: RecordingSequence, *, keep_results: bool = False
+    ) -> list[M3Session]:
+        """Return one new session for each window of a sequence.
+
+        Each window is cut as `cut_sequence` cuts a sequence with one window,
+        so the filters, the baseline and the breath detection run on each
+        window on its own. Run the processing on each new session, then join
+        the per-breath results with `join_windows`, which stores them as one
+        part of this session. The window sessions themselves are not stored.
+
+        A sequence with several windows covers, for example, two periods with
+        the same ventilator setting, or one period with an interference
+        period left out.
+
+        Args:
+            sequence (RecordingSequence): The sequence, with one or more
+                windows.
+            keep_results (bool): Also give each window session the results of
+                this session inside its window, as `cut_sequence` does.
+
+        Returns:
+            list[M3Session]: One new session for each window, in time order.
+                ``parameters["sequence"]`` holds the sequence with the one
+                window of the session, and ``parameters["sequence_window"]``
+                the name of the sequence, the window number (1 for the first
+                window), the number of windows and the start and end time of
+                the window in seconds.
+
+        Raises:
+            MissingModalityDataError: If a modality of the sequence has no
+                loaded recording.
+            ValueError: If ventilator data from the EIT or EMG file is chosen
+                without that modality, or a recording has no sample in a
+                window.
+        """
+
+        sessions = []
+        for number, (start, end) in enumerate(sequence.windows, start=1):
+            part = dataclasses.replace(sequence, windows=((start, end),))
+            new = self._cut(part, keep_results=keep_results)
+            new.parameters["sequence_window"] = {
+                "sequence": sequence.name,
+                "window": number,
+                "windows": len(sequence.windows),
+                "start_time": start,
+                "end_time": end,
+            }
+            sessions.append(new)
+        return sessions
+
+    def join_windows(
+        self, windows: Sequence[M3Session], *, overwrite: bool = False
+    ) -> M3Session:
+        """Join the processed window sessions of one sequence into one part.
+
+        The results are joined as `join_window_sessions` joins them: the
+        breaths and the values per breath of all windows one after the
+        other, in window order, each with its window number. The joined
+        session is stored in ``session.parts`` under the name of the
+        sequence, and this session records ``add_part``. The records of the
+        joined part hold the records of each window, with the window number
+        in their ``parameters``, so the records of the recordings appear once
+        for each window.
+
+        Args:
+            windows (Sequence[M3Session]): Window sessions from
+                `cut_windows` of one sequence, after their processing. Leave
+                a window out to join only the others.
+            overwrite (bool): Replace a part with the same name.
+                ``session.allow_overwrite`` also allows the replacement.
+
+        Returns:
+            M3Session: The joined part, also in ``session.parts``.
+                ``parameters["sequence"]`` holds the sequence with the
+                windows that were joined.
+
+        Raises:
+            ValueError: If ``windows`` is empty, a session does not come from
+                `cut_windows`, the sessions come from different sequences, a
+                window is given twice, or a part with the name of the
+                sequence exists and ``overwrite`` is False.
+        """
+
+        if not windows:
+            msg = "join_windows needs one or more window sessions from cut_windows."
+            raise ValueError(msg)
+        names = {
+            (window.parameters.get("sequence_window") or {}).get("sequence")
+            for window in windows
+        }
+        if None in names:
+            msg = "join_windows takes only window sessions from cut_windows."
+            raise ValueError(msg)
+        if len(names) > 1:
+            msg = (
+                "join_windows takes the windows of one sequence; got windows "
+                f"of {sorted(str(name) for name in names)}."
+            )
+            raise ValueError(msg)
+        name = str(names.pop())
+        numbers = window_numbers(windows)
+        repeated = sorted({number for number in numbers if numbers.count(number) > 1})
+        if repeated:
+            msg = f"join_windows got window {repeated[0]} of {name!r} more than once."
+            raise ValueError(msg)
+        self._check_part_name(name, overwrite)
+        in_order = [
+            window
+            for _, window in sorted(
+                zip(numbers, windows, strict=True), key=lambda pair: pair[0]
+            )
+        ]
+        joined = join_window_sessions(in_order)
+        joined.parameters["sequence"] = {
+            **in_order[0].parameters["sequence"],
+            "windows": [
+                [
+                    window.parameters["sequence_window"]["start_time"],
+                    window.parameters["sequence_window"]["end_time"],
+                ]
+                for window in in_order
+            ],
+        }
+        self._add_part(name, joined)
+        return joined
+
+    def sequence_table(
+        self, name: str, *, selection: str | None = None
+    ) -> pd.DataFrame:
+        """Return one table with a result per breath of every part.
+
+        For example ``session.sequence_table("continuous_tivs")`` gives the
+        TIV of each breath of each PEEP step, to compare the steps of a PEEP
+        trial.
+
+        Args:
+            selection (str | None): Workflow output key of the sequence set.
+            name (str): The name of an ``IntervalData`` result of the parts,
+                for example ``"continuous_tivs"``.
+
+        Returns:
+            pandas.DataFrame: One row per breath, in the order of the parts
+                and of the breaths. The column ``sequence`` holds the name of
+                the part, and ``window`` the window number of the breath in
+                a part from `join_windows` (None in other parts); the other
+                columns are those of
+                ``interval_data.csv`` in the export (``start_time``,
+                ``end_time`` and ``value`` in the unit of the result, among
+                others). A part without the result gives no rows.
+
+        Raises:
+            ValueError: If the session has no parts, no part has a result
+                named ``name``, or the result holds arrays (for example pixel
+                maps) and so has no single number per breath.
+        """
+
+        if not self.parts:
+            msg = "The session has no parts; make them with cut_sequence."
+            raise ValueError(msg)
+        rows: list[dict[str, Any]] = []
+        found = False
+        sets = {
+            part.parameters.get("sequence_set")
+            for part in self.parts.values()
+            if part.interval_data.for_name(name)
+        }
+        if selection is None and len(sets) > 1:
+            raise ValueError(
+                f"Several selections contain {name!r}. Choose a sequence set with selection=."
+            )
+        if selection is not None and selection not in sets:
+            raise ValueError(f"No result {name!r} in selection {selection!r}.")
+        for part_name, part in self.parts.items():
+            if (
+                selection is not None
+                and part.parameters.get("sequence_set") != selection
+            ):
+                continue
+            results = part.interval_data.for_name(name)
+            found = found or bool(results)
+            part_rows, archive, _ = interval_data_to_rows_and_archive(results)
+            if archive:
+                msg = (
+                    f"The result {name!r} of part {part_name!r} holds arrays, "
+                    "for example pixel maps; sequence_table needs one number "
+                    "per breath."
+                )
+                raise ValueError(msg)
+            window_of_breath = [
+                interval.metadata.get(WINDOW_KEY)
+                for item in results
+                for interval in item.intervals
+            ]
+            for row, window in zip(part_rows, window_of_breath, strict=True):
+                del row["result_index"]
+                rows.append({"sequence": part_name, "window": window, **row})
+        if not found:
+            names = sorted(
+                {
+                    item.name
+                    for part in self.parts.values()
+                    for item in part.interval_data
+                }
+            )
+            msg = f"No part has a result named {name!r}. The parts have: {names}."
+            raise ValueError(msg)
+        return pd.DataFrame(rows)
+
+    def apply_sequence(
+        self, sequence: RecordingSequence, modality: str, *, name: str | None = None
+    ) -> dict[str, Any]:
+        """Cut a loaded recording to a sequence, with the start times of the sequence.
+
+        The load steps of a workflow call this when they get a ``sequence``
+        input. The recording first takes the start time and synchronization
+        method that the sequence holds for it, and is then cut to the window
+        of the sequence. Ventilator data from the EIT or EMG file is cut on
+        the clock of that file, which must be loaded first.
+
+        Args:
+            sequence (RecordingSequence): The sequence, with one window.
+            modality (str): ``"eit"``, ``"emg"`` or ``"ventilator"``.
+            name (str | None): For ``"ventilator"``: the recording loaded
+                under this name. None cuts every ventilator recording.
+
+        Returns:
+            dict[str, Any]: The summary of the cut, as from `slice_eit`,
+                `slice_emg` or `slice_ventilator`, with the name of the
+                sequence under ``"sequence"``.
+
+        Raises:
+            MissingModalityDataError: If no recording of the modality is
+                loaded.
+            ValueError: If the sequence does not cover the modality or has
+                several windows, ventilator data from the EIT or EMG file is
+                loaded without that recording, or the recording has no sample
+                in the window.
+        """
+
+        modality = normalize_modality(modality)
+        if modality not in sequence.modalities:
+            msg = (
+                f"Sequence {sequence.name!r} covers {list(sequence.modalities)}, "
+                f"not {modality!r}."
+            )
+            raise ValueError(msg)
+        start, end = sequence.window
+        window: dict[str, Any] = {
+            "start_time": start,
+            "end_time": end,
+            "clock": sequence.clock,
+        }
+        if modality in ("eit", "emg"):
+            self._take_sequence_clock(sequence, modality)
+            slicer = self.slice_eit if modality == "eit" else self.slice_emg
+            summary = slicer(**window)
+            return {**summary, "sequence": sequence.name}
+
+        named = self.ventilators or (
+            {DEFAULT_VENTILATOR_NAME: ventilator_raw(self)}
+            if ventilator_raw(self) is not None
+            else {}
+        )
+        if name is not None:
+            named = {name: self.get_ventilator(name)}
+        if not named:
+            msg = "apply_sequence needs a loaded ventilator recording."
+            raise MissingModalityDataError(msg)
+        recordings: dict[str, Any] = {}
+        standalone = [
+            key for key, item in named.items() if ventilator_clock(item) == VENTILATOR
+        ]
+        for key in standalone:
+            self._take_sequence_clock(sequence, VENTILATOR, key)
+            cut = self.slice_ventilator(**window, name=key)
+            recordings.update(cut["recordings"])
+        for key, item in named.items():
+            host = ventilator_clock(item)
+            if host == VENTILATOR:
+                continue
+            if getattr(self, host) is None:
+                msg = (
+                    f"The ventilator recording {key!r} came inside the "
+                    f"{host.upper()} file. Load the {host.upper()} recording "
+                    "first, so the ventilator data is cut on its clock."
+                )
+                raise ValueError(msg)
+            own_start, own_end = self._own_clock_window(
+                VENTILATOR, start, end, sequence.clock, key
+            )
+            indices = ventilator_window_indices(item, own_start, own_end)
+            if indices is None:
+                continue
+            payload = ventilator_payload(item)
+            n_samples = np.asarray(payload["array"]).shape[-1] if payload else 0
+            keep_ventilator_samples(item, *indices)
+            recordings[key] = {
+                "removed_samples_start": indices[0],
+                "removed_samples_end": n_samples - indices[1],
+                "kept_samples": indices[1] - indices[0],
+            }
+        summary = {**window, "recordings": recordings, "sequence": sequence.name}
+        self.parameters["ventilator_slice"] = summary
+        self._record("apply_sequence", VENTILATOR, parameters=summary)
+        return summary
+
+    def _take_sequence_clock(
+        self, sequence: RecordingSequence, modality: str, name: str | None = None
+    ) -> None:
+        """Copy the start time and synchronization method of one recording from a sequence."""
+
+        if modality == VENTILATOR and name is not None:
+            self.clock.forget(ventilator_start_key(name))
+        self.clock.start_times.update(sequence.start_times_of(modality, name))
+        self.clock.sync_methods.update(sequence.sync_methods_of(modality, name))
 
     def detect_eit_breaths(self, *, variant: str | None = None, **kwargs: Any) -> Any:
         """Detect EIT breaths and store them as ``BreathEvent`` objects.
@@ -1217,9 +2073,9 @@ class M3Session:
     def emg_moving_baseline(
         self,
         *,
-        window_seconds: float = 7.5,
-        step_seconds: float = 0.2,
-        percentile: float = 33.0,
+        window_seconds: float | None = None,
+        step_seconds: float | None = None,
+        percentile: float | None = None,
         variant: str | None = None,
     ) -> Any:
         """Compute the moving baseline of the EMG envelope (Grasshoff et al. 2021).
@@ -1237,11 +2093,17 @@ class M3Session:
         for a variant), replacing the one from an earlier call, and the call
         is recorded in `session.provenance`.
 
+        A setting left at None takes the changed default of the session
+        (``emg.moving_baseline`` in ``session.defaults``) or else the
+        built-in default.
+
         Args:
-            window_seconds (float): Window length in seconds.
-            step_seconds (float): Time between baseline updates, in seconds.
-            percentile (float): Percentile of the envelope in each window,
-                0 to 100.
+            window_seconds (float | None): Window length in seconds; 7.5 s by
+                default.
+            step_seconds (float | None): Time between baseline updates, in
+                seconds; 0.2 s by default.
+            percentile (float | None): Percentile of the envelope in each
+                window, 0 to 100; 33 by default.
             variant (str | None): Use the `preprocess_emg` result with this
                 name; None uses the current processed EMG.
 
@@ -1262,13 +2124,15 @@ class M3Session:
         if processed is None:
             msg = "No processed EMG; call preprocess_emg() first."
             raise MissingModalityDataError(msg)
-        baseline, signal, parameters = compute_moving_baseline(
-            self,
-            processed,
+        settings = self._baseline_settings(
+            "emg_moving_baseline",
+            _MOVING_BASELINE_DEFAULTS,
             window_seconds=window_seconds,
             step_seconds=step_seconds,
             percentile=percentile,
-            variant=variant,
+        )
+        baseline, signal, parameters = compute_moving_baseline(
+            self, processed, variant=variant, **settings
         )
         self.signals.items[:] = [
             existing
@@ -1282,12 +2146,12 @@ class M3Session:
     def emg_slopesum_baseline(
         self,
         *,
-        window_seconds: float = 7.5,
-        step_seconds: float = 0.2,
-        percentile: float = 33.0,
-        augmented_percentile: float = 25.0,
-        moving_average_seconds: float = 0.5,
-        percentile_window_seconds: float = 1.0,
+        window_seconds: float | None = None,
+        step_seconds: float | None = None,
+        percentile: float | None = None,
+        augmented_percentile: float | None = None,
+        moving_average_seconds: float | None = None,
+        percentile_window_seconds: float | None = None,
         variant: str | None = None,
     ) -> Any:
         """Compute the slope-sum baseline of the EMG envelope (ReSurfEMG).
@@ -1310,18 +2174,23 @@ class M3Session:
         ones from an earlier call. The call is recorded in
         `session.provenance`.
 
+        A setting left at None takes the changed default of the session
+        (``emg.slopesum_baseline`` in ``session.defaults``) or else the
+        built-in default.
+
         Args:
-            window_seconds (float): Window length in seconds.
-            step_seconds (float): Time between updates of the moving
-                baseline, in seconds.
-            percentile (float): Percentile of the envelope in each window for
-                the moving baseline, 0 to 100.
-            augmented_percentile (float): Percentile of the envelope plus its
-                slope in each window, 0 to 100.
-            moving_average_seconds (float): Smoothing window of the envelope
-                slope, in seconds.
-            percentile_window_seconds (float): Time between updates of the
-                slope-sum baseline, in seconds.
+            window_seconds (float | None): Window length in seconds; 7.5 s by
+                default.
+            step_seconds (float | None): Time between updates of the moving
+                baseline, in seconds; 0.2 s by default.
+            percentile (float | None): Percentile of the envelope in each
+                window for the moving baseline, 0 to 100; 33 by default.
+            augmented_percentile (float | None): Percentile of the envelope
+                plus its slope in each window, 0 to 100; 25 by default.
+            moving_average_seconds (float | None): Smoothing window of the
+                envelope slope, in seconds; 0.5 s by default.
+            percentile_window_seconds (float | None): Time between updates of
+                the slope-sum baseline, in seconds; 1.0 s by default.
             variant (str | None): Use the `preprocess_emg` result with this
                 name; None uses the current processed EMG.
 
@@ -1342,16 +2211,18 @@ class M3Session:
         if processed is None:
             msg = "No processed EMG; call preprocess_emg() first."
             raise MissingModalityDataError(msg)
-        baseline, signals, _detail, parameters = compute_slopesum_baseline(
-            self,
-            processed,
+        settings = self._baseline_settings(
+            "emg_slopesum_baseline",
+            _SLOPESUM_BASELINE_DEFAULTS,
             window_seconds=window_seconds,
             step_seconds=step_seconds,
             percentile=percentile,
             augmented_percentile=augmented_percentile,
             moving_average_seconds=moving_average_seconds,
             percentile_window_seconds=percentile_window_seconds,
-            variant=variant,
+        )
+        baseline, signals, _detail, parameters = compute_slopesum_baseline(
+            self, processed, variant=variant, **settings
         )
         names = {signal.name for signal in signals}
         self.signals.items[:] = [
@@ -1379,6 +2250,8 @@ class M3Session:
         Returns:
             Any: The detected breaths, a list of `BreathEvent`.
         """
+
+        kwargs = self._with_changed_defaults("detect_emg_breaths", kwargs)
 
         data = self._processed_emg(variant)
         if variant is not None:
@@ -1429,6 +2302,8 @@ class M3Session:
         Returns:
             Any: The detected breaths, a list of `BreathEvent`.
         """
+
+        kwargs = self._with_changed_defaults("detect_ventilator_breaths", kwargs)
 
         if variant is not None:
             data = self.processed_variants[VENTILATOR].get(variant)
@@ -1498,6 +2373,8 @@ class M3Session:
                 the settings used (``"settings"``). Also stored in
                 `session.parameters["emg_postprocessing"]`.
         """
+
+        kwargs = self._with_changed_defaults("postprocess_emg", kwargs)
         variant = kwargs.get("variant")
         if variant is not None:
             if variant not in self.processed_variants["emg"]:
@@ -1603,7 +2480,7 @@ class M3Session:
         # put (offset 0) and every other modality move by its offset *relative
         # to* the reference.
         offsets = offsets_relative_to_reference(configured_offsets, resolved_reference)
-        start_time_shifts = shared_clock_shifts(self)
+        start_time_shifts = self.clock.shared_clock_shifts()
         synchronized: dict[str, Any] = {}
         aligned_event_lists: list[str] = []
         missing_event_lists: list[str] = []
@@ -1614,11 +2491,11 @@ class M3Session:
                 continue
             if not isinstance(events, list):
                 continue
-            synchronized[name] = on_shared_clock(self, events, offsets)
+            synchronized[name] = self.clock.on_shared_clock(events, offsets)
             aligned_event_lists.append(name)
         for modality, name in ALIGNMENT_EVENT_LISTS.items():
             if name in aligned_event_lists:
-                self.sync_methods[clock_key(self, modality)] = MANUAL
+                self.clock.sync_methods[self.clock.clock_key(modality)] = MANUAL
 
         self.processed["synchronized"] = synchronized
         self.parameters["alignment"] = {
@@ -1672,7 +2549,7 @@ class M3Session:
         For recordings that really did start at the same moment - for
         example when one trigger started every device. Each loaded recording
         that has not been synchronized is recorded as ``"none"`` in
-        `session.sync_methods`, so steps that compare recordings skip their
+        `session.clock.sync_methods`, so steps that compare recordings skip their
         missing-synchronization warning, while the choice stays visible in
         the provenance log and the exported summary. Recordings already synchronized keep their record.
         Breath lists added directly with `add_events`, without a loaded
@@ -1683,10 +2560,12 @@ class M3Session:
         """
 
         skipped = [
-            key for key in self._synchronizable_keys() if key not in self.sync_methods
+            key
+            for key in self._synchronizable_keys()
+            if key not in self.clock.sync_methods
         ]
         for key in skipped:
-            self.sync_methods[key] = NONE
+            self.clock.sync_methods[key] = NONE
         self._record("skip_synchronization", parameters={"recordings": skipped})
         return skipped
 
@@ -1718,8 +2597,7 @@ class M3Session:
         synchronized = self.processed.get("synchronized")
         if not isinstance(synchronized, dict):
             synchronized = {}
-        warn_if_not_synchronized(
-            self,
+        self.clock.warn_if_not_synchronized(
             [
                 modality
                 for modality, name in ALIGNMENT_EVENT_LISTS.items()
@@ -1736,7 +2614,7 @@ class M3Session:
             if not isinstance(stored, list):
                 return stored
             breaths: list[BreathEvent] = stored
-            return on_shared_clock(self, breaths)
+            return self.clock.on_shared_clock(breaths)
 
         self.linked_breaths = link_breaths_by_time(
             {
@@ -1849,6 +2727,17 @@ class M3Session:
         Creates the destination directory and records the export in the session's
         provenance after writing. See `export_session_summary` for file contents.
 
+        A session with parts (`cut_sequence`, `join_windows`) also writes the
+        folder ``sequences``: the file ``sequences.yaml`` with the sequence of
+        each part, one file ``<result>.csv`` for each result with one number
+        per breath (`sequence_table`, for example ``continuous_tivs.csv``),
+        and one folder per part with the same export files. The
+        folder of a part has the name of its sequence, with each of the
+        characters ``/ \\ : * ? " < > |`` replaced by ``_`` and without dots
+        and spaces at the end. A part with parts of its own writes them in
+        the same way inside its folder. Each part records its export too.
+        Folders of earlier parts in ``output_dir`` stay.
+
         Args:
             output_dir: Destination folder; existing export files are replaced.
             processing_run_id: Optional ProcessingRun identifier, typically from
@@ -1860,6 +2749,9 @@ class M3Session:
 
         Raises:
             OSError: If the directory or an export file cannot be written.
+            ValueError: If two parts of one session get the same folder name,
+                or the name of a part gives an empty folder name. Nothing is
+                written then.
         """
 
         output_path = export_session_summary(
@@ -1868,27 +2760,59 @@ class M3Session:
         self._record("export_summary", parameters={"output_dir": str(output_path)})
         return output_path
 
+    def _export_parts(self, output_path: Path, **options: Any) -> None:
+        """Write each selection and its per-breath tables under the parent folder."""
+        folders = _part_folders(self.parts)
+        if self.parts:
+            sequences_path = output_path / "sequences"
+            sequences_path.mkdir(exist_ok=True)
+            save_sequences(
+                [
+                    RecordingSequence.from_dict(part.parameters["sequence"])
+                    for part in self.parts.values()
+                    if part.parameters.get("sequence")
+                ],
+                sequences_path / "sequences.yaml",
+            )
+            for result_name in _number_results(self.parts):
+                sets = dict.fromkeys(
+                    part.parameters.get("sequence_set")
+                    for part in self.parts.values()
+                    if part.interval_data.for_name(result_name)
+                )
+                labels = _part_folders({key or "session": None for key in sets})
+                for selection in sets:
+                    prefix = (
+                        "" if len(sets) == 1 else labels[selection or "session"] + "_"
+                    )
+                    view = copy.copy(self)
+                    view.parts = {
+                        n: p
+                        for n, p in self.parts.items()
+                        if p.parameters.get("sequence_set") == selection
+                    }
+                    view.sequence_table(result_name).to_csv(
+                        sequences_path / f"{prefix}{result_name}.csv", index=False
+                    )
+            for name, part in self.parts.items():
+                folder = export_session_summary(
+                    part, sequences_path / folders[name], **options
+                )
+                part._record("export_summary", parameters={"output_dir": str(folder)})
+
     def _synchronizable_keys(self) -> list[str]:
         """The `sync_methods` keys a synchronization call covers: every loaded
         recording with a clock of its own, plus the clock of any breath list
         added without a loaded recording (e.g. through `add_events`).
         """
 
-        keys = recording_keys(self)
+        keys = self.clock.recording_keys()
         for modality, name in ALIGNMENT_EVENT_LISTS.items():
             if self.events.get(name):
-                key = clock_key(self, modality)
+                key = self.clock.clock_key(modality)
                 if key not in keys:
                     keys.append(key)
         return keys
-
-    def _forget_synchronization(self, key: str) -> None:
-        """Clear a recording's start time and synchronization record, for a
-        recording that was just (re)loaded.
-        """
-
-        self.start_times.pop(key, None)
-        self.sync_methods.pop(key, None)
 
     def _require_raw(self, modality: str) -> Any:
         if modality not in self.raw:
@@ -1961,6 +2885,55 @@ class M3Session:
                     modality="eit",
                 )
             )
+
+    def _with_changed_defaults(
+        self, method: str, settings: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Add the session's changed defaults for the settings left out.
+
+        A call with a function of the user's own (``preprocess=`` or
+        ``detector=``) gets no changed defaults.
+
+        Args:
+            method (str): Name of the session method.
+            settings (dict[str, Any]): The settings given to the call.
+
+        Returns:
+            dict[str, Any]: ``settings``, with the changed defaults of the
+                step that the method runs for every setting it leaves out.
+        """
+
+        if not self.defaults or {"preprocess", "detector"} & settings.keys():
+            return settings
+        from m3resp.workflows.defaults import session_method_defaults
+
+        changed = session_method_defaults(self.defaults, method)
+        return {
+            **{name: value for name, value in changed.items() if name not in settings},
+            **settings,
+        }
+
+    def _baseline_settings(
+        self, method: str, builtin: Mapping[str, float], **given: float | None
+    ) -> dict[str, float]:
+        """Return the settings of a baseline method.
+
+        Args:
+            method (str): Name of the session method.
+            builtin (Mapping[str, float]): The built-in default of each
+                setting.
+            **given (float | None): The settings of the call; None means
+                left out.
+
+        Returns:
+            dict[str, float]: The given value, else the changed default of
+                the session, else the built-in default, for each setting.
+        """
+
+        settings = self._with_changed_defaults(
+            method, {name: value for name, value in given.items() if value is not None}
+        )
+        return {**builtin, **settings}
 
     def _record(
         self,

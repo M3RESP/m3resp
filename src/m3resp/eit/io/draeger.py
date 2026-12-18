@@ -1,21 +1,5 @@
 """Read a Draeger ``.bin`` EIT file.
 
-A Draeger file is a row of frames of the same size. Each frame holds:
-
-- the time, as a fraction of a day;
-- one 32 by 32 image of the impedance;
-- a flag that marks a breath minimum (-1) or maximum (1) found by the device;
-- an event marker number and a text of 30 characters, set by the user;
-- a timing error flag;
-- the Medibus values, which the ventilator sends to the EIT device.
-
-The frame size tells the file format. An "original" frame (4,358 bytes)
-holds 52 Medibus values. A "pressure pod" frame (4,382 bytes) holds 58: the
-pod adds the airway, esophageal, transpulmonary and gastric pressure. The
-reader keeps the Medibus values that change in each frame (pressure, flow,
-volume and CO2). It reads the other Medibus values (settings such as PEEP)
-and does not keep them.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -36,7 +20,8 @@ Modified for M3RESP:
       `EITFileData` of m3resp types: the pixel impedance and the waveforms are
       `Signal`s, the breath minima and maxima and the event markers are
       `EventData`. The dictionary keys are labels such as
-      ``"minvalues_(draeger)"``.
+      ``"minvalues_draeger"``. The original writes the device maker in
+      brackets (``"minvalues_(draeger)"``).
     - An event marker is an `Event` with the text as `label` and the number
       in `EventData.values`.
     - The breath minima and maxima and the event markers get the time of
@@ -48,12 +33,14 @@ Modified for M3RESP:
     - The reader gives no global impedance waveform. The file holds none;
       ``global_impedance`` in ``m3resp.eit.processing`` sums the pixels.
     - The frames with a timing error are kept as the ``EventData``
-      ``"timing_errors_(draeger)"``, and the file gives one warning with
+      ``"timing_errors_draeger"``, and the file gives one warning with
       their number.
     - `_estimate_sample_frequency` is `estimate_sample_frequency` in
       `m3resp.data.time_axis`: 1 / the mean step of the frame times, rounded
       to 6 significant digits. The sample frequency comes only from the
       frame times.
+    - Each Medibus waveform gets a category of the m3resp category tree
+      (`MEDIBUS_CATEGORIES`), for example "airflow" for "flow".
     - Docstrings and comments are reworded.
 
 The original copyright and license notices are retained per Apache-2.0 §4.
@@ -73,6 +60,7 @@ from typing import Any, NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
+from m3resp.core.exceptions import DeviceFileWarning, TimingErrorWarning
 from m3resp.data.event_data import EventData
 from m3resp.data.events import Event
 from m3resp.data.signals import Signal
@@ -82,8 +70,23 @@ from m3resp.eit.io.file_data import TIMING_ERROR_CATEGORY, EITFileData
 
 VENDOR = "draeger"
 
+#: The category (`m3resp.data.categories`) of each Medibus waveform. The
+#: field "gastric pressure/auxiliary pressure (pod)" can hold any pressure.
+MEDIBUS_CATEGORIES: dict[str, str] = {
+    "airway pressure": "airway_pressure",
+    "airway pressure (pod)": "airway_pressure",
+    "esophageal pressure (pod)": "esophageal_pressure",
+    "transpulmonary pressure (pod)": "transpulmonary_pressure",
+    "gastric pressure/auxiliary pressure (pod)": "pressure",
+    "flow": "airflow",
+    "volume": "volume",
+    "CO2 (%)": "carbon_dioxide_percentage",
+    "CO2 (kPa)": "partial_pressure_of_carbon_dioxide",
+    "CO2 (mmHg)": "partial_pressure_of_carbon_dioxide",
+}
+
 #: The key of the frames with a timing error in ``EITFileData.events``.
-TIMING_ERRORS_KEY = "timing_errors_(draeger)"
+TIMING_ERRORS_KEY = "timing_errors_draeger"
 
 #: Medibus values below this number mean "not measured" and become NaN.
 NAN_VALUE_INDICATOR = -1e30
@@ -96,6 +99,21 @@ def read_draeger(
     max_n_frames: int | None = None,
 ) -> EITFileData:
     """Read one Draeger ``.bin`` file.
+
+    A Draeger file is a row of frames of the same size. Each frame holds:
+
+    - the time, as a fraction of a day;
+    - one 32 by 32 image of the impedance;
+    - a flag that marks a breath minimum (-1) or maximum (1) found by the device;
+    - an event marker number and a text of 30 characters, set by the user;
+    - a timing error flag;
+    - the Medibus values, which the ventilator sends to the EIT device.
+
+    The frame size tells the file format. An "original" frame (4,358 bytes)
+    holds 52 Medibus values. A "pressure pod" frame (4,382 bytes) holds 58: the
+    pod adds the airway, esophageal, transpulmonary and gastric pressure. The
+    reader keeps the Medibus values that change in each frame (pressure, flow,
+    volume and CO2), and leaves out the settings such as PEEP.
 
     The time in the file is the time of day. It starts again at 0 after
     midnight, so the reader adds a day at each such jump. The sample
@@ -123,10 +141,11 @@ def read_draeger(
             only one frame is read, which gives no sample frequency.
 
     Warns:
-        RuntimeWarning: If ``max_n_frames`` is more than the frames left after
-            ``first_frame``, one or more frames have a timing error, or a
-            frame has a breath flag other than -1, 0 or 1.
-        UserWarning: If the time axis has gaps, or steps that differ from the
+        DeviceFileWarning: If ``max_n_frames`` is more than the frames left
+            after ``first_frame``, or a frame has a breath flag other than
+            -1, 0 or 1.
+        TimingErrorWarning: If one or more frames have a timing error.
+        TimeAxisWarning: If the time axis has gaps, or steps that differ from the
             median step by more than 0.1 % (``check_loaded_time_axis``).
     """
     path = Path(path)
@@ -173,7 +192,7 @@ def read_draeger(
             f"the first frame selected ({first_frame}, total frames: "
             f"{total_frames}).\n {n_frames} frames will be loaded."
         )
-        warnings.warn(msg, RuntimeWarning, stacklevel=2)
+        warnings.warn(msg, DeviceFileWarning, stacklevel=2)
 
     # The frame before the first frame is read too, only to see whether the
     # first frame starts a new event marker. Its data is not kept.
@@ -237,10 +256,10 @@ def read_draeger(
     )
 
     marks = {
-        "minvalues_(draeger)": _phase_events(phases, time, -1, "minvalue"),
-        "maxvalues_(draeger)": _phase_events(phases, time, 1, "maxvalue"),
-        "events_(draeger)": EventData(
-            name="events_(draeger)",
+        "minvalues_draeger": _phase_events(phases, time, -1, "minvalue"),
+        "maxvalues_draeger": _phase_events(phases, time, 1, "maxvalue"),
+        "events_draeger": EventData(
+            name="events_draeger",
             modality="eit",
             events=[
                 Event(
@@ -298,7 +317,7 @@ def _phase_events(
         EventData: One event at the time of each frame with this flag.
     """
     kind = "Minimum" if flag == -1 else "Maximum"
-    label = f"{category}s_(draeger)"
+    label = f"{category}s_draeger"
     return EventData(
         name=label,
         modality="eit",
@@ -349,7 +368,9 @@ def _convert_medibus_data(
                     )
                 },
                 modality="ventilator",
-                category=field_info.signal_name,
+                category=MEDIBUS_CATEGORIES.get(
+                    field_info.signal_name, field_info.signal_name
+                ),
                 source=VENDOR,
             )
 
@@ -438,7 +459,7 @@ def _warn_unknown_phase_flags(phases: list[tuple[int, int]], path: Path) -> None
         path (Path): The file, for the warning text.
 
     Warns:
-        RuntimeWarning: If a flag is not -1, 0 or 1. The warning names each
+        DeviceFileWarning: If a flag is not -1, 0 or 1. The warning names each
             such value and its number of frames.
     """
     unknown = Counter(flag for _, flag in phases if flag not in (-1, 1))
@@ -453,7 +474,7 @@ def _warn_unknown_phase_flags(phases: list[tuple[int, int]], path: Path) -> None
         "The known values are -1 (minimum), 0 (none) and 1 (maximum). "
         "These frames get no minimum or maximum event."
     )
-    warnings.warn(msg, RuntimeWarning, stacklevel=3)
+    warnings.warn(msg, DeviceFileWarning, stacklevel=3)
 
 
 def _warn_timing_errors(timing_errors: list[int], path: Path) -> None:
@@ -465,7 +486,7 @@ def _warn_timing_errors(timing_errors: list[int], path: Path) -> None:
         path (Path): The file, for the warning text.
 
     Warns:
-        RuntimeWarning: If ``timing_errors`` is not empty. The warning gives
+        TimingErrorWarning: If ``timing_errors`` is not empty. The warning gives
             the number of frames.
     """
     if not timing_errors:
@@ -476,7 +497,7 @@ def _warn_timing_errors(timing_errors: list[int], path: Path) -> None:
         f"{'have' if count > 1 else 'has'} a timing error. Their times are in "
         f"the events {TIMING_ERRORS_KEY!r}."
     )
-    warnings.warn(msg, RuntimeWarning, stacklevel=3)
+    warnings.warn(msg, TimingErrorWarning, stacklevel=3)
 
 
 class _MedibusField(NamedTuple):

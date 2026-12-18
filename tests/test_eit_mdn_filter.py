@@ -14,6 +14,7 @@ import numpy as np
 import pytest
 from reference.eitprocessing._sentec import sentec_with_stated_frequency
 
+from m3resp.core.exceptions import RateRangeWarning
 from m3resp.data import Signal
 from m3resp.eit.io import read_eit_file
 from m3resp.eit.processing import mdn_filter
@@ -287,8 +288,8 @@ def test_high_rates_warn_as_eitprocessing() -> None:
         warnings.simplefilter("always")
         mdn_filter(signal, **settings)
 
-    assert [w.category for w in record] == [w.category for w in expected]
-    assert len(record) == 2
+    assert [w.category for w in expected] == [UserWarning, UserWarning]
+    assert [w.category for w in record] == [RateRangeWarning, RateRangeWarning]
     assert "breathing rate" in str(record[0].message)
     assert "heart rate" in str(record[1].message)
     assert record[0].filename == __file__

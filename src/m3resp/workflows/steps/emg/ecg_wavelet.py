@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 import numpy as np
 
 from m3resp.core.session import M3Session
 from m3resp.data import ParameterResult, Signal
-from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
+from m3resp.modalities.emg import first_sample_time, sample_times
+from m3resp.workflows.registry import StepArtifact, register_step
+from m3resp.workflows.step_settings import Setting
 
 from ._shared import (
     _RESURFEMG,
@@ -27,14 +29,6 @@ from ._shared import (
         "processed_emg": "processed_emg",
         "ecg_peak_indices": "ecg_peak_indices",
     },
-    writes=(
-        "ecg_wavelet_cleaned_emg",
-        "processed_emg_after_ecg",
-        "ecg_wavelet_cleaned_signal",
-        "wavelet_decomposition_result",
-        "wavelet_thresholds_result",
-        "wavelet_gate_mask_result",
-    ),
     summary="Remove ECG peaks from EMG by a-trous wavelet shrinkage.",
     description="Remove ECG peaks from an EMG channel via a-trous wavelet shrinkage around each detected peak, via ReSurfEMG.wavelet_denoise_ecg.",
     category="preprocessing",
@@ -59,45 +53,11 @@ from ._shared import (
             description="ECG peak indices from 'emg.ecg_detect_peaks'.",
         ),
     ),
-    parameters=(
-        StepParameter(
-            name="source",
-            value_type="string",
-            required=False,
-            default=None,
-            description="Key into processed_emg to denoise. Defaults to the most-processed trace present: the ECG-cleaned signal when an earlier removal step produced one, otherwise the band-passed signal.",
-        ),
-        StepParameter(
-            name="hard_thresholding",
-            value_type="boolean",
-            default=True,
-            description="Use hard (vs. soft) wavelet-coefficient thresholding.",
-        ),
-        StepParameter(
-            name="levels",
-            value_type="integer",
-            default=4,
-            minimum=1,
-            description="Number of a-trous wavelet decomposition levels.",
-        ),
-        StepParameter(
-            name="wavelet_type",
-            value_type="string",
-            default="db2",
-            description="Wavelet family (PyWavelets name, e.g. 'db2').",
-        ),
-        StepParameter(
-            name="fixed_threshold",
-            value_type="number",
-            default=4.5,
-            minimum=0,
-            description="Fixed wavelet-coefficient shrinkage threshold.",
-        ),
-    ),
     output_artifacts=(
         StepArtifact(
             name="ecg_wavelet_cleaned_emg",
             artifact_type="signal_array",
+            quantity="electrical_potential",
             description="Cleaned EMG array.",
         ),
         StepArtifact(
@@ -109,6 +69,7 @@ from ._shared import (
         StepArtifact(
             name="ecg_wavelet_cleaned_signal",
             artifact_type="signal",
+            quantity="electrical_potential",
             description="Native Signal wrapping the cleaned EMG.",
         ),
         StepArtifact(
@@ -138,10 +99,31 @@ def ecg_wavelet_denoising(
     *,
     source: str | None = None,
     hard_thresholding: bool = True,
-    levels: int = 4,
+    levels: Annotated[int, Setting(minimum=1)] = 4,
     wavelet_type: str = "db2",
-    fixed_threshold: float = 4.5,
+    fixed_threshold: Annotated[float, Setting(minimum=0)] = 4.5,
 ) -> dict[str, Any]:
+    """Remove ECG peaks from EMG by a-trous wavelet shrinkage.
+
+    Args:
+        session (M3Session): The session of the workflow.
+        processed_emg (Any): Processed EMG bundle supplying 'source' and 'fs'.
+        ecg_peak_indices (Any): ECG peak indices from 'emg.ecg_detect_peaks'.
+        source (str | None): Key into processed_emg to denoise. Defaults to the
+            most-processed trace present: the ECG-cleaned signal when an earlier removal
+            step produced one, otherwise the band-passed signal.
+        hard_thresholding (bool): Use hard (vs. soft) wavelet-coefficient thresholding.
+        levels (int): Number of a-trous wavelet decomposition levels.
+        wavelet_type (str): Wavelet family (PyWavelets name, e.g. 'db2').
+        fixed_threshold (float): Fixed wavelet-coefficient shrinkage threshold.
+
+    Returns:
+        dict[str, Any]: The outputs ``ecg_wavelet_cleaned_emg``,
+            ``processed_emg_after_ecg``, ``ecg_wavelet_cleaned_signal``,
+            ``wavelet_decomposition_result``, ``wavelet_thresholds_result`` and
+            ``wavelet_gate_mask_result``.
+    """
+
     source = resolve_emg_source(processed_emg, source, "emg.ecg_wavelet_denoising")
 
     array = np.asarray(processed_emg[source], dtype=float)
@@ -173,7 +155,7 @@ def ecg_wavelet_denoising(
     _store_processed_emg(session, processed_emg_after_ecg)
 
     label, unit = _processed_channel_label_and_unit(processed_emg)
-    time = np.arange(len(cleaned), dtype=float) / fs
+    time = sample_times(len(cleaned), fs, first_sample_time(processed_emg))
     wavelet_parameters = {
         "source": source,
         "hard_thresholding": hard_thresholding,

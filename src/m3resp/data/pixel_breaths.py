@@ -1,18 +1,4 @@
-"""``PixelBreaths``: the breaths of each pixel of an EIT image.
-
-Each pixel of an EIT image has its own impedance waveform, so each pixel has
-its own breaths. The breaths of a pixel are close in time to the breaths of
-the global impedance, but can start and end a little earlier or later.
-
-A :class:`PixelBreaths` holds the global breaths, and for each global breath
-the start, the extremum (end of inspiration) and the end time of the breath
-of every pixel. A pixel with no breath in a global breath has NaN for its
-three times.
-
-The times are three arrays of shape (breath, row, column). For one waveform,
-the same times are a list of ``BreathEvent``: one time per breath. TIV and
-EELI read the samples at these times in the same way for both forms.
-"""
+"""``PixelBreaths``: the breaths of each pixel of an EIT image."""
 
 from __future__ import annotations
 
@@ -38,6 +24,12 @@ GRID_AXES = ("row", "column", "landmark")
 @dataclass(eq=False, kw_only=True)
 class PixelBreaths:
     """The start, extremum and end time of the breath of each pixel.
+
+    Each pixel of an EIT image has its own impedance waveform, so each pixel has
+    its own breaths. The breaths of a pixel are close in time to the global
+    breaths, but can start and end a little earlier or later. For one waveform,
+    the same times are a list of ``BreathEvent``: one time per breath. TIV and
+    EELI read the samples at these times in the same way for both forms.
 
     Attributes:
         name: What the breaths are, e.g. ``'pixel_breaths'``.

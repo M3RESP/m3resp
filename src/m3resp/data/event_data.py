@@ -4,9 +4,6 @@ Some results have one value per breath, per occlusion or per heartbeat.
 Examples include tidal impedance variation per breath, a pixel map of breath
 timing per breath, or the amplitude of each ECG peak. These two types keep
 each value next to the interval or event it belongs to.
-
-They take the place of eitprocessing's ``IntervalData`` (values per interval)
-and ``SparseData`` (values at single times) inside m3resp.
 """
 
 from __future__ import annotations

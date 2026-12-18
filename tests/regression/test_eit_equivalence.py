@@ -211,7 +211,7 @@ def test_pixel_missing_for_part_of_the_recording_is_rejected():
     sequence = _FakeSequence(raw_eit)
 
     adapter = EITProcessingAdapter(loader=lambda *a, **k: sequence)
-    with pytest.raises(ValueError, match="part of the recording only"):
+    with pytest.raises(ValueError, match="NaN or infinite values at some samples only"):
         adapter.preprocess(
             sequence,
             filter_mode="lowpass",

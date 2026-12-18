@@ -1,22 +1,5 @@
 """Read a Sentec ``.zri`` EIT file.
 
-A Sentec file starts with a version number. Then it holds a row of records.
-Each record has a time stamp, a domain number and a number of data fields.
-Each data field has a data number, a size and its content (the payload).
-
-The reader keeps three kinds of data field:
-
-- the time stamp of a frame, in microseconds (domain 16, data 0);
-- the "zero reference" image of a frame (domain 16, data 5). The sign of
-  its values is turned around;
-- the sample frequency that the device states (domain 64, data 1).
-
-It skips all other data fields. The file holds no waveforms and no markers.
-
-The sample frequency comes from the time stamps. The value that the device
-states is rounded (for example 50.86 Hz for 50.8626 Hz), so the reader only
-checks it against the time stamps.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -35,14 +18,11 @@ Modified for M3RESP:
     - `load_from_single_path` is `read_sentec`. It returns an `EITFileData`
       with the pixel impedance as a `Signal`.
     - Docstrings and comments are reworded.
-    - Bug fix: each image is stored at its place after `first_frame`
-      (`index - first_frame`). The image store has room for `max_n_frames`
-      frames, and the original stores each image at `index`, which also
-      counts the skipped frames. So with `first_frame` above 0 and
-      `max_n_frames` both given, eitprocessing 1.8.7 stops with an IndexError
-      once `index` reaches `max_n_frames`. The fix gives the frames
-      `first_frame` up to `first_frame + max_n_frames`. The results for all
-      other options are unchanged.
+    - Each image is stored at its place after `first_frame`
+      (`index - first_frame`), in an image store with room for
+      `max_n_frames` frames. So with `first_frame` above 0 and `max_n_frames`
+      both given, the reader gives the frames `first_frame` up to
+      `first_frame + max_n_frames`.
     - The sample frequency is 1 / the mean step of the time stamps, rounded
       to 6 significant digits (`m3resp.data.time_axis.estimate_sample_frequency`).
       The value in the file must match it within 0.1 %. A file with one frame
@@ -64,6 +44,7 @@ from pathlib import Path
 import numpy as np
 from numpy.typing import NDArray
 
+from m3resp.core.exceptions import DeviceFileWarning
 from m3resp.data.signals import Signal
 from m3resp.data.time_axis import (
     STEP_TOLERANCE,
@@ -84,13 +65,26 @@ def read_sentec(
 ) -> EITFileData:
     """Read one Sentec ``.zri`` file.
 
+    A Sentec file starts with a version number. Then it holds a row of records.
+    Each record has a time stamp, a domain number and a number of data fields.
+    Each data field has a data number, a size and its content (the payload).
+    The reader keeps three kinds of data field:
+
+    - the time stamp of a frame, in microseconds (domain 16, data 0);
+    - the "zero reference" image of a frame (domain 16, data 5). The sign of
+      its values is turned around;
+    - the sample frequency that the device states (domain 64, data 1).
+
+    It skips all other data fields. The file holds no waveforms and no markers.
+
     The time stamps count microseconds and start again at 0 after 2**32 - 1.
     The reader adds 2**32 - 1 at each such jump, then turns them into
     seconds.
 
     The sample frequency is 1 / the mean step of the time stamps, rounded to
-    6 significant digits (``estimate_sample_frequency``). The value that the
-    file states must match it within 0.1 %. With one frame, the reader uses
+    6 significant digits (``estimate_sample_frequency``). The file states a
+    rounded value (for example 50.86 Hz for 50.8626 Hz), which must match it
+    within 0.1 %. With one frame, the reader uses
     the value that the file states.
 
     Args:
@@ -114,8 +108,8 @@ def read_sentec(
         OSError: If the size of an image does not match its width and height.
 
     Warns:
-        RuntimeWarning: If fewer than ``max_n_frames`` frames are read.
-        UserWarning: If the time stamps have gaps, or steps that differ from
+        DeviceFileWarning: If fewer than ``max_n_frames`` frames are read.
+        TimeAxisWarning: If the time stamps have gaps, or steps that differ from
             the median step by more than 0.1 %.
     """
     path = Path(path)
@@ -173,7 +167,7 @@ def read_sentec(
             f"the first frame selected ({first_frame}, total frames: "
             f"{index}).\n {n_frames} frames were loaded."
         )
-        warnings.warn(msg, RuntimeWarning, stacklevel=2)
+        warnings.warn(msg, DeviceFileWarning, stacklevel=2)
 
     time_array = np.unwrap(np.array(time), period=np.iinfo(np.uint32).max) / 1_000_000
 

@@ -708,9 +708,9 @@ def test_watershed_warns_for_pixels_without_mean_amplitude(
     expected = (
         f"watershed_lungspace: {count} pixel(s) have no mean amplitude. The "
         "treatment of these pixels is unfinished and can change: m3resp leaves "
-        "them out of the watershed regions, eitprocessing 1.8.7 does not. Near "
-        "these pixels the regions can differ from eitprocessing, and at a low "
-        "threshold_fraction the mask can differ too. See "
+        "them out of the watershed regions. Near these pixels the regions can "
+        "change in a later version, and at a low threshold_fraction the mask "
+        "can change too. See "
         "https://github.com/EIT-ALIVE/eitprocessing/issues/483."
     )
     assert messages == [expected]

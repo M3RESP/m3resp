@@ -1,18 +1,5 @@
 """Functional lung space from the mean amplitude of each pixel.
 
-``amplitude_lungspace`` finds the breaths of each pixel with the "phase
-shift" mode of :func:`~m3resp.eit.processing.find_pixel_breaths`, so each
-pixel has its own breath times and a positive amplitude. The amplitude of a
-pixel in a breath is its TIV between its own breath start and end of
-inspiration. The first and the last global breath have no pixel breaths, so
-their values are NaN. The mean over the breaths gives one amplitude per
-pixel. A pixel is in the lung space when its mean amplitude is at least
-``threshold`` times the largest mean amplitude (15 % by default).
-
-Warning: this lung space can include reconstruction artefacts, so it is not
-advised on its own. :func:`~m3resp.eit.roi.watershed_lungspace` uses the
-amplitude together with the TIV.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -28,15 +15,10 @@ Portions of this module are derived from eitprocessing.
 Modified for M3RESP:
     - The class `AmplitudeLungspace` and its method `apply` are one function,
       `amplitude_lungspace`, with the pixel impedance and the waveform as
-      `Signal`s. As in eitprocessing, the waveform (`timing_data`) is the
-      sum of the pixels by default. The global breaths are an input
-      (eitprocessing runs `BreathDetection` with the default settings on the
-      timing data).
+      `Signal`s. The waveform (`timing_data`) is the sum of the pixels by
+      default. The global breaths are an input.
     - The amplitude per breath comes from `find_pixel_breaths` with
-      "phase shift" and `pixel_tidal_impedance_variation` (eitprocessing:
-      `TIV.compute_pixel_parameter` with `tiv_timing="pixel"` and
-      `PixelBreath(phase_correction_mode="phase shift")`); the numbers are
-      the same.
+      "phase shift" and `pixel_tidal_impedance_variation`.
     - The capture "amplitude per breath" is an `IntervalData` with one
       `PixelMap` per breath; "mean amplitude" is a `PixelMap` of kind
       "amplitude".
@@ -78,6 +60,19 @@ def amplitude_lungspace(
 ) -> PixelMask:
     """Return the pixels whose mean amplitude is at least a fraction of the largest.
 
+    The breaths of each pixel are found with the "phase shift" mode of
+    :func:`~m3resp.eit.processing.find_pixel_breaths`, so each pixel has its own
+    breath times and a positive amplitude. The amplitude of a pixel in a breath
+    is its TIV between its own breath start and end of inspiration. The first and
+    the last global breath have no pixel breaths, so their values are NaN. The
+    mean over the breaths gives one amplitude per pixel. A pixel is in the lung
+    space when its mean amplitude is at least ``threshold`` times the largest
+    mean amplitude (15 % by default).
+
+    Warning: this lung space can include reconstruction artefacts, so it is not
+    advised on its own. :func:`~m3resp.eit.roi.watershed_lungspace` uses the
+    amplitude together with the TIV.
+
     Args:
         pixels (Signal): Pixel impedance, values with shape (time, row, column),
             with time in seconds.
@@ -106,8 +101,8 @@ def amplitude_lungspace(
             :func:`~m3resp.eit.processing.find_pixel_breaths`.
 
     Warns:
-        UserWarning: If a mean amplitude is negative.
-        RuntimeWarning: The warnings of the pixel breath search.
+        PixelMapWarning: If a mean amplitude is negative.
+        BreathWarning: The warnings of the pixel breath search.
     """
 
     check_fraction(threshold, name="threshold", function="amplitude_lungspace")

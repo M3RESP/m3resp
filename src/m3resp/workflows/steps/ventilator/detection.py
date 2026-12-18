@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 import numpy as np
 
@@ -23,7 +23,8 @@ from m3resp.processing.peaks import (
     detect_ventilator_breath_peaks,
 )
 from m3resp.processing.ventilator import estimate_peep
-from m3resp.workflows.registry import StepArtifact, StepParameter, register_step
+from m3resp.workflows.registry import StepArtifact, register_step
+from m3resp.workflows.step_settings import Setting
 from m3resp.workflows.steps._per_breath import _per_breath_flags, _per_breath_results
 
 from ._shared import (
@@ -84,7 +85,6 @@ def _pressure_baseline(
     "ventilator.detect_breaths",
     aliases=("emg.detect_ventilator_breath",),
     reads={"ventilator_signals": "ventilator_signals"},
-    writes=("ventilator_breath_indices",),
     summary="Detect ventilator breaths from the ventilator volume channel.",
     description="Detect ventilator breath peaks from the volume channel.",
     category="detection",
@@ -96,16 +96,6 @@ def _pressure_baseline(
             description="Ventilator channel bundle from 'ventilator.channels'.",
         ),
     ),
-    parameters=(
-        StepParameter(
-            name="breath_width_seconds",
-            value_type="number",
-            default=0.5,
-            unit="s",
-            minimum=0,
-            description="Minimum breath width.",
-        ),
-    ),
     output_artifacts=(
         StepArtifact(
             name="ventilator_breath_indices",
@@ -115,8 +105,37 @@ def _pressure_baseline(
     ),
 )
 def detect_breaths(
-    ventilator_signals: Any, *, breath_width_seconds: float = 0.25
+    ventilator_signals: Any,
+    *,
+    breath_width_seconds: Annotated[float, Setting(unit="s", minimum=0)] = 0.5,
+    threshold_fraction: Annotated[float, Setting(minimum=0, advanced=True)] = 0.25,
+    prominence_fraction: Annotated[float, Setting(minimum=0, advanced=True)] = 0.10,
+    threshold_refined_fraction: Annotated[
+        float, Setting(minimum=0, advanced=True)
+    ] = 0.5,
+    prominence_refined_fraction: Annotated[
+        float, Setting(minimum=0, advanced=True)
+    ] = 0.5,
 ) -> dict[str, Any]:
+    """Detect ventilator breaths from the ventilator volume channel.
+
+    Args:
+        ventilator_signals (Any): Ventilator channel bundle from 'ventilator.channels'.
+        breath_width_seconds (float): Minimum breath width.
+        threshold_fraction (float): First detection: smallest peak height, as a fraction
+            of the 90th percentile of the volume.
+        prominence_fraction (float): First detection: smallest peak prominence, as a
+            fraction of the 90th percentile of the volume.
+        threshold_refined_fraction (float): Second detection: smallest peak height, as a
+            fraction of the 90th percentile of the volume at the peaks of the first
+            detection.
+        prominence_refined_fraction (float): Second detection: smallest peak prominence,
+            as a fraction of the 90th percentile of the volume.
+
+    Returns:
+        dict[str, Any]: The output ``ventilator_breath_indices``.
+    """
+
     import numpy as np
 
     volume = ventilator_signals["volume"]
@@ -127,6 +146,10 @@ def detect_breaths(
         start_index=0,
         end_index=len(volume) - 1,
         width_samples=width_samples,
+        threshold_fraction=threshold_fraction,
+        prominence_fraction=prominence_fraction,
+        threshold_refined_fraction=threshold_refined_fraction,
+        prominence_refined_fraction=prominence_refined_fraction,
     )
     return {"ventilator_breath_indices": np.asarray(indices, dtype=int)}
 
@@ -134,7 +157,6 @@ def detect_breaths(
 @register_step(
     "ventilator.detect_pressure_breaths",
     reads={"ventilator_signals": "ventilator_signals"},
-    writes=("ventilator_breath_indices",),
     summary="Detect spontaneous breaths from dips in the airway pressure.",
     description="Detect spontaneous breaths as dips in the airway pressure (breathing in through a mouthpiece or mask lowers it), for recordings without a ventilator volume channel. Not for mechanically ventilated breaths.",
     category="detection",
@@ -144,31 +166,6 @@ def detect_breaths(
             name="ventilator_signals",
             artifact_type="ventilator_channel_bundle",
             description="Ventilator channel bundle from 'ventilator.channels' with an 'airway_pressure' channel.",
-        ),
-    ),
-    parameters=(
-        StepParameter(
-            name="smoothing_seconds",
-            value_type="number",
-            default=0.2,
-            unit="s",
-            minimum=0,
-            description="Moving-average window that removes fast noise before dips are found.",
-        ),
-        StepParameter(
-            name="min_depth",
-            value_type="number",
-            default=0.15,
-            minimum=0,
-            description="Smallest dip that counts as a breath, in the pressure's own unit (e.g. cmH2O).",
-        ),
-        StepParameter(
-            name="min_interval_seconds",
-            value_type="number",
-            default=2.0,
-            unit="s",
-            minimum=0,
-            description="Shortest time between two breaths (2 s allows up to 30 breaths/min).",
         ),
     ),
     output_artifacts=(
@@ -182,21 +179,21 @@ def detect_breaths(
 def detect_pressure_breaths(
     ventilator_signals: Any,
     *,
-    smoothing_seconds: float = 0.2,
-    min_depth: float = 0.15,
-    min_interval_seconds: float = 2.0,
+    smoothing_seconds: Annotated[float, Setting(unit="s", minimum=0)] = 0.2,
+    min_depth: Annotated[float, Setting(minimum=0)] = 0.15,
+    min_interval_seconds: Annotated[float, Setting(unit="s", minimum=0)] = 2.0,
 ) -> dict[str, Any]:
     """Find spontaneous breaths as dips in airway pressure.
 
     Args:
         ventilator_signals (Any): Channel bundle containing the main airway
             pressure and fs in Hz. Qualified primary channel keys are supported.
-        smoothing_seconds (float): Moving-average window in seconds. Defaults
-            to 0.2.
-        min_depth (float): Minimum dip prominence in the pressure's recorded unit.
-            Defaults to 0.15.
-        min_interval_seconds (float): Minimum separation between detections in
-            seconds. Defaults to 2.0.
+        smoothing_seconds (float): Moving-average window that removes fast noise before
+            dips are found.
+        min_depth (float): Smallest dip that counts as a breath, in the pressure's own
+            unit (e.g. cmH2O).
+        min_interval_seconds (float): Shortest time between two breaths (2 s allows up
+            to 30 breaths/min).
 
     Returns:
         dict[str, Any]: ventilator_breath_indices, an integer array of pressure
@@ -225,7 +222,6 @@ def detect_pressure_breaths(
     "ventilator.find_occluded_breaths",
     aliases=("emg.find_occluded_breaths",),
     reads={"ventilator_signals": "ventilator_signals"},
-    writes=("pocc_indices",),
     summary="Detect occluded (Pocc) breaths from the ventilator pressure channel.",
     description="Detect occlusion (Pocc) manoeuvre peaks from the pressure channel.",
     category="detection",
@@ -237,16 +233,6 @@ def detect_pressure_breaths(
             description="Ventilator channel bundle from 'ventilator.channels'.",
         ),
     ),
-    parameters=(
-        StepParameter(
-            name="peep",
-            value_type="number",
-            required=False,
-            default=None,
-            unit="cmH2O",
-            description="PEEP baseline. When unset, PEEP is estimated from the airway pressure at the end of each breath out, found from the volume channel (Warnaar et al. 2024), so the volume channel is then needed.",
-        ),
-    ),
     output_artifacts=(
         StepArtifact(
             name="pocc_indices",
@@ -256,15 +242,25 @@ def detect_pressure_breaths(
     ),
 )
 def find_occluded_breaths(
-    ventilator_signals: Any, *, peep: float | None = None
+    ventilator_signals: Any,
+    *,
+    peep: Annotated[float | None, Setting(unit="cmH2O")] = None,
+    prominence_factor: Annotated[float, Setting(minimum=0, advanced=True)] = 0.8,
+    min_width_seconds: Annotated[float, Setting(unit="s", minimum=0)] = 0.1,
+    distance_seconds: Annotated[float, Setting(unit="s", minimum=0)] = 0.5,
 ) -> dict[str, Any]:
     """Detect occluded inspiratory efforts from airway-pressure dips.
 
     Args:
         ventilator_signals (Any): Channel bundle containing airway pressure and
             fs in Hz. Volume is also required when peep is None.
-        peep (float | None): PEEP in the pressure's recorded unit. None estimates
-            PEEP from airway pressure at end-expiratory volume minima.
+        peep (float | None): PEEP baseline. When unset, PEEP is estimated from the
+            airway pressure at the end of each breath out, found from the volume channel
+            (Warnaar et al. 2024), so the volume channel is then needed.
+        prominence_factor (float): Smallest depth of an occlusion, as a factor of the
+            difference between PEEP and the lowest pressure.
+        min_width_seconds (float): Shortest occlusion.
+        distance_seconds (float): Shortest time between two occlusions.
 
     Returns:
         dict[str, Any]: pocc_indices, an integer array with one pressure-minimum
@@ -286,6 +282,9 @@ def find_occluded_breaths(
         pressure,
         sample_frequency=fs,
         peep=peep,
+        prominence_factor=prominence_factor,
+        min_width_seconds=min_width_seconds,
+        distance_seconds=distance_seconds,
     )
     return {"pocc_indices": np.asarray(indices, dtype=int)}
 
@@ -298,13 +297,6 @@ def find_occluded_breaths(
         "ventilator_signals": "ventilator_signals",
         "pocc_indices": "pocc_indices",
     },
-    writes=(
-        "pocc_start_indices",
-        "pocc_end_indices",
-        "pocc_interval_validity",
-        "pocc_events",
-        "pressure_baseline",
-    ),
     summary="Find Pocc manoeuvre start/end indices from the pressure channel.",
     description="Find Pocc manoeuvre start/end indices around each detected peak where the pressure crosses its moving baseline, and record BreathEvents.",
     category="detection",
@@ -322,32 +314,6 @@ def find_occluded_breaths(
             name="pocc_indices",
             artifact_type="index_array",
             description="Pocc peak indices from 'ventilator.find_occluded_breaths'.",
-        ),
-    ),
-    parameters=(
-        StepParameter(
-            name="baseline_window_seconds",
-            value_type="number",
-            default=7.5,
-            unit="s",
-            minimum=0,
-            description="Moving-baseline window length on the airway pressure.",
-        ),
-        StepParameter(
-            name="baseline_step_seconds",
-            value_type="number",
-            default=0.2,
-            unit="s",
-            minimum=0,
-            description="Step between successive moving-baseline windows.",
-        ),
-        StepParameter(
-            name="baseline_percentile",
-            value_type="number",
-            default=33.0,
-            minimum=0,
-            maximum=100,
-            description="Percentile of the airway pressure taken within each window.",
         ),
     ),
     output_artifacts=(
@@ -374,6 +340,7 @@ def find_occluded_breaths(
         StepArtifact(
             name="pressure_baseline",
             artifact_type="signal_array",
+            quantity="airway_pressure",
             unit="cmH2O",
             description="Moving baseline of the airway pressure, one value per sample.",
         ),
@@ -385,9 +352,9 @@ def pocc_intervals(
     ventilator_signals: Any,
     pocc_indices: Any,
     *,
-    baseline_window_seconds: float = 7.5,
-    baseline_step_seconds: float = 0.2,
-    baseline_percentile: float = 33.0,
+    baseline_window_seconds: Annotated[float, Setting(unit="s", minimum=0)] = 7.5,
+    baseline_step_seconds: Annotated[float, Setting(unit="s", minimum=0)] = 0.2,
+    baseline_percentile: Annotated[float, Setting(minimum=0, maximum=100)] = 33.0,
 ) -> dict[str, Any]:
     """Find the start and end of each occluded breath from airway-pressure crossings.
 
@@ -408,12 +375,11 @@ def pocc_intervals(
             pressure unit.
         pocc_indices (Any): One-dimensional sample indices of the occlusion
             pressure minima, in the pressure signal.
-        baseline_window_seconds (float): Moving-baseline window length in
-            seconds. Defaults to 7.5.
-        baseline_step_seconds (float): Step between baseline windows in
-            seconds. Defaults to 0.2.
-        baseline_percentile (float): Pressure percentile within each window,
-            from 0 to 100. Defaults to 33.0.
+        baseline_window_seconds (float): Moving-baseline window length on the airway
+            pressure.
+        baseline_step_seconds (float): Step between successive moving-baseline windows.
+        baseline_percentile (float): Percentile of the airway pressure taken within each
+            window.
 
     Returns:
         dict[str, Any]: ``pocc_start_indices`` and ``pocc_end_indices`` in
@@ -449,6 +415,15 @@ def pocc_intervals(
         pressure, baseline, peaks
     )
 
+    # Sample times on the time axis of the recording: the reader's times when
+    # it gave them, else index / fs from 0 s.
+    reader_time = ventilator_signals.get("time")
+    time = (
+        np.asarray(reader_time, dtype=float)
+        if reader_time is not None and len(reader_time) == len(pressure)
+        else np.arange(len(pressure), dtype=float) / fs
+    )
+
     # An occluded breath is an effort to breathe in against a closed airway.
     # Its turning point is the deepest pressure, at `extremum_index`.
     events: list[BreathEvent] = []
@@ -456,9 +431,9 @@ def pocc_intervals(
         events.append(
             BreathEvent(
                 modality="ventilator",
-                start_time=float(starts[index]) / fs,
-                end_time=float(ends[index]) / fs,
-                extremum_time=float(peak) / fs,
+                start_time=float(time[starts[index]]),
+                end_time=float(time[ends[index]]),
+                extremum_time=float(time[peak]),
                 start_index=int(starts[index]),
                 extremum_index=int(peak),
                 end_index=int(ends[index]),
@@ -506,7 +481,6 @@ def pocc_intervals(
         "pressure_baseline": "pressure_baseline",
         "pocc_indices": "pocc_indices",
     },
-    writes=("pocc_time_products", "pocc_time_product_result"),
     summary="Compute the pressure-time product for each Pocc manoeuvre.",
     description="Integrate pressure against its moving baseline over each Pocc manoeuvre's start/end window, plus the area under the baseline (ReSurfEMG PTPocc).",
     category="parameters",
@@ -531,6 +505,7 @@ def pocc_intervals(
         StepArtifact(
             name="pressure_baseline",
             artifact_type="signal_array",
+            quantity="airway_pressure",
             unit="cmH2O",
             description="Moving pressure baseline from 'ventilator.pocc_intervals', so both steps measure against the same baseline.",
         ),
@@ -538,22 +513,6 @@ def pocc_intervals(
             name="pocc_indices",
             artifact_type="index_array",
             description="Pocc peak indices from 'ventilator.find_occluded_breaths', around which the area under the baseline is sought.",
-        ),
-    ),
-    parameters=(
-        StepParameter(
-            name="include_aub",
-            value_type="boolean",
-            default=True,
-            description="Add the area under the baseline to the time product, as ReSurfEMG's PTPocc does.",
-        ),
-        StepParameter(
-            name="aub_window_seconds",
-            value_type="number",
-            default=5.0,
-            unit="s",
-            minimum=0,
-            description="Half-width of the window around each Pocc peak in which the highest baseline value is taken as the reference for the area under the baseline.",
         ),
     ),
     output_artifacts=(
@@ -581,7 +540,7 @@ def pocc_time_product(
     *,
     pocc_indices: Any = None,
     include_aub: bool = True,
-    aub_window_seconds: float = 5.0,
+    aub_window_seconds: Annotated[float, Setting(unit="s", minimum=0)] = 5.0,
 ) -> dict[str, Any]:
     """Compute the pressure-time product for each occlusion window.
 
@@ -601,9 +560,11 @@ def pocc_time_product(
             in the same pressure unit.
         pocc_indices (Any): Pressure-minimum sample indices, required when
             include_aub is True.
-        include_aub (bool): Add the area under the baseline. Defaults to True.
-        aub_window_seconds (float): Half-width in seconds around each pressure
-            minimum for finding the highest baseline reference. Defaults to 5.0.
+        include_aub (bool): Add the area under the baseline to the time product, as
+            ReSurfEMG's PTPocc does.
+        aub_window_seconds (float): Half-width of the window around each Pocc peak in
+            which the highest baseline value is taken as the reference for the area
+            under the baseline.
 
     Returns:
         dict[str, Any]: pocc_time_products array and its array-valued
@@ -694,12 +655,6 @@ _POCC_CRITERIA_ROW_NAMES = ("dp_up_10", "dp_up_90", "dp_up_90_norm")
         "pocc_end_indices": "pocc_end_indices",
         "pocc_time_products": "pocc_time_products",
     },
-    writes=(
-        "pocc_quality",
-        "pocc_quality_criteria",
-        "pocc_quality_results",
-        "pocc_quality_flags",
-    ),
     summary="Evaluate Pocc manoeuvre quality from the pressure upslope (Warnaar et al. 2024).",
     description="Evaluate Pocc manoeuvre validity from the pressure upslope shape against three configurable thresholds (Warnaar et al. 2024), producing one QualityFlag and three criterion measurements per manoeuvre.",
     category="quality",
@@ -727,26 +682,6 @@ _POCC_CRITERIA_ROW_NAMES = ("dp_up_10", "dp_up_90", "dp_up_90_norm")
             name="pocc_time_products",
             artifact_type="array",
             description="Pocc time products from 'ventilator.pocc_time_product'.",
-        ),
-    ),
-    parameters=(
-        StepParameter(
-            name="dp_up_10_threshold",
-            value_type="number",
-            default=0.0,
-            description="Minimum acceptable dP at 10% of the upslope, in the pressure's own unit (the default is for cmH2O).",
-        ),
-        StepParameter(
-            name="dp_up_90_threshold",
-            value_type="number",
-            default=2.0,
-            description="Minimum acceptable dP at 90% of the upslope, in the pressure's own unit (the default is for cmH2O).",
-        ),
-        StepParameter(
-            name="dp_up_90_norm_threshold",
-            value_type="number",
-            default=0.8,
-            description="Minimum acceptable normalized dP at 90% of the upslope.",
         ),
     ),
     output_artifacts=(
@@ -798,12 +733,12 @@ def pocc_quality(
         pocc_indices (Any): Pressure-minimum sample indices, one per manoeuvre.
         pocc_end_indices (Any): Corresponding manoeuvre end sample indices.
         pocc_time_products (Any): Corresponding pressure-time products.
-        dp_up_10_threshold (float): Threshold at 10% of the pressure upslope, in
-            the pressure's unit. Defaults to 0.0.
-        dp_up_90_threshold (float): Threshold at 90% of the pressure upslope, in
-            the pressure's unit. Defaults to 2.0, chosen for cmH2O recordings.
-        dp_up_90_norm_threshold (float): Normalized upslope threshold.
-            Defaults to 0.8. Set pressure thresholds for the recorded unit.
+        dp_up_10_threshold (float): Minimum acceptable dP at 10% of the upslope, in the
+            pressure's own unit (the default is for cmH2O).
+        dp_up_90_threshold (float): Minimum acceptable dP at 90% of the upslope, in the
+            pressure's own unit (the default is for cmH2O).
+        dp_up_90_norm_threshold (float): Minimum acceptable normalized dP at 90% of the
+            upslope.
 
     Returns:
         dict[str, Any]: pocc_quality pass/fail array, pocc_quality_criteria matrix

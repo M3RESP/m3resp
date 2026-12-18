@@ -9,8 +9,9 @@ Both forms produce WorkflowSpec objects.
 from __future__ import annotations
 
 import json
+import os
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal, cast
 
@@ -25,7 +26,7 @@ from pydantic import (
     model_validator,
 )
 
-from m3resp.core.exceptions import WorkflowSpecError
+from m3resp.core.exceptions import OldNameWarning, WorkflowSpecError
 from m3resp.core.path_helper import resolve_optional_path
 
 #: Supported integer workflow format versions.
@@ -136,6 +137,11 @@ class WorkflowSpec:
         steps: Operations in execution order.
         outputs: Export options used by run_spec and export steps.
         experiment: Study labels used for result-file naming.
+        defaults: Changed default settings: step name -> setting name ->
+            value. They apply to every use of the step, unless the step's
+            ``with:`` block sets the same setting.
+        defaults_file: A defaults file with changed settings, which have a
+            lower priority than ``defaults``. See `m3resp.workflows.defaults`.
         root: Base directory for relative path settings. Loading a file uses
             its parent directory unless a root is supplied.
     """
@@ -150,6 +156,10 @@ class WorkflowSpec:
     steps: tuple[StepSpec, ...] = ()
     outputs: SpecOutputsConfig = field(default_factory=SpecOutputsConfig)
     experiment: SpecExperimentConfig = field(default_factory=SpecExperimentConfig)
+    #: Changed default settings: step name -> setting name -> value.
+    defaults: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: Defaults file with changed settings, resolved against ``root``.
+    defaults_file: Path | None = None
     #: Base directory used to resolve relative path settings.
     root: Path = field(default_factory=Path.cwd)
 
@@ -164,6 +174,7 @@ def load_spec(
     spec: str | Path | dict[str, Any] | WorkflowSpec,
     *,
     root: str | Path | None = None,
+    defaults_file: str | os.PathLike[str] | None = None,
 ) -> WorkflowSpec:
     """Load a workflow from an object, dictionary or YAML/JSON file.
 
@@ -174,6 +185,9 @@ def load_spec(
         root: Base directory for relative paths within a parsed spec. Defaults
             to the file's parent directory for a file, or the current working
             directory for a dictionary. An existing WorkflowSpec retains its root.
+        defaults_file: A defaults file that replaces the ``defaults_file`` of
+            the workflow, for example for one run. A relative path is
+            resolved against the current working directory.
 
     Returns:
         WorkflowSpec: Ordered steps, raw parameter references and workflow
@@ -187,6 +201,19 @@ def load_spec(
         json.JSONDecodeError: If a JSON file is malformed.
         yaml.YAMLError: If a YAML file is malformed.
     """
+
+    parsed = _load_spec(spec, root=root)
+    if defaults_file is None:
+        return parsed
+    return replace(parsed, defaults_file=Path(defaults_file).expanduser().resolve())
+
+
+def _load_spec(
+    spec: str | Path | dict[str, Any] | WorkflowSpec,
+    *,
+    root: str | Path | None,
+) -> WorkflowSpec:
+    """Return a WorkflowSpec from an object, a dictionary or a file."""
 
     if isinstance(spec, WorkflowSpec):
         return spec
@@ -216,8 +243,9 @@ def spec_to_dict(spec: WorkflowSpec) -> dict[str, Any]:
 
     Returns:
         dict[str, Any]: Step bindings with explicit IDs and raw ``@name`` strings.
-            Optional blocks at their defaults are omitted. outputs.dir is
-            relative when it lies under spec.root and absolute otherwise.
+            Optional blocks at their defaults are omitted. outputs.dir and
+            defaults_file are relative when they lie under spec.root and
+            absolute otherwise.
             Reload with the same root to preserve relative-path meanings.
     """
 
@@ -245,8 +273,23 @@ def spec_to_dict(spec: WorkflowSpec) -> dict[str, Any]:
             "run_identifier": spec.experiment.run_identifier,
             "selection": spec.experiment.selection,
         }
+    if spec.defaults_file is not None:
+        result["defaults_file"] = _relative_to_root(spec.defaults_file, spec.root)
+    if spec.defaults:
+        result["defaults"] = {
+            step: dict(settings) for step, settings in spec.defaults.items()
+        }
     result["steps"] = [_step_to_dict(step_spec) for step_spec in spec.steps]
     return result
+
+
+def _relative_to_root(path: Path, root: Path) -> str:
+    """Return ``path`` relative to ``root`` when it lies under it."""
+
+    try:
+        return path.relative_to(root).as_posix()
+    except ValueError:
+        return str(path)
 
 
 def _outputs_to_dict(outputs: SpecOutputsConfig, root: Path) -> dict[str, Any]:
@@ -393,6 +436,8 @@ class _SpecDocument(BaseModel):
     execution: _ExecutionDocument = Field(default_factory=_ExecutionDocument)
     outputs: _OutputsDocument = Field(default_factory=_OutputsDocument)
     experiment: _ExperimentDocument = Field(default_factory=_ExperimentDocument)
+    defaults_file: str | None = None
+    defaults: dict[str, dict[str, Any]] = Field(default_factory=dict)
     steps: list[_StepDocument] = Field(min_length=1)
 
 
@@ -471,6 +516,8 @@ def _parse_versioned_spec(raw: dict[str, Any], *, root: Path) -> WorkflowSpec:
             run_identifier=document.experiment.run_identifier,
             selection=document.experiment.selection,
         ),
+        defaults={step: dict(s) for step, s in document.defaults.items()},
+        defaults_file=resolve_optional_path(root, document.defaults_file),
         root=root,
     )
 
@@ -524,8 +571,21 @@ def _parse_legacy_spec(raw: dict[str, Any], *, root: Path) -> WorkflowSpec:
         steps=steps,
         outputs=_parse_legacy_outputs(raw.get("outputs", {}), root=root),
         experiment=_parse_legacy_experiment(raw.get("experiment", {})),
+        defaults=_parse_legacy_defaults(raw.get("defaults") or {}),
+        defaults_file=resolve_optional_path(root, raw.get("defaults_file")),
         root=root,
     )
+
+
+def _parse_legacy_defaults(raw: Any) -> dict[str, dict[str, Any]]:
+    """Return the ``defaults`` section, which maps steps to settings."""
+
+    if not isinstance(raw, dict) or not all(
+        isinstance(settings, dict) for settings in raw.values()
+    ):
+        msg = "Workflow 'defaults' must map step names to mappings of settings."
+        raise WorkflowSpecError(msg)
+    return {str(step): dict(settings) for step, settings in raw.items()}
 
 
 def _legacy_bool(value: Any, default: bool, *, field_name: str) -> bool:
@@ -542,7 +602,7 @@ def _legacy_bool(value: Any, default: bool, *, field_name: str) -> bool:
         f"Workflow outputs field {field_name!r} got non-boolean value "
         f"{value!r}; coercing via bool() is deprecated for unversioned specs "
         "and is a hard error once 'schema_version' is set.",
-        FutureWarning,
+        OldNameWarning,
         stacklevel=3,
     )
     return bool(value)

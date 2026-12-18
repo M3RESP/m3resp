@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from m3resp.core.exceptions import DeviceFileWarning
 from m3resp.eit.io.sentec import read_sentec
 
 TESTS_DIR = Path(__file__).resolve().parent
@@ -245,7 +246,7 @@ class TestFirstFrameWithMaxFrames:
     def test_too_many_frames_after_first_frame_warns(self, tmp_path):
         path = _write_zri(tmp_path)
 
-        with pytest.warns(RuntimeWarning, match="25 frames were loaded"):
+        with pytest.warns(DeviceFileWarning, match="25 frames were loaded"):
             ours = read_sentec(path, first_frame=5, max_n_frames=40)
 
         assert ours.pixel_impedance.n_samples == 25
@@ -273,7 +274,7 @@ class TestChecks:
     def test_too_many_frames_warns(self, tmp_path):
         path = _write_zri(tmp_path, n_frames=4)
 
-        with pytest.warns(RuntimeWarning, match="4 frames were loaded"):
+        with pytest.warns(DeviceFileWarning, match="4 frames were loaded"):
             ours = read_sentec(path, max_n_frames=10)
 
         assert ours.pixel_impedance.n_samples == 4

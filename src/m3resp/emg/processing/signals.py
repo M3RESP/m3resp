@@ -70,13 +70,35 @@ def ventilator_signals(
 
 
 def peak_indices_from_events(
-    events: Sequence[BreathEvent] | None, fs: float
+    events: Sequence[BreathEvent] | None, fs: float, first_time: float = 0.0
 ) -> list[int]:
-    """Get the sample indices of the peak times of `events` at sampling rate `fs`."""
+    """Get the sample indices of the peak times of `events`.
+
+    Sample ``i`` is at ``first_time + i / fs``. A peak time that lies within
+    1e-6 of a sample interval below a sample counts as that sample.
+
+    Args:
+        events (Sequence[BreathEvent] | None): The breaths.
+        fs (float): Sampling rate of the signal, in Hz.
+        first_time (float): Time of the first sample, in seconds (see
+            `m3resp.modalities.emg.first_sample_time`).
+
+    Returns:
+        list[int]: One sample index for each breath with a peak time.
+    """
     if events is None:
         return []
     return [
-        int(event.extremum_time * fs)
+        _sample_index(event.extremum_time - first_time, fs)
         for event in events
         if event.extremum_time is not None
     ]
+
+
+def _sample_index(seconds: float, fs: float) -> int:
+    """Return the last sample at or before `seconds`, with a 1e-6 sample tolerance."""
+    samples = seconds * fs
+    nearest = round(samples)
+    if abs(samples - nearest) <= 1e-6:
+        return int(nearest)
+    return int(samples)

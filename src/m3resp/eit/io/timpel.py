@@ -1,21 +1,5 @@
 """Read a Timpel ``.txt`` EIT file.
 
-A Timpel file is text, with one frame per line and 1,030 numbers per line,
-split by commas:
-
-- columns 0 to 1023: the 32 by 32 image; -1000 means "no value" (NaN);
-- column 1024: airway pressure (cmH2O);
-- column 1025: flow (L/s);
-- column 1026: volume (L);
-- column 1027: 1 marks a breath minimum found by the device;
-- column 1028: 1 marks a breath maximum found by the device;
-- column 1029: 1 marks a QRS complex (a heart beat) found by the device.
-
-The file holds no time. A Timpel frame is 0.02 s, so the time is the frame
-number divided by the sample frequency of 50 Hz. ``breaths_from_device_marks``
-in ``m3resp.eit.processing`` makes breaths from the minima and maxima of the
-device.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -34,18 +18,18 @@ Modified for M3RESP:
     - `load_from_single_path` is `read_timpel`. It returns an
       `EITFileData` of m3resp types: the pixel impedance and the waveforms are
       `Signal`s, and the minima, maxima and QRS complexes are `EventData`.
-      The dictionary keys are the eitprocessing labels.
-    - Bug fix: the text is read with `numpy.loadtxt(..., ndmin=2)`, and the
-      "no frames" check comes before the column check. With 0 or 1 frames
-      left after `first_frame`, `numpy.loadtxt` gives an array with fewer
-      than 2 dimensions, and eitprocessing 1.8.7 stops with an IndexError.
-      With the fix, 0 frames give the ValueError the original meant to give,
-      and 1 frame is read.
-    - The results for all other inputs are unchanged by the fix.
+      The dictionary keys are labels such as ``"airway_pressure_timpel"``
+      and ``"minvalues_timpel"``. The original writes the device maker in
+      brackets (``"minvalues_(timpel)"``).
+    - The text is read with `numpy.loadtxt(..., ndmin=2)`, and the
+      "no frames" check comes before the column check. So 0 frames left
+      after `first_frame` give a ValueError, and 1 frame is read.
     - The reader gives no global impedance waveform. The file holds none;
       ``global_impedance`` in ``m3resp.eit.processing`` sums the pixels.
     - The reader gives no breaths. ``breaths_from_device_marks`` in
       ``m3resp.eit.processing`` makes breaths from the minima and maxima.
+    - The waveforms get categories of the m3resp category tree:
+      "airway_pressure", "airflow" and "volume".
     - The sample frequency is always 50 Hz. `read_timpel` has no
       `sample_frequency` argument.
     - Docstrings and comments are reworded.
@@ -63,6 +47,7 @@ from pathlib import Path
 import numpy as np
 from numpy.typing import NDArray
 
+from m3resp.core.exceptions import DeviceFileWarning
 from m3resp.data.event_data import EventData
 from m3resp.data.events import Event
 from m3resp.data.signals import Signal
@@ -89,8 +74,22 @@ def read_timpel(
 ) -> EITFileData:
     """Read one Timpel ``.txt`` file.
 
-    The sample frequency is 50 Hz (``TIMPEL_SAMPLE_FREQUENCY``): a Timpel
-    frame is 0.02 s.
+    A Timpel file is text, with one frame per line and 1,030 numbers per line,
+    split by commas:
+
+    - columns 0 to 1023: the 32 by 32 image; -1000 means "no value" (NaN);
+    - column 1024: airway pressure (cmH2O);
+    - column 1025: flow (L/s);
+    - column 1026: volume (L);
+    - column 1027: 1 marks a breath minimum found by the device;
+    - column 1028: 1 marks a breath maximum found by the device;
+    - column 1029: 1 marks a QRS complex (a heart beat) found by the device.
+
+    The file holds no time. A Timpel frame is 0.02 s, so the time is the frame
+    number divided by the sample frequency of 50 Hz
+    (``TIMPEL_SAMPLE_FREQUENCY``). ``breaths_from_device_marks`` in
+    ``m3resp.eit.processing`` makes breaths from the minima and maxima of the
+    device.
 
     Args:
         path (str | Path): The ``.txt`` file.
@@ -111,7 +110,7 @@ def read_timpel(
         ValueError: If no frame is left after ``first_frame``.
 
     Warns:
-        RuntimeWarning: If fewer than ``max_n_frames`` frames are left after
+        DeviceFileWarning: If fewer than ``max_n_frames`` frames are left after
             ``first_frame``.
     """
     path = Path(path)
@@ -157,7 +156,7 @@ def read_timpel(
                 f"than the available number ({data.shape[0]}) of frames after "
                 f"the first frame selected ({first_frame}).\n"
                 f"{data.shape[0]} frames have been loaded.",
-                RuntimeWarning,
+                DeviceFileWarning,
                 stacklevel=2,
             )
         nframes = data.shape[0]
@@ -182,25 +181,25 @@ def read_timpel(
     )
 
     signals = {
-        "airway_pressure_(timpel)": _waveform(
+        "airway_pressure_timpel": _waveform(
             data[:, 1024],
             time,
             sample_frequency,
             unit="cmH2O",
             name="Airway pressure",
-            category="pressure",
+            category="airway_pressure",
             description="Airway pressure measured by Timpel device",
         ),
-        "flow_(timpel)": _waveform(
+        "flow_timpel": _waveform(
             data[:, 1025],
             time,
             sample_frequency,
             unit="L/s",
             name="Flow",
-            category="flow",
+            category="airflow",
             description="Flow measures by Timpel device",
         ),
-        "volume_(timpel)": _waveform(
+        "volume_timpel": _waveform(
             data[:, 1026],
             time,
             sample_frequency,
@@ -215,21 +214,21 @@ def read_timpel(
     max_indices = np.nonzero(data[:, 1028] == 1)[0]
     qrs_indices = np.nonzero(data[:, 1029] == 1)[0]
     events = {
-        "minvalues_(timpel)": _device_marks(
+        "minvalues_timpel": _device_marks(
             time[min_indices],
-            name="minvalues_(timpel)",
+            name="minvalues_timpel",
             category="minvalue",
             description="Minimum values detected by Timpel device.",
         ),
-        "maxvalues_(timpel)": _device_marks(
+        "maxvalues_timpel": _device_marks(
             time[max_indices],
-            name="maxvalues_(timpel)",
+            name="maxvalues_timpel",
             category="maxvalue",
             description="Maximum values detected by Timpel device.",
         ),
-        "qrscomplexes_(timpel)": _device_marks(
+        "qrscomplexes_timpel": _device_marks(
             time[qrs_indices],
-            name="qrscomplexes_(timpel)",
+            name="qrscomplexes_timpel",
             category="qrs_complex",
             description="QRS complexes detected by Timpel device",
         ),

@@ -192,7 +192,7 @@ def compute_offsets_from_timestamps(
 
 
 def ventilator_start_key(name: str) -> str:
-    """The `session.start_times` / `offset_seconds` key for one standalone
+    """The `session.clock.start_times` / `offset_seconds` key for one standalone
     ventilator recording, e.g. ``"ventilator:monitor"``.
     """
 
@@ -200,7 +200,7 @@ def ventilator_start_key(name: str) -> str:
 
 
 def normalize_offset_key(key: str) -> str:
-    """Canonicalize an `offset_seconds` / `start_times` key.
+    """Canonicalize an `offset_seconds` / `session.clock.start_times` key.
 
     A modality name is normalized as by `normalize_modality`. A key for one
     ventilator recording (``"vent:Monitor"``, ``"ventilator:Monitor"``) keeps

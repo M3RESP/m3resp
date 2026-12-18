@@ -1,18 +1,5 @@
 """Keep the connected regions of a mask that have a minimum number of pixels.
 
-``filter_mask_by_size`` finds the groups of connected pixels of a mask (all
-pixels that are not NaN), and keeps the groups with at least
-``min_region_size`` pixels. The connectivity says which pixels touch:
-
-- ``1``: pixels that share an edge (up, down, left, right). Also called
-  4-connectivity.
-- ``2``: pixels that share an edge or a corner. Also called 8-connectivity.
-- A true/false or 0/1 array of 3 x 3 for other neighbourhoods; see
-  ``scipy.ndimage.label``.
-
-The result has 1 for the pixels of the kept groups and NaN elsewhere, so the
-weights of a weighted mask are not kept.
-
 ---------------------------------------------------------------------------
 Provenance
 ----------
@@ -28,13 +15,11 @@ Portions of this module are derived from eitprocessing.
 Modified for M3RESP:
     - The class `FilterROIBySize` and its method `apply` are one function,
       `filter_mask_by_size`.
-    - The kept groups are put together in one step (eitprocessing makes one
-      mask per group and adds them with `PixelMaskCollection.combine`). The
-      result is the same.
+    - The kept groups are put together in one step.
     - The mask has a `name`, and `metadata` with the settings and the count
       and fraction of included pixels. With a `captures` dictionary, the
       group numbers and sizes are stored.
-    - The weights of a weighted mask are lost, as in eitprocessing.
+    - The weights of a weighted mask are lost.
     - Error messages are reworded.
 
 The original copyright and license notices are retained per Apache-2.0 §4.
@@ -70,9 +55,11 @@ def filter_mask_by_size(
     Args:
         mask (PixelMask): The mask; every pixel that is not NaN counts.
         min_region_size (int): Smallest number of pixels of a kept group.
-        connectivity (int | numpy.ndarray): ``1`` (pixels that share an
-            edge), ``2`` (an edge or a corner) or a custom structure array
-            for ``scipy.ndimage.label``.
+        connectivity (int | numpy.ndarray): Which pixels touch: ``1``
+            (pixels that share an edge: up, down, left, right; also called
+            4-connectivity), ``2`` (an edge or a corner; 8-connectivity) or a
+            true/false or 0/1 array of 3 x 3 for other neighbourhoods (see
+            ``scipy.ndimage.label``).
         name (str | None): Name of the result; ``"<mask name>_size_filtered"``
             when None.
         captures (dict | None): When a dictionary, it receives
@@ -82,7 +69,8 @@ def filter_mask_by_size(
             ``"kept regions"`` (numbers of the kept groups).
 
     Returns:
-        PixelMask: 1 for the pixels of the kept groups, NaN elsewhere.
+        PixelMask: 1 for the pixels of the kept groups, NaN elsewhere, so
+            the weights of a weighted mask are lost.
             ``metadata`` holds ``min_region_size``, ``connectivity`` and
             ``source_mask``.
 

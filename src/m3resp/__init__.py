@@ -59,8 +59,10 @@ from m3resp.presets import (
 )
 from m3resp.processing import interpolate_to_time
 from m3resp.synchronization import (
+    RecordingSequence,
     compute_offsets_from_timestamps,
     link_breaths_by_time,
+    read_sequence,
 )
 from m3resp.workflows import (
     WorkflowResult,
@@ -106,6 +108,7 @@ __all__ = [
     "QualityFlag",
     "QualityReport",
     "ReSurfEMG",
+    "RecordingSequence",
     "RecordingSession",
     "Signal",
     "SignalCollection",
@@ -129,6 +132,7 @@ __all__ = [
     "link_breaths_by_time",
     "load_spec",
     "pixel_breath_events",
+    "read_sequence",
     "register_preset",
     "register_step",
     "run_spec",

@@ -108,17 +108,58 @@ class TestSliceSignalOnAnM3respSignal:
         with pytest.raises(ValueError, match="keeps no samples"):
             slice_signal(_signal(), start=0.0, end=1.0, mode="time")
 
-    def test_inclusive_time_bounds_keep_the_neighbouring_samples(self):
+    def test_bounds_between_samples_keep_the_samples_inside(self):
         result = slice_signal(
-            _signal(),
-            start=36529.54,
-            end=36530.54,
-            mode="time",
-            start_inclusive=True,
-            end_inclusive=True,
+            _signal(), start=36529.54, end=36530.54, mode="time", end_inclusive=True
         )["result"]
-        assert result.values.tolist() == list(range(10, 22))
+        # Samples every 0.1 s: 36529.6 (index 11) up to 36530.5 (index 20).
+        assert result.values.tolist() == list(range(11, 21))
+
+    def test_end_inclusive_keeps_the_sample_at_the_end(self):
+        result = slice_signal(
+            _signal(), start=36529.5, end=36530.5, mode="time", end_inclusive=True
+        )["result"]
+        assert result.values.tolist() == list(range(10, 21))
 
     def test_time_flags_in_index_mode_are_refused(self):
         with pytest.raises(ValueError, match="mode='time'"):
             slice_signal(_signal(), start=10, end=20, end_inclusive=True)
+
+
+class TestSliceSignalOnTheSharedClock:
+    def test_shared_clock_times_are_converted_to_the_signal_clock(self):
+        from m3resp import M3Session
+
+        session = M3Session()
+        # The EIT recording starts 5 s later on the shared clock than its own
+        # first time (0 s here, as no EIT file is loaded).
+        session.clock.start_times["eit"] = 5.0
+
+        result = slice_signal(
+            _signal(),
+            session,
+            start=36529.5 + 5.0,
+            end=36530.5 + 5.0,
+            mode="time",
+            clock="shared",
+        )["result"]
+
+        assert result.values.tolist() == list(range(10, 20))
+        assert result.time[0] == pytest.approx(36529.5)
+
+    def test_the_shared_clock_needs_the_session(self):
+        with pytest.raises(ValueError, match="needs the session"):
+            slice_signal(_signal(), start=0.0, end=1.0, mode="time", clock="shared")
+
+    def test_the_shared_clock_needs_time_mode(self):
+        with pytest.raises(ValueError, match="mode='time'"):
+            slice_signal(_signal(), start=0, end=10, clock="shared")
+
+    def test_a_signal_of_unknown_modality_has_no_shared_clock(self):
+        from dataclasses import replace
+
+        from m3resp import M3Session
+
+        signal = replace(_signal(), modality="unknown")
+        with pytest.raises(ValueError, match="clock is unknown"):
+            M3Session().clock.signal_clock_shift(signal)

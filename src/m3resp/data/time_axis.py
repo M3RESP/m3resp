@@ -1,28 +1,4 @@
-"""Checks of a time axis: increasing times, even steps, gaps, sample frequency.
-
-Filters, resampling and rate estimates use the sample frequency, so they
-treat the samples as evenly spaced. These checks find a time axis where that
-is not true:
-
-- a **gap**: a step longer than ``GAP_FACTOR`` times the median step, for
-  example after lost frames or between two files joined with a pause;
-- an **uneven step**: a step that differs from the median step by more than
-  ``STEP_TOLERANCE`` (0.1 %), and is not a gap;
-- a **sample frequency** that differs by more than ``STEP_TOLERANCE`` from
-  both 1 / median step and 1 / mean step. The mean step leaves out the gaps.
-  When some steps are uneven, the two differ; ``estimate_sample_frequency``
-  gives 1 / mean step.
-
-A step error of 0.1 % moves every frequency that a filter sees by 0.1 %, for
-example a 50 Hz notch by 0.05 Hz.
-
-``estimate_sample_frequency`` gives the sample frequency of a time axis.
-``check_loaded_time_axis`` runs when a file is read: times that do not
-increase, or a sample frequency that does not match the times, give an
-error; gaps and uneven steps give a warning, so a file with a few late
-frames still loads. ``warn_for_uneven_time_axis`` runs before a filter or a
-rate estimate and gives one warning.
-"""
+"""Checks of a time axis: increasing times, even steps, gaps, sample frequency."""
 
 from __future__ import annotations
 
@@ -32,6 +8,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 from numpy.typing import ArrayLike
+
+from m3resp.core.exceptions import TimeAxisWarning
 
 #: Largest relative difference of a step from the median step, and of the
 #: sample frequency from 1 / median step or 1 / mean step.
@@ -154,6 +132,22 @@ def check_loaded_time_axis(
 ) -> TimeAxisReport:
     """Check the time axis and the sample frequency of data that was read.
 
+    Filters, resampling and rate estimates use the sample frequency, so they
+    treat the samples as evenly spaced. This check runs when a file is read and
+    finds a time axis where that is not true:
+
+    - a **gap**: a step longer than ``GAP_FACTOR`` times the median step, for
+      example after lost frames or between two files joined with a pause;
+    - an **uneven step**: a step that differs from the median step by more than
+      ``STEP_TOLERANCE`` (0.1 %), and is not a gap;
+    - a **sample frequency** that differs by more than ``STEP_TOLERANCE`` from
+      both 1 / median step and 1 / mean step. The mean step leaves out the gaps.
+
+    Times that do not increase, or a sample frequency that does not match the
+    times, give an error. Gaps and uneven steps give a warning, so a file with a
+    few late frames still loads. A step error of 0.1 % moves every frequency
+    that a filter sees by 0.1 %, for example a 50 Hz notch by 0.05 Hz.
+
     Args:
         time (ArrayLike): The sample times in seconds.
         sample_frequency (float): The sample frequency in Hz.
@@ -169,7 +163,7 @@ def check_loaded_time_axis(
             and 1 / mean step (gaps left out).
 
     Warns:
-        UserWarning: If the time axis has gaps, with the number of gaps and
+        TimeAxisWarning: If the time axis has gaps, with the number of gaps and
             the first one. If steps are uneven, for example frames with a
             timing error in a Draeger file, with the number of uneven steps
             and the largest difference from the median step.
@@ -196,7 +190,7 @@ def check_loaded_time_axis(
             f"The time axis of {name} has {_gap_text(report)}. Filters and rate "
             "estimates treat the samples as evenly spaced; cut the recording "
             "around the gaps with slice_eit or eit.slice_recording.",
-            UserWarning,
+            TimeAxisWarning,
             stacklevel=3,
         )
     if report.uneven_steps:
@@ -204,7 +198,7 @@ def check_loaded_time_axis(
             f"The time axis of {name} is not even: {_uneven_text(report)}. "
             "Filters and rate estimates treat the samples as evenly spaced, so "
             "their results near these steps can be a little wrong.",
-            UserWarning,
+            TimeAxisWarning,
             stacklevel=3,
         )
     return report
@@ -212,6 +206,9 @@ def check_loaded_time_axis(
 
 def warn_for_uneven_time_axis(time: ArrayLike, *, function: str) -> None:
     """Warn once when the time axis has gaps or uneven steps.
+
+    This check runs before a filter or a rate estimate. Gaps and uneven steps
+    are those of ``check_loaded_time_axis``.
 
     Args:
         time (ArrayLike): The sample times in seconds.
@@ -221,7 +218,7 @@ def warn_for_uneven_time_axis(time: ArrayLike, *, function: str) -> None:
         ValueError: If the times do not increase.
 
     Warns:
-        UserWarning: If the time axis has gaps or uneven steps.
+        TimeAxisWarning: If the time axis has gaps or uneven steps.
     """
 
     report = describe_time_axis(time, name=f"the data of {function}")
@@ -236,7 +233,7 @@ def warn_for_uneven_time_axis(time: ArrayLike, *, function: str) -> None:
         f"{function}: the time axis has {' and '.join(parts)}. This step treats "
         "the samples as evenly spaced, so the result near these places can be "
         "wrong.",
-        UserWarning,
+        TimeAxisWarning,
         stacklevel=3,
     )
 

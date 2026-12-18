@@ -23,16 +23,11 @@ from ._shared import (
         "ventilator_breath_indices": "ventilator_breath_indices",
         "pocc_indices": "pocc_indices",
     },
-    writes=(
-        "detect_non_consecutive_manoeuvres",
-        "detect_non_consecutive_manoeuvres_flags",
-    ),
     summary="Flag non-consecutive occlusion manoeuvres against ventilator breaths.",
     description="Flag Pocc manoeuvres that are not consecutive ventilator breaths, since a valid occlusion trial requires uninterrupted breaths.",
     category="quality",
     modality="ventilator",
     optional_packages=_RESURFEMG,
-    parameters_reviewed=True,
     session_writes=("session.quality",),
     input_artifacts=(
         _SESSION_ARTIFACT,
@@ -64,6 +59,18 @@ from ._shared import (
 def detect_non_consecutive_manoeuvres(
     session: M3Session, ventilator_breath_indices: Any, pocc_indices: Any
 ) -> dict[str, Any]:
+    """Flag non-consecutive occlusion manoeuvres against ventilator breaths.
+
+    Args:
+        session (M3Session): The session of the workflow.
+        ventilator_breath_indices (Any): Ventilator breath peak indices.
+        pocc_indices (Any): Pocc manoeuvre peak indices.
+
+    Returns:
+        dict[str, Any]: The outputs ``detect_non_consecutive_manoeuvres`` and
+            ``detect_non_consecutive_manoeuvres_flags``.
+    """
+
     result = session.emg_adapter.detect_non_consecutive_manoeuvres(
         ventilator_breath_indices, pocc_indices
     )

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import replace
 from typing import Any
 
 import numpy as np
 
+from m3resp.core.exceptions import MissingValueWarning
 from m3resp.data import IntervalData, PixelMap, PixelMask, Signal
 from m3resp.data.pixel_maps import MASKS_KEY
 from m3resp.eit.processing import global_impedance
@@ -89,11 +91,12 @@ def finish_mask(
 
     # The values were checked when ``mask`` was made, so the copy keeps
     # weight 0 and gives no second warning for a mask that is NaN everywhere.
-    return replace(
-        mask,
-        name=name,
-        method=method,
-        metadata={"axes": ["row", "column"], **settings},
-        keep_zeros=True,
-        suppress_all_nan_warning=True,
-    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", MissingValueWarning)
+        return replace(
+            mask,
+            name=name,
+            method=method,
+            metadata={"axes": ["row", "column"], **settings},
+            keep_zeros=True,
+        )

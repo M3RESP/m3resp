@@ -24,7 +24,7 @@ The target recording starts at 0 s. Each source recording starts at the negative
 
 ## Find the offset
 
-The team finds the offset with two methods in an interactive marimo notebook, with the code in `tools/visualization_tools/utils/offset_estimation.py`. Both methods suit one recording protocol. Always look at the result in a plot before you use the offset.
+The team finds the offset with two methods. Both methods suit one recording protocol. Always look at the result in a plot before you use the offset, for example with `plot_synchronization_comparison(...)`.
 
 ### Method 1: the end of the EIT interference in the EMG
 

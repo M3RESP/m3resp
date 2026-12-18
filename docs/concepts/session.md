@@ -38,8 +38,8 @@ M3Resp reads EIT files, sums global and regional impedance, slices EIT data, fin
 | `session.pixel_masks` | `preprocess_eit` with `lung_space`, and the EIT lung region workflow steps | {doc}`Pixel masks <pixel-maps>` |
 | `session.quality` | `preprocess_eit`, `postprocess_emg` | {doc}`Quality flags <quality>` |
 | `session.linked_breaths` | `link_breaths` | {doc}`Linked breaths <synchronization>` |
-| `session.start_times` | `synchronize_raw_modalities`, the `slice_*` methods | The {term}`start time` of each recording on the shared clock, in seconds |
-| `session.sync_methods` | `synchronize_raw_modalities`, `synchronize_multimodal_breaths`, `skip_synchronization` | How each recording was synchronized: `"manual"` or `"none"` |
+| `session.clock.start_times` | `synchronize_raw_modalities`, the `slice_*` methods | The {term}`start time` of each recording on the shared clock, in seconds |
+| `session.clock.sync_methods` | `synchronize_raw_modalities`, `synchronize_multimodal_breaths`, `skip_synchronization` | How each recording was synchronized: `"manual"` or `"none"` |
 | `session.provenance` | Each session method | A log of the method calls (see {doc}`provenance`) |
 | `session.processing_history` | Each workflow step | The processing steps of a workflow run (see {doc}`provenance`) |
 | `session.datamodel` | You, with `session.datamodel = DataModelRecorder(session)` | The stored data model (see {doc}`provenance`) |
@@ -104,9 +104,15 @@ Use `source="ventilator"` for a ventilator file with its own clock. Ventilator d
 | `load_eit(path, vendor=...)` | Loads an EIT recording |
 | `load_emg(path)` | Loads an EMG recording |
 | `load_ventilator(path, source=..., name=...)` | Loads a ventilator recording |
-| `slice_eit(start_seconds, end_seconds=None)` | Keeps only a time window of the EIT recording. Run it before `preprocess_eit` (see {doc}`slicing`). |
-| `slice_emg(start_seconds, end_seconds=None)` | Keeps only a time window of the EMG recording. Run it before `preprocess_emg`. |
-| `slice_ventilator(start_seconds, end_seconds=None)` | Keeps only a time window of each separate ventilator recording. Run it before `preprocess_ventilator`. |
+| `slice_eit(start_time=, end_time=, clock="own", ...)` | Keeps only a time window of the EIT recording. Run it before `preprocess_eit` (see {doc}`slicing`). |
+| `slice_emg(start_time=, end_time=, clock="own", ...)` | Keeps only a time window of the EMG recording. Run it before `preprocess_emg`. |
+| `slice_ventilator(start_time=, end_time=, clock="own", ...)` | Keeps only a time window of each separate ventilator recording. Run it before `preprocess_ventilator`. |
+| `cut_sequence(sequence)` | Cuts the recordings to the window of a {term}`sequence` and stores the result as a part of the session, in `session.parts`. The recordings of the session stay whole (see {doc}`../how-to/cut-into-sequences`). |
+| `cut_windows(sequence)` | Gives one new session for each window of a {term}`sequence`. Process each one, then join them into one part with `join_windows` (see {doc}`../how-to/cut-into-sequences`). |
+| `join_windows(windows)` | Joins the processed window sessions of one sequence and stores the result as a part of the session. |
+| `sequence_results` | Gives the same parts as `parts`. Each part holds results for a named selection of one or more windows. |
+| `sequence_table(name, selection=...)` | Gives one table with a result per breath (for example `"continuous_tivs"`) of every part, with the name of the part in the column `sequence`. |
+| `apply_sequence(sequence, modality)` | Gives a loaded recording the start time of a sequence and cuts it to the window. The load steps of a workflow use it. |
 | `preprocess_eit(variant=None, ...)` | Filters the EIT data and calculates rates, TIV and EELI |
 | `preprocess_emg(variant=None, ...)` | Filters the EMG channel and calculates the {term}`envelope` |
 | `preprocess_ventilator(variant=None, ...)` | Takes the airway pressure, flow and volume channels |

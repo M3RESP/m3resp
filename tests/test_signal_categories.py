@@ -19,7 +19,10 @@ from m3resp.data import (
     SignalCollection,
 )
 from m3resp.data.categories import (
+    KNOWN_CATEGORIES,
     category_aliases,
+    category_path,
+    is_category,
     normalize_category,
     register_category_alias,
     reset_category_aliases,
@@ -38,7 +41,9 @@ class TestCategoryNormalization:
         assert _signal(modality="ventilator", category="paw").category == (
             "airway_pressure"
         )
-        assert _signal(modality="ventilator", category="flow").category == "airflow"
+        assert (
+            _signal(modality="ventilator", category=" AirFlow ").category == "airflow"
+        )
 
     def test_matching_is_case_and_whitespace_insensitive(self):
         assert normalize_category("  PAW ") == "airway_pressure"
@@ -53,10 +58,10 @@ class TestCategoryNormalization:
     def test_absent_category_stays_none(self):
         assert _signal(modality="eit").category is None
 
-    def test_esophageal_pressure_is_not_collapsed_into_airway(self):
-        # Bare "pressure" resolving to airway is a convenience; a named
-        # non-airway pressure must never be silently relabelled.
-        assert normalize_category("pressure") == "airway_pressure"
+    def test_pressure_and_flow_are_the_groups(self):
+        # "pressure" holds every pressure, so it is no alias of airway pressure.
+        assert normalize_category("pressure") == "pressure"
+        assert normalize_category("flow") == "flow"
         assert normalize_category("pes") == "esophageal_pressure"
 
     def test_category_applies_to_parameters_and_flags_too(self):
@@ -74,6 +79,49 @@ class TestCategoryNormalization:
         assert flag.category == "airway_pressure"
 
 
+class TestCategoryTree:
+    def test_every_name_of_the_tree_is_known(self):
+        assert "plateau_pressure" in KNOWN_CATEGORIES
+        assert "electrical_potential" in KNOWN_CATEGORIES
+        assert normalize_category("Plateau pressure") == "plateau_pressure"
+
+    def test_path_goes_from_the_top_to_the_category(self):
+        assert category_path("paw") == (
+            "physical_measurement",
+            "pressure",
+            "pressure_relative_to_atmospheric_pressure",
+            "airway_pressure",
+        )
+        assert category_path("jet_driving_pressure") == ()
+
+    @pytest.mark.parametrize(
+        ("category", "group", "expected"),
+        [
+            ("airway_pressure", "pressure", True),
+            ("esophageal_pressure", "pressure", True),
+            ("transpulmonary_pressure", "pressure", True),
+            ("plateau_pressure", "airway_pressure", True),
+            ("paw", "pressure", True),
+            ("airway_pressure", "airway_pressure", True),
+            ("pressure", "airway_pressure", False),
+            ("impedance", "pressure", False),
+            ("airflow", "flow", True),
+            ("jet_driving_pressure", "jet_driving_pressure", True),
+            ("jet_driving_pressure", "pressure", False),
+            (None, "pressure", False),
+        ],
+    )
+    def test_is_category_follows_the_tree(self, category, group, expected):
+        assert is_category(category, group) is expected
+
+    def test_for_category_finds_the_categories_under_a_group(self):
+        collection = SignalCollection()
+        for category in ("airway_pressure", "esophageal_pressure", "airflow"):
+            collection.add(_signal(modality="ventilator", category=category))
+        assert len(collection.for_category("pressure")) == 2
+        assert len(collection.for_category("airway_pressure")) == 1
+
+
 class TestCustomVocabulary:
     def test_registered_alias_resolves(self):
         try:
@@ -88,8 +136,7 @@ class TestCustomVocabulary:
         assert normalize_category("pdi") is None
 
     def test_round_trips_through_a_yaml_file(self, tmp_path):
-        # This is the route for adopting an externally-maintained taxonomy
-        # (e.g. eitprocessing's shared catalogue) without vendoring a copy.
+        # Aliases saved to a file come back when the file is read.
         try:
             register_category_alias("pdi", "transdiaphragmatic_pressure")
             path = save_category_aliases(tmp_path / "categories.yaml")

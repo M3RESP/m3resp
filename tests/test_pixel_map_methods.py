@@ -22,6 +22,7 @@ import numpy as np
 import pytest
 
 import m3resp
+from m3resp.core.exceptions import PixelMapWarning
 from m3resp.data import PixelMap, PixelMask, PixelMaskCollection, Signal
 from m3resp.data.pixel_maps import PIXEL_MAP_KINDS
 
@@ -177,13 +178,16 @@ def test_each_kind_gives_the_warnings_of_its_upstream_subclass(kind, grid_name):
 
 
 @pytest.mark.parametrize("kind", ["amplitude", "perfusion", "pendelluft"])
-def test_negative_warning_can_be_switched_off_as_upstream(kind):
+def test_a_filter_on_pixel_map_warning_turns_off_the_negative_warning(kind):
     grid = GRIDS["mixed"]
+
+    def ours() -> PixelMap:
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", category=PixelMapWarning)
+            return PixelMap(name="map", values=grid, kind=kind)
+
     _assert_same(
-        lambda: UPSTREAM_CLASSES[kind](grid, suppress_negative_warning=True),
-        lambda: PixelMap(
-            name="map", values=grid, kind=kind, suppress_negative_warning=True
-        ),
+        lambda: UPSTREAM_CLASSES[kind](grid, suppress_negative_warning=True), ours
     )
 
 
@@ -465,17 +469,15 @@ def test_map_with_a_number_keeps_its_fields_and_a_copy_of_the_metadata():
     assert pixel_map.metadata == {"n": 1}
 
 
-def test_copies_keep_the_switched_off_negative_warning():
-    pixel_map = PixelMap(
-        name="a",
-        values=[[-1.0, 2.0], [3.0, 4.0]],
-        kind="amplitude",
-        suppress_negative_warning=True,
-    )
+def test_a_filter_on_pixel_map_warning_turns_off_the_warnings_of_copies():
     mask = PixelMask(name="m", values=[[1.0, 1.0], [1.0, np.nan]])
 
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        warnings.filterwarnings("ignore", category=PixelMapWarning)
+        pixel_map = PixelMap(
+            name="a", values=[[-1.0, 2.0], [3.0, 4.0]], kind="amplitude"
+        )
         pixel_map * 2
         2 - pixel_map
         pixel_map.normalize(mode="maximum")

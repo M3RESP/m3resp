@@ -33,6 +33,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from reference.eitprocessing._file_data import _upstream_key
 from reference.eitprocessing._sentec import sentec_with_stated_frequency
 
 from m3resp.core.session import M3Session
@@ -304,9 +305,11 @@ def test_m3resp_ventilator_waveforms_from_the_eit_file_match_golden(
     payload = session.load_ventilator(path, source="eit", vendor=entry["vendor"])
 
     metadata = payload["metadata"]
-    for row, label, unit in zip(
+    for row, key, unit in zip(
         payload["array"], metadata["labels"], metadata["units"], strict=True
     ):
+        # The golden files keep the eitprocessing labels.
+        label = _upstream_key(key)
         assert unit == str(golden[f"continuous/{label}/unit"]), label
         assert_matches(row, golden[f"continuous/{label}/values"], f"{label}/values")
         assert_matches(
