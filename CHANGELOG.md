@@ -97,6 +97,18 @@ A sequence with several windows, for example two periods with the same PEEP, is 
 - New constant `WAVELET_NOISE_WINDOW_SECONDS` (15 s) in `m3resp.emg.processing.ecg`: the window of the noise estimate of the wavelet ECG removal.
 - The example `examples/peep_trial_sequences/peep_trial_sequences.py` also analyses PEEP 12 at the start and at the end of the trial as one sequence with two windows.
 
+### Results of the whole recording for each sequence
+
+A short part of a recording gives unreliable rates and loses breaths at its edges. The analysis of a sequence can use the results of the whole recording. See the section "Use the results of the whole recording" of the how-to "How to cut a session into sequences".
+
+- `preprocess_eit_recording` and `M3Session.preprocess_eit` take `respiratory_rate_hz` and `heart_rate_hz`. A given rate replaces the measured one, for example the rate of the whole recording for a short part. Each rate that is not given is measured. The result holds `rate_sources` (`"given"` or `"measured"` for each rate).
+- `M3Session.cut_sequence(sequence, keep_results=True)` and `cut_windows(sequence, keep_results=True)` also give the part the results of the session inside its window: signals, values per breath, breaths and pixel masks, with their sample positions counted from the start of the cut signals. `part.parameters["kept_results"]` names them, and the records of the part include the processing of the session. New module `m3resp.synchronization.result_cut`.
+- `M3Session.export_summary` writes `sequences/<result>.csv` for each result with one number per breath (`sequence_table`, for example `continuous_tivs.csv`).
+- New method `M3Session.add_part(part)`: stores a processed session as a part, under the name of the sequence in `part.parameters["sequence"]`.
+- New step `sync.read_sequences`: reads all sequences of a file. The first step that gets them as its `sequence` input, and every step after it, run once for each sequence on a copy of the session, and each result is stored as a part of the session. The steps before it run once, on the whole recording, so their outputs (for example the rates of `eit.detect_rates`) can be inputs of the steps of each sequence. The first step of category `"collect"`, every step after it and the export steps run once, after all sequences. A part keeps a recording only when a step of its sequence loaded or cut it. Each output of the steps of the sequences is a dictionary of the value of each sequence. `StepExecutionRecord.sequence` holds the name of the sequence. Closes #217.
+- New step `sync.cut_to_sequence`: cuts a raw or processed signal of any modality to the window of a sequence, for example the filtered pixel impedance of the whole recording.
+- New step `sync.sequence_table` (category `"collect"`): one table of a result per breath of every part.
+
 ### Step settings in the step function
 
 The settings of a step come from its function. The argument gives the name, the type and the default. The `Args:` entry of the docstring gives the description. The new `m3resp.workflows.Setting` marker gives the unit, the limits, the path kind and the "advanced" flag. See the how-to "How to add a step of your own".

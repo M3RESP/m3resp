@@ -21,6 +21,7 @@ from m3resp.core.session import M3Session
 from m3resp.data.categories import category_path, is_category
 from m3resp.data.processing import ProcessingHistory
 from m3resp.emg.processing.ecg import WAVELET_NOISE_WINDOW_SECONDS
+from m3resp.modalities.names import VENTILATOR
 from m3resp.synchronization.sequences import RecordingSequence
 from m3resp.synchronization.window_join import (
     join_window_sessions,
@@ -161,6 +162,10 @@ def run_workflow(
         if run.cancelled():
             status = "cancelled"
             break
+        sequences = _sequence_set(compiled_step, ctx)
+        if sequences is not None:
+            status = _run_sequences(compiled.steps[index:], ctx, sequences, run)
+            break
         sequence = _several_window_sequence(compiled_step, ctx)
         if sequence is not None:
             status, window_sessions = _run_windows(
@@ -233,22 +238,29 @@ def _execute_step(
     run: _RunState,
     *,
     window: int | None = None,
+    sequence: str | None = None,
 ) -> None:
     """Run one step, store its outputs in the context and record it.
 
     Args:
         compiled_step (CompiledStep): The step.
-        ctx (WorkflowContext): The context of the run, or of one window.
+        ctx (WorkflowContext): The context of the run, of one sequence or of
+            one window.
         run (_RunState): The run details and the step records.
         window (int | None): The window number when the step runs on one
             window of a sequence.
+        sequence (str | None): The name of the sequence when the step runs
+            once for each sequence of ``sync.read_sequences``.
 
     Raises:
         WorkflowExecutionError: If the step function raises.
         WorkflowSpecError: If the step returns no mapping or omits an output.
     """
 
-    window_fields = {} if window is None else {"window": window}
+    window_fields: dict[str, Any] = {} if window is None else {"window": window}
+    if sequence is not None:
+        window_fields["sequence"] = sequence
+    where = ", ".join(f"{key} {value}" for key, value in window_fields.items())
     record = StepExecutionRecord(
         step_id=compiled_step.id,
         position=compiled_step.position,
@@ -263,6 +275,7 @@ def _execute_step(
             for package in compiled_step.optional_packages
         },
         window=window,
+        sequence=sequence,
     )
     run.emit(
         "step_started",
@@ -319,7 +332,7 @@ def _execute_step(
             step_id=compiled_step.id,
             position=compiled_step.position,
             operation_id=compiled_step.operation_id,
-            message=str(exc) if window is None else f"window {window}: {exc}",
+            message=f"{where}: {exc}" if where else str(exc),
             cause=exc,
             run_id=run.run_id,
             started_at=run.started_at,
@@ -367,6 +380,8 @@ def _run_windows(
     ctx: WorkflowContext,
     sequence: RecordingSequence,
     run: _RunState,
+    *,
+    sequence_name: str | None = None,
 ) -> tuple[WorkflowStatus, tuple[M3Session, ...]]:
     """Run the remaining steps once for each window of a sequence, then join the outputs.
 
@@ -386,6 +401,16 @@ def _run_windows(
     joined, and the export steps do not run. The steps that ran in a window
     that did not finish keep their step records, but their outputs are left
     out.
+
+    Args:
+        steps (Sequence[CompiledStep]): The steps from the first step that
+            gets the sequence on.
+        ctx (WorkflowContext): The context of the run, or of one sequence.
+        sequence (RecordingSequence): The sequence with several windows.
+        run (_RunState): The run details and the step records.
+        sequence_name (str | None): The name of the sequence for the step
+            records, when the windows run inside the run of one sequence of
+            ``sync.read_sequences``.
 
     Returns:
         tuple[WorkflowStatus, tuple[M3Session, ...]]: ``"succeeded"`` or
@@ -422,7 +447,9 @@ def _run_windows(
             if run.cancelled():
                 status = "cancelled"
                 break
-            _execute_step(compiled_step, window_ctx, run, window=number)
+            _execute_step(
+                compiled_step, window_ctx, run, window=number, sequence=sequence_name
+            )
         if status == "cancelled":
             break
         contexts.append(window_ctx)
@@ -439,6 +466,251 @@ def _run_windows(
             return "cancelled", sessions
         _execute_step(compiled_step, ctx, run)
     return status, sessions
+
+
+# ------------------------------------------------- several sequences
+
+
+def _sequence_set(
+    compiled_step: CompiledStep, ctx: WorkflowContext
+) -> dict[str, RecordingSequence] | None:
+    """Return the sequences of ``sync.read_sequences`` that the step gets as its ``sequence`` input, if any."""
+
+    for param, context_key in compiled_step.input_bindings.items():
+        if param != "sequence":
+            continue
+        value = ctx.values.get(context_key)
+        if (
+            isinstance(value, dict)
+            and value
+            and all(isinstance(item, RecordingSequence) for item in value.values())
+        ):
+            return value
+    return None
+
+
+def _split_after_sequences(
+    steps: Sequence[CompiledStep],
+) -> tuple[list[CompiledStep], list[CompiledStep]]:
+    """Split the steps into those of each sequence and those that run once after.
+
+    The first collect step (category ``"collect"``, for example
+    ``sync.sequence_table``) and every step after it run once, after all
+    sequences, so they can read its output. Export steps before it run after
+    all sequences too, in their order.
+
+    Args:
+        steps (Sequence[CompiledStep]): The steps from the first step that
+            gets the sequences on.
+
+    Returns:
+        tuple[list[CompiledStep], list[CompiledStep]]: The steps of each
+            sequence, and the steps that run once after all sequences.
+    """
+
+    categories = [get_step(item.operation_id).category for item in steps]
+    split = categories.index("collect") if "collect" in categories else len(steps)
+    sequence_steps = [
+        item
+        for item, category in zip(steps[:split], categories[:split], strict=True)
+        if category != "export"
+    ]
+    after_steps = [
+        item
+        for item, category in zip(steps[:split], categories[:split], strict=True)
+        if category == "export"
+    ] + list(steps[split:])
+    return sequence_steps, after_steps
+
+
+def _check_sequence_run(
+    sequence_steps: Sequence[CompiledStep],
+    after_steps: Sequence[CompiledStep],
+    session: M3Session,
+    sequences: dict[str, RecordingSequence],
+) -> None:
+    """Stop before the sequences run when the run cannot finish.
+
+    Raises:
+        WorkflowSpecError: If a part with the name of a sequence exists and
+            ``session.allow_overwrite`` is False, or an export step reads an
+            output of the steps of the sequences (after the sequences, that
+            output holds one value for each sequence).
+    """
+
+    existing = [name for name in sequences if name in session.parts]
+    if existing and not session.allow_overwrite:
+        msg = (
+            f"The session has parts named {existing} already. Remove them, or "
+            "set session.allow_overwrite to replace them."
+        )
+        raise WorkflowSpecError(msg)
+    per_sequence = {
+        key for item in sequence_steps for key in item.output_bindings.values()
+    }
+    for item in after_steps:
+        if get_step(item.operation_id).category != "export":
+            continue
+        read = sorted(set(item.input_bindings.values()) & per_sequence)
+        if read:
+            msg = (
+                f"Step '{item.id}' ({item.operation_id}) runs once after all "
+                f"sequences, but reads {read}, which the steps of the sequences "
+                "give once for each sequence. Export the session instead "
+                "(export.session_summary writes every part), or collect the "
+                "values first, for example with sync.sequence_table."
+            )
+            raise WorkflowSpecError(msg)
+
+
+def _run_sequences(
+    steps: Sequence[CompiledStep],
+    ctx: WorkflowContext,
+    sequences: dict[str, RecordingSequence],
+    run: _RunState,
+) -> WorkflowStatus:
+    """Run the remaining steps once for each sequence and store each result as a part.
+
+    Each sequence starts from a copy of the session and of the context as
+    they are before the first step that gets the sequences; that step and
+    every step after it get the one sequence. The steps before it ran once,
+    on the whole recording, so their outputs are the same for every
+    sequence. A sequence with several windows runs its windows as
+    `_run_windows` does, and their results are joined into its part.
+
+    After each sequence, its session is stored with `M3Session.add_part`:
+    it keeps the records and the processing history of the whole run, and
+    only the results of its own steps. Each output of the steps of the
+    sequences is then stored in the context as a dictionary of the value of
+    each sequence, by name. The export steps (category ``"export"``) and the
+    collect steps (category ``"collect"``, for example
+    ``sync.sequence_table``) run once, after all sequences, in their order in
+    the workflow.
+
+    When the run is cancelled, the sequences that finished are stored, and
+    the export and collect steps do not run.
+
+    Args:
+        steps (Sequence[CompiledStep]): The steps from the first step that
+            gets the sequences on.
+        ctx (WorkflowContext): The context of the run.
+        sequences (dict[str, RecordingSequence]): The sequences, by name.
+        run (_RunState): The run details and the step records.
+
+    Returns:
+        WorkflowStatus: ``"succeeded"`` or ``"cancelled"``.
+    """
+
+    sequence_steps, after_steps = _split_after_sequences(steps)
+    _check_sequence_run(sequence_steps, after_steps, ctx.session, sequences)
+    before_values = dict(ctx.values)
+    before_counts = _result_counts(ctx.session)
+    before_events = copy.deepcopy(ctx.session.events)
+    outputs: dict[str, dict[str, Any]] = {}
+    status: WorkflowStatus = "succeeded"
+    for name, sequence in sequences.items():
+        if len(sequence.windows) == 1:
+            _warn_short_windows(sequence_steps, sequence)
+        session = _session_copy(ctx.session, with_parts=False)
+        values = {
+            key: sequence if value is sequences else value
+            for key, value in before_values.items()
+            if key != SESSION_KEY
+        }
+        sequence_ctx = WorkflowContext(
+            session=session, inputs=ctx.inputs, values=values, root=ctx.root
+        )
+        if len(sequence.windows) > 1:
+            status, _ = _run_windows(
+                sequence_steps, sequence_ctx, sequence, run, sequence_name=name
+            )
+        else:
+            for compiled_step in sequence_steps:
+                if run.cancelled():
+                    status = "cancelled"
+                    break
+                _execute_step(compiled_step, sequence_ctx, run, sequence=name)
+        if status == "cancelled":
+            break
+        part = _keep_new_results(sequence_ctx.session, before_counts, before_events)
+        _drop_unwritten_recordings(part, sequence_steps)
+        part.parameters["sequence"] = sequence.to_dict()
+        ctx.session.add_part(part, overwrite=True)
+        for key, value in sequence_ctx.values.items():
+            if key != SESSION_KEY and (
+                key not in before_values or value is not before_values[key]
+            ):
+                outputs.setdefault(key, {})[name] = value
+
+    for key, by_sequence in outputs.items():
+        ctx.set(key, by_sequence)
+    if status == "cancelled":
+        return status
+    for compiled_step in after_steps:
+        if run.cancelled():
+            return "cancelled"
+        _execute_step(compiled_step, ctx, run)
+    return status
+
+
+def _keep_new_results(
+    session: M3Session, counts: dict[str, int], events: dict[str, Any]
+) -> M3Session:
+    """Remove from a sequence session the results it had before its steps ran.
+
+    The sequence session started as a copy of the workflow session, so it
+    also holds the results of the steps on the whole recording. Its records
+    (provenance and processing history) stay whole.
+
+    Args:
+        session (M3Session): The session of one sequence.
+        counts (dict[str, int]): `_result_counts` of the workflow session
+            before the sequences ran.
+        events (dict[str, Any]): A copy of the events of the workflow session
+            before the sequences ran.
+
+    Returns:
+        M3Session: The same session.
+    """
+
+    view = _new_results(session, counts, events)
+    for name in _RESULT_COLLECTIONS:
+        setattr(session, name, getattr(view, name))
+    session.linked_breaths = view.linked_breaths
+    session.events = view.events
+    return session
+
+
+def _drop_unwritten_recordings(
+    part: M3Session, sequence_steps: Sequence[CompiledStep]
+) -> None:
+    """Remove from a part the copies of the recordings that no step of its sequence wrote.
+
+    The part started as a full copy of the session of the workflow. A step
+    that loads or cuts a recording declares ``session.raw.<modality>`` in
+    its session writes; the part keeps those recordings only, so it does not
+    hold a full copy of each recording.
+
+    Args:
+        part (M3Session): The part of one sequence.
+        sequence_steps (Sequence[CompiledStep]): The steps of the sequences.
+    """
+
+    written = {
+        target.removeprefix("session.raw.")
+        for item in sequence_steps
+        for target in get_step(item.operation_id).session_writes
+        if target.startswith("session.raw.")
+    }
+    for modality in ("eit", "emg"):
+        if modality not in written:
+            setattr(part, modality, None)
+            part.raw.pop(modality, None)
+    if VENTILATOR not in written:
+        part.ventilators = {}
+        part.ventilator = None
+        part.raw.pop(VENTILATOR, None)
+        part.raw.pop("vent", None)
 
 
 def _is_export_step(compiled_step: CompiledStep) -> bool:
@@ -543,15 +815,25 @@ def _warn_short_windows(
             )
 
 
-def _session_copy(session: M3Session) -> M3Session:
-    """Return a full copy of the session for one window, without its data-model recorder."""
+def _session_copy(session: M3Session, *, with_parts: bool = True) -> M3Session:
+    """Return a full copy of the session for one window or sequence, without its data-model recorder.
 
-    recorder = session.datamodel
+    Args:
+        session (M3Session): The session of the workflow.
+        with_parts (bool): Copy the parts of the session too.
+
+    Returns:
+        M3Session: The copy.
+    """
+
+    recorder, parts = session.datamodel, session.parts
     session.datamodel = None
+    if not with_parts:
+        session.parts = {}
     try:
         return copy.deepcopy(session)
     finally:
-        session.datamodel = recorder
+        session.datamodel, session.parts = recorder, parts
 
 
 #: The collections of a session whose items the window runs add.

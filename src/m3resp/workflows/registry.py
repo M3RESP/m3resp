@@ -65,10 +65,20 @@ BREATH_ARTIFACT_TYPES = frozenset(("breath_event_list", "interval_data"))
 #: this type accepts only a ``PixelBreaths``.
 PIXEL_BREATHS_ARTIFACT_TYPE = "pixel_breaths"
 
+#: Artifact type of one sequence (``sync.read_sequence``), a
+#: ``RecordingSequence``.
+SEQUENCE_ARTIFACT_TYPE = "sequence_bundle"
+
+#: Artifact type of several sequences (``sync.read_sequences``): a
+#: dictionary of ``RecordingSequence`` objects by name. A ``sequence`` input
+#: accepts it; the steps from that step on then run once for each sequence.
+SEQUENCE_SET_ARTIFACT_TYPE = "sequence_set"
+
 #: The artifact types each group input type accepts, besides its own type.
 ACCEPTED_ARTIFACT_TYPES: Mapping[str, frozenset[str]] = {
     "signal": SIGNAL_ARTIFACT_TYPES,
     BREATHS_ARTIFACT_TYPE: BREATH_ARTIFACT_TYPES,
+    SEQUENCE_ARTIFACT_TYPE: frozenset((SEQUENCE_SET_ARTIFACT_TYPE,)),
 }
 
 

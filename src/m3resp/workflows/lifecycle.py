@@ -119,9 +119,14 @@ class StepExecutionRecord:
     #: The window number (from 1) when the step ran on one window of a
     #: sequence with several windows, else None.
     window: int | None = None
+    #: The name of the sequence when the step ran once for each sequence of
+    #: ``sync.read_sequences``, else None.
+    sequence: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
-        window = {} if self.window is None else {"window": self.window}
+        window: dict[str, Any] = {} if self.window is None else {"window": self.window}
+        if self.sequence is not None:
+            window["sequence"] = self.sequence
         return {
             "step_id": self.step_id,
             "position": self.position,

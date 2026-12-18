@@ -11,6 +11,7 @@ optionally the functional lung space and the functional impedance.
 
 from __future__ import annotations
 
+import math
 from typing import Any, Literal, Protocol, cast
 
 from m3resp.data import BreathEvent, PixelMask, Signal
@@ -68,6 +69,8 @@ def preprocess_eit_recording(
     max_respiratory_rate_hz: float | None = None,
     min_heart_rate_hz: float | None = None,
     max_heart_rate_hz: float | None = None,
+    respiratory_rate_hz: float | None = None,
+    heart_rate_hz: float | None = None,
     filter_mode: str = "mdn",
     filter_enabled: bool = True,
     lowpass_hz: float = 1.0,
@@ -89,6 +92,10 @@ def preprocess_eit_recording(
 
     The MDN filter needs the breathing rate and the heart rate, so the rates
     are found for ``filter_mode="mdn"`` even when ``compute_rates`` is False.
+    A rate given as ``respiratory_rate_hz`` or ``heart_rate_hz`` is used as it
+    is, for example the rate found on the whole recording when this
+    recording is a short part of it. The rate detection needs at least 30 s
+    of data, so for a shorter part give both rates.
     The breaths are found on the global impedance of the filtered pixel
     impedance (the sum of all filtered pixels of each image). Without a
     filter, this is the sum of the raw pixels.
@@ -111,6 +118,10 @@ def preprocess_eit_recording(
             the default of ``subject_type``.
         max_heart_rate_hz (float | None): Highest heart rate in Hz. None
             gives the default of ``subject_type``.
+        respiratory_rate_hz (float | None): The breathing rate in Hz, used
+            in place of the rate found by the rate detection. None finds it.
+        heart_rate_hz (float | None): The heart rate in Hz, used in place of
+            the rate found by the rate detection. None finds it.
         filter_mode (str): ``"mdn"``, ``"lowpass"``, ``"bandpass"`` or
             ``"none"`` (upper or lower case).
         filter_enabled (bool): False gives ``filter_mode="none"``.
@@ -154,7 +165,9 @@ def preprocess_eit_recording(
             ``filter_mode``, ``filter_captures`` (the in-between results of
             the filter), ``rate_detector`` (``RateDetectionSettings``),
             ``rate_captures`` (the spectra), ``respiratory_rate_hz`` and
-            ``heart_rate_hz`` (in Hz), ``breath_intervals`` (an
+            ``heart_rate_hz`` (in Hz), ``rate_sources`` (``"given"``,
+            ``"measured"`` or None for each of the two rates),
+            ``breath_intervals`` (an
             ``IntervalData`` of ``BreathEvent`` objects), ``continuous_tiv`` and
             ``eeli`` (one value per breath), and ``pixel_tiv`` and
             ``pixel_eeli`` (one ``PixelMap`` per breath, with the timing of
@@ -165,7 +178,8 @@ def preprocess_eit_recording(
         ValueError: If the filter mode or the lung space method is unknown,
             if the Butterworth order is below 1, if TIV, EELI, pixel TIV,
             pixel EELI or a lung space is asked for without the breaths, or if
-            ``subject_type`` is None and a rate limit is missing. The lung
+            ``subject_type`` is None and a rate limit is missing, or if a given
+            rate is not a finite number above 0. The lung
             space functions raise more errors, for example for a threshold
             outside 0 to 1.
 
@@ -206,11 +220,19 @@ def preprocess_eit_recording(
         recording.raw_global_impedance if include_global_impedance else None
     )
 
+    given_rates = {
+        "respiratory_rate_hz": _given_rate("respiratory_rate_hz", respiratory_rate_hz),
+        "heart_rate_hz": _given_rate("heart_rate_hz", heart_rate_hz),
+    }
     rate_detector = None
     rate_captures: dict[str, Any] = {}
-    respiratory_rate_hz = None
-    heart_rate_hz = None
-    if compute_rates or filter_mode == "mdn":
+    rates: dict[str, float | None] = {
+        "respiratory_rate_hz": None,
+        "heart_rate_hz": None,
+    }
+    rate_sources: dict[str, str | None] = dict.fromkeys(rates)
+    needs_rates = compute_rates or filter_mode == "mdn"
+    if needs_rates and None in given_rates.values():
         rate_detector = RateDetectionSettings(
             subject_type,
             welch_window=welch_window_seconds,
@@ -219,11 +241,15 @@ def preprocess_eit_recording(
             min_heart_rate=min_heart_rate_hz,
             max_heart_rate=max_heart_rate_hz,
         )
-        respiratory_rate_hz, heart_rate_hz = detect_rates(
-            raw_eit,
-            settings=rate_detector,
-            captures=rate_captures,
-        )
+        measured = detect_rates(raw_eit, settings=rate_detector, captures=rate_captures)
+        rates = dict(zip(rates, measured, strict=True))
+        rate_sources = dict.fromkeys(rates, "measured")
+    for key, value in given_rates.items():
+        if value is not None:
+            rates[key] = value
+            rate_sources[key] = "given"
+    respiratory_rate_hz = rates["respiratory_rate_hz"]
+    heart_rate_hz = rates["heart_rate_hz"]
 
     filtered_eit, filter_captures = _filter_pixels(
         raw_eit,
@@ -299,6 +325,7 @@ def preprocess_eit_recording(
         "rate_captures": rate_captures,
         "respiratory_rate_hz": respiratory_rate_hz,
         "heart_rate_hz": heart_rate_hz,
+        "rate_sources": rate_sources,
         "breath_intervals": breath_intervals,
         "continuous_tiv": continuous_tiv,
         "eeli": eeli,
@@ -307,6 +334,29 @@ def preprocess_eit_recording(
         "lung_space_mask": lung_space_mask,
         "functional_impedance": functional,
     }
+
+
+def _given_rate(name: str, value: float | None) -> float | None:
+    """Return a given rate as a float, or None when no rate is given.
+
+    Args:
+        name (str): The argument name, for the error message.
+        value (float | None): The rate in Hz, or None.
+
+    Returns:
+        float | None: The rate in Hz, or None.
+
+    Raises:
+        ValueError: If the rate is not a finite number above 0.
+    """
+
+    if value is None:
+        return None
+    rate = float(value)
+    if not math.isfinite(rate) or rate <= 0:
+        msg = f"{name} must be a finite number above 0 (in Hz); got {value!r}."
+        raise ValueError(msg)
+    return rate
 
 
 def _lung_space_mask(

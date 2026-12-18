@@ -97,6 +97,7 @@ from m3resp.synchronization.breath_timing_parameters import (
 from m3resp.synchronization.clock import MANUAL, NONE, SessionClock
 from m3resp.synchronization.linking import link_breaths_by_time
 from m3resp.synchronization.raw_traces import raw_synchronization_traces, shift_trace
+from m3resp.synchronization.result_cut import cut_results
 from m3resp.synchronization.sequences import RecordingSequence, save_sequences
 from m3resp.synchronization.window_join import (
     WINDOW_KEY,
@@ -213,6 +214,30 @@ def _check_nested_part_folders(session: Any) -> None:
     for part in session.parts.values():
         _part_folders(part.parts)
         _check_nested_part_folders(part)
+
+
+def _number_results(parts: Mapping[str, Any]) -> list[str]:
+    """Return the names of the results of the parts with one number per breath.
+
+    Args:
+        parts (Mapping[str, Any]): The parts of a session, by name.
+
+    Returns:
+        list[str]: The names of the ``IntervalData`` results whose values
+            hold one number per interval in every part, sorted.
+    """
+
+    numbers: set[str] = set()
+    arrays: set[str] = set()
+    for part in parts.values():
+        for item in part.interval_data:
+            if item.values is None:
+                continue
+            if all(np.ndim(value) == 0 for value in item.values):
+                numbers.add(item.name)
+            else:
+                arrays.add(item.name)
+    return sorted(numbers - arrays)
 
 
 def _part_folders(parts: Mapping[str, Any]) -> dict[str, str]:
@@ -1367,7 +1392,11 @@ class M3Session:
         return summary
 
     def cut_sequence(
-        self, sequence: RecordingSequence, *, overwrite: bool = False
+        self,
+        sequence: RecordingSequence,
+        *,
+        overwrite: bool = False,
+        keep_results: bool = False,
     ) -> M3Session:
         """Cut the recordings to a sequence and store the result as a part.
 
@@ -1377,8 +1406,22 @@ class M3Session:
         methods of this session, and those that the sequence holds replace
         them, so the kept samples have the same times on the shared clock as
         in this session. It has the loaders and the changed default settings
-        of this session, and none of its results: run the processing on the
-        part.
+        of this session.
+
+        Two orders of processing are possible:
+
+        - ``keep_results=False`` (the default): the part has none of the
+          results of this session. Run the processing on the part, so the
+          filters and the breath detection see only its window, and never
+          run across a change of setting such as a PEEP step. A short part
+          gives less reliable rates; pass the rates of the whole recording
+          to ``preprocess_eit`` (``respiratory_rate_hz``, ``heart_rate_hz``).
+        - ``keep_results=True``: the part also gets the results of this
+          session inside its window: the signals (for example the filtered
+          global impedance and the EMG envelope), the values per breath, the
+          breaths and the pixel masks (`cut_results`). The filters then ran
+          once over the whole recording, so the part loses no breaths at its
+          edges. ``parameters["kept_results"]`` names the kept results.
 
         The part is stored in ``session.parts`` under the name of the
         sequence, so one session holds one part for each sequence, for
@@ -1391,6 +1434,8 @@ class M3Session:
             sequence (RecordingSequence): The sequence, with one window.
             overwrite (bool): Replace a part with the same name.
                 ``session.allow_overwrite`` also allows the replacement.
+            keep_results (bool): Also give the part the results of this
+                session inside the window.
 
         Returns:
             M3Session: The part, also in ``session.parts[sequence.name]``.
@@ -1408,8 +1453,42 @@ class M3Session:
         """
 
         self._check_part_name(sequence.name, overwrite)
-        part = self._cut(sequence)
+        part = self._cut(sequence, keep_results=keep_results)
         self._add_part(sequence.name, part)
+        return part
+
+    def add_part(self, part: M3Session, *, overwrite: bool = False) -> M3Session:
+        """Store a processed session as a part of this session.
+
+        A workflow that runs its steps once for each sequence stores each
+        result in this way. The name of the part is the name of the sequence
+        in ``part.parameters["sequence"]``.
+
+        Args:
+            part (M3Session): The part, with the sequence in
+                ``parameters["sequence"]`` (a dictionary of
+                `RecordingSequence.to_dict`).
+            overwrite (bool): Replace a part with the same name.
+                ``session.allow_overwrite`` also allows the replacement.
+
+        Returns:
+            M3Session: The part, also in ``session.parts[name]``.
+
+        Raises:
+            ValueError: If the part has no sequence, or a part with the same
+                name exists and ``overwrite`` is False.
+        """
+
+        sequence = part.parameters.get("sequence")
+        if not isinstance(sequence, Mapping) or not sequence.get("name"):
+            msg = (
+                "add_part needs the sequence of the part in "
+                "part.parameters['sequence'], with its name."
+            )
+            raise ValueError(msg)
+        name = str(sequence["name"])
+        self._check_part_name(name, overwrite)
+        self._add_part(name, part)
         return part
 
     def _check_part_name(self, name: str, overwrite: bool) -> None:
@@ -1450,27 +1529,40 @@ class M3Session:
             },
         )
 
-    def _recording_records(self, modalities: Sequence[str]) -> list[ProvenanceRecord]:
-        """Return copies of the records that describe the recordings.
+    def _recording_records(
+        self, modalities: Sequence[str], *, keep_results: bool = False
+    ) -> list[ProvenanceRecord]:
+        """Return copies of the records that describe the data of a new part.
 
         Args:
             modalities (Sequence[str]): The modalities of the new part. A
                 record without a modality (a synchronization) is always
                 copied.
+            keep_results (bool): Also copy the records of the processing, for
+                a part that gets the results of this session.
 
         Returns:
             list[ProvenanceRecord]: Copies of the records of this session
-                whose action is in ``_RECORDING_ACTIONS``, in their order.
+                whose action is in ``_RECORDING_ACTIONS`` (with
+                ``keep_results``: every record except ``add_part`` and
+                ``export_summary``), in their order.
         """
+
+        def wanted(action: str) -> bool:
+            if keep_results:
+                return action not in {"add_part", "export_summary"}
+            return action in _RECORDING_ACTIONS
 
         return [
             copy.deepcopy(item)
             for item in self.provenance
-            if item.action in _RECORDING_ACTIONS
+            if wanted(item.action)
             and (item.modality is None or item.modality in modalities)
         ]
 
-    def _cut(self, sequence: RecordingSequence) -> M3Session:
+    def _cut(
+        self, sequence: RecordingSequence, *, keep_results: bool = False
+    ) -> M3Session:
         """Return a session with the recordings cut to the window of a sequence.
 
         The cut is the one that `cut_sequence` makes, without the storage in
@@ -1478,6 +1570,8 @@ class M3Session:
 
         Args:
             sequence (RecordingSequence): The sequence, with one window.
+            keep_results (bool): Also cut the results of this session to the
+                window (`cut_results`).
 
         Returns:
             M3Session: The cut session.
@@ -1520,7 +1614,9 @@ class M3Session:
             eit_loader=self.eit_loader,
             defaults=self.defaults,
         )
-        new.provenance = self._recording_records(sequence.modalities)
+        new.provenance = self._recording_records(
+            sequence.modalities, keep_results=keep_results
+        )
         # One deepcopy for all recordings, so an object that two recordings
         # share stays one object in the copy. The EMG copy leaves out the
         # filtered EMG and the envelope of an earlier preprocessing.
@@ -1564,10 +1660,23 @@ class M3Session:
         if any(ventilator_clock(item) == VENTILATOR for item in ventilators.values()):
             new.slice_ventilator(**window)
         new.parameters["sequence"] = sequence.to_dict()
-        new._record("cut_sequence", parameters={"sequence": sequence.to_dict()})
+        record: dict[str, Any] = {"sequence": sequence.to_dict()}
+        if keep_results:
+            kept = cut_results(
+                self,
+                new,
+                (start, end),
+                clock=sequence.clock,
+                modalities=sequence.modalities,
+            )
+            new.parameters["kept_results"] = kept
+            record["kept_results"] = kept
+        new._record("cut_sequence", parameters=record)
         return new
 
-    def cut_windows(self, sequence: RecordingSequence) -> list[M3Session]:
+    def cut_windows(
+        self, sequence: RecordingSequence, *, keep_results: bool = False
+    ) -> list[M3Session]:
         """Return one new session for each window of a sequence.
 
         Each window is cut as `cut_sequence` cuts a sequence with one window,
@@ -1583,6 +1692,8 @@ class M3Session:
         Args:
             sequence (RecordingSequence): The sequence, with one or more
                 windows.
+            keep_results (bool): Also give each window session the results of
+                this session inside its window, as `cut_sequence` does.
 
         Returns:
             list[M3Session]: One new session for each window, in time order.
@@ -1603,7 +1714,7 @@ class M3Session:
         sessions = []
         for number, (start, end) in enumerate(sequence.windows, start=1):
             part = dataclasses.replace(sequence, windows=((start, end),))
-            new = self._cut(part)
+            new = self._cut(part, keep_results=keep_results)
             new.parameters["sequence_window"] = {
                 "sequence": sequence.name,
                 "window": number,
@@ -2594,7 +2705,9 @@ class M3Session:
 
         A session with parts (`cut_sequence`, `join_windows`) also writes the
         folder ``sequences``: the file ``sequences.yaml`` with the sequence of
-        each part, and one folder per part with the same export files. The
+        each part, one file ``<result>.csv`` for each result with one number
+        per breath (`sequence_table`, for example ``continuous_tivs.csv``),
+        and one folder per part with the same export files. The
         folder of a part has the name of its sequence, with each of the
         characters ``/ \\ : * ? " < > |`` replaced by ``_`` and without dots
         and spaces at the end. A part with parts of its own writes them in
@@ -2633,6 +2746,10 @@ class M3Session:
                 ],
                 sequences_path / "sequences.yaml",
             )
+            for result_name in _number_results(self.parts):
+                self.sequence_table(result_name).to_csv(
+                    sequences_path / f"{result_name}.csv", index=False
+                )
             for name, part in self.parts.items():
                 part.export_summary(
                     sequences_path / folders[name],

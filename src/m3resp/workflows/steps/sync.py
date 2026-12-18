@@ -7,12 +7,15 @@ from typing import Annotated, Any, Literal
 
 from m3resp.core.session import M3Session
 from m3resp.modalities.names import VENTILATOR, normalize_modality
+from m3resp.processing.slicing import slice_by_time
 from m3resp.synchronization.offset_estimation import estimate_sync_offset
+from m3resp.synchronization.sequences import RecordingSequence
 from m3resp.synchronization.sequences import read_sequence as read_sequence_file
-from m3resp.workflows.registry import StepArtifact, register_step
+from m3resp.synchronization.sequences import read_sequences as read_sequences_file
+from m3resp.workflows.registry import ANY_ARTIFACT_TYPE, StepArtifact, register_step
 from m3resp.workflows.step_settings import Setting
 
-from ._sequence import SEQUENCE_ARTIFACT_TYPE
+from ._sequence import SEQUENCE_ARTIFACT_TYPE, SEQUENCE_SET_ARTIFACT_TYPE
 
 
 @register_step(
@@ -343,3 +346,215 @@ def read_sequence(
     """
 
     return {"sequence": read_sequence_file(file_path, name)}
+
+
+@register_step(
+    "sync.read_sequences",
+    summary="Read all sequences of a file, to run the next steps once for each.",
+    description=(
+        "Read the sequences of a YAML or JSON file, for example one for each "
+        "PEEP step of a PEEP trial. Pass them to the 'sequence' input of a "
+        "load step or of sync.cut_to_sequence: that step and every step after "
+        "it run once for each sequence, each on a copy of the session, and "
+        "each result is stored as a part of the session (session.parts). The "
+        "steps before it run once, on the whole recording, so their outputs "
+        "(for example the rates of eit.detect_rates) can be inputs of the "
+        "steps of each sequence. Export steps and sync.sequence_table run "
+        "once, after all sequences."
+    ),
+    category="synchronization",
+    output_artifacts=(
+        StepArtifact(
+            name="sequences",
+            artifact_type=SEQUENCE_SET_ARTIFACT_TYPE,
+            description="The sequences, a dictionary of RecordingSequence by name.",
+        ),
+    ),
+)
+def read_sequences(
+    *,
+    file_path: Annotated[str, Setting(path="file")],
+    names: list[str] | None = None,
+) -> dict[str, Any]:
+    """Read the sequences of a YAML or JSON file.
+
+    Args:
+        file_path (str): The sequence file, written by save_sequences.
+        names (list[str] | None): The names of the sequences to read, in the
+            order to run them. Leave empty for all sequences of the file, in
+            file order.
+
+    Returns:
+        dict[str, Any]: The output ``sequences``.
+
+    Raises:
+        ValueError: If the file has no sequences, or a name is not in the
+            file.
+    """
+
+    sequences = read_sequences_file(file_path)
+    if names is not None:
+        missing = [name for name in names if name not in sequences]
+        if missing:
+            msg = (
+                f"Sequences {missing} are not in {file_path}; it has {list(sequences)}."
+            )
+            raise ValueError(msg)
+        sequences = {name: sequences[name] for name in names}
+    if not sequences:
+        msg = f"{file_path} has no sequences."
+        raise ValueError(msg)
+    return {"sequences": sequences}
+
+
+@register_step(
+    "sync.cut_to_sequence",
+    reads={"signal": "raw_eit", "sequence": "sequence", "session": "session"},
+    summary="Cut a raw or processed signal to the window of a sequence.",
+    description=(
+        "Keep the samples of one signal inside the time window of a sequence "
+        "(start <= t < end). The signal can be raw or processed, of any "
+        "modality: for example the filtered pixel impedance of a whole "
+        "recording, so that the filter ran once over the whole recording and "
+        "the next steps work on one sequence. The session takes the start "
+        "times of the sequence, as the load steps do. With several sequences "
+        "from sync.read_sequences, this step and the steps after it run once "
+        "for each sequence."
+    ),
+    category="synchronization",
+    session_reads=("session.clock",),
+    session_writes=("session.clock",),
+    input_artifacts=(
+        StepArtifact(
+            name="signal",
+            artifact_type=ANY_ARTIFACT_TYPE,
+            default_context_key="raw_eit",
+            description="The signal to cut, an m3resp Signal.",
+        ),
+        StepArtifact(
+            name="sequence",
+            artifact_type=SEQUENCE_ARTIFACT_TYPE,
+            description=(
+                "The sequence, from sync.read_sequence, or the sequences from "
+                "sync.read_sequences."
+            ),
+        ),
+        StepArtifact(
+            name="session",
+            artifact_type="m3session",
+            default_context_key="session",
+            description="Backing M3Session, for the clock of the recordings.",
+            public=False,
+        ),
+    ),
+    output_artifacts=(
+        StepArtifact(
+            name="result",
+            artifact_type=ANY_ARTIFACT_TYPE,
+            description="The cut signal, of the same type as the input.",
+        ),
+    ),
+)
+def cut_to_sequence(
+    signal: Any, sequence: RecordingSequence, session: M3Session
+) -> dict[str, Any]:
+    """Cut a signal to the window of a sequence.
+
+    Args:
+        signal (Any): The signal, an m3resp ``Signal`` with its times on the
+            clock of its recording.
+        sequence (RecordingSequence): The sequence, with one window.
+        session (M3Session): The session of the workflow.
+
+    Returns:
+        dict[str, Any]: ``result``, the cut copy of ``signal``. Its times stay
+            on the clock of the recording.
+
+    Raises:
+        TypeError: If ``sequence`` is not a ``RecordingSequence``.
+        ValueError: If the sequence has several windows, the signal has no
+            modality or one that is not of the sequence, or the window keeps
+            no samples.
+    """
+
+    if not isinstance(sequence, RecordingSequence):
+        msg = (
+            "The 'sequence' input must be a RecordingSequence, for example from "
+            f"'sync.read_sequence'; got {type(sequence).__name__}."
+        )
+        raise TypeError(msg)
+    if len(sequence.windows) != 1:
+        msg = f"Sequence {sequence.name!r} has several windows; cut one at a time."
+        raise ValueError(msg)
+    if not getattr(signal, "modality", None):
+        msg = (
+            f"The signal {getattr(signal, 'name', None)!r} has no modality, so "
+            "its clock is unknown; sync.cut_to_sequence needs an EIT, EMG or "
+            "ventilator signal."
+        )
+        raise ValueError(msg)
+    modality = normalize_modality(signal.modality)
+    if modality not in sequence.modalities:
+        msg = (
+            f"The signal {getattr(signal, 'name', None)!r} is {modality!r} data, "
+            f"but sequence {sequence.name!r} covers {list(sequence.modalities)}."
+        )
+        raise ValueError(msg)
+    session.clock.start_times.update(sequence.start_times)
+    session.clock.sync_methods.update(sequence.sync_methods)
+    start, end = sequence.window
+    shift = 0.0 if sequence.clock == "own" else session.clock.signal_clock_shift(signal)
+    return {
+        "result": slice_by_time(signal, start_time=start - shift, end_time=end - shift)
+    }
+
+
+@register_step(
+    "sync.sequence_table",
+    reads={"session": "session"},
+    summary="One table of a result per breath of every sequence.",
+    description=(
+        "Collect one result with a number per breath (for example "
+        "continuous_tivs) from every part of the session into one table, "
+        "with the name of the sequence in the column 'sequence'. Runs once, "
+        "after the steps that run once for each sequence."
+    ),
+    category="collect",
+    session_reads=("session.parts",),
+    input_artifacts=(
+        StepArtifact(
+            name="session",
+            artifact_type="m3session",
+            default_context_key="session",
+            description="Backing M3Session with its parts.",
+            public=False,
+        ),
+    ),
+    output_artifacts=(
+        StepArtifact(
+            name="table",
+            artifact_type="dataframe",
+            description=(
+                "One row per breath of every part: the sequence, the window, "
+                "the times of the breath and the value."
+            ),
+        ),
+    ),
+)
+def sequence_table(session: M3Session, *, name: str) -> dict[str, Any]:
+    """Collect a result per breath of every part into one table.
+
+    Args:
+        session (M3Session): The session of the workflow, with its parts.
+        name (str): The name of the result, for example
+            ``"continuous_tivs"``.
+
+    Returns:
+        dict[str, Any]: ``table``, a pandas DataFrame (see
+            ``M3Session.sequence_table``).
+
+    Raises:
+        ValueError: If the session has no parts or no part has the result.
+    """
+
+    return {"table": session.sequence_table(name)}

@@ -75,7 +75,7 @@ for name, sequence in sequences.items():
 
 The part has the loaders and the changed default settings of the session, and none of its results. `part.parameters["sequence"]` holds the sequence. The records of the part (`part.provenance`) start with the records of the session that describe the recordings: the loaded files, the synchronization and earlier cuts. A second cut with the same name stops with an error; give `overwrite=True` to replace the part.
 
-Process each part on its own when the recording changes between the sequences, as at each step of a PEEP trial. A filter on the whole recording runs across those changes: a band-pass filter spreads each PEEP change into the breaths next to it and changes their TIV. To take the breaths of one sequence from the results of the whole recording, use `slice_intervals` (see {doc}`../concepts/slicing`).
+Process each part on its own when the recording changes between the sequences, as at each step of a PEEP trial. A filter on the whole recording runs across those changes: a band-pass filter spreads each PEEP change into the breaths next to it and changes their TIV. A short part has its own problems; the next section shows how to use the results of the whole recording.
 
 The example `examples/peep_trial_sequences/peep_trial_sequences.py` does this for a synthetic PEEP trial. For each PEEP step it finds the TIV and the pixel TIV, and the tidal volume, the driving pressure and the compliance from the ventilator data. Part of its output:
 
@@ -91,6 +91,40 @@ After the trial the synthetic PEEP is 12 cmH2O again for 30 s. The example analy
 ```text
 PEEP 12, in and after the trial: 12 breaths, mean TIV 2147.6 (window 1: 6 breaths, TIV 2147.6, window 2: 6 breaths, TIV 2147.6).
 ```
+
+## Use the results of the whole recording
+
+A short part gives less reliable results than the whole recording. The MDN filter measures the breathing rate and the heart rate on the part, with a 30 s Welch window, and the filters settle at the edges of the part. On the Sentec test recording (80 s, heart rate 56/min), four parts of 20 s processed on their own gave heart rates of 57, 97, 47 and 85/min, and a mean TIV up to 11 % lower than on the whole recording. Between 0 and 2 breaths per part were lost at the edges with the band-pass filter.
+
+There are two ways to use the whole recording. The first keeps the processing of each part, with the rates of the whole recording:
+
+```python
+whole = session.preprocess_eit()
+for sequence in sequences.values():
+    part = session.cut_sequence(sequence)
+    part.preprocess_eit(
+        respiratory_rate_hz=whole["respiratory_rate_hz"],
+        heart_rate_hz=whole["heart_rate_hz"],
+    )
+```
+
+`part.processed["eit"]["rate_sources"]` says which rates were given and which were measured. Each rate that is not given is measured on the part.
+
+The second processes the whole recording once and cuts the results:
+
+```python
+session.preprocess_eit()
+for sequence in sequences.values():
+    part = session.cut_sequence(sequence, keep_results=True)
+```
+
+With `keep_results=True` the part gets the results of the session inside its window: the signals (for example the filtered global impedance and the EMG envelope), the values per breath, the breaths and the pixel masks. A value per breath follows the `partial` rule stored with it (see {doc}`../concepts/slicing`); a breath in `session.events` is kept when it lies completely inside the window. The sample positions of the breaths (`start_index`, `extremum_index` and others) count from the first sample of the cut signal. `part.parameters["kept_results"]` names the kept results, and the records of the part include the processing of the session. `cut_windows` takes `keep_results=True` too.
+
+| Order | Use it when |
+|---|---|
+| Cut, then process each part (the default) | a setting changes between the sequences, for example the PEEP, and a filter must not run across the change |
+| Cut, then process with the rates of the whole recording | as above, with parts shorter than about 30 s |
+| Process the whole recording, then cut with `keep_results=True` | the sequences are short and nothing changes that a filter would spread, for example several periods with the same setting |
 
 ## Join several windows
 
@@ -134,7 +168,7 @@ The breaths at the edges of each window follow the `partial` rule of a slice (se
 
 ## Export the parts and make one table
 
-`session.export_summary(folder)` writes the files of the session, then a folder `sequences` with the file `sequences.yaml` (the sequence of each part) and one folder for each part with the same files. The folder of a part has the name of its sequence, with `_` for each of the characters `/ \ : * ? " < > |` and without dots and spaces at the end.
+`session.export_summary(folder)` writes the files of the session, then a folder `sequences` with the file `sequences.yaml` (the sequence of each part), one file `<result>.csv` for each result with one number per breath (the table of `sequence_table`, for example `continuous_tivs.csv`), and one folder for each part with the same files. The folder of a part has the name of its sequence, with `_` for each of the characters `/ \ : * ? " < > |` and without dots and spaces at the end.
 
 `session.sequence_table(name)` gives one table (a `pandas.DataFrame`) with a row for each breath of every part: the column `sequence`, the column `window` (the window number of a breath in a joined part), then the columns of `interval_data.csv`, for example `start_time`, `end_time` and `value`. The mean TIV of each PEEP step:
 
@@ -159,7 +193,52 @@ steps:
     in: { signal: raw_eit }
 ```
 
-The sequence holds the start times, so the workflow needs no synchronization step. A workflow runs one sequence; run it once for each name to analyse all of them. Load the EIT or EMG file before the ventilator data that comes from that file.
+The sequence holds the start times, so the workflow needs no synchronization step. Load the EIT or EMG file before the ventilator data that comes from that file.
+
+### Run the steps once for each sequence
+
+`sync.read_sequences` reads all sequences of a file. The first step that gets them as its `sequence` input, and every step after it, run once for each sequence, each on a copy of the session. The steps before it run once, on the whole recording, so their outputs can be inputs of the steps of each sequence. In this workflow the rates come from the whole recording, and the MDN filter, the breaths and the TIV from each sequence:
+
+```yaml
+steps:
+  - id: load
+    uses: eit.load
+    with: { file_path: "@eit_file", vendor: draeger }
+  - id: rates
+    uses: eit.detect_rates
+    in:  { signal: raw_eit }
+    out: { respiratory_rate_hz: whole_rr, heart_rate_hz: whole_hr }
+  - id: sequences
+    uses: sync.read_sequences
+    with: { file_path: peep_trial.sequences.yaml }
+  # From here on, the steps run once for each sequence.
+  - id: cut
+    uses: sync.cut_to_sequence
+    in:  { signal: raw_eit, sequence: sequences }
+    out: { result: step_eit }
+  - id: mdn
+    uses: eit.mdn_filter
+    in:  { signal: step_eit, respiratory_rate_hz: whole_rr, heart_rate_hz: whole_hr }
+  - id: global_impedance
+    uses: eit.global_impedance
+    in:  { signal: filtered_eit }
+  - id: breaths
+    uses: eit.detect_breaths
+    in:  { signal: global_impedance }
+  - id: tiv
+    uses: eit.continuous_tiv
+    in:  { signal: global_impedance }
+  # Runs once, after all sequences.
+  - id: table
+    uses: sync.sequence_table
+    with: { name: continuous_tivs }
+```
+
+`sync.cut_to_sequence` cuts a raw or processed signal of any modality to the window of the sequence. To filter the whole recording once, put `eit.mdn_filter` before `sync.read_sequences` and cut `filtered_eit`. A load step can take the sequences too (`in: { sequence: sequences }`); then each sequence loads its own window.
+
+The result of each sequence is stored as a part of the session (`session.parts`), with the records of the whole run and the results of its own steps. A part keeps a recording only when a step of the sequence loaded or cut it, for example a load step with the `sequence` input. Each output of the steps of the sequences is a dictionary of the value of each sequence, for example `result.outputs["step_eit"]["PEEP 12"]`. The first collect step (category `"collect"`, for example `sync.sequence_table`) and every step after it run once, after all sequences, and so do the export steps. An export step that reads an output of the steps of the sequences stops the run before the sequences run; export the session instead, which writes every part, as the automatic export does. A part with the name of a sequence that is already in the session also stops the run, unless `session.allow_overwrite` is True. Each step record has the name of its sequence in `sequence`. A sequence with several windows runs its windows as described below and joins them into its part. If you cancel the run, the parts of the sequences that finished stay in the session, and the export and collect steps do not run.
+
+### A sequence with several windows
 
 For a sequence with several windows, the workflow runs the steps once for each window, from the first step that gets the sequence. Then it joins the outputs of the windows as `join_window_values` does: breaths, values per breath and tables (a `window` column) are joined, signals get a gap in the time axis, and any other output becomes a list with one item for each window. The session of the workflow gets the joined results and the processing history of each window, and `result.window_sessions` holds the session of each window. Each step record has its window number in `window`. The export steps (`export.*`) run once, after the join, so they write the joined results. Their inputs are the joined outputs, so an export of one number, such as `export.scalar_file`, gets a list with one value for each window and stops with an error. If you cancel the run, the outputs of the windows that finished are joined, and the export steps do not run. The workflow gives a `ShortDataWarning` for a window shorter than the longest window setting of the steps (a setting whose name ends with `window_seconds`, or the 15 s of the wavelet ECG removal).
 
@@ -168,3 +247,4 @@ For a sequence with several windows, the workflow runs the steps once for each w
 - `cut_sequence` and `apply_sequence` take a sequence with one window. Use `cut_windows`, or a workflow, for a sequence with several windows.
 - While it cuts, a part holds a copy of each chosen recording; after the cut, it holds only its window. The parts stay in the session, so for long EIT recordings remove a part after its export with `del session.parts[name]`.
 - Ventilator data from the EIT or EMG file is cut with that file, so a sequence with `"ventilator"` also needs `"eit"` or `"emg"` for such data.
+- A workflow that runs its steps once for each sequence copies the session for each sequence while the steps of that sequence run, so for a long EIT recording the run needs memory for about two copies of the recording.

@@ -1,10 +1,14 @@
-"""The ``sequence`` input of the load steps.
+"""The ``sequence`` input of the load steps and of ``sync.cut_to_sequence``.
 
 ``sync.read_sequence`` reads a sequence file. A load step that gets the
 sequence puts its recording on the shared clock of the sequence and keeps
 only the window of the sequence (`M3Session.apply_sequence`). For a sequence
 with several windows, the workflow runs the steps once for each window, so
 each load step gets a sequence with one window.
+
+``sync.read_sequences`` reads all sequences of a file. The first step that
+gets them as its ``sequence`` input, and every step after it, run once for
+each sequence; each run gets one sequence.
 """
 
 from __future__ import annotations
@@ -12,13 +16,21 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from m3resp.synchronization.sequences import RecordingSequence
-from m3resp.workflows.registry import StepArtifact
+from m3resp.workflows.registry import (
+    SEQUENCE_ARTIFACT_TYPE,
+    SEQUENCE_SET_ARTIFACT_TYPE,
+    StepArtifact,
+)
 
 if TYPE_CHECKING:
     from m3resp.core.session import M3Session
 
-#: The artifact type of a sequence in a workflow.
-SEQUENCE_ARTIFACT_TYPE = "sequence_bundle"
+__all__ = [
+    "SEQUENCE_ARTIFACT_TYPE",
+    "SEQUENCE_INPUT",
+    "SEQUENCE_SET_ARTIFACT_TYPE",
+    "cut_to_sequence",
+]
 
 #: The optional ``sequence`` input of ``eit.load``, ``eit.load_custom``,
 #: ``emg.load`` and ``ventilator.load``.
@@ -30,7 +42,9 @@ SEQUENCE_INPUT = StepArtifact(
         "A sequence from 'sync.read_sequence'. The loaded recording takes the "
         "start time of the sequence and keeps only its time window. With "
         "several windows, the steps from this step on run once for each "
-        "window, and their outputs are joined."
+        "window, and their outputs are joined. With several sequences from "
+        "'sync.read_sequences', the steps from this step on run once for each "
+        "sequence."
     ),
 )
 
