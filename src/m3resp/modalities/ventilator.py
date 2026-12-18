@@ -88,6 +88,8 @@ def load(
     recording = ventilator_adapter.load(str(path), **kwargs)
     is_dict = isinstance(recording, dict)
     metadata = recording.get("metadata") if is_dict else None
+    if isinstance(metadata, dict):
+        _fill_sample_frequency_from_time(metadata, recording.get("time"))
     sample_frequency = metadata.get("fs") if isinstance(metadata, dict) else None
     return VentilatorRecording(
         data=recording,
@@ -98,6 +100,25 @@ def load(
         fs=float(sample_frequency) if sample_frequency is not None else None,
         source_modality=source_modality,
     )
+
+
+def _fill_sample_frequency_from_time(metadata: dict[str, Any], time: Any) -> None:
+    """Set ``metadata["fs"]`` to 1 / the median step of the reader's times.
+
+    Only when the reader gave times and no sample frequency. The times are
+    checked when the recording is preprocessed.
+
+    Args:
+        metadata (dict[str, Any]): The metadata of the recording. ``"fs"`` is
+            set here.
+        time (Any): The time of each sample in seconds, or None.
+    """
+
+    if metadata.get("fs") is not None or time is None:
+        return
+    steps = np.diff(np.asarray(time, dtype=float))
+    if steps.size and float(np.median(steps)) > 0:
+        metadata["fs"] = 1.0 / float(np.median(steps))
 
 
 def ventilator_raw(session: M3Session) -> Any:
@@ -204,7 +225,15 @@ def sample_window(
         raise ValueError(msg)
     fs = float(payload["metadata"]["fs"])
     n_samples = np.asarray(payload["array"]).shape[-1]
-    duration = n_samples / fs
+    reader_time = payload.get("time")
+    # Seconds from the first sample: from the reader's times when it gave
+    # them, else from the sample frequency.
+    since_first = (
+        np.asarray(reader_time, dtype=float) - float(reader_time[0])
+        if reader_time is not None and len(reader_time) == n_samples
+        else np.arange(n_samples, dtype=float) / fs
+    )
+    duration = float(since_first[-1]) + 1.0 / fs if n_samples else 0.0
     end = duration if end_seconds is None else float(end_seconds)
     start = float(start_seconds)
     if not 0.0 <= start < end <= duration:
@@ -214,14 +243,17 @@ def sample_window(
             f"start={start_seconds!r}, end={end_seconds!r}."
         )
         raise ValueError(msg)
-    start_index = round(start * fs)
+    start_index = int(np.abs(since_first - start).argmin())
+    end_index = (
+        n_samples if end >= duration else int(np.abs(since_first - end).argmin())
+    )
     return TimeWindow(
         start_seconds=start,
         end_seconds=end,
         start_index=start_index,
-        end_index=round(end * fs),
+        end_index=end_index,
         n_samples=n_samples,
-        shift_seconds=start_index / fs,
+        shift_seconds=float(since_first[start_index]),
         sample_frequency=fs,
     )
 
@@ -232,8 +264,8 @@ def keep_samples(recording: Any, start_index: int, end_index: int) -> None:
 
     The samples are the last axis of the array (channels by samples); a list
     stays a list. The payload dict is changed rather than replaced, so both
-    `session.raw` keys (which point at the same object) see the cut. A time
-    axis stored in the metadata is cut too.
+    `session.raw` keys (which point at the same object) see the cut. The
+    times of the reader, ``payload["time"]``, are cut too.
     """
 
     payload = ventilator_payload(recording)
@@ -242,9 +274,8 @@ def keep_samples(recording: Any, start_index: int, end_index: int) -> None:
     array = payload["array"]
     kept = np.asarray(array)[..., start_index:end_index]
     payload["array"] = kept.tolist() if isinstance(array, list) else kept
-    metadata = payload.get("metadata") or {}
-    if metadata.get("time") is not None:
-        metadata["time"] = np.asarray(metadata["time"])[start_index:end_index]
+    if payload.get("time") is not None:
+        payload["time"] = np.asarray(payload["time"])[start_index:end_index]
     data = getattr(recording, "data", None)
     if isinstance(data, dict):
         recording.raw = data.get("array")

@@ -27,6 +27,7 @@ from __future__ import annotations
 from ._breaths import (
     infer_ventilator_duration,
     infer_ventilator_fs,
+    infer_ventilator_time,
     iter_ventilator_detections,
     normalize_ventilator_breath,
 )
@@ -85,6 +86,7 @@ __all__ = [
     "channel_aliases",
     "infer_ventilator_duration",
     "infer_ventilator_fs",
+    "infer_ventilator_time",
     "iter_ventilator_detections",
     "load_channel_aliases",
     "normalize_channel_label",

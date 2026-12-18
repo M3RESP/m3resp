@@ -15,10 +15,11 @@ synchronization plot:
     time on the shared clock = own time - own first time + start time
 
 "Own first time" is the time of the recording's first sample on its own
-clock. It is 0 s for EMG and ventilator data, whose times are counted from
-the first sample, but EIT files carry the time of day (a Draeger file can
-start at 36528.6 s), so it has to be taken off before the start time is
-added.
+clock. EIT files carry the time of day (a Draeger file can start at
+36528.6 s), and so does ventilator data from an EIT file, which has the EIT
+frame times. A ventilator reader can give its times in ``"time"``, next to
+``"array"``. Without such times the samples are counted from 0 s.
+The own first time is taken off before the start time is added.
 
 A ventilator recording that arrived inside the EIT or EMG file was taken on
 that file's clock, so it uses that modality's start time rather than a start
@@ -41,6 +42,7 @@ from m3resp.data.events import Interval
 from m3resp.modalities.names import VENTILATOR, normalize_modality
 from m3resp.modalities.ventilator import (
     ventilator_clock,
+    ventilator_payload,
     ventilator_recording,
     ventilator_recordings,
 )
@@ -95,23 +97,53 @@ def recording_start_time(
     return float(start_times.get(VENTILATOR, 0.0))
 
 
-def own_first_time(session: M3Session, modality: str) -> float:
+def own_first_time(session: M3Session, modality: str, name: str | None = None) -> float:
     """Time of the recording's first sample, on the recording's own clock (s).
 
-    0.0 for EMG and ventilator data. For EIT, the first value of the loaded
-    time axis, which is often the time of day rather than 0.
+    For EIT, the first value of the loaded time axis, which is often the time
+    of day. For ventilator data, the first value of the time axis that the
+    reader gave in ``"time"``, for example the EIT frame times of ventilator
+    data from an EIT file. For EMG data, the first value of
+    ``metadata["time"]``. Without such times the samples are counted from 0,
+    so the first time is 0.0.
+
+    Args:
+        session (M3Session): The session with the recordings.
+        modality (str): ``"eit"``, ``"emg"`` or ``"ventilator"``.
+        name (str | None): The ventilator recording; None means the primary
+            one.
+
+    Returns:
+        float: The time of the first sample in seconds.
     """
 
-    if normalize_modality(modality) != "eit" or session.eit is None:
+    modality = normalize_modality(modality)
+    if modality == "eit":
+        if session.eit is None:
+            return 0.0
+        for obj in (session.eit.pixel_impedance, *session.eit.signals.values()):
+            first = _first_time(getattr(obj, "time", None))
+            if first is not None:
+                return first
         return 0.0
-    for obj in (session.eit.pixel_impedance, *session.eit.signals.values()):
-        time = getattr(obj, "time", None)
-        if time is None:
-            continue
-        values = np.asarray(time, dtype=float)
-        if values.size:
-            return float(values.flat[0])
-    return 0.0
+    if modality == VENTILATOR:
+        recording, _ = ventilator_recording(session, name)
+        payload = ventilator_payload(recording) if recording is not None else None
+        time = (payload or {}).get("time")
+    else:
+        metadata = getattr(getattr(session, "emg", None), "metadata", None) or {}
+        time = metadata.get("time")
+    first = _first_time(time)
+    return 0.0 if first is None else first
+
+
+def _first_time(time: Any) -> float | None:
+    """The first value of a time axis, or None when there is none."""
+
+    if time is None:
+        return None
+    values = np.asarray(time, dtype=float)
+    return float(values.flat[0]) if values.size else None
 
 
 def shared_clock_shift(
@@ -126,7 +158,7 @@ def shared_clock_shift(
     """
 
     start = recording_start_time(session, modality, name)
-    return start - own_first_time(session, modality)
+    return start - own_first_time(session, modality, name)
 
 
 def shared_clock_shifts(session: M3Session) -> dict[str, float]:

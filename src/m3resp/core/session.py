@@ -12,6 +12,7 @@ from m3resp.adapters.ventilator_adapter import (
     VentilatorAdapter,
     infer_ventilator_duration,
     infer_ventilator_fs,
+    infer_ventilator_time,
     iter_ventilator_detections,
     normalize_ventilator_breath,
     primary_channel,
@@ -295,9 +296,9 @@ class M3Session:
             path (str | Path | list): The EIT file to read, or a list of
                 files recorded one after the other, read as one recording.
                 The files are joined in the given order; a pause between two
-                files stays in the time axis and gives a warning. With
-                ``first_frame``/``max_frames`` apply to one file; use
-                ``slice_eit`` after loading several files.
+                files stays in the time axis and gives a warning.
+                ``first_frame`` and ``max_n_frames`` work with one file
+                only; use ``slice_eit`` after loading several files.
             vendor (str | None): The EIT device maker, passed to
                 the M3Resp reader (for example ``"draeger"``).
             loader (str): ``"vendor"`` reads a Draeger, Sentec or Timpel file
@@ -306,8 +307,8 @@ class M3Session:
                 ``"auto"`` uses that custom loader when there is one, else
                 the vendor reader.
             **kwargs (Any): Passed on to the EIT file reader:
-                ``sample_frequency`` (Hz), ``first_frame`` and ``max_frames``,
-                or the options of the custom loader.
+                ``first_frame`` and ``max_n_frames``, or the options of the
+                custom loader.
 
         Returns:
             EITRecording: The loaded recording (`session.eit`).
@@ -1942,6 +1943,7 @@ class M3Session:
                 fs=fs,
                 width_seconds=width_seconds,
                 duration_seconds=duration_seconds,
+                time=infer_ventilator_time(ventilator),
             )
             for detection in iter_ventilator_detections(detections)
         ]

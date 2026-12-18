@@ -84,20 +84,6 @@ _LOAD_OUTPUTS = (
             description="Device maker of the recording. For other files, use 'eit.load_custom'.",
         ),
         StepParameter(
-            name="sample_frequency",
-            value_type="number",
-            required=False,
-            default=None,
-            unit="Hz",
-            minimum=0,
-            description=(
-                "Sampling rate of the recording. Left unset, Draeger files are "
-                "read from the file itself, Timpel assumes 50 Hz and Sentec "
-                "50.2 Hz. Setting it on a Draeger file warns if it disagrees "
-                "with what the file says."
-            ),
-        ),
-        StepParameter(
             name="first_frame",
             value_type="integer",
             required=False,
@@ -106,7 +92,7 @@ _LOAD_OUTPUTS = (
             description="Index of the first frame to read. Defaults to the start of the recording.",
         ),
         StepParameter(
-            name="max_frames",
+            name="max_n_frames",
             value_type="integer",
             required=False,
             default=None,
@@ -125,22 +111,22 @@ def load(
     *,
     file_path: str | list[str],
     vendor: str,
-    sample_frequency: float | None = None,
     first_frame: int = 0,
-    max_frames: int | None = None,
+    max_n_frames: int | None = None,
 ) -> dict[str, Any]:
     """Load an EIT recording and add its raw signals to the session.
 
-    Loading and signal conversion are recorded in the session's history.
+    Loading and signal conversion are recorded in the session's history. The
+    sampling rate comes from the frame times of a Draeger or Sentec file, and
+    is 50 Hz for a Timpel file.
 
     Args:
         session: Session that loads and stores the recording and signals.
         file_path: EIT recording to read, or a list of files joined in the
             given order.
         vendor: Device maker: ``"draeger"``, ``"sentec"`` or ``"timpel"``.
-        sample_frequency: Sampling rate in Hz; ``None`` uses the reader's value.
         first_frame: Index of the first frame to read, starting at zero.
-        max_frames: Maximum number of frames to read; ``None`` reads to the end.
+        max_n_frames: Maximum number of frames to read; ``None`` reads to the end.
 
     Returns:
         dict[str, Any]: ``raw_eit``, the raw pixel impedance as a Signal
@@ -149,16 +135,14 @@ def load(
             sampling rate and impedance unit of the recording.
 
     Raises:
-        ValueError: If ``first_frame`` or ``max_frames`` is set with several
+        ValueError: If ``first_frame`` or ``max_n_frames`` is set with several
             files, or if the files are out of order, overlap, or cannot be
             joined.
     """
 
     read_options: dict[str, Any] = {"first_frame": first_frame}
-    if sample_frequency is not None:
-        read_options["sample_frequency"] = sample_frequency
-    if max_frames is not None:
-        read_options["max_frames"] = max_frames
+    if max_n_frames is not None:
+        read_options["max_n_frames"] = max_n_frames
 
     session.load_eit(file_path, vendor=vendor, loader="vendor", **read_options)
     return {
@@ -170,9 +154,8 @@ def load(
             operation="eit.load",
             parameters={
                 "vendor": vendor,
-                "sample_frequency": sample_frequency,
                 "first_frame": first_frame,
-                "max_frames": max_frames,
+                "max_n_frames": max_n_frames,
             },
         ),
     }

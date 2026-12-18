@@ -96,11 +96,11 @@ class TestVentilatorCutting:
 
         assert payload["array"].shape == (3, 100)
 
-    def test_a_time_axis_in_the_metadata_is_cut_too(self):
+    def test_the_time_axis_of_the_reader_is_cut_too(self):
         payload = _ventilator()
-        payload["metadata"]["time"] = 36528.5 + np.arange(100) / 10.0
+        payload["time"] = 36528.5 + np.arange(100) / 10.0
 
         ventilator.keep_samples(payload, 10, 100)
 
-        assert payload["metadata"]["time"][0] == pytest.approx(36529.5)
-        assert len(payload["metadata"]["time"]) == 90
+        assert payload["time"][0] == pytest.approx(36529.5)
+        assert len(payload["time"]) == 90
