@@ -49,7 +49,6 @@ from __future__ import annotations
 
 import math
 import mmap
-import os
 import sys
 import warnings
 from pathlib import Path
@@ -76,7 +75,7 @@ SAMPLE_FREQUENCY_ESTIMATION_PRECISION = 4
 
 
 def read_draeger(
-    path: str | os.PathLike[str],
+    path: str | Path,
     *,
     sample_frequency: float | None = None,
     first_frame: int = 0,
@@ -90,7 +89,7 @@ def read_draeger(
     rounded to 4 digits.
 
     Args:
-        path (str | os.PathLike[str]): The ``.bin`` file.
+        path (str | Path): The ``.bin`` file.
         sample_frequency (float | None): The sample frequency in Hz. If it
             differs from the estimate by more than 1 in 10,000, a warning is
             given, and this value is used. ``None`` uses the estimate.

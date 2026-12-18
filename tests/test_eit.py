@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -150,13 +149,8 @@ def test_eit_real_data_workflow_uses_committed_sample():
     repo_root = Path(__file__).resolve().parents[1]
     pytest.importorskip("eitprocessing")
 
-    eit_path = os.path.join(
-        repo_root,
-        "tests",
-        "data",
-        "draeger_synthetic_draeger_20Hz.bin",
-    )
-    assert os.path.exists(eit_path), f"missing committed EIT fixture: {eit_path}"
+    eit_path = repo_root / "tests" / "data" / "draeger_synthetic_draeger_20Hz.bin"
+    assert eit_path.exists(), f"missing committed EIT fixture: {eit_path}"
     session = M3Session()
 
     session.load_eit(eit_path, vendor="draeger")

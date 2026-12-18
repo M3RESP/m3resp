@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import os
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -639,7 +639,6 @@ def test_missing_values_per_breath_are_stored_without_a_value_and_export_as_json
     stored as "no value" and the exported store stays readable JSON."""
 
     import json
-    import os
 
     import numpy as np
 
@@ -661,7 +660,7 @@ def test_missing_values_per_breath_are_stored_without_a_value_and_export_as_json
 
     assert [f.value for f in features] == [1.5, None]
     export_store(store, tmp_path)
-    with open(os.path.join(tmp_path, "derived_features.json"), encoding="utf-8") as f:
+    with open(tmp_path / "derived_features.json", encoding="utf-8") as f:
         text = f.read()
     json.loads(text, parse_constant=lambda name: pytest.fail(f"{name} in JSON"))
 
@@ -795,7 +794,7 @@ def test_all_exported_array_files_are_linked_to_the_run(tmp_path):
     session.export_summary(tmp_path, processing_run_id=run.processing_run_id)
 
     linked = [
-        os.path.basename(store.data_files[file_id].file_path)
+        Path(store.data_files[file_id].file_path).name
         for file_id in store.processing_runs[run.processing_run_id].parameter_file_ids
     ]
     assert sorted(linked) == [
