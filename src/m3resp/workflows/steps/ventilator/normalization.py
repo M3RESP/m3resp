@@ -86,7 +86,7 @@ def normalize_breaths(
             `session.add_events` under ``"ventilator_breaths"``, with modality
             "ventilator". Event times are in seconds on the time axis of the
             recording: the reader's times when it gives them in
-            ``metadata["time"]`` (for example the EIT frame times of
+            ``"time"`` (for example the EIT frame times of
             ventilator data from an EIT file), and index / fs from 0 s
             otherwise.
     """

@@ -10,8 +10,8 @@ default settings. ``eit.roi_filter_by_size`` takes a mask of type
 from __future__ import annotations
 
 import dataclasses
-import os
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -24,12 +24,12 @@ from m3resp.workflows import WorkflowExecutionError, run_workflow
 from m3resp.workflows.compiler import validate_workflow
 from m3resp.workflows.spec import StepSpec, load_spec
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EIT_FULL_SPEC = os.path.join(
-    REPO_ROOT, "examples", "eit_full_preprocessing", "eit-full.workflow.yaml"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+EIT_FULL_SPEC = (
+    REPO_ROOT / "examples" / "eit_full_preprocessing" / "eit-full.workflow.yaml"
 )
-MULTIMODAL_SPEC = os.path.join(
-    REPO_ROOT, "examples", "multimodal_example", "multimodal.workflow.yaml"
+MULTIMODAL_SPEC = (
+    REPO_ROOT / "examples" / "multimodal_example" / "multimodal.workflow.yaml"
 )
 
 #: Each lung-space step with its captures output and its mask output.

@@ -1042,7 +1042,7 @@ class M3Session:
         Times are in seconds from the start of the recording as it is now
         (after any earlier slicing). ``end_seconds=None`` keeps everything up
         to the end. After slicing, a recording without reader times
-        (``metadata["time"]``) counts its times from the new start; a
+        (``"time"``) counts its times from the new start; a
         recording with reader times keeps them, so they start at the time of
         the first kept sample. Its start time moves later by `start_seconds`:
         it is stored under its own ``"ventilator:<name>"`` entry in

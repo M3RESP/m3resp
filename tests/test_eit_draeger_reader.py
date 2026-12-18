@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import struct
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -12,10 +13,15 @@ import pytest
 from m3resp.eit.io.draeger import TIMING_ERRORS_KEY, read_draeger
 from m3resp.eit.processing import breaths_from_device_marks, global_impedance
 
-TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
-DRAEGER_FILE = os.path.join(TESTS_DIR, "data", "draeger_synthetic_draeger_20Hz.bin")
-GOLDEN_READER = os.path.join(
-    TESTS_DIR, "regression", "golden", "eit", "draeger_synthetic_20Hz", "reader.npz"
+TESTS_DIR = Path(__file__).resolve().parent
+DRAEGER_FILE = TESTS_DIR / "data" / "draeger_synthetic_draeger_20Hz.bin"
+GOLDEN_READER = (
+    TESTS_DIR
+    / "regression"
+    / "golden"
+    / "eit"
+    / "draeger_synthetic_20Hz"
+    / "reader.npz"
 )
 
 SECONDS_PER_DAY = 24 * 60 * 60

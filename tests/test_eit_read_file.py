@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -15,11 +16,11 @@ from reference.eitprocessing import (
 
 from m3resp.eit.io import EITFileData, read_eit_file
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+DATA_DIR = Path(__file__).resolve().parent / "data"
 TEST_FILES = {
-    "draeger": os.path.join(DATA_DIR, "draeger_synthetic_draeger_20Hz.bin"),
-    "sentec": os.path.join(DATA_DIR, "sentec_healthy_volunteer_1b.zri"),
-    "timpel": os.path.join(DATA_DIR, "timpel_healthy_volunteer_1_60-120s.txt"),
+    "draeger": DATA_DIR / "draeger_synthetic_draeger_20Hz.bin",
+    "sentec": DATA_DIR / "sentec_healthy_volunteer_1b.zri",
+    "timpel": DATA_DIR / "timpel_healthy_volunteer_1_60-120s.txt",
 }
 OPTIONS: tuple[dict[str, Any], ...] = (
     {},

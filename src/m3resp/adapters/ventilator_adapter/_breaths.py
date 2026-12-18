@@ -26,7 +26,7 @@ RECORDING_KEY = "recording"
 
 #: Metadata key of a breath made from a sample index. True when its times
 #: are index / fs and count from 0 s; False when they are the times of the
-#: reader's time axis (``metadata["time"]``).
+#: reader's time axis (``ventilator["time"]``).
 TIMES_FROM_ZERO_KEY = "times_from_zero"
 
 
@@ -260,11 +260,11 @@ def infer_ventilator_fs(
 
 
 def infer_ventilator_time(ventilator: Any | None) -> np.ndarray | None:
-    """The time axis that the reader gave in ``metadata["time"]``, or None.
+    """The time axis that the reader gave in ``ventilator["time"]``, or None.
 
     Args:
-        ventilator (Any | None): A ``{"array", "metadata"}`` recording or a
-            channel bundle, or None.
+        ventilator (Any | None): A ``{"array", "time", "metadata"}`` recording
+            or a channel bundle, or None.
 
     Returns:
         numpy.ndarray | None: The times in seconds, or None when there are
@@ -275,16 +275,13 @@ def infer_ventilator_time(ventilator: Any | None) -> np.ndarray | None:
             samples in ``ventilator["array"]`` (channels by samples).
     """
 
-    if not isinstance(ventilator, Mapping):
-        return None
-    metadata = ventilator.get("metadata", {})
-    if not isinstance(metadata, Mapping) or metadata.get("time") is None:
+    if not isinstance(ventilator, Mapping) or ventilator.get("time") is None:
         return None
     array = ventilator.get("array")
     if array is None:
-        return np.asarray(metadata["time"], dtype=float).ravel()
+        return np.asarray(ventilator["time"], dtype=float).ravel()
     shape = np.asarray(array).shape
-    return reader_time(dict(metadata), n_samples=shape[-1] if shape else 0)
+    return reader_time(dict(ventilator), n_samples=shape[-1] if shape else 0)
 
 
 def ventilator_recording_name(ventilator: Any | None) -> str | None:

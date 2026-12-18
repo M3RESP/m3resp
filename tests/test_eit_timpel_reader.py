@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -12,15 +13,15 @@ from m3resp.data.events import Event
 from m3resp.eit.io.timpel import read_timpel
 from m3resp.eit.processing import breaths_from_device_marks, global_impedance
 
-TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
-TIMPEL_FILE = os.path.join(TESTS_DIR, "data", "timpel_healthy_volunteer_1_60-120s.txt")
-GOLDEN_READER = os.path.join(
-    TESTS_DIR,
-    "regression",
-    "golden",
-    "eit",
-    "timpel_healthy_volunteer_1_60-120s",
-    "reader.npz",
+TESTS_DIR = Path(__file__).resolve().parent
+TIMPEL_FILE = TESTS_DIR / "data" / "timpel_healthy_volunteer_1_60-120s.txt"
+GOLDEN_READER = (
+    TESTS_DIR
+    / "regression"
+    / "golden"
+    / "eit"
+    / "timpel_healthy_volunteer_1_60-120s"
+    / "reader.npz"
 )
 
 #: Breath minima and maxima of the written test files, as frame numbers.
@@ -257,17 +258,14 @@ class TestSameAsEitprocessing:
         expected_time = np.arange(first_frame, first_frame + n_frames) / 50
         np.testing.assert_array_equal(ours.pixel_impedance.time, expected_time)
 
-    @pytest.mark.parametrize("sample_frequency", [20.0, 0, None])
-    def test_sample_frequency(self, tmp_path, sample_frequency):
+    def test_sample_frequency_is_50_hz(self, tmp_path):
         path = _write_txt(tmp_path)
 
-        ours = read_timpel(path, sample_frequency=sample_frequency)
+        ours = read_timpel(path)
 
-        expected = sample_frequency or 50.0
-        assert ours.sample_frequency == expected
-        _assert_same_as_upstream(
-            ours, _upstream_load(path, sample_frequency=sample_frequency)
-        )
+        assert ours.sample_frequency == 50.0
+        np.testing.assert_allclose(np.diff(ours.pixel_impedance.time), 0.02)
+        _assert_same_as_upstream(ours, _upstream_load(path))
 
     def test_too_many_frames_warns(self, tmp_path):
         path = _write_txt(tmp_path)

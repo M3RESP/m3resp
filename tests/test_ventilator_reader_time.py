@@ -1,4 +1,4 @@
-"""The time axis that a ventilator reader gives in ``metadata["time"]``.
+"""The time axis that a ventilator reader gives in ``"time"``.
 
 Ventilator data from an EIT file has the EIT frame times, and a reader of
 another format can give its own times. The ventilator signals, breaths,
@@ -50,8 +50,8 @@ def _reader(time: np.ndarray, **metadata: object):
     def read(path, **kwargs):
         return {
             "array": _waveforms(time),
+            "time": time,
             "metadata": {
-                "time": time,
                 "labels": ["Paw", "Flow", "Volume"],
                 "units": ["cmH2O", "L/min", "mL"],
                 **metadata,
@@ -141,7 +141,7 @@ def test_slicing_keeps_the_times_and_the_clock_shift(load_with, times) -> None:
 
     session.slice_ventilator(2.0, 5.0)
 
-    kept = session.ventilator.data["metadata"]["time"]
+    kept = session.ventilator.data["time"]
     assert kept[0] == pytest.approx(FIRST_TIME + 2.0)
     assert len(kept) == 150
     assert shared_clock_shift(session, "ventilator") == pytest.approx(shift_before)
@@ -152,12 +152,12 @@ def test_a_wrong_number_of_times_raises(load_with, times) -> None:
 
     def read_one_time_short(path, **kwargs):
         recording = read_full(path, **kwargs)
-        recording["metadata"]["time"] = times[:-1]
+        recording["time"] = times[:-1]
         return recording
 
     session = load_with(read_one_time_short)
 
-    with pytest.raises(ValueError, match="1499 times in metadata"):
+    with pytest.raises(ValueError, match="1499 times in 'time'"):
         session.preprocess_ventilator()
 
 
@@ -322,9 +322,9 @@ def test_a_breath_index_outside_the_time_axis_raises(times) -> None:
 
 
 def test_reader_times_of_the_wrong_length_raise(times) -> None:
-    recording = {"array": _waveforms(times), "metadata": {"time": times[:-1]}}
+    recording = {"array": _waveforms(times), "time": times[:-1], "metadata": {}}
 
-    with pytest.raises(ValueError, match="1499 times in metadata"):
+    with pytest.raises(ValueError, match="1499 times in 'time'"):
         infer_ventilator_time(recording)
 
 
@@ -355,9 +355,11 @@ def test_breaths_with_the_reader_times_are_marked(times) -> None:
     assert breaths[0].metadata["times_from_zero"] is False
 
 
-def test_the_reader_times_are_read_from_any_mapping(times) -> None:
-    metadata = MappingProxyType({"time": times, "fs": FS})
+def test_the_metadata_can_be_any_mapping(times) -> None:
+    metadata = MappingProxyType({"fs": FS})
 
-    split = split_channels({"array": _waveforms(times), "metadata": metadata})
+    split = split_channels(
+        {"array": _waveforms(times), "time": times, "metadata": metadata}
+    )
 
     np.testing.assert_array_equal(split["time"], times)

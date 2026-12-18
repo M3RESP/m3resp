@@ -34,12 +34,12 @@ import numpy as np
 import pandas as pd
 import pytest
 from known_divergences import *
+from reference.resurfemg import ReSurfEMGAdapter
+from reference.resurfemg import _signals as adapter_signals
 
 from m3resp.data.events import BreathEvent
 from m3resp.emg import ReSurfEMG as ReSurfEMGNative
 from m3resp.emg.processing import signals as native_signals
-from tests.reference.resurfemg import ReSurfEMGAdapter
-from tests.reference.resurfemg import _signals as adapter_signals
 
 pytest.importorskip("resurfemg")
 pytest.importorskip("pywt")

@@ -12,7 +12,7 @@ ventilator columns by position independently of it.
 
 from __future__ import annotations
 
-import os
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -103,15 +103,15 @@ class TestPositionalProducersNowResolveByName:
         # Postprocessing used to pass columns 0/1/2 itself, which overrode the
         # labels. The same recording with its columns shuffled (and labelled)
         # must now give the same ventilator breaths and Poccs.
-        data = os.path.join(os.path.dirname(__file__), "data")
+        data = Path(__file__).parent / "data"
         session = M3Session()
         session.load_emg(
-            os.path.join(data, "emg_data_synth_quiet_breathing.Poly5"), verbose=False
+            str(data / "emg_data_synth_quiet_breathing.Poly5"), verbose=False
         )
         processed = session.preprocess_emg(channel=0)
         events = session.detect_emg_breaths()
         loaded = session.emg_adapter.load(
-            os.path.join(data, "vent_data_synth_quiet_breathing.Poly5"), verbose=False
+            str(data / "vent_data_synth_quiet_breathing.Poly5"), verbose=False
         )
         rows = np.asarray(loaded["array"], dtype=float)
         metadata = {**loaded["metadata"], "labels": ["Paw", "Flow", "Volume"]}
