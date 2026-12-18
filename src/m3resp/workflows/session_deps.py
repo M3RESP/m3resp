@@ -12,7 +12,12 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 
 from m3resp.core.exceptions import UnknownStepError
-from m3resp.workflows.registry import StepDefinition, get_step
+from m3resp.workflows.diagnostics import Diagnostic
+from m3resp.workflows.registry import (
+    SEQUENCE_SET_ARTIFACT_TYPE,
+    StepDefinition,
+    get_step,
+)
 from m3resp.workflows.spec import StepSpec, WorkflowSpec
 
 #: One resolved context-key producer: the position, ``StepSpec``, and
@@ -79,6 +84,7 @@ def most_recent_matching_session_writer(
     steps: list[tuple[int, StepSpec, StepDefinition]],
     position: int,
     read_resource: str,
+    scopes: dict[int, tuple[str, ...]] | None = None,
 ) -> tuple[int, StepSpec, str] | None:
     """The latest step before ``position`` whose declared ``session_writes``
     matches ``read_resource`` (see :func:`resources_match`), as
@@ -89,6 +95,11 @@ def most_recent_matching_session_writer(
     for writer_position, writer_step_spec, writer_definition in steps:
         if writer_position >= position:
             break
+        if scopes:
+            target = scopes[position]
+            writer_scope = scopes[writer_position]
+            if target[: len(writer_scope)] != writer_scope:
+                continue
         for write_resource in writer_definition.session_writes:
             if resources_match(write_resource, read_resource):
                 best = (writer_position, writer_step_spec, write_resource)
@@ -196,7 +207,8 @@ def downstream_step_positions(spec: WorkflowSpec, start_position: int) -> set[in
     """
 
     steps = resolve_step_definitions(spec)
-    edges = _build_dependency_edges(steps)
+    scopes, _ = sequence_scopes(spec)
+    edges = _build_dependency_edges(steps, scopes)
 
     downstream: set[int] = set()
     frontier = {start_position}
@@ -213,6 +225,7 @@ def downstream_step_positions(spec: WorkflowSpec, start_position: int) -> set[in
 
 def _build_dependency_edges(
     steps: list[tuple[int, StepSpec, StepDefinition]],
+    scopes: dict[int, tuple[str, ...]],
 ) -> dict[int, set[int]]:
     """Producer position -> set of consumer positions, from both explicit
     context-key bindings and declared session resources.
@@ -240,8 +253,124 @@ def _build_dependency_edges(
     # writer whose resource matches (see resources_match()).
     for position, _step_spec, definition in steps:
         for read_resource in definition.session_reads:
-            writer = most_recent_matching_session_writer(steps, position, read_resource)
+            writer = most_recent_matching_session_writer(
+                steps, position, read_resource, scopes
+            )
             if writer is not None:
                 add_edge(writer[0], position)
 
     return edges
+
+
+# Each key identifies the output supplying a sequence set, from parent to child.
+Scope = tuple[str, ...]
+
+
+def sequence_scopes(
+    spec: WorkflowSpec, *, extra_sets: tuple[str, ...] = ()
+) -> tuple[dict[int, Scope], list[Diagnostic]]:
+    """Follow signal and session dependencies to determine where each step runs.
+
+    A sequence set creates a branch only when used for selection. A collector
+    consumes that branch and returns one value to the parent. A clock copied
+    into a cut belongs to that cut, so independent cuts use the original clock.
+    """
+    steps = resolve_step_definitions(spec)
+    selections = set(extra_sets)
+    scopes: dict[int, Scope] = {}
+    diagnostics: list[Diagnostic] = []
+    active = False
+    for pos, step, definition, producers in iter_context_key_producers(steps):
+        bindings = {k: step.inputs.get(k, v) for k, v in definition.reads.items()}
+        keys = [key for key in (*bindings.values(), *definition.requires) if key]
+        inputs = {key: scopes[producers[key][0]] for key in keys if key in producers}
+        selection = bindings.get("sequence")
+        branches = {value for value in inputs.values() if value}
+        scope = max(branches, key=len, default=())
+
+        def report(
+            code: str,
+            message: str,
+            *,
+            warning: bool = False,
+            step: StepSpec = step,
+            pos: int = pos,
+        ) -> None:
+            diagnostics.append(
+                Diagnostic(
+                    severity="warning" if warning else "error",
+                    code=code,
+                    message=f"Step '{step.id}' ({step.uses}) {message}",
+                    step_id=step.id,
+                    step_position=pos,
+                    operation_id=step.uses,
+                )
+            )
+
+        if any(scope[: len(other)] != other for other in branches):
+            report(
+                "sequence_mismatch",
+                f"combines unrelated selections {inputs}. Recombine them first.",
+            )
+        if definition.category == "export":
+            if scope:
+                report(
+                    "sequence_export",
+                    f"reads per-sequence values {inputs}. Collect the values or export the session.",
+                )
+            scope = ()
+        elif definition.collects:
+            if definition.name == "sync.recombine_signal":
+                if bindings.get("signals") == bindings.get("reference"):
+                    report(
+                        "missing_sections",
+                        "requires distinct reference and section inputs.",
+                    )
+                for param in ("reference", "fill"):
+                    if scope and inputs.get(bindings.get(param) or "") == scope:
+                        report(
+                            "sequence_mismatch", f"needs a parent signal for '{param}'."
+                        )
+            scope = scope[:-1]
+            active = False
+        elif selection in selections and selection is not None:
+            if selection not in scope:
+                scope = (*scope, selection)
+            active = True
+        else:
+            if selections and not scope:
+                for resource in definition.session_reads:
+                    if resource in ("session.clock", "session.parts"):
+                        continue
+                    writer_scopes = {
+                        scopes[p]
+                        for p, _, d in steps
+                        if p < pos
+                        and any(resources_match(w, resource) for w in d.session_writes)
+                    }
+                    if inputs and () in writer_scopes:
+                        continue
+                    if len(writer_scopes) > 1:
+                        report(
+                            "ambiguous_session_read",
+                            f"can read {resource} in several selections. Connect the intended result.",
+                        )
+                    elif writer_scopes:
+                        branches.update(writer_scopes)
+                scope = max(branches, key=len, default=())
+                if any(scope[: len(s)] != s for s in branches):
+                    report(
+                        "sequence_mismatch",
+                        "reads session data from unrelated selections.",
+                    )
+            if active and not scope and definition.name != "sync.read_sequences":
+                report(
+                    "whole_recording_step",
+                    "runs once on the whole recording. Connect a cut output to run it per section.",
+                    warning=True,
+                )
+        scopes[pos] = scope
+        for artifact in definition.output_artifacts:
+            if artifact.artifact_type == SEQUENCE_SET_ARTIFACT_TYPE:
+                selections.add(step.outputs.get(artifact.name, artifact.name))
+    return scopes, diagnostics

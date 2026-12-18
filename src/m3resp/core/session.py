@@ -426,6 +426,11 @@ class M3Session:
         # Attach a recorder to save processing history and results in the data model.
         self.datamodel: DataModelRecorder | None = None
 
+    @property
+    def sequence_results(self) -> dict[str, M3Session]:
+        """Results of each named selection, also available as ``parts``."""
+        return self.parts
+
     def _loaded_modalities(self) -> list[str]:
         """Return the names of the loaded recordings, for example ``["eit", "ventilator"]``."""
 
@@ -1801,7 +1806,9 @@ class M3Session:
         self._add_part(name, joined)
         return joined
 
-    def sequence_table(self, name: str) -> pd.DataFrame:
+    def sequence_table(
+        self, name: str, *, selection: str | None = None
+    ) -> pd.DataFrame:
         """Return one table with a result per breath of every part.
 
         For example ``session.sequence_table("continuous_tivs")`` gives the
@@ -1809,6 +1816,7 @@ class M3Session:
         trial.
 
         Args:
+            selection (str | None): Workflow output key of the sequence set.
             name (str): The name of an ``IntervalData`` result of the parts,
                 for example ``"continuous_tivs"``.
 
@@ -1833,7 +1841,23 @@ class M3Session:
             raise ValueError(msg)
         rows: list[dict[str, Any]] = []
         found = False
+        sets = {
+            part.parameters.get("sequence_set")
+            for part in self.parts.values()
+            if part.interval_data.for_name(name)
+        }
+        if selection is None and len(sets) > 1:
+            raise ValueError(
+                f"Several selections contain {name!r}. Choose a sequence set with selection=."
+            )
+        if selection is not None and selection not in sets:
+            raise ValueError(f"No result {name!r} in selection {selection!r}.")
         for part_name, part in self.parts.items():
+            if (
+                selection is not None
+                and part.parameters.get("sequence_set") != selection
+            ):
+                continue
             results = part.interval_data.for_name(name)
             found = found or bool(results)
             part_rows, archive, _ = interval_data_to_rows_and_archive(results)
@@ -2730,11 +2754,15 @@ class M3Session:
                 written then.
         """
 
-        folders = _part_folders(self.parts)
-        _check_nested_part_folders(self)
         output_path = export_session_summary(
             self, output_dir, processing_run_id=processing_run_id
         )
+        self._record("export_summary", parameters={"output_dir": str(output_path)})
+        return output_path
+
+    def _export_parts(self, output_path: Path, **options: Any) -> None:
+        """Write each selection and its per-breath tables under the parent folder."""
+        folders = _part_folders(self.parts)
         if self.parts:
             sequences_path = output_path / "sequences"
             sequences_path.mkdir(exist_ok=True)
@@ -2747,16 +2775,30 @@ class M3Session:
                 sequences_path / "sequences.yaml",
             )
             for result_name in _number_results(self.parts):
-                self.sequence_table(result_name).to_csv(
-                    sequences_path / f"{result_name}.csv", index=False
+                sets = dict.fromkeys(
+                    part.parameters.get("sequence_set")
+                    for part in self.parts.values()
+                    if part.interval_data.for_name(result_name)
                 )
+                labels = _part_folders({key or "session": None for key in sets})
+                for selection in sets:
+                    prefix = (
+                        "" if len(sets) == 1 else labels[selection or "session"] + "_"
+                    )
+                    view = copy.copy(self)
+                    view.parts = {
+                        n: p
+                        for n, p in self.parts.items()
+                        if p.parameters.get("sequence_set") == selection
+                    }
+                    view.sequence_table(result_name).to_csv(
+                        sequences_path / f"{prefix}{result_name}.csv", index=False
+                    )
             for name, part in self.parts.items():
-                part.export_summary(
-                    sequences_path / folders[name],
-                    processing_run_id=processing_run_id,
+                folder = export_session_summary(
+                    part, sequences_path / folders[name], **options
                 )
-        self._record("export_summary", parameters={"output_dir": str(output_path)})
-        return output_path
+                part._record("export_summary", parameters={"output_dir": str(folder)})
 
     def _synchronizable_keys(self) -> list[str]:
         """The `sync_methods` keys a synchronization call covers: every loaded

@@ -1,0 +1,43 @@
+schema_version: 1
+name: peep-whole-recording
+steps:
+  - id: load
+    uses: eit.load_custom
+    with: {file_path: "@recording"}
+  - id: sections
+    uses: sync.read_sequences
+    with: {file_path: "@sections_file"}
+    out: {sequences: sections}
+  - id: cut
+    uses: sync.cut_to_sequence
+    in: {signal: raw_eit, sequence: sections}
+    out: {result: section_pixels}
+  - id: filter
+    uses: eit.butterworth_filter
+    in: {signal: section_pixels}
+    with: {mode: lowpass, lowpass_hz: 1.0, order: 4}
+    out: {filtered_eit: filtered_sections}
+  - id: recombine
+    uses: sync.recombine_signal
+    in: {reference: raw_eit, signals: filtered_sections}
+    out: {result: filtered_eit}
+  - id: impedance
+    uses: eit.global_impedance
+    in: {signal: filtered_eit}
+  - id: breaths
+    uses: eit.detect_breaths
+    in: {signal: global_impedance}
+  - id: tiv
+    uses: eit.continuous_tiv
+    in: {signal: global_impedance, breaths: breath_intervals}
+  - id: conditions
+    uses: sync.read_sequences
+    with: {file_path: "@conditions_file"}
+    out: {sequences: conditions}
+  - id: select
+    uses: sync.cut_intervals
+    in: {signal: global_impedance, intervals: continuous_tiv_result, sequence: conditions}
+    out: {result: step_tiv}
+  - id: table
+    uses: sync.sequence_table
+    with: {name: continuous_tivs, selection: conditions}

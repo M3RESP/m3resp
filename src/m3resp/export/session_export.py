@@ -69,6 +69,11 @@ def export_session_summary(
         KeyError: If a supplied processing run is absent from the attached store.
     """
 
+    if getattr(session, "parts", None):
+        from m3resp.core.session import _check_nested_part_folders, _part_folders
+
+        _part_folders(session.parts)
+        _check_nested_part_folders(session)
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
 
@@ -114,6 +119,16 @@ def export_session_summary(
             session, output_path, processing_run_id=processing_run_id
         )
 
+    if getattr(session, "parts", None):
+        session._export_parts(
+            output_path,
+            summary_json=summary_json,
+            event_csvs=event_csvs,
+            parameters_csv=parameters_csv,
+            postprocessing=postprocessing,
+            structured_export=structured_export,
+            processing_run_id=processing_run_id,
+        )
     return output_path
 
 

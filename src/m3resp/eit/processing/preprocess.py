@@ -593,6 +593,8 @@ def _filter_sections(
 
     time = np.asarray(pixel_impedance.time)
     step = float(np.median(np.diff(time))) if len(time) > 1 else 0.0
+    from m3resp.synchronization.recombine import recombine_signal
+
     filtered_parts = []
     part_captures = []
     results = []
@@ -630,15 +632,12 @@ def _filter_sections(
                 "needs at least 64 samples; move a section edge to make it longer."
             )
             raise ValueError(msg) from error
-        filtered_parts.append(np.asarray(filtered.values))
+        filtered_parts.append(filtered)
         part_captures.append(captures)
         results.append({"start": start, "end": end, **used, "rate_sources": sources})
-    joined = dataclasses.replace(
-        filtered,
-        values=np.concatenate(filtered_parts, axis=0),
-        time=np.copy(time),
-        metadata={**pixel_impedance.metadata, "label": "mdn_filtered"},
-    )
+    joined = recombine_signal(pixel_impedance, filtered_parts)
+    joined.metadata["label"] = "mdn_filtered"
+    joined.metadata["rate_sections"] = results
     return joined, {"sections": part_captures}, results
 
 

@@ -27,7 +27,10 @@ from m3resp.workflows.registry import (
     StepParameter,
     get_step,
 )
-from m3resp.workflows.session_deps import find_session_dependency_conflicts
+from m3resp.workflows.session_deps import (
+    find_session_dependency_conflicts,
+    sequence_scopes,
+)
 from m3resp.workflows.spec import StepSpec, WorkflowSpec
 
 from ._shared import _ensure_steps_registered
@@ -219,6 +222,20 @@ def collect_diagnostics(
             produced[context_key] = step_label
             artifact = output_artifacts_by_name.get(name)
             if artifact is not None:
+                passthrough = {
+                    "sync.cut_to_sequence": "signal",
+                    "sync.recombine_signal": "reference",
+                }.get(step_spec.uses)
+                source = (
+                    step_spec.inputs.get(passthrough, definition.reads.get(passthrough))
+                    if passthrough
+                    else None
+                )
+                if source and source in produced_artifact_type:
+                    produced_artifact_type[context_key] = produced_artifact_type[source]
+                    if source in produced_quantity:
+                        produced_quantity[context_key] = produced_quantity[source]
+                    continue
                 produced_artifact_type[context_key] = artifact.artifact_type
                 if artifact.quantity is not None:
                     produced_quantity[context_key] = artifact.quantity
@@ -226,6 +243,7 @@ def collect_diagnostics(
                     produced_quantity.pop(context_key, None)
 
     diagnostics.extend(_check_session_dependencies(spec))
+    diagnostics.extend(sequence_scopes(spec)[1])
 
     return diagnostics
 

@@ -6,9 +6,12 @@ from collections.abc import Mapping
 from typing import Annotated, Any, Literal
 
 from m3resp.core.session import M3Session
+from m3resp.data import IntervalData, Signal
 from m3resp.modalities.names import VENTILATOR, normalize_modality
 from m3resp.processing.slicing import slice_by_time
 from m3resp.synchronization.offset_estimation import estimate_sync_offset
+from m3resp.synchronization.recombine import recombine_signal
+from m3resp.synchronization.result_cut import cut_interval_result
 from m3resp.synchronization.sequences import RecordingSequence
 from m3resp.synchronization.sequences import read_sequence as read_sequence_file
 from m3resp.synchronization.sequences import read_sequences as read_sequences_file
@@ -350,17 +353,12 @@ def read_sequence(
 
 @register_step(
     "sync.read_sequences",
-    summary="Read all sequences of a file, to run the next steps once for each.",
+    summary="Read a named set of sequences from a file.",
     description=(
-        "Read the sequences of a YAML or JSON file, for example one for each "
-        "PEEP step of a PEEP trial. Pass them to the 'sequence' input of a "
-        "load step or of sync.cut_to_sequence: that step and every step after "
-        "it run once for each sequence, each on a copy of the session, and "
-        "each result is stored as a part of the session (session.parts). The "
-        "steps before it run once, on the whole recording, so their outputs "
-        "(for example the rates of eit.detect_rates) can be inputs of the "
-        "steps of each sequence. Export steps and sync.sequence_table run "
-        "once, after all sequences."
+        "Connect the sequences to a load or cut step. Calculations using its "
+        "output run for each selected window. Other calculations can keep "
+        "using the whole recording. Collect results with sync.sequence_table "
+        "or restore processed samples with sync.recombine_signal."
     ),
     category="synchronization",
     output_artifacts=(
@@ -418,8 +416,8 @@ def read_sequences(
         "recording, so that the filter ran once over the whole recording and "
         "the next steps work on one sequence. The session takes the start "
         "times of the sequence, as the load steps do. With several sequences "
-        "from sync.read_sequences, this step and the steps after it run once "
-        "for each sequence."
+        "from sync.read_sequences, calculations using this output run once "
+        "for each selected window."
     ),
     category="synchronization",
     session_reads=("session.clock",),
@@ -504,9 +502,13 @@ def cut_to_sequence(
     session.clock.sync_methods.update(sequence.sync_methods)
     start, end = sequence.window
     shift = 0.0 if sequence.clock == "own" else session.clock.signal_clock_shift(signal)
-    return {
-        "result": slice_by_time(signal, start_time=start - shift, end_time=end - shift)
+    result = slice_by_time(signal, start_time=start - shift, end_time=end - shift)
+    result.metadata["selection"] = {
+        **sequence.to_dict(),
+        "shift_seconds": shift,
+        "window": session.parameters.get("sequence_window", {}).get("window", 1),
     }
+    return {"result": result}
 
 
 @register_step(
@@ -541,11 +543,14 @@ def cut_to_sequence(
         ),
     ),
 )
-def sequence_table(session: M3Session, *, name: str) -> dict[str, Any]:
+def sequence_table(
+    session: M3Session, *, name: str, selection: str | None = None
+) -> dict[str, Any]:
     """Collect a result per breath of every part into one table.
 
     Args:
         session (M3Session): The session of the workflow, with its parts.
+        selection (str | None): Output key of the sequence set to compare.
         name (str): The name of the result, for example
             ``"continuous_tivs"``.
 
@@ -557,4 +562,124 @@ def sequence_table(session: M3Session, *, name: str) -> dict[str, Any]:
         ValueError: If the session has no parts or no part has the result.
     """
 
-    return {"table": session.sequence_table(name)}
+    return {"table": session.sequence_table(name, selection=selection)}
+
+
+@register_step(
+    "sync.recombine_signal",
+    reads={"reference": None, "signals": None, "fill": None, "session": "session"},
+    optional_reads=("fill",),
+    category="collect",
+    summary="Restore processed sections to the original sample times.",
+    session_writes=("session.signals",),
+    input_artifacts=(
+        StepArtifact(
+            name="reference",
+            artifact_type=ANY_ARTIFACT_TYPE,
+            description="Parent signal defining the sample grid.",
+        ),
+        StepArtifact(
+            name="signals",
+            artifact_type=ANY_ARTIFACT_TYPE,
+            description="Processed sections from the same parent.",
+        ),
+        StepArtifact(
+            name="fill",
+            artifact_type=ANY_ARTIFACT_TYPE,
+            required=False,
+            description="Full-length signal supplying uncovered samples.",
+        ),
+        StepArtifact(
+            name="session",
+            artifact_type="m3session",
+            default_context_key="session",
+            public=False,
+            description="Session receiving the recombined signal.",
+        ),
+    ),
+    output_artifacts=(
+        StepArtifact(
+            name="result",
+            artifact_type=ANY_ARTIFACT_TYPE,
+            description="New signal with the reference time axis.",
+        ),
+    ),
+    record=True,
+)
+def recombine_sections(
+    reference: Signal,
+    signals: Mapping[str, Signal],
+    session: M3Session,
+    fill: Signal | None = None,
+) -> dict[str, Any]:
+    """Place each processed sample once. Gaps require an explicit fill signal."""
+    result = recombine_signal(reference, signals, fill=fill)
+    session.signals.add(result)
+    return {"result": result, "_provenance": result.metadata["recombination"]}
+
+
+@register_step(
+    "sync.cut_intervals",
+    reads={
+        "intervals": None,
+        "signal": None,
+        "sequence": "sequence",
+        "session": "session",
+    },
+    category="synchronization",
+    summary="Select breaths or per-breath results for a sequence.",
+    session_reads=("session.clock",),
+    session_writes=("session.interval_data", "session.clock"),
+    input_artifacts=(
+        StepArtifact(
+            name="intervals",
+            artifact_type="interval_data",
+            description="Intervals on the original signal clock.",
+        ),
+        StepArtifact(
+            name="signal",
+            artifact_type=ANY_ARTIFACT_TYPE,
+            description="Original signal defining the sample indices.",
+        ),
+        StepArtifact(
+            name="sequence",
+            artifact_type=SEQUENCE_ARTIFACT_TYPE,
+            default_context_key="sequence",
+            description="Selected time windows.",
+        ),
+        StepArtifact(
+            name="session",
+            artifact_type="m3session",
+            default_context_key="session",
+            public=False,
+            description="Session receiving the intervals.",
+        ),
+    ),
+    output_artifacts=(
+        StepArtifact(
+            name="result",
+            artifact_type="interval_data",
+            description="Selected intervals with local sample indices.",
+        ),
+    ),
+    record=True,
+)
+def cut_intervals(
+    intervals: IntervalData,
+    signal: Signal,
+    sequence: RecordingSequence,
+    session: M3Session,
+) -> dict[str, Any]:
+    """Select intervals using their partial inclusion rule and keep the values."""
+    if normalize_modality(signal.modality) not in sequence.modalities:
+        raise ValueError("The sequence must include the reference signal modality.")
+    session.clock.start_times.update(sequence.start_times)
+    session.clock.sync_methods.update(sequence.sync_methods)
+    shift = 0.0 if sequence.clock == "own" else session.clock.signal_clock_shift(signal)
+    start, end = sequence.window
+    result = cut_interval_result(intervals, signal, start - shift, end - shift)
+    session.interval_data.add(result)
+    return {
+        "result": result,
+        "_provenance": {"sequence": sequence.to_dict(), "shift_seconds": shift},
+    }

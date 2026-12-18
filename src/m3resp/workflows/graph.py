@@ -16,8 +16,10 @@ from typing import Any, Literal
 from m3resp.workflows.context import SESSION_KEY
 from m3resp.workflows.registry import StepDefinition, get_step
 from m3resp.workflows.session_deps import (
+    Scope,
     iter_context_key_producers,
     most_recent_matching_session_writer,
+    sequence_scopes,
 )
 from m3resp.workflows.spec import (
     SpecExecutionConfig,
@@ -65,6 +67,7 @@ class GraphNode:
     #: Opaque canvas state (position, collapsed, ...). Round-tripped through
     #: the spec's ``metadata.ui.nodes`` block; never interpreted here.
     ui: dict[str, Any] = field(default_factory=dict)
+    scope: Scope = ()
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -75,6 +78,7 @@ class GraphNode:
             "parameters": dict(self.parameters),
             "outputs": dict(self.outputs),
             "ui": dict(self.ui),
+            "scope": list(self.scope),
         }
 
 
@@ -219,8 +223,10 @@ def spec_to_graph(spec: WorkflowSpec) -> WorkflowGraph:
 
     steps = _resolve_steps_or_raise(spec)
 
+    scopes, _ = sequence_scopes(spec)
     nodes = tuple(
         GraphNode(
+            scope=scopes[position],
             id=step_spec.id,
             operation_id=step_spec.uses,
             position=position,
@@ -231,7 +237,7 @@ def spec_to_graph(spec: WorkflowSpec) -> WorkflowGraph:
         )
         for position, step_spec, _definition in steps
     )
-    edges = _build_edges(spec, steps)
+    edges = _build_edges(spec, steps, scopes)
 
     return WorkflowGraph(
         name=spec.name,
@@ -292,7 +298,9 @@ def graph_to_spec(graph: WorkflowGraph) -> WorkflowSpec:
 
 
 def _build_edges(
-    spec: WorkflowSpec, steps: list[tuple[int, StepSpec, StepDefinition]]
+    spec: WorkflowSpec,
+    steps: list[tuple[int, StepSpec, StepDefinition]],
+    scopes: dict[int, Scope],
 ) -> tuple[GraphEdge, ...]:
     """Describe preceding output, declared input and session-resource connections."""
 
@@ -334,7 +342,9 @@ def _build_edges(
             # spec) - nothing in this spec to draw an edge from.
 
         for read_resource in definition.session_reads:
-            writer = most_recent_matching_session_writer(steps, position, read_resource)
+            writer = most_recent_matching_session_writer(
+                steps, position, read_resource, scopes
+            )
             if writer is None:
                 continue
             _writer_position, writer_step_spec, write_resource = writer

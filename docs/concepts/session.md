@@ -110,7 +110,8 @@ Use `source="ventilator"` for a ventilator file with its own clock. Ventilator d
 | `cut_sequence(sequence)` | Cuts the recordings to the window of a {term}`sequence` and stores the result as a part of the session, in `session.parts`. The recordings of the session stay whole (see {doc}`../how-to/cut-into-sequences`). |
 | `cut_windows(sequence)` | Gives one new session for each window of a {term}`sequence`. Process each one, then join them into one part with `join_windows` (see {doc}`../how-to/cut-into-sequences`). |
 | `join_windows(windows)` | Joins the processed window sessions of one sequence and stores the result as a part of the session. |
-| `sequence_table(name)` | Gives one table with a result per breath (for example `"continuous_tivs"`) of every part, with the name of the part in the column `sequence`. |
+| `sequence_results` | Gives the same parts as `parts`. Each part holds results for a named selection of one or more windows. |
+| `sequence_table(name, selection=...)` | Gives one table with a result per breath (for example `"continuous_tivs"`) of every part, with the name of the part in the column `sequence`. |
 | `apply_sequence(sequence, modality)` | Gives a loaded recording the start time of a sequence and cuts it to the window. The load steps of a workflow use it. |
 | `preprocess_eit(variant=None, ...)` | Filters the EIT data and calculates rates, TIV and EELI |
 | `preprocess_emg(variant=None, ...)` | Filters the EMG channel and calculates the {term}`envelope` |

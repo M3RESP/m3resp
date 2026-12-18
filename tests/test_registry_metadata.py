@@ -305,6 +305,8 @@ _AUDITED_SESSION_STEPS = frozenset(
         "export.session_summary",
         "sync.apply_estimated_offset",
         "sync.cut_to_sequence",
+        "sync.cut_intervals",
+        "sync.recombine_signal",
         "sync.estimate_offset",
         "sync.raw_modalities",
         "sync.sequence_table",

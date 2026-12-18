@@ -65,8 +65,8 @@ class WorkflowResult:
         resolved_output_dir: Shared output directory, when supplied in context.
         manifest_path: Run-manifest path when written by run_spec.
         window_sessions: The session of each finished window, in window
-            order, when a step got a sequence with several windows. The steps
-            from that step on ran once for each window, and ``session`` holds
+            order, when a step got a sequence with several windows. Steps
+            using those windows ran once for each window, and ``session`` holds
             the joined results. Empty for other runs.
     """
 

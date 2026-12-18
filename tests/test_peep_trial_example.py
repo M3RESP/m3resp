@@ -102,3 +102,20 @@ def test_one_export_and_one_table_hold_every_part(rows):
     breaths = table.groupby("sequence", sort=False).size()
     assert list(breaths.index) == [row["sequence"] for row in results]
     assert list(breaths) == [row["eit_breaths"] for row in results]
+
+
+def test_filter_sections_then_compare_the_whole_recording(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(EXAMPLE.parent))
+    from whole_recording import compare
+
+    means = compare(tmp_path)
+    assert len(means) == 10
+    assert means["compliance_mL_per_cmH2O"].idxmax() == "PEEP 12"
+    table = pd.read_csv(tmp_path / "breaths.csv")
+    assert len(table) == 74
+    assert table.loc[table.sequence == "PEEP 12"].groupby("window").size().tolist() == [
+        7,
+        6,
+    ]
+    saved = pd.read_csv(tmp_path / "results" / "sequences" / "continuous_tivs.csv")
+    assert saved["value"].tolist() == pytest.approx(table["value"].tolist())

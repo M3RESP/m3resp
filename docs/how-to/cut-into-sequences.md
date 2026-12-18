@@ -2,7 +2,7 @@
 
 This guide cuts the recordings of one session into named parts, for example one part for each PEEP step of a PEEP trial, and analyses each part on its own.
 
-A {term}`sequence` is a named time window of the recordings on the shared clock. `session.cut_sequence(sequence)` cuts the recordings to the window and stores the result as a part of the session, in `session.parts`. Each part is a session of its own, so its filters and breath detection use only its window. The recordings of the session stay whole, so you can cut it into as many sequences as you need. See {doc}`../concepts/slicing` for the rules of every cut.
+A {term}`sequence` names one or more time windows of a recording. For example, PEEP 12 can occur twice in a trial. A part holds the data and results for a sequence. You can access it through `session.sequence_results[name]` or `session.parts[name]`. A cut leaves the original recording available. See {doc}`../concepts/slicing` for the rules of each cut.
 
 ## Put the recordings on one clock
 
@@ -198,7 +198,7 @@ The sequence holds the start times, so the workflow needs no synchronization ste
 
 ### Run the steps once for each sequence
 
-`sync.read_sequences` reads all sequences of a file. The first step that gets them as its `sequence` input, and every step after it, run once for each sequence, each on a copy of the session. The steps before it run once, on the whole recording, so their outputs can be inputs of the steps of each sequence. In this workflow the rates come from the whole recording, and the MDN filter, the breaths and the TIV from each sequence:
+`sync.read_sequences` reads the named selections from a file. Each step that uses a cut signal runs once per window. A step using only the original signal runs once even when it follows the cut. In this example the whole recording supplies the rates, and the MDN filter, breath detection and TIV calculation use each window separately.
 
 ```yaml
 steps:
@@ -212,7 +212,7 @@ steps:
   - id: sequences
     uses: sync.read_sequences
     with: { file_path: peep_trial.sequences.yaml }
-  # From here on, the steps run once for each sequence.
+  # Steps using step_eit run once per window.
   - id: cut
     uses: sync.cut_to_sequence
     in:  { signal: raw_eit, sequence: sequences }
@@ -235,17 +235,54 @@ steps:
     with: { name: continuous_tivs }
 ```
 
-`sync.cut_to_sequence` cuts a raw or processed signal of any modality to the window of the sequence. To filter the whole recording once, put `eit.mdn_filter` before `sync.read_sequences` and cut `filtered_eit`. A load step can take the sequences too (`in: { sequence: sequences }`); then each sequence loads its own window.
+To filter once, connect the filter to `raw_eit` and cut the filtered output. To estimate rates separately, connect `eit.detect_rates` to `step_eit`. Steps run in file order within each path. The file order also determines which results are available to later steps.
 
-The result of each sequence is stored as a part of the session (`session.parts`), with the records of the whole run and the results of its own steps. A part keeps a recording only when a step of the sequence loaded or cut it, for example a load step with the `sequence` input. Each output of the steps of the sequences is a dictionary of the value of each sequence, for example `result.outputs["step_eit"]["PEEP 12"]`. The first collect step (category `"collect"`, for example `sync.sequence_table`) and every step after it run once, after all sequences, and so do the export steps. An export step that reads an output of the steps of the sequences stops the run before the sequences run; export the session instead, which writes every part, as the automatic export does. A part with the name of a sequence that is already in the session also stops the run, unless `session.allow_overwrite` is True. Each step record has the name of its sequence in `sequence`. A sequence with several windows runs its windows as described below and joins them into its part. If you cancel the run, the parts of the sequences that finished stay in the session, and the export and collect steps do not run.
+### Filter sections and detect breaths on the whole recording
 
-### A sequence with several windows
+Load the signal once. In the example above, replace the steps after `mdn` with the following steps. Use a sequence file whose windows cover the recording exactly once.
 
-For a sequence with several windows, the workflow runs the steps once for each window, from the first step that gets the sequence. Then it joins the outputs of the windows as `join_window_values` does: breaths, values per breath and tables (a `window` column) are joined, signals get a gap in the time axis, and any other output becomes a list with one item for each window. The session of the workflow gets the joined results and the processing history of each window, and `result.window_sessions` holds the session of each window. Each step record has its window number in `window`. The export steps (`export.*`) run once, after the join, so they write the joined results. Their inputs are the joined outputs, so an export of one number, such as `export.scalar_file`, gets a list with one value for each window and stops with an error. If you cancel the run, the outputs of the windows that finished are joined, and the export steps do not run. The workflow gives a `ShortDataWarning` for a window shorter than the longest window setting of the steps (a setting whose name ends with `window_seconds`, or the 15 s of the wavelet ECG removal).
+```yaml
+  - id: restore
+    uses: sync.recombine_signal
+    in: {reference: raw_eit, signals: filtered_eit}
+    out: {result: restored}
+  - id: global
+    uses: eit.global_impedance
+    in: {signal: restored}
+  - id: breaths
+    uses: eit.detect_breaths
+    in: {signal: global_impedance}
+  - id: conditions
+    uses: sync.read_sequences
+    with: {file_path: conditions.yaml}
+    out: {sequences: conditions}
+  - id: select
+    uses: sync.cut_intervals
+    in: {intervals: breath_intervals, signal: global_impedance, sequence: conditions}
+    out: {result: selected_breaths}
+```
+
+The two cuts can use different boundaries. Another calculation can still use `raw_eit`, `step_eit` or `restored`. To subdivide each section directly, connect the second cut to the first cut's output. Each child sequence must fit in one parent window on the same clock. Recombine the children against each parent, then recombine the parents against the original.
+
+In Python, call `m3resp.synchronization.recombine_signal(reference, signals)` with a list or dictionary of sections cut from the same signal. Slicing and filtering preserve the source identity. Use the same loaded recording throughout. A new load has a separate identity. Each section must keep the original times, sampling rate, units and channel order. Overlaps raise an error. For incomplete coverage, explicitly supply a compatible full-length signal as `fill`. The output records the section boundaries and filled ranges in `metadata["recombination"]`.
+
+Recombination keeps the original sampling times. A filter may still introduce errors near the two ends of each section. If a single filter is appropriate, filtering before cutting avoids additional filter boundaries. A joined trace from `join_windows` can contain gaps and is for plots only.
+
+### Compare PEEP levels
+
+Run `python examples/peep_trial_sequences/whole_recording.py` from the repository root. The script runs `whole_recording.yaml` on a synthetic trial. It filters each plateau, restores the recording and detects breaths once. It then selects complete breaths for each PEEP level and checks their TIV, tidal volume, driving pressure and compliance against direct Python calculations.
+
+The two PEEP 12 windows contribute seven and six breaths. In the example with separate breath detection, each contributes six. The detector sees different neighbouring samples at the window boundaries. The examples illustrate two choices of processing order.
+
+### Read and export results
+
+- `result.outputs["step_eit"]["PEEP 12"]` gives the signal for a named sequence. For a sequence with several windows the workflow processes each window separately. The public result pools breaths and marks concatenated signals for plotting. Recombination uses the separate windows.
+- `sync.sequence_table` collects one row per breath. When several sets contain the same result, give the output key of the intended set, for example `with: {name: continuous_tivs, selection: conditions}`. A later calculation can still use the sections.
+- Session exports include the parts under `sequences/`. Step records identify the selection path, sequence and window. Cancellation skips pending exports and retains completed work.
+- When migrating a workflow, check the `whole_recording_step` diagnostic. Connect the cut signal to any step that should run separately. Combine results across unrelated sets only after collecting each set.
 
 ## Limits
 
-- `cut_sequence` and `apply_sequence` take a sequence with one window. Use `cut_windows`, or a workflow, for a sequence with several windows.
-- While it cuts, a part holds a copy of each chosen recording; after the cut, it holds only its window. The parts stay in the session, so for long EIT recordings remove a part after its export with `del session.parts[name]`.
-- Ventilator data from the EIT or EMG file is cut with that file, so a sequence with `"ventilator"` also needs `"eit"` or `"emg"` for such data.
-- A workflow that runs its steps once for each sequence copies the session for each sequence while the steps of that sequence run, so for a long EIT recording the run needs memory for about two copies of the recording.
+- `cut_sequence` and `apply_sequence` take a sequence with one window. Use `cut_windows` or a workflow for several windows.
+- Ventilator data from the EIT or EMG file shares the clock of that file. Include the corresponding modality when cutting the session.
+- The workflow retains intermediate results for reuse. Memory use depends on the number, duration and overlap of the selected windows.

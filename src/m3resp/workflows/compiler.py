@@ -27,6 +27,7 @@ from m3resp.workflows.registry import (
     get_step,
     step_capability_state,
 )
+from m3resp.workflows.session_deps import Scope, sequence_scopes
 from m3resp.workflows.spec import StepSpec, WorkflowSpec
 
 
@@ -54,6 +55,7 @@ class CompiledStep:
     optional_packages: tuple[str, ...] = ()
     modality: str | None = None
     category: str | None = None
+    scope: Scope = ()
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -69,6 +71,7 @@ class CompiledStep:
             "optional_packages": list(self.optional_packages),
             "modality": self.modality,
             "category": self.category,
+            "scope": list(self.scope),
         }
 
 
@@ -135,9 +138,15 @@ def compile_workflow(
         raise WorkflowSpecError(first.message)
 
     step_defaults = workflow_step_defaults(spec, defaults)
+    scopes, _ = sequence_scopes(spec)
     compiled_steps = tuple(
         _compile_step(
-            step_spec, get_step(step_spec.uses), spec, position, step_defaults
+            step_spec,
+            get_step(step_spec.uses),
+            spec,
+            position,
+            step_defaults,
+            scopes[position],
         )
         for position, step_spec in enumerate(spec.steps)
     )
@@ -152,6 +161,7 @@ def _compile_step(
     spec: WorkflowSpec,
     position: int,
     step_defaults: StepDefaults,
+    scope: Scope = (),
 ) -> CompiledStep:
     """Resolve one step's input/output names, defaults, references and paths."""
 
@@ -226,6 +236,7 @@ def _compile_step(
         optional_packages=definition.optional_packages,
         modality=definition.modality,
         category=definition.category,
+        scope=scope,
     )
 
 

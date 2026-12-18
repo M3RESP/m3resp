@@ -143,15 +143,17 @@ def analyse_step(part: M3Session) -> dict[str, float]:
             lung.
     """
 
-    part.preprocess_eit(filter_mode="lowpass")
+    part.preprocess_eit(filter_mode="lowpass", compute_rates=False)
     tiv = np.asarray(part.interval_data.for_name("continuous_tivs")[0].values)
     pixel_tiv = np.asarray(part.interval_data.for_name("pixel_tivs")[0].values)
 
+    if part.ventilator is None:
+        raise ValueError("The PEEP step requires ventilator waveforms.")
     data = part.ventilator.data
     labels = list(data["metadata"]["labels"])
     pressure = np.asarray(data["array"][labels.index("airway pressure")])
     volume = np.asarray(data["array"][labels.index("volume")])
-    times = np.asarray(data["metadata"]["time"])
+    times = np.asarray(data["time"])
     peak_times = [breath.extremum_time for breath in part.detect_ventilator_breaths()]
     peaks = np.searchsorted(times, peak_times)
     peep = estimate_peep(pressure, volume)
@@ -187,7 +189,7 @@ def analyse_windows(session: M3Session, sequence: RecordingSequence) -> dict:
 
     windows = session.cut_windows(sequence)
     for part in windows:
-        part.preprocess_eit(filter_mode="lowpass")
+        part.preprocess_eit(filter_mode="lowpass", compute_rates=False)
     joined = session.join_windows(windows)
     tiv = joined.interval_data.for_name("continuous_tivs")[0]
     per_window = [

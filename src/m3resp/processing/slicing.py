@@ -226,6 +226,8 @@ def _slice_time_series(
         )
         raise ValueError(msg)
     metadata = dict(data.metadata)
+    offset = data.metadata.get("sample_offset", 0)
+    metadata["sample_offset"] = offset + start_index
     metadata["slice"] = {"start_index": start_index, "end_index": end_index}
     return dataclasses.replace(
         data,

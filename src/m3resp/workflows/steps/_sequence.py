@@ -6,9 +6,8 @@ only the window of the sequence (`M3Session.apply_sequence`). For a sequence
 with several windows, the workflow runs the steps once for each window, so
 each load step gets a sequence with one window.
 
-``sync.read_sequences`` reads all sequences of a file. The first step that
-gets them as its ``sequence`` input, and every step after it, run once for
-each sequence; each run gets one sequence.
+``sync.read_sequences`` reads all sequences of a file. Steps using
+the loaded data run once for each selected window.
 """
 
 from __future__ import annotations
@@ -41,10 +40,8 @@ SEQUENCE_INPUT = StepArtifact(
     description=(
         "A sequence from 'sync.read_sequence'. The loaded recording takes the "
         "start time of the sequence and keeps only its time window. With "
-        "several windows, the steps from this step on run once for each "
-        "window, and their outputs are joined. With several sequences from "
-        "'sync.read_sequences', the steps from this step on run once for each "
-        "sequence."
+        "several windows or a set from 'sync.read_sequences', calculations "
+        "using the loaded signal run once per window."
     ),
 )
 

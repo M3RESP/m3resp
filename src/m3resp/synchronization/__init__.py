@@ -24,6 +24,7 @@ from m3resp.synchronization.offset_estimation import (
     SyncOffsetResult,
     estimate_sync_offset,
 )
+from m3resp.synchronization.recombine import recombine_signal
 from m3resp.synchronization.sequences import (
     RecordingSequence,
     read_sequence,
@@ -54,5 +55,6 @@ __all__ = [
     "normalize_ventilator_breath",
     "read_sequence",
     "read_sequences",
+    "recombine_signal",
     "save_sequences",
 ]

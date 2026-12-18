@@ -94,6 +94,25 @@ In the workflow file:
     with: { threshold: 100.0 }
 ```
 
+## Work with selected windows
+
+A step that reads a cut signal receives one window at a time. A step that
+reads the original signal runs once for the recording. Declare the inputs
+in `reads`. If a step also uses data stored on the session, list the resources
+it reads in `session_reads` and the ones it changes in `session_writes`.
+For example, use `session_reads=("session.clock",)` when converting times.
+
+To supply a sequence set, declare an output with
+`StepArtifact(name="sections", artifact_type=SEQUENCE_SET_ARTIFACT_TYPE)`
+from `m3resp.workflows.registry`. Return a dictionary of
+`RecordingSequence` objects keyed by name under `sections`. Connect that
+output to the `sequence` input of a cut or load step.
+
+Use `category="collect"` for a step that takes a set of results together.
+It runs once in the parent session. Each named result can include several
+windows. Use `sync.recombine_signal` when you need the individual windows
+placed back on the recording's timeline.
+
 ## Write files to the results folder
 
 To write files, read the results folder of the run from `_resolved_output_dir`. It is `None` if the workflow file has no `outputs.dir`. With `outputs.timestamped: true`, it is the subfolder of this run, so all files of one run go to one folder:

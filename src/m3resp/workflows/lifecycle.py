@@ -122,11 +122,14 @@ class StepExecutionRecord:
     #: The name of the sequence when the step ran once for each sequence of
     #: ``sync.read_sequences``, else None.
     sequence: str | None = None
+    selection_path: tuple[str, ...] = ()
 
     def as_dict(self) -> dict[str, Any]:
         window: dict[str, Any] = {} if self.window is None else {"window": self.window}
         if self.sequence is not None:
             window["sequence"] = self.sequence
+        if self.selection_path:
+            window["selection_path"] = list(self.selection_path)
         return {
             "step_id": self.step_id,
             "position": self.position,

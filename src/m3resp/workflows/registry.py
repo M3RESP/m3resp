@@ -71,7 +71,7 @@ SEQUENCE_ARTIFACT_TYPE = "sequence_bundle"
 
 #: Artifact type of several sequences (``sync.read_sequences``): a
 #: dictionary of ``RecordingSequence`` objects by name. A ``sequence`` input
-#: accepts it; the steps from that step on then run once for each sequence.
+#: accepts it. Steps that use its results run for each selected window.
 SEQUENCE_SET_ARTIFACT_TYPE = "sequence_set"
 
 #: The artifact types each group input type accepts, besides its own type.
@@ -204,6 +204,12 @@ class StepDefinition(StepInfo):
     """
 
     func: StepCallable
+
+    @property
+    def collects(self) -> bool:
+        """A collect step receives all members of its selected input together."""
+        return self.category == "collect"
+
     #: parameter name -> default context key, or None if the binding is required
     #: and must be supplied via ``in:`` in the spec.
     reads: Mapping[str, str | None] = field(default_factory=dict)

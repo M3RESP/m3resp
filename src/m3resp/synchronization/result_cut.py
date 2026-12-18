@@ -23,6 +23,7 @@ import warnings
 from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING, Any
 
+from m3resp.data import IntervalData, Signal
 from m3resp.data.events import Event, Interval, reuse_matching_breaths
 from m3resp.processing.slicing import (
     slice_by_time,
@@ -209,3 +210,32 @@ def _move_indices(
             unknown.add(str(name))
             moved.append(item)
     return moved
+
+
+def cut_interval_result(
+    data: IntervalData, signal: Signal, start: float, end: float
+) -> IntervalData:
+    """Select intervals on the signal clock in seconds and move sample indices."""
+    if data.modality and data.modality != signal.modality:
+        raise ValueError("Intervals and reference signal must use the same modality.")
+    first, last = time_slice_indices(signal.time, start_time=start, end_time=end)
+    if first == last:
+        raise ValueError("The selected window contains no reference samples.")
+    cut = slice_intervals(data, start, end)
+    unknown: set[str] = set()
+    moved = _move_indices(
+        cut.intervals, {signal.name: first} if signal.name else {}, unknown
+    )
+    if unknown:
+        raise ValueError(
+            f"Select the original reference signal for indices of {sorted(unknown)}."
+        )
+    if data.metadata.get("partial") == "cut":
+        # A clipped interval ends at the exclusive edge of the selected samples.
+        for i, item in enumerate(moved):
+            if item.start_index is not None and item.start_time == start:
+                item = dataclasses.replace(item, start_index=0)
+            if item.end_index is not None and item.end_time == end:
+                item = dataclasses.replace(item, end_index=last - first)
+            moved[i] = item
+    return dataclasses.replace(cut, intervals=moved)

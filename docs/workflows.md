@@ -215,6 +215,11 @@ The steps that slice data (see {doc}`concepts/slicing`):
 | `emg.slice_recording`, `eit.slice_recording` | The loaded recording, with all data in the same file. The start time of the recording moves, so it stays in line with the other recordings. `start_time` and `end_time` are on the clock of the recording (`clock: own`) or on the shared clock (`clock: shared`). |
 | `ventilator.slice_recording` | Each separate ventilator recording (loaded with `source: ventilator`) |
 | `eit.slice_signal` | One signal in the workflow. The loaded recording stays as it is. |
+| `sync.read_sequences` | A set of named windows from a sequence file |
+| `sync.cut_to_sequence` | Samples of a raw or processed signal in each selected window |
+| `sync.cut_intervals` | Intervals and per-breath values selected on the reference signal clock |
+| `sync.recombine_signal` | A full-length signal reconstructed from non-overlapping sections |
+| `sync.sequence_table` | A table of per-breath values from a selected set of sequences |
 | `sync.read_sequence` with the `sequence` input of `eit.load`, `emg.load` and `ventilator.load` | Each loaded recording, cut to the window of a {term}`sequence` with the start times of the sequence (see {doc}`how-to/cut-into-sequences`) |
 
 The older names `emg.slice` and `eit.slice` still work.

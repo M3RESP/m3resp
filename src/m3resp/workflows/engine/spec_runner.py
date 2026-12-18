@@ -275,7 +275,21 @@ def _apply_outputs(spec: WorkflowSpec, result: WorkflowResult, *, mode: str) -> 
 def _maybe_assemble_eit(result: WorkflowResult) -> None:
     """Store the available EIT context outputs in session.processed when raw_eit exists."""
 
-    ctx = result.context.values
+    section_keys = (
+        {
+            key
+            for step in result.compiled_workflow.steps
+            if step.scope
+            for key in step.output_bindings.values()
+        }
+        if result.compiled_workflow
+        else set()
+    )
+    ctx = {
+        key: value
+        for key, value in result.context.values.items()
+        if key not in section_keys
+    }
     if "raw_eit" not in ctx:
         return
 
@@ -313,13 +327,25 @@ def _infer_filter_mode(filtered_eit: Any) -> str:
 
     Returns:
         str: ``"mdn"``, the Butterworth mode (``"lowpass"``, ``"highpass"``,
-            ``"bandpass"`` or ``"bandstop"``), or ``"none"``.
+            ``"bandpass"`` or ``"bandstop"``), ``"sections"`` for mixed filtering,
+            or ``"none"``.
     """
 
     if filtered_eit is None:
         return "none"
     metadata = getattr(filtered_eit, "metadata", None) or {}
     operation = metadata.get("operation")
+    if "recombination" in metadata:
+        sections = metadata["recombination"]
+        modes = {
+            "mdn"
+            if piece.get("operation") == "eit.mdn_filter"
+            else piece.get("parameters", {}).get("mode", "none")
+            for piece in sections["sections"]
+        }
+        if len(modes) == 1 and not sections["filled_ranges"]:
+            return str(next(iter(modes)))
+        return "sections"
     if operation == "eit.mdn_filter":
         return "mdn"
     if operation == "eit.butterworth_filter":

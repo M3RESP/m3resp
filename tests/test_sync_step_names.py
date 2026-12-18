@@ -48,6 +48,7 @@ class TestOnlyTheNewNamesAreListed:
         assert names == {
             "sync.apply_estimated_offset",
             "sync.cut_to_sequence",
+            "sync.cut_intervals",
             "sync.estimate_offset",
             "sync.raw_modalities",
             "sync.read_sequence",

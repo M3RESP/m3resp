@@ -7,8 +7,9 @@ works on this type.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, get_args
+from uuid import uuid4
 
 from m3resp.data.categories import Category, normalize_category
 from m3resp.data.timeseries import TimeSeries
@@ -88,6 +89,10 @@ class Signal(TimeSeries):
     processing_state: ProcessingState = "raw"
     derived_from: ProcessingState | None = None
     method: str | None = None
+    # Slices and filters made with dataclasses.replace keep their source identity.
+    _sample_origin: str = field(
+        default_factory=lambda: uuid4().hex, kw_only=True, repr=False
+    )
 
     def __post_init__(self) -> None:
         super().__post_init__()
