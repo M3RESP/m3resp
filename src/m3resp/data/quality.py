@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, fields
 from typing import Any, Literal, get_args
 
+from m3resp.data import _display
 from m3resp.data.categories import normalize_category
 from m3resp.data.events import check_breath_scope
 
@@ -52,6 +53,17 @@ class QualityFlag:
     value: float | None = None
     threshold: float | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
+
+    def __repr__(self) -> str:
+        """One line: the name, passed or failed, the severity and the modality."""
+
+        return _display.short_repr(
+            "QualityFlag",
+            _display.quoted(self.name),
+            "passed" if self.passed else "failed",
+            self.severity,
+            self.modality,
+        )
 
     def __post_init__(self) -> None:
         check_breath_scope(self.breath_id, self.breath_ids, "QualityFlag")

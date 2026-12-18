@@ -18,6 +18,7 @@ import numpy as np
 
 from m3resp.core.session import M3Session
 from m3resp.data import BreathEvent, IntervalData, PixelBreaths, Signal
+from m3resp.data.breaths import as_breath_events
 from m3resp.eit.processing import (
     TIV_METHODS,
     BreathDetectionSettings,
@@ -25,15 +26,12 @@ from m3resp.eit.processing import (
     pixel_end_expiratory_lung_impedance,
     pixel_tidal_impedance_variation,
 )
-from m3resp.eit.processing.breath_inputs import (
-    check_eit_breaths,
-    given_breath_events,
-)
 from m3resp.eit.processing.eeli import PIXEL_METHOD as PIXEL_EELI_FUNCTION
 from m3resp.eit.processing.pixel_breath import METHOD as PIXEL_BREATH_FUNCTION
 from m3resp.eit.processing.pixel_breath import (
     PHASE_CORRECTION_MODES,
     PhaseCorrectionMode,
+    check_eit_breaths,
 )
 from m3resp.eit.processing.tidal_impedance_variation import (
     PIXEL_METHOD as PIXEL_TIV_FUNCTION,
@@ -160,7 +158,7 @@ def _eit_breaths(breaths: Any, *, action: str) -> list[BreathEvent]:
         ValueError: If a breath has another modality than EIT.
     """
 
-    given = given_breath_events(breaths, function=action)
+    given = as_breath_events(breaths, function=action)
     check_eit_breaths(given, function=action)
     return given
 

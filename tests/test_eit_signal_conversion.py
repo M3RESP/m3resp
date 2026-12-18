@@ -19,6 +19,7 @@ from reference.eitprocessing._file_data import recording_to_sequence
 from m3resp.core.session import M3Session
 from m3resp.data import Signal
 from m3resp.eit.io import read_eit_file
+from m3resp.eit.processing import global_impedance
 from m3resp.workflows import run_workflow
 
 pytest.importorskip("eitprocessing")
@@ -146,7 +147,7 @@ def test_unlocked_data_stays_unlocked_and_signal_arrays_stay_writable():
     back = signal_to_continuous_data(signal)
 
     assert not back.locked
-    native = raw.signals["global_impedance_(raw)"]
+    native = global_impedance(raw.pixel_impedance)
     assert signal_to_continuous_data(native).locked
     assert native.values.flags["WRITEABLE"]
     assert native.time.flags["WRITEABLE"]

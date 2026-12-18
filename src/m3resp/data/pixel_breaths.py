@@ -21,6 +21,7 @@ from typing import Any
 
 import numpy as np
 
+from m3resp.data import _display
 from m3resp.data.event_data import IntervalData
 from m3resp.data.events import BreathEvent, Interval
 
@@ -70,6 +71,19 @@ class PixelBreaths:
     modality: str = "eit"
     method: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
+
+    def __repr__(self) -> str:
+        """One line: the name, the number of global breaths and the grid size."""
+
+        start = np.asarray(self.start_time)
+        return _display.short_repr(
+            "PixelBreaths",
+            _display.quoted(self.name),
+            f"{len(self.breaths)} breaths",
+            f"{_display.grid_text(start[0])} pixels"
+            if start.ndim == 3 and len(start)
+            else None,
+        )
 
     def __post_init__(self) -> None:
         """Check the global breaths and the three time arrays."""

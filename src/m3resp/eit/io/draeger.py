@@ -45,6 +45,11 @@ Modified for M3RESP:
       software versions, SW 1.2 and SW 1.3.
     - A breath flag other than -1, 0 or 1 gives one warning for each file,
       with the values and their number of frames.
+    - The reader gives no global impedance waveform. The file holds none;
+      ``global_impedance`` in ``m3resp.eit.processing`` sums the pixels.
+    - The frames with a timing error are kept as the ``EventData``
+      ``"timing_errors_(draeger)"``, and the file gives one warning with
+      their number.
     - `_estimate_sample_frequency` is `estimate_sample_frequency` in
       `m3resp.data.time_axis`: 1 / the mean step of the frame times, rounded
       to 6 significant digits. The sample frequency comes only from the
@@ -73,9 +78,12 @@ from m3resp.data.events import Event
 from m3resp.data.signals import Signal
 from m3resp.data.time_axis import check_loaded_time_axis, estimate_sample_frequency
 from m3resp.eit.io.binreader import BinReader
-from m3resp.eit.io.file_data import EITFileData
+from m3resp.eit.io.file_data import TIMING_ERROR_CATEGORY, EITFileData
 
 VENDOR = "draeger"
+
+#: The key of the frames with a timing error in ``EITFileData.events``.
+TIMING_ERRORS_KEY = "timing_errors_(draeger)"
 
 #: Medibus values below this number mean "not measured" and become NaN.
 NAN_VALUE_INDICATOR = -1e30
@@ -102,23 +110,24 @@ def read_draeger(
             ``None`` reads up to the end of the file.
 
     Returns:
-        EITFileData: The pixel impedance, the global impedance, the Medibus
-            waveforms, the breath minima and maxima found by the device and
-            the event markers. Time is in seconds of the day.
+        EITFileData: The pixel impedance, the Medibus waveforms, the
+            breath minima and maxima found by the device, the
+            event markers and the frames with a timing error. Time is in
+            seconds of the day.
 
     Raises:
         OSError: If the file size is not a whole number of frames of a known
             format.
         ValueError: If ``first_frame`` is after the last frame, no frame is
-            left to read, the time does not increase from frame to frame,
-            the steps of the time axis differ by more than 0.1 %, or only one
-            frame is read, which gives no sample frequency.
+            left to read, the time does not increase from frame to frame, or
+            only one frame is read, which gives no sample frequency.
 
     Warns:
         RuntimeWarning: If ``max_n_frames`` is more than the frames left after
-            ``first_frame``, a frame has a timing error, or a frame has a
-            breath flag other than -1, 0 or 1.
-        UserWarning: If the time axis has gaps (``check_loaded_time_axis``).
+            ``first_frame``, one or more frames have a timing error, or a
+            frame has a breath flag other than -1, 0 or 1.
+        UserWarning: If the time axis has gaps, or steps that differ from the
+            median step by more than 0.1 % (``check_loaded_time_axis``).
     """
     path = Path(path)
     file_size = path.stat().st_size
@@ -175,6 +184,7 @@ def read_draeger(
     time = np.zeros((n_frames,))
     events: list[tuple[int, int, str]] = []
     phases: list[tuple[int, int]] = []
+    timing_errors: list[int] = []
     medibus_data = np.zeros((len(medibus_fields), n_frames), dtype=np.float32)
 
     with (
@@ -196,10 +206,12 @@ def read_draeger(
                 len(medibus_fields),
                 events,
                 phases,
+                timing_errors,
                 previous_marker,
             )
 
     _warn_unknown_phase_flags(phases, path)
+    _warn_timing_errors(timing_errors, path)
 
     # The time of day starts again after 24 hours.
     time = np.unwrap(time, period=24 * 60 * 60)
@@ -223,17 +235,6 @@ def read_draeger(
     signals = _convert_medibus_data(
         medibus_data, medibus_fields, time, sample_frequency
     )
-    signals["global_impedance_(raw)"] = Signal(
-        values=np.nansum(pixel_impedance, axis=(1, 2)),
-        time=time,
-        sample_frequency=sample_frequency,
-        unit="a.u.",
-        name="Global impedance (raw)",
-        modality="eit",
-        category="impedance",
-        channel="global_impedance",
-        source=VENDOR,
-    )
 
     marks = {
         "minvalues_(draeger)": _phase_events(phases, time, -1, "minvalue"),
@@ -253,6 +254,16 @@ def read_draeger(
             values=[marker for _, marker, _ in events],
             category="event",
             metadata={"description": "Events loaded from Draeger data"},
+        ),
+        TIMING_ERRORS_KEY: EventData(
+            name=TIMING_ERRORS_KEY,
+            modality="eit",
+            events=[
+                Event(name="timing_error", modality="eit", time=float(time[index]))
+                for index in timing_errors
+            ],
+            category=TIMING_ERROR_CATEGORY,
+            metadata={"description": "Frames with a timing error in Draeger data"},
         ),
     }
 
@@ -354,6 +365,7 @@ def _read_frame(
     n_medibus_fields: int,
     events: list[tuple[int, int, str]],
     phases: list[tuple[int, int]],
+    timing_errors: list[int],
     previous_marker: int | None,
 ) -> int:
     """Read one frame and store its data at ``index``.
@@ -375,13 +387,12 @@ def _read_frame(
             whose breath flag is not 0: -1 for a breath minimum, 1 for a
             maximum, or a value with no known meaning. A new one is added
             here.
+        timing_errors (list[int]): Frame index of each frame with a timing
+            error; ``index`` is added here when this frame has one.
         previous_marker (int | None): The event marker of the frame before.
 
     Returns:
         int: The event marker of this frame.
-
-    Warns:
-        RuntimeWarning: If the frame has a timing error.
     """
     frame_time = reader.float64() * 24 * 60 * 60
     _ = reader.float32()
@@ -408,11 +419,7 @@ def _read_frame(
     ):
         events.append((index, event_marker, event_text))
     if timing_error:
-        warnings.warn(
-            "A timing error was encountered during loading.",
-            RuntimeWarning,
-            stacklevel=2,
-        )
+        timing_errors.append(index)
     if min_max_flag != 0:
         phases.append((index, min_max_flag))
 
@@ -445,6 +452,29 @@ def _warn_unknown_phase_flags(phases: list[tuple[int, int]], path: Path) -> None
         f"Unknown breath minimum/maximum flag values in {path.name}: {counts}. "
         "The known values are -1 (minimum), 0 (none) and 1 (maximum). "
         "These frames get no minimum or maximum event."
+    )
+    warnings.warn(msg, RuntimeWarning, stacklevel=3)
+
+
+def _warn_timing_errors(timing_errors: list[int], path: Path) -> None:
+    """Warn once if one or more frames have a timing error.
+
+    Args:
+        timing_errors (list[int]): Frame index of each frame with a timing
+            error.
+        path (Path): The file, for the warning text.
+
+    Warns:
+        RuntimeWarning: If ``timing_errors`` is not empty. The warning gives
+            the number of frames.
+    """
+    if not timing_errors:
+        return
+    count = len(timing_errors)
+    msg = (
+        f"{count} frame{'s' if count > 1 else ''} in {path.name} "
+        f"{'have' if count > 1 else 'has'} a timing error. Their times are in "
+        f"the events {TIMING_ERRORS_KEY!r}."
     )
     warnings.warn(msg, RuntimeWarning, stacklevel=3)
 

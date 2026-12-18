@@ -582,11 +582,15 @@ def split_channels(
         TypeError: If the sample array or sampling rate is missing.
         ValueError: If a channel name is unknown or an explicit index is supplied
             for a channel outside the requested selection, or if the time of the
-            recording does not have one time per sample, does not increase, has uneven
-            steps, or does not match fs (``check_loaded_time_axis``).
+            recording does not have one time per sample, does not increase, or
+            does not match fs (``check_loaded_time_axis``).
         UnresolvedChannelError: If a requested channel has no matching label or
             usable positional fallback.
         IndexError: If a resolved index exceeds the available channels.
+
+    Warns:
+        UserWarning: If the time of the recording has gaps, or steps that
+            differ from the median step by more than 0.1 %.
     """
 
     payload = recording_payload(recording)

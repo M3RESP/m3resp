@@ -12,6 +12,7 @@ from typing import Any
 
 import numpy as np
 
+from m3resp.data import _display
 from m3resp.data.categories import normalize_category
 from m3resp.data.events import check_breath_scope
 from m3resp.data.metrics import normalize_metric_name
@@ -72,6 +73,23 @@ class ParameterResult:
     channel: str | None = None
     method: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
+
+    def __repr__(self) -> str:
+        """One line: the name, the value and unit, the modality and the breath."""
+
+        value = self.value
+        shown = (
+            _display.number(value)
+            if np.ndim(value) == 0
+            else f"array {_display.grid_text(value)}"
+        )
+        return _display.short_repr(
+            "ParameterResult",
+            _display.quoted(self.name),
+            shown if self.unit is None else f"{shown} {self.unit}",
+            self.modality,
+            None if self.breath_id is None else f"breath {self.breath_id}",
+        )
 
     def __post_init__(self) -> None:
         check_breath_scope(self.breath_id, self.breath_ids, "ParameterResult")

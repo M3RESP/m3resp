@@ -9,19 +9,28 @@ value.
 from __future__ import annotations
 
 from pathlib import Path
+from types import MappingProxyType
 
 import numpy as np
 import pytest
 
 from m3resp import M3Session
 from m3resp.adapters.ventilator_adapter import (
+    infer_ventilator_time,
+    normalize_ventilator_breaths,
     register_ventilator_loader,
+    split_channels,
     unregister_ventilator_loader,
 )
 from m3resp.data import Signal
 from m3resp.eit.io import EITFileData
 from m3resp.synchronization.raw_traces import raw_synchronization_traces
-from m3resp.synchronization.start_times import own_first_time, shared_clock_shift
+from m3resp.synchronization.start_times import (
+    on_clock_of,
+    on_shared_clock,
+    own_first_time,
+    shared_clock_shift,
+)
 
 FS = 50.0
 N_SAMPLES = 1500
@@ -152,13 +161,13 @@ def test_a_wrong_number_of_times_raises(load_with, times) -> None:
         session.preprocess_ventilator()
 
 
-def test_uneven_times_raise(load_with, times) -> None:
+def test_uneven_times_give_a_warning(load_with, times) -> None:
     uneven = times.copy()
     uneven[700:] += 0.01 / FS
 
     session = load_with(_reader(uneven))
 
-    with pytest.raises(ValueError, match="is not even"):
+    with pytest.warns(UserWarning, match="is not even"):
         session.preprocess_ventilator()
 
 
@@ -234,3 +243,123 @@ def test_ventilator_data_from_an_eit_file_has_the_eit_clock_shift() -> None:
         session, "eit"
     )
     assert shared_clock_shift(session, "eit") == 12.0 - FIRST_TIME
+
+
+# Breaths of a named recording
+
+
+def test_the_breaths_name_the_recording_they_come_from() -> None:
+    session = _eit_session()
+    session.preprocess_ventilator()
+
+    breaths = session.detect_ventilator_breaths()
+
+    assert breaths
+    assert {breath.metadata["recording"] for breath in breaths} == {"default"}
+
+
+def test_breaths_of_a_named_recording_use_the_clock_of_that_recording(
+    load_with,
+) -> None:
+    """The primary recording has the EIT times (from 1000 s), "servo" counts
+    from 0 s. Breaths found in "servo" keep their place on the EIT clock."""
+
+    session = _eit_session()
+    register_ventilator_loader(EXTENSION, _reader_without_times())
+    session.load_ventilator(f"servo{EXTENSION}", name="servo")
+    session.start_times["ventilator"] = 3.0
+    session.preprocess_ventilator(name="servo")
+
+    breaths = session.detect_ventilator_breaths(variant="servo")
+
+    assert {breath.metadata["recording"] for breath in breaths} == {"servo"}
+    assert shared_clock_shift(session, "ventilator") == -FIRST_TIME
+    assert shared_clock_shift(session, "ventilator", "servo") == 3.0
+    on_eit_clock = on_clock_of(session, breaths, "eit")
+    shared = on_shared_clock(session, breaths)
+    for breath, moved, on_shared in zip(breaths, on_eit_clock, shared, strict=True):
+        assert moved.start_time == pytest.approx(breath.start_time + 3.0 + FIRST_TIME)
+        assert on_shared.start_time == pytest.approx(breath.start_time + 3.0)
+
+
+def _reader_without_times():
+    def read(path, **kwargs):
+        time = np.arange(N_SAMPLES) / FS
+        return {
+            "array": _waveforms(time),
+            "metadata": {
+                "fs": FS,
+                "labels": ["Paw", "Flow", "Volume"],
+                "units": ["cmH2O", "L/min", "mL"],
+            },
+        }
+
+    return read
+
+
+def test_many_breaths_read_the_time_axis_once(times) -> None:
+    breaths = normalize_ventilator_breaths(
+        [0, 10, N_SAMPLES - 1],
+        fs=FS,
+        width_seconds=0.4,
+        time=times,
+        recording="servo",
+    )
+
+    assert [breath.extremum_time for breath in breaths] == [
+        times[0],
+        times[10],
+        times[-1],
+    ]
+    assert breaths[0].start_time == times[0]
+    assert breaths[-1].end_time == pytest.approx(times[-1] + 1 / FS)
+    assert all(breath.metadata["recording"] == "servo" for breath in breaths)
+
+
+def test_a_breath_index_outside_the_time_axis_raises(times) -> None:
+    with pytest.raises(ValueError, match="outside the time axis of 1500 samples"):
+        normalize_ventilator_breaths([N_SAMPLES], fs=FS, width_seconds=0.4, time=times)
+
+
+def test_reader_times_of_the_wrong_length_raise(times) -> None:
+    recording = {"array": _waveforms(times), "time": times[:-1], "metadata": {}}
+
+    with pytest.raises(ValueError, match="1499 times in 'time'"):
+        infer_ventilator_time(recording)
+
+
+# Breaths from sample indices without the reader's times
+
+
+def test_breaths_without_the_reader_times_count_from_zero_on_the_shared_clock():
+    """A plain array gives breaths at index / fs. The primary recording has
+    the EIT times (from 1000 s), but these breaths are moved by the start
+    time only."""
+
+    session = _eit_session()
+    session.start_times["eit"] = 12.0
+
+    breaths = normalize_ventilator_breaths([50, 100], fs=FS, width_seconds=0.4)
+
+    assert [breath.metadata["times_from_zero"] for breath in breaths] == [True, True]
+    shared = on_shared_clock(session, breaths)
+    on_eit_clock = on_clock_of(session, breaths, "eit")
+    for breath, on_shared, moved in zip(breaths, shared, on_eit_clock, strict=True):
+        assert on_shared.extremum_time == pytest.approx(breath.extremum_time + 12.0)
+        assert moved.extremum_time == pytest.approx(breath.extremum_time + FIRST_TIME)
+
+
+def test_breaths_with_the_reader_times_are_marked(times) -> None:
+    breaths = normalize_ventilator_breaths([50], fs=FS, width_seconds=0.4, time=times)
+
+    assert breaths[0].metadata["times_from_zero"] is False
+
+
+def test_the_metadata_can_be_any_mapping(times) -> None:
+    metadata = MappingProxyType({"fs": FS})
+
+    split = split_channels(
+        {"array": _waveforms(times), "time": times, "metadata": metadata}
+    )
+
+    np.testing.assert_array_equal(split["time"], times)

@@ -76,7 +76,7 @@ In `quality_flags.csv`, `breath_ids` is a Python list (`['3', '4', '5', '6']`), 
 
 ## Where quality flags come from
 
-`preprocess_eit` and `postprocess_emg` add flags to `session.quality`. Some workflow steps add flags too, for example `ventilator.pocc_quality`. `session.export_summary` writes the flags to `quality_flags.csv`.
+`preprocess_eit` and `postprocess_emg` add flags to `session.quality`. For a Draeger recording, `preprocess_eit` also adds `no_timing_errors`: it fails when the device marked one or more frames with a timing error, and `metadata["times"]` gives their times in seconds. Some workflow steps add flags too, for example `ventilator.pocc_quality`. `session.export_summary` writes the flags to `quality_flags.csv`.
 
 If you use the stored data model (see {doc}`provenance`), M3Resp stores the quality flags in the results of a workflow run as `QualityAnnotation` records. Each flag becomes one record. The record keeps the time window of the flag in seconds, and its breaths in `QualityAnnotation.breath_ids`: a list with one id for a flag about one breath, or the full list for a flag about several breaths.
 
