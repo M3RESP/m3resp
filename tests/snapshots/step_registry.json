@@ -1119,7 +1119,7 @@
           "axes": null,
           "compatibility_only": false,
           "default_context_key": null,
-          "description": "A sequence from 'sync.read_sequence'. The loaded recording takes the start time of the sequence and keeps only its time window. With several windows, the steps from this step on run once for each window, and their outputs are joined.",
+          "description": "A sequence from 'sync.read_sequence'. The loaded recording takes the start time of the sequence and keeps only its time window. With several windows, the steps from this step on run once for each window, and their outputs are joined. With several sequences from 'sync.read_sequences', the steps from this step on run once for each sequence.",
           "name": "sequence",
           "public": true,
           "quantity": null,
@@ -1259,7 +1259,7 @@
           "axes": null,
           "compatibility_only": false,
           "default_context_key": null,
-          "description": "A sequence from 'sync.read_sequence'. The loaded recording takes the start time of the sequence and keeps only its time window. With several windows, the steps from this step on run once for each window, and their outputs are joined.",
+          "description": "A sequence from 'sync.read_sequence'. The loaded recording takes the start time of the sequence and keeps only its time window. With several windows, the steps from this step on run once for each window, and their outputs are joined. With several sequences from 'sync.read_sequences', the steps from this step on run once for each sequence.",
           "name": "sequence",
           "public": true,
           "quantity": null,
@@ -5321,7 +5321,7 @@
           "axes": null,
           "compatibility_only": false,
           "default_context_key": null,
-          "description": "A sequence from 'sync.read_sequence'. The loaded recording takes the start time of the sequence and keeps only its time window. With several windows, the steps from this step on run once for each window, and their outputs are joined.",
+          "description": "A sequence from 'sync.read_sequence'. The loaded recording takes the start time of the sequence and keeps only its time window. With several windows, the steps from this step on run once for each window, and their outputs are joined. With several sequences from 'sync.read_sequences', the steps from this step on run once for each sequence.",
           "name": "sequence",
           "public": true,
           "quantity": null,
@@ -8266,6 +8266,95 @@
         "sync_summary"
       ]
     },
+    "sync.cut_to_sequence": {
+      "alternatives": [],
+      "category": "synchronization",
+      "deprecated_since": null,
+      "description": "Keep the samples of one signal inside the time window of a sequence (start <= t < end). The signal can be raw or processed, of any modality: for example the filtered pixel impedance of a whole recording, so that the filter ran once over the whole recording and the next steps work on one sequence. The session takes the start times of the sequence, as the load steps do. With several sequences from sync.read_sequences, this step and the steps after it run once for each sequence.",
+      "input_artifacts": [
+        {
+          "artifact_type": "any",
+          "axes": null,
+          "compatibility_only": false,
+          "default_context_key": "raw_eit",
+          "description": "The signal to cut, an m3resp Signal.",
+          "name": "signal",
+          "public": true,
+          "quantity": null,
+          "required": true,
+          "shape_hint": null,
+          "unit": null
+        },
+        {
+          "artifact_type": "sequence_bundle",
+          "axes": null,
+          "compatibility_only": false,
+          "default_context_key": null,
+          "description": "The sequence, from sync.read_sequence, or the sequences from sync.read_sequences.",
+          "name": "sequence",
+          "public": true,
+          "quantity": null,
+          "required": true,
+          "shape_hint": null,
+          "unit": null
+        },
+        {
+          "artifact_type": "m3session",
+          "axes": null,
+          "compatibility_only": false,
+          "default_context_key": "session",
+          "description": "Backing M3Session, for the clock of the recordings.",
+          "name": "session",
+          "public": false,
+          "quantity": null,
+          "required": true,
+          "shape_hint": null,
+          "unit": null
+        }
+      ],
+      "modality": null,
+      "mutually_exclusive_parameters": [],
+      "name": "sync.cut_to_sequence",
+      "one_of_reads": [],
+      "optional_packages": [],
+      "optional_reads": [],
+      "output_artifacts": [
+        {
+          "artifact_type": "any",
+          "axes": null,
+          "compatibility_only": false,
+          "default_context_key": null,
+          "description": "The cut signal, of the same type as the input.",
+          "name": "result",
+          "public": true,
+          "quantity": null,
+          "required": true,
+          "shape_hint": null,
+          "unit": null
+        }
+      ],
+      "parameters": [],
+      "reads": {
+        "sequence": "sequence",
+        "session": "session",
+        "signal": "raw_eit"
+      },
+      "record": false,
+      "replaces": [],
+      "requires": [],
+      "resource_profile": null,
+      "session_reads": [
+        "session.clock"
+      ],
+      "session_writes": [
+        "session.clock"
+      ],
+      "summary": "Cut a raw or processed signal to the window of a sequence.",
+      "version": null,
+      "writes": [
+        "result"
+      ]
+    },
     "sync.estimate_offset": {
       "alternatives": [],
       "category": "synchronization",
@@ -8545,6 +8634,150 @@
       "version": null,
       "writes": [
         "sequence"
+      ]
+    },
+    "sync.read_sequences": {
+      "alternatives": [],
+      "category": "synchronization",
+      "deprecated_since": null,
+      "description": "Read the sequences of a YAML or JSON file, for example one for each PEEP step of a PEEP trial. Pass them to the 'sequence' input of a load step or of sync.cut_to_sequence: that step and every step after it run once for each sequence, each on a copy of the session, and each result is stored as a part of the session (session.parts). The steps before it run once, on the whole recording, so their outputs (for example the rates of eit.detect_rates) can be inputs of the steps of each sequence. Export steps and sync.sequence_table run once, after all sequences.",
+      "input_artifacts": [],
+      "modality": null,
+      "mutually_exclusive_parameters": [],
+      "name": "sync.read_sequences",
+      "one_of_reads": [],
+      "optional_packages": [],
+      "optional_reads": [],
+      "output_artifacts": [
+        {
+          "artifact_type": "sequence_set",
+          "axes": null,
+          "compatibility_only": false,
+          "default_context_key": null,
+          "description": "The sequences, a dictionary of RecordingSequence by name.",
+          "name": "sequences",
+          "public": true,
+          "quantity": null,
+          "required": true,
+          "shape_hint": null,
+          "unit": null
+        }
+      ],
+      "parameters": [
+        {
+          "advanced": false,
+          "allow_list": false,
+          "choices": null,
+          "default": null,
+          "description": "The sequence file, written by save_sequences.",
+          "maximum": null,
+          "minimum": null,
+          "name": "file_path",
+          "path_kind": "file",
+          "required": true,
+          "unit": null,
+          "value_type": "path"
+        },
+        {
+          "advanced": false,
+          "allow_list": false,
+          "choices": null,
+          "default": null,
+          "description": "The names of the sequences to read, in the order to run them. Leave empty for all sequences of the file, in file order.",
+          "maximum": null,
+          "minimum": null,
+          "name": "names",
+          "path_kind": null,
+          "required": false,
+          "unit": null,
+          "value_type": "list"
+        }
+      ],
+      "reads": {},
+      "record": false,
+      "replaces": [],
+      "requires": [],
+      "resource_profile": null,
+      "session_reads": [],
+      "session_writes": [],
+      "summary": "Read all sequences of a file, to run the next steps once for each.",
+      "version": null,
+      "writes": [
+        "sequences"
+      ]
+    },
+    "sync.sequence_table": {
+      "alternatives": [],
+      "category": "collect",
+      "deprecated_since": null,
+      "description": "Collect one result with a number per breath (for example continuous_tivs) from every part of the session into one table, with the name of the sequence in the column 'sequence'. Runs once, after the steps that run once for each sequence.",
+      "input_artifacts": [
+        {
+          "artifact_type": "m3session",
+          "axes": null,
+          "compatibility_only": false,
+          "default_context_key": "session",
+          "description": "Backing M3Session with its parts.",
+          "name": "session",
+          "public": false,
+          "quantity": null,
+          "required": true,
+          "shape_hint": null,
+          "unit": null
+        }
+      ],
+      "modality": null,
+      "mutually_exclusive_parameters": [],
+      "name": "sync.sequence_table",
+      "one_of_reads": [],
+      "optional_packages": [],
+      "optional_reads": [],
+      "output_artifacts": [
+        {
+          "artifact_type": "dataframe",
+          "axes": null,
+          "compatibility_only": false,
+          "default_context_key": null,
+          "description": "One row per breath of every part: the sequence, the window, the times of the breath and the value.",
+          "name": "table",
+          "public": true,
+          "quantity": null,
+          "required": true,
+          "shape_hint": null,
+          "unit": null
+        }
+      ],
+      "parameters": [
+        {
+          "advanced": false,
+          "allow_list": false,
+          "choices": null,
+          "default": null,
+          "description": "The name of the result, for example ``\"continuous_tivs\"``.",
+          "maximum": null,
+          "minimum": null,
+          "name": "name",
+          "path_kind": null,
+          "required": true,
+          "unit": null,
+          "value_type": "string"
+        }
+      ],
+      "reads": {
+        "session": "session"
+      },
+      "record": false,
+      "replaces": [],
+      "requires": [],
+      "resource_profile": null,
+      "session_reads": [
+        "session.parts"
+      ],
+      "session_writes": [],
+      "summary": "One table of a result per breath of every sequence.",
+      "version": null,
+      "writes": [
+        "table"
       ]
     },
     "sync.skip": {
@@ -9209,7 +9442,7 @@
           "axes": null,
           "compatibility_only": false,
           "default_context_key": null,
-          "description": "A sequence from 'sync.read_sequence'. The loaded recording takes the start time of the sequence and keeps only its time window. With several windows, the steps from this step on run once for each window, and their outputs are joined.",
+          "description": "A sequence from 'sync.read_sequence'. The loaded recording takes the start time of the sequence and keeps only its time window. With several windows, the steps from this step on run once for each window, and their outputs are joined. With several sequences from 'sync.read_sequences', the steps from this step on run once for each sequence.",
           "name": "sequence",
           "public": true,
           "quantity": null,
