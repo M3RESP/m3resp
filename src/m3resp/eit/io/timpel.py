@@ -30,6 +30,8 @@ Modified for M3RESP:
       ``m3resp.eit.processing`` makes breaths from the minima and maxima.
     - The waveforms get categories of the m3resp category tree:
       "airway_pressure", "airflow" and "volume".
+    - The sample frequency is always 50 Hz. `read_timpel` has no
+      `sample_frequency` argument.
     - Docstrings and comments are reworded.
 
 The original copyright and license notices are retained per Apache-2.0 §4.
@@ -39,7 +41,6 @@ Full attribution notice: see top-level NOTICE.md.
 
 from __future__ import annotations
 
-import os
 import warnings
 from pathlib import Path
 
@@ -61,14 +62,13 @@ _COLUMN_WIDTH = 1030
 #: An image value that means "no value".
 _NAN_VALUE = -1000
 
-#: The sample frequency in Hz when none is given.
+#: The sample frequency in Hz: a Timpel frame is 0.02 s.
 TIMPEL_SAMPLE_FREQUENCY = 50
 
 
 def read_timpel(
-    path: str | os.PathLike[str],
+    path: str | Path,
     *,
-    sample_frequency: float | None = TIMPEL_SAMPLE_FREQUENCY,
     first_frame: int = 0,
     max_n_frames: int | None = None,
 ) -> EITFileData:
@@ -85,17 +85,17 @@ def read_timpel(
     - column 1028: 1 marks a breath maximum found by the device;
     - column 1029: 1 marks a QRS complex (a heart beat) found by the device.
 
-    The file holds no time. The time is the frame number divided by the sample
-    frequency. ``breaths_from_device_marks`` in ``m3resp.eit.processing`` makes
-    breaths from the minima and maxima of the device.
+    The file holds no time. A Timpel frame is 0.02 s, so the time is the frame
+    number divided by the sample frequency of 50 Hz
+    (``TIMPEL_SAMPLE_FREQUENCY``). ``breaths_from_device_marks`` in
+    ``m3resp.eit.processing`` makes breaths from the minima and maxima of the
+    device.
 
     Args:
-        path (str | os.PathLike[str]): The ``.txt`` file.
-        sample_frequency (float | None): The sample frequency in Hz. ``None``
-            or 0 uses 50 Hz.
+        path (str | Path): The ``.txt`` file.
         first_frame (int): The index of the first frame (line) to read,
-            counted from 0. The time of that frame is
-            ``first_frame / sample_frequency``.
+            counted from 0. The time of that frame is ``first_frame / 50``
+            seconds.
         max_n_frames (int | None): The largest number of frames to read.
             ``None`` reads up to the end of the file.
 
@@ -114,7 +114,7 @@ def read_timpel(
             ``first_frame``.
     """
     path = Path(path)
-    sample_frequency = float(sample_frequency or TIMPEL_SAMPLE_FREQUENCY)
+    sample_frequency = float(TIMPEL_SAMPLE_FREQUENCY)
 
     try:
         # Bug fix (see Provenance): ndmin=2 keeps 0 or 1 lines as a table.

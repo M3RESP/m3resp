@@ -51,7 +51,6 @@ Full attribution notice: see top-level NOTICE.md.
 from __future__ import annotations
 
 import mmap
-import os
 import sys
 import warnings
 from collections import Counter
@@ -94,7 +93,7 @@ NAN_VALUE_INDICATOR = -1e30
 
 
 def read_draeger(
-    path: str | os.PathLike[str],
+    path: str | Path,
     *,
     first_frame: int = 0,
     max_n_frames: int | None = None,
@@ -122,7 +121,7 @@ def read_draeger(
     significant digits (``estimate_sample_frequency``).
 
     Args:
-        path (str | os.PathLike[str]): The ``.bin`` file.
+        path (str | Path): The ``.bin`` file.
         first_frame (int): The index of the first frame to read, counted
             from 0.
         max_n_frames (int | None): The largest number of frames to read.

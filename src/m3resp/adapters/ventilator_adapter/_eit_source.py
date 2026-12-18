@@ -126,10 +126,11 @@ def ventilator_payload_from_eit(
 ) -> dict[str, Any]:
     """Pack the ventilator waveforms of an EIT recording into a ventilator payload.
 
-    Returns the ``{"array", "metadata"}`` shape the ventilator path already
-    consumes: ``array`` has one row per requested channel, in the requested
-    order, and ``metadata`` carries ``fs``, per-row ``labels``/``units``, the
-    shared ``time`` axis, and ``available_channels`` (everything this recording
+    Returns the ``{"array", "time", "metadata"}`` shape the ventilator path
+    already consumes: ``array`` has one row per requested channel, in the
+    requested order, ``time`` is the shared time axis of the EIT frames in
+    seconds, and ``metadata`` carries ``fs``, per-row ``labels``/``units``,
+    and ``available_channels`` (everything this recording
     could have offered, so a caller that got the default three can discover the
     pressure-pod channels without reloading).
 
@@ -209,12 +210,12 @@ def ventilator_payload_from_eit(
             )
     return {
         "array": np.vstack(rows),
+        "time": time if time.size else None,
         "metadata": {
             "fs": sample_frequency,
             "labels": [spec.label for spec in specs],
             "units": [spec.unit for spec in specs],
             "channels": [spec.key for spec in specs],
-            "time": time if time.size else None,
             "nan_samples": {
                 spec.key: int(np.count_nonzero(np.isnan(row)))
                 for spec, row in zip(specs, rows, strict=True)

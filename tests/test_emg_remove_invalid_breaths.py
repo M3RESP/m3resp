@@ -6,7 +6,7 @@ are left unchanged.
 
 from __future__ import annotations
 
-import os
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -25,7 +25,7 @@ from m3resp.workflows.steps.emg import (
 )
 
 FS = 1000.0
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _session_with_three_breaths() -> tuple[M3Session, dict[str, Any]]:
@@ -174,12 +174,12 @@ def _example_emg_spec() -> dict[str, Any]:
     """The example EMG workflow, with input paths made absolute and its
     file export left out."""
 
-    example_dir = os.path.join(REPO_ROOT, "examples", "emg_full_preprocessing")
-    with open(os.path.join(example_dir, "emg-full.workflow.yaml")) as handle:
+    example_dir = REPO_ROOT / "examples" / "emg_full_preprocessing"
+    with open(example_dir / "emg-full.workflow.yaml") as handle:
         spec = yaml.safe_load(handle)
     spec.pop("outputs", None)
     spec["inputs"] = {
-        key: os.path.normpath(os.path.join(example_dir, value))
+        key: str((example_dir / value).resolve())
         for key, value in spec["inputs"].items()
     }
     return spec

@@ -47,7 +47,7 @@ A list of intervals can store its own choice in `metadata["partial"]`. Without a
 
 ### The times after a slice
 
-The kept samples keep their times. For an EMG recording that starts at 0 s, a slice from 10 s to 20 s keeps samples whose times run from 10 s up to 20 s, and its breaths and signals have these times too. The recording stores the time of its first sample in `metadata["first_time"]`. A ventilator recording from its own file without times from the reader gets them in `metadata["time"]` when its first samples are removed.
+The kept samples keep their times. For an EMG recording that starts at 0 s, a slice from 10 s to 20 s keeps samples whose times run from 10 s up to 20 s, and its breaths and signals have these times too. The recording stores the time of its first sample in `metadata["first_time"]`. A ventilator recording from its own file without times from the reader gets them in `"time"`, next to `"array"`, when its first samples are removed.
 
 The start time of the recording moves later by the time removed at the start. So each kept sample has the same time on the shared clock before and after the slice.
 

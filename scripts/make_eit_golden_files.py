@@ -20,17 +20,17 @@ import datetime
 import hashlib
 import importlib.metadata
 import json
-import os
 import sys
 import warnings
+from pathlib import Path
 from typing import Any
 from unittest import mock
 
 import numpy as np
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATA_DIR = os.path.join(REPO_ROOT, "tests", "data")
-DEFAULT_OUTPUT = os.path.join(REPO_ROOT, "tests", "regression", "golden", "eit")
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DATA_DIR = REPO_ROOT / "tests" / "data"
+DEFAULT_OUTPUT = REPO_ROOT / "tests" / "regression" / "golden" / "eit"
 
 REFERENCE_VERSION = "1.8.7"
 
@@ -78,11 +78,11 @@ COMPARISON_RULE = (
 )
 
 
-def sha256_of_file(path: str) -> str:
+def sha256_of_file(path: Path) -> str:
     """Return the SHA-256 checksum of a file.
 
     Args:
-        path (str): The file to read.
+        path (Path): The file to read.
 
     Returns:
         str: The checksum as hexadecimal text.
@@ -265,12 +265,12 @@ class NumpyInFloat64:
 
 
 def run_chain(
-    path: str, vendor: str
+    path: Path, vendor: str
 ) -> tuple[dict[str, dict[str, np.ndarray]], dict[str, Any]]:
     """Run the eitprocessing chain on one file.
 
     Args:
-        path (str): The EIT file.
+        path (Path): The EIT file.
         vendor (str): ``"draeger"``, ``"sentec"`` or ``"timpel"``.
 
     Returns:
@@ -462,7 +462,7 @@ def main() -> int:
         "--output", default=DEFAULT_OUTPUT, help="Folder for the golden files."
     )
     args = parser.parse_args()
-    output = os.path.abspath(args.output)
+    output = Path(args.output).resolve()
 
     version = importlib.metadata.version("eitprocessing")
     if version != REFERENCE_VERSION:
@@ -486,17 +486,17 @@ def main() -> int:
         "inputs": {},
     }
     for file_name, vendor, folder in INPUTS:
-        path = os.path.join(DATA_DIR, file_name)
+        path = DATA_DIR / file_name
         files, notes = run_chain(path, vendor)
-        folder_path = os.path.join(output, folder)
-        os.makedirs(folder_path, exist_ok=True)
+        folder_path = output / folder
+        folder_path.mkdir(parents=True, exist_ok=True)
         written = {}
         for name, file_arrays in files.items():
             arrays: dict[str, Any] = file_arrays
-            np.savez_compressed(os.path.join(folder_path, f"{name}.npz"), **arrays)
+            np.savez_compressed(folder_path / f"{name}.npz", **arrays)
             written[f"{name}.npz"] = sorted(arrays)
         manifest["inputs"][folder] = {
-            "file": os.path.relpath(path, REPO_ROOT).replace(os.sep, "/"),
+            "file": path.relative_to(REPO_ROOT).as_posix(),
             "vendor": vendor,
             "sha256": sha256_of_file(path),
             "golden_files": written,
@@ -504,7 +504,7 @@ def main() -> int:
         }
         print(f"{folder}: {len(files)} files written")
 
-    with open(os.path.join(output, "manifest.json"), "w", encoding="utf-8") as handle:
+    with open(output / "manifest.json", "w", encoding="utf-8") as handle:
         json.dump(manifest, handle, indent=2)
         handle.write("\n")
     return 0

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import os
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -22,9 +22,7 @@ from m3resp.eit.processing._breath_samples import (
     nearest_samples,
 )
 
-GOLDEN_DIR = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "regression", "golden", "eit"
-)
+GOLDEN_DIR = Path(__file__).resolve().parent / "regression" / "golden" / "eit"
 DATASETS = (
     "draeger_synthetic_20Hz",
     "sentec_healthy_volunteer_1b",
@@ -68,11 +66,11 @@ def _golden(dataset: str) -> tuple[list[BreathEvent], np.ndarray, np.ndarray]:
     """Return the global breaths, the pixel landmarks and the time axis of
     one golden test file."""
 
-    with np.load(os.path.join(GOLDEN_DIR, dataset, "pixel.npz")) as data:
+    with np.load(GOLDEN_DIR / dataset / "pixel.npz") as data:
         landmarks = data["breaths/landmarks"]
-    with np.load(os.path.join(GOLDEN_DIR, dataset, "breaths.npz")) as data:
+    with np.load(GOLDEN_DIR / dataset / "breaths.npz") as data:
         global_times = data["breaths"]
-    with np.load(os.path.join(GOLDEN_DIR, dataset, "reader.npz")) as data:
+    with np.load(GOLDEN_DIR / dataset / "reader.npz") as data:
         time = data["time"]
     breaths = [
         BreathEvent("eit", float(start), float(end), extremum_time=float(middle))

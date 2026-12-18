@@ -53,20 +53,20 @@ for signal in session.signals.for_modality("eit"):
 
 ## Look into a session
 
-Each object prints as one short line: its name and the few values that tell it apart, such as the modality, the number of samples and the time span. A long line ends in `...`.
+Each object prints as one short line in angle brackets: its name and the few values that tell it apart, such as the modality, the number of samples and the time span. A long line ends in `...`.
 
 ```python
-session                   # M3Session(eit + ventilator, 2 signals, 1 event list, ...)
+session                   # <M3Session(eit + ventilator, 2 signals, 1 event list, ...)>
 session.interval_data
-# IntervalDataCollection(4 items: continuous_tivs, continuous_eelis, pixel_ti...)
+# <IntervalDataCollection(4 items: continuous_tivs, continuous_eelis, pixel_...)>
 session.interval_data.names
 # ['continuous_tivs', 'continuous_eelis', 'pixel_tivs', 'pixel_eelis']
 print(session.interval_data.summary())
-# IntervalDataCollection(4 items: continuous_tivs, continuous_eelis, pixel_ti...)
-#   IntervalData('continuous_tivs', eit, 12 intervals, 12 values)
-#   IntervalData('continuous_eelis', eit, 12 intervals, 12 values)
-#   IntervalData('pixel_tivs', eit, 12 intervals, 12 values)
-#   IntervalData('pixel_eelis', eit, 12 intervals, 12 values)
+# <IntervalDataCollection(4 items: continuous_tivs, continuous_eelis, pixel_...)>
+#   <IntervalData('continuous_tivs', eit, 12 intervals, 12 values)>
+#   <IntervalData('continuous_eelis', eit, 12 intervals, 12 values)>
+#   <IntervalData('pixel_tivs', eit, 12 intervals, 12 values)>
+#   <IntervalData('pixel_eelis', eit, 12 intervals, 12 values)>
 print(session.summary())  # the recordings, the collections and the event lists
 ```
 

@@ -56,7 +56,8 @@ class SessionClock:
     The "own first time" is the time of the first sample of the recording on its
     own clock. EIT files carry the time of day, and so does ventilator data from
     an EIT file. A ventilator reader can give the times of its recording in
-    ``metadata["time"]``; without such times the samples are counted from 0 s.
+    ``"time"``, next to ``"array"``; without such times the samples are counted
+    from 0 s.
     EMG samples are counted from ``metadata["first_time"]``, which is 0 s for a
     loaded file. A cut keeps the times of the kept samples, so these first times
     move later.
@@ -171,7 +172,7 @@ class SessionClock:
         time of day. For EMG, ``metadata["first_time"]`` of the recording: 0 s
         for a loaded file, later after a cut (`M3Session.slice_emg`). For a
         standalone ventilator recording, the first value of the time axis
-        that the reader gave in ``metadata["time"]``; without such times the
+        that the reader gave in ``"time"``; without such times the
         samples are counted from 0 s, so the first time is 0.0. Ventilator
         data that came inside the EIT or EMG file is on the clock of that
         file, so it uses the first time of that recording.
@@ -202,8 +203,7 @@ class SessionClock:
         if clock != VENTILATOR:
             return self.own_first_time(clock)
         payload = ventilator_payload(recording) if recording is not None else None
-        metadata = (payload or {}).get("metadata") or {}
-        first = _first_time(metadata.get("time"))
+        first = _first_time((payload or {}).get("time"))
         return 0.0 if first is None else first
 
     # ---- shifts ----
