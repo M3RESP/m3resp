@@ -57,7 +57,6 @@ Full attribution notice: see top-level NOTICE.md.
 
 from __future__ import annotations
 
-import os
 import warnings
 from pathlib import Path
 
@@ -83,7 +82,7 @@ TIMPEL_SAMPLE_FREQUENCY = 50
 
 
 def read_timpel(
-    path: str | os.PathLike[str],
+    path: str | Path,
     *,
     first_frame: int = 0,
     max_n_frames: int | None = None,
@@ -94,7 +93,7 @@ def read_timpel(
     frame is 0.02 s.
 
     Args:
-        path (str | os.PathLike[str]): The ``.txt`` file.
+        path (str | Path): The ``.txt`` file.
         first_frame (int): The index of the first frame (line) to read,
             counted from 0. The time of that frame is ``first_frame / 50``
             seconds.

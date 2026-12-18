@@ -23,7 +23,6 @@ Phase 1-6's adapter/workflow contract tests do not depend on it.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Any
 
@@ -37,15 +36,10 @@ from m3resp.workflows.engine import run_workflow
 pytest.importorskip("eitprocessing")
 
 
-def _fixture_path() -> str:
+def _fixture_path() -> Path:
     repo_root = Path(__file__).resolve().parents[2]
-    path = os.path.join(
-        repo_root,
-        "tests",
-        "data",
-        "draeger_synthetic_draeger_20Hz.bin",
-    )
-    assert os.path.exists(path), f"missing committed EIT fixture: {path}"
+    path = repo_root / "tests" / "data" / "draeger_synthetic_draeger_20Hz.bin"
+    assert path.exists(), f"missing committed EIT fixture: {path}"
     return path
 
 
@@ -54,7 +48,7 @@ _SPEC: dict[str, Any] = {
     "steps": [
         {
             "uses": "eit.load",
-            "with": {"file_path": _fixture_path(), "vendor": "draeger"},
+            "with": {"file_path": str(_fixture_path()), "vendor": "draeger"},
         },
         {
             "uses": "eit.detect_rates",

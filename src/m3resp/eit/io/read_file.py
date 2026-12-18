@@ -56,7 +56,7 @@ VENDOR_READERS: dict[str, Callable[..., EITFileData]] = {
 
 
 def read_eit_file(
-    path: str | os.PathLike[str],
+    path: str | Path,
     vendor: Any,
     *,
     first_frame: int | None = 0,
@@ -69,7 +69,7 @@ def read_eit_file(
     (50 Hz).
 
     Args:
-        path (str | os.PathLike[str]): The file.
+        path (str | Path): The file.
         vendor (Any): The device maker: ``"draeger"``, ``"sentec"`` or
             ``"timpel"``, in lower case.
         first_frame (int | None): The index of the first frame to read,
