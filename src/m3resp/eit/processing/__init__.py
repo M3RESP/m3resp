@@ -17,7 +17,7 @@ from m3resp.eit.processing.impedance import (
 from m3resp.eit.processing.mdn_filter import mdn_filter
 from m3resp.eit.processing.mean_breath_image import mean_breath_image
 from m3resp.eit.processing.pixel_breath import find_pixel_breaths
-from m3resp.eit.processing.preprocess import preprocess_eit_recording
+from m3resp.eit.processing.preprocess import RateSection, preprocess_eit_recording
 from m3resp.eit.processing.quality import timing_error_flag
 from m3resp.eit.processing.rate_detection import (
     RateDetectionSettings,
@@ -33,6 +33,7 @@ __all__ = [
     "TIV_METHODS",
     "BreathDetectionSettings",
     "RateDetectionSettings",
+    "RateSection",
     "breaths_from_device_marks",
     "detect_rates",
     "end_expiratory_lung_impedance",

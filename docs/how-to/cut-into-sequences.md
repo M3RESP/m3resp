@@ -125,6 +125,7 @@ With `keep_results=True` the part gets the results of the session inside its win
 | Cut, then process each part (the default) | a setting changes between the sequences, for example the PEEP, and a filter must not run across the change |
 | Cut, then process with the rates of the whole recording | as above, with parts shorter than about 30 s |
 | Process the whole recording, then cut with `keep_results=True` | the sequences are short and nothing changes that a filter would spread, for example several periods with the same setting |
+| Process the whole recording with `rate_sections`, then cut with `keep_results=True` | the heart rate or the breathing rate changes during the recording, and the breaths are found over the whole recording (see {doc}`eit-processing-settings`) |
 
 ## Join several windows
 

@@ -25,6 +25,29 @@ M3Resp finds the respiratory rate and the heart rate in the raw EIT data. If the
 
 A rate at the lowest or the highest limit of its range gives a warning, because such a rate is usually wrong. Check the data, or change the range.
 
+## Give the rates
+
+To use a rate that you know, give it in Hz as `respiratory_rate_hz` or `heart_rate_hz`. M3Resp then uses it for the MDN filter and measures only the other rate. `result["rate_sources"]` says for each rate if it was `"given"` or `"measured"`. The rate detection needs at least 30 s of data, so for a shorter recording give both rates.
+
+## Give a section its own rates
+
+When the heart rate or the breathing rate changes during the recording, give each section its own rates with `rate_sections`. The MDN filter runs on each section with its rates, and on the time outside the sections with the rates of the whole recording. The filtered sections then form one filtered signal of the whole recording, so M3Resp finds the breaths and calculates the results over the whole recording.
+
+```python
+from m3resp.eit.processing import RateSection
+
+session.preprocess_eit(
+    rate_sections=[
+        RateSection(start=0.0, end=240.0, heart_rate_hz=1.0),
+        RateSection(start=240.0, end=480.0, heart_rate_hz=1.5),
+    ]
+)
+```
+
+The times are in seconds, on the time axis of the EIT pixel impedance (`session.eit.pixel_impedance.time`). A section holds the samples from `start` up to `end`, with the sample at `end` in the next section. Sections must be in time order and must not overlap. A rate that a section does not give is the rate of the whole recording. A section can also be a dictionary with the same fields, for example `{"start": 0.0, "end": 240.0, "heart_rate_hz": 1.0}`. `rate_sections` works only with `filter_mode="mdn"`. Each filtered part, also a time range between two sections, needs at least 64 samples (3.2 s at 20 images per second).
+
+`result["rate_sections"]` lists each filtered part with its start, its end, its two rates and their sources (`"section"` for a rate of the section). Each part is filtered on its own, so the filtered signal can show a short edge effect at each section edge.
+
 ## Change the breath detection
 
 M3Resp finds the breaths during `preprocess_eit`. To change the shortest breath that M3Resp accepts, set `breath_min_duration_seconds` (default 2/3 s).
