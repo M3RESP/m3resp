@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-import os
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -19,13 +19,14 @@ from reference.eitprocessing._file_data import recording_to_sequence
 from m3resp.core.session import M3Session
 from m3resp.data import Signal
 from m3resp.eit.io import read_eit_file
+from m3resp.eit.processing import global_impedance
 from m3resp.workflows import run_workflow
 
 pytest.importorskip("eitprocessing")
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO_ROOT = Path(__file__).resolve().parents[1]
 with open(
-    os.path.join(REPO_ROOT, "tests", "regression", "golden", "eit", "manifest.json"),
+    REPO_ROOT / "tests" / "regression" / "golden" / "eit" / "manifest.json",
     encoding="utf-8",
 ) as _handle:
     MANIFEST = json.load(_handle)
@@ -42,7 +43,7 @@ def _chain(dataset: str) -> dict:
             {
                 "uses": "eit.load",
                 "with": {
-                    "file_path": os.path.join(REPO_ROOT, entry["file"]),
+                    "file_path": str(REPO_ROOT / entry["file"]),
                     "vendor": entry["vendor"],
                 },
             },
@@ -133,7 +134,7 @@ def test_continuous_data_round_trip(chains, dataset):
 
 def test_unlocked_data_stays_unlocked_and_signal_arrays_stay_writable():
     raw = read_eit_file(
-        os.path.join(REPO_ROOT, "tests", "data", "draeger_synthetic_draeger_20Hz.bin"),
+        REPO_ROOT / "tests" / "data" / "draeger_synthetic_draeger_20Hz.bin",
         "draeger",
     )
     pixels = signal_to_eit_data(raw.pixel_impedance)
@@ -146,14 +147,14 @@ def test_unlocked_data_stays_unlocked_and_signal_arrays_stay_writable():
     back = signal_to_continuous_data(signal)
 
     assert not back.locked
-    native = raw.signals["global_impedance_(raw)"]
+    native = global_impedance(raw.pixel_impedance)
     assert signal_to_continuous_data(native).locked
     assert native.values.flags["WRITEABLE"]
     assert native.time.flags["WRITEABLE"]
 
 
 def test_m3resp_signal_without_eitprocessing_fields():
-    path = os.path.join(REPO_ROOT, "tests", "data", "sentec_healthy_volunteer_1b.zri")
+    path = REPO_ROOT / "tests" / "data" / "sentec_healthy_volunteer_1b.zri"
     pixels = read_eit_file(path, "sentec").pixel_impedance
     assert EITPROCESSING_FIELDS not in pixels.metadata
 
@@ -216,7 +217,7 @@ def test_signal_to_eit_data_needs_a_device_maker():
 
 def test_a_changed_signal_needs_a_name():
     raw = read_eit_file(
-        os.path.join(REPO_ROOT, "tests", "data", "draeger_synthetic_draeger_20Hz.bin"),
+        REPO_ROOT / "tests" / "data" / "draeger_synthetic_draeger_20Hz.bin",
         "draeger",
     )
     eit_data = signal_to_eit_data(raw.pixel_impedance)

@@ -50,7 +50,7 @@ ProcessingState = Literal["raw", "intermediate", "processed", "derived"]
 _VALID_PROCESSING_STATES = frozenset(get_args(ProcessingState))
 
 
-@dataclass
+@dataclass(repr=False)
 class Signal(TimeSeries):
     """A :class:`TimeSeries` tagged with modality and provenance context.
 

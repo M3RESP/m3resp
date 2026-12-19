@@ -6,10 +6,11 @@ M3Resp reads the ventilator waveforms of Draeger and Timpel EIT files (`.bin`) a
 
 ## Write the reader
 
-The reader gets the path of the file and returns a dictionary with two keys:
+The reader gets the path of the file and returns a dictionary with these keys:
 
 - `"array"`: the samples, with one row per channel (channels, samples).
-- `"metadata"`: a dictionary with `"fs"` (the samples per second, in Hz), `"labels"` (one name per row) and `"units"` (one unit per row).
+- `"time"`: the time of each sample, in seconds. Leave it out when the file has no times.
+- `"metadata"`: a dictionary with `"labels"` (one name per row), `"units"` (one unit per row) and `"fs"` (the samples per second, in Hz). `"fs"` is optional when the reader gives `"time"`.
 
 This reader reads a CSV file with a header line and the columns time (s), airway pressure (cmH2O), flow (L/min) and volume (mL):
 
@@ -19,16 +20,17 @@ import numpy as np
 
 def read_ventilator_csv(path, **kwargs):
     data = np.loadtxt(path, delimiter=",", skiprows=1)
-    time = data[:, 0]
     return {
         "array": data[:, 1:].T,  # one row per channel
+        "time": data[:, 0],
         "metadata": {
-            "fs": 1 / np.median(np.diff(time)),
             "labels": ["Paw", "Flow", "Volume"],
             "units": ["cmH2O", "L/min", "mL"],
         },
     }
 ```
+
+With `"time"`, M3Resp uses these times as the time axis of the ventilator signals and breaths. The times can start at any value, for example the time of day. M3Resp checks them when you preprocess the recording: the steps must be even within 0.1 %, and `"fs"`, when you give it, must match them within 0.1 %. Without `"fs"`, the samples per second are 1 / the median step. Without `"time"`, the time axis starts at 0 and has steps of 1 / `"fs"`.
 
 M3Resp finds each channel by its label, in upper or lower case. `"Paw"`, `"airway pressure"` and `"pressure"` are the airway pressure, `"flow"` is the flow and `"volume"` is the volume. `"Pes"`, `"Pl"` and `"Pga"` are the esophageal, transpulmonary and gastric pressures. For a label of your device, add it with `register_channel_alias(...)`, for example `register_channel_alias("P_insp", "airway_pressure")`. When no label is known, rows 0, 1 and 2 are the airway pressure, the flow and the volume.
 

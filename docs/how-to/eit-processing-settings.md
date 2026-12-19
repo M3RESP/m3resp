@@ -44,7 +44,28 @@ Set a result to `False` to skip it:
 | `compute_pixel_tiv` | A TIV map per breath, with one value per pixel |
 | `compute_pixel_eeli` | An EELI map per breath, with one value per pixel. Off by default: set it to `True`. |
 
-TIV, EELI, pixel TIV and pixel EELI need the breaths. If you set `detect_breaths=False`, also set the TIV and EELI settings to `False`.
+TIV, EELI, pixel TIV, pixel EELI and the lung space need the breaths. If you set `detect_breaths=False`, also set the TIV and EELI settings to `False` and `lung_space` to `"none"`.
+
+## Find the functional lung space
+
+The functional lung space is the part of the image that ventilates. To find it during `preprocess_eit`, set `lung_space`:
+
+| `lung_space` | Pixels in the lung space |
+|---|---|
+| `"none"` (default) | No lung space |
+| `"tiv"` | A mean TIV of at least `lung_space_threshold` times the largest mean TIV |
+| `"amplitude"` | A mean amplitude of at least `lung_space_threshold` times the largest mean amplitude |
+| `"watershed"` | The watershed regions of the mean amplitude whose peak lies inside the TIV lung space, and whose mean amplitude reaches the TIV threshold. This method also keeps regions with a low TIV, for example from pendelluft. |
+
+`lung_space_threshold` is a fraction from 0 to 1 (default 0.15). M3Resp finds the lung space on the filtered pixel impedance and the breaths of the same run.
+
+```python
+result = session.preprocess_eit(lung_space="tiv")
+mask = result["lung_space_mask"]
+functional = result["functional_impedance"]
+```
+
+The mask goes to `session.pixel_masks`, and the functional impedance (the sum of the filtered pixels inside the mask) goes to `session.signals`. To remove small separate regions from the mask, use the step `eit.roi_filter_by_size` or `m3resp.eit.roi.filter_mask_by_size`.
 
 ## Keep more than one result
 

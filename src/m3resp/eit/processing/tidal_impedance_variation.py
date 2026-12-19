@@ -71,6 +71,7 @@ from typing import Literal, get_args
 
 import numpy as np
 
+from m3resp.data.breaths import check_breaths
 from m3resp.data.event_data import IntervalData
 from m3resp.data.events import BreathEvent, Interval
 from m3resp.data.pixel_breaths import PixelBreaths
@@ -78,12 +79,12 @@ from m3resp.data.signals import Signal
 from m3resp.eit.processing._breath_samples import (
     breath_samples,
     breath_source_metadata,
-    check_breaths,
     check_impedance_waveform,
     check_pixel_breaths,
     check_pixel_impedance,
     pixel_maps_per_breath,
     values_at,
+    warn_for_breaths_without_duration,
 )
 
 #: The TIV methods.
@@ -131,13 +132,18 @@ def tidal_impedance_variation(
 
     Warns:
         UserWarning: When breaths lie partly outside the data or in a gap
-            of the time axis, or have no ``extremum_time``.
+            of the time axis, or have no ``extremum_time``. Also when
+            breaths have the same start and end time, as the breaths of the
+            default EMG breath detection: their TIV is 0.
     """
 
     function = "tidal_impedance_variation"
     _check_method(method)
     data = check_impedance_waveform(signal, function=function)
     checked = check_breaths(breaths, function=function)
+    warn_for_breaths_without_duration(
+        checked, function=function, consequence="their TIV is 0"
+    )
     samples = breath_samples(
         signal,
         breaths=checked,
@@ -206,7 +212,9 @@ def pixel_tidal_impedance_variation(
 
     Warns:
         UserWarning: When breaths lie partly outside the data or in a gap
-            of the time axis, or have no ``extremum_time``.
+            of the time axis, or have no ``extremum_time``. Also when
+            global breaths have the same start and end time, as the breaths
+            of the default EMG breath detection: their pixel TIV is 0.
     """
 
     function = "pixel_tidal_impedance_variation"
@@ -214,6 +222,9 @@ def pixel_tidal_impedance_variation(
     data = check_pixel_impedance(pixels, function=function)
     checked, global_breaths, timing = check_pixel_breaths(
         breaths, data=data, function=function
+    )
+    warn_for_breaths_without_duration(
+        global_breaths, function=function, consequence="their pixel TIV is 0"
     )
     samples = breath_samples(
         pixels,

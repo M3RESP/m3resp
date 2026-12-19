@@ -8,6 +8,7 @@ from typing import Any
 
 import numpy as np
 
+from m3resp.data import _display
 from m3resp.modalities.time_window import TimeWindow
 
 
@@ -28,6 +29,16 @@ class EMGRecording:
     envelope: Any = None
     channel: int | None = None
     fs: float | None = None
+
+    def __repr__(self) -> str:
+        """One line: the size of the samples, the sample frequency and the file."""
+
+        return _display.short_repr(
+            "EMGRecording",
+            None if self.raw is None else _display.grid_text(self.raw),
+            None if self.fs is None else f"{_display.number(self.fs)} Hz",
+            Path(self.path).name,
+        )
 
 
 def load(

@@ -90,7 +90,7 @@ steps:
     uses: eit.normalize_breaths
 
   - id: breath_duration_cv
-    uses: metric.interval_cv
+    uses: metric.interval_durations
     in:  { intervals: breath_intervals }
     out: { cv: breath_duration_cv }
 

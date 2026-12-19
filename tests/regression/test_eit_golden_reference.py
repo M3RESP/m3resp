@@ -14,6 +14,12 @@ made by ``scripts/make_eit_golden_files.py``. This file checks three things:
 Comparison rule (also in ``manifest.json``): shapes, counts, indices and
 masks exact; other floating-point values within 1e-9 times the largest
 absolute value of the same array; NaN must stay NaN.
+
+The m3resp Sentec reader takes the sample frequency from the time stamps
+(50.8626 Hz). The golden files use the value that the file states
+(50.86 Hz), so the m3resp runs here read the Sentec file with the stated
+value (``sentec_with_stated_frequency``). ``tests/test_eit_sentec_reader.py``
+checks the sample frequency of the reader.
 """
 
 from __future__ import annotations
@@ -22,26 +28,30 @@ import hashlib
 import importlib.metadata
 import importlib.util
 import json
-import os
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
+from reference.eitprocessing._sentec import sentec_with_stated_frequency
 
 from m3resp.core.session import M3Session
 from m3resp.data import PixelBreaths
-from m3resp.eit.processing import pixel_end_expiratory_lung_impedance
+from m3resp.eit.processing import (
+    global_impedance,
+    pixel_end_expiratory_lung_impedance,
+)
 from m3resp.workflows.engine import run_workflow
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-GOLDEN_DIR = os.path.join(REPO_ROOT, "tests", "regression", "golden", "eit")
-SCRIPT_PATH = os.path.join(REPO_ROOT, "scripts", "make_eit_golden_files.py")
+REPO_ROOT = Path(__file__).resolve().parents[2]
+GOLDEN_DIR = REPO_ROOT / "tests" / "regression" / "golden" / "eit"
+SCRIPT_PATH = REPO_ROOT / "scripts" / "make_eit_golden_files.py"
 
 RELATIVE_TOLERANCE = 1e-9
 
 
 def _load_manifest() -> dict[str, Any]:
-    with open(os.path.join(GOLDEN_DIR, "manifest.json"), encoding="utf-8") as handle:
+    with open(GOLDEN_DIR / "manifest.json", encoding="utf-8") as handle:
         return json.load(handle)
 
 
@@ -52,7 +62,7 @@ DATASETS = sorted(MANIFEST["inputs"])
 def _golden(dataset: str, name: str) -> dict[str, np.ndarray]:
     """Return all arrays of one golden ``.npz`` file."""
 
-    with np.load(os.path.join(GOLDEN_DIR, dataset, f"{name}.npz")) as data:
+    with np.load(GOLDEN_DIR / dataset / f"{name}.npz") as data:
         return {key: data[key] for key in data.files}
 
 
@@ -126,7 +136,7 @@ def assert_mask_matches(actual: Any, expected: np.ndarray, what: str) -> None:
 def test_input_file_is_the_file_of_the_golden_files(dataset: str) -> None:
     entry = MANIFEST["inputs"][dataset]
     digest = hashlib.sha256()
-    with open(os.path.join(REPO_ROOT, entry["file"]), "rb") as handle:
+    with open(REPO_ROOT / entry["file"], "rb") as handle:
         for block in iter(lambda: handle.read(1 << 20), b""):
             digest.update(block)
     assert digest.hexdigest() == entry["sha256"], (
@@ -159,7 +169,7 @@ def eitprocessing_results() -> dict[str, dict[str, dict[str, np.ndarray]]]:
     results = {}
     for dataset in DATASETS:
         entry = MANIFEST["inputs"][dataset]
-        path = os.path.join(REPO_ROOT, entry["file"])
+        path = REPO_ROOT / entry["file"]
         results[dataset], _ = script.run_chain(path, entry["vendor"])
     return results
 
@@ -185,7 +195,7 @@ def _spec(path: str, vendor: str) -> dict[str, Any]:
     return {
         "name": "eit-golden-reference",
         "steps": [
-            {"uses": "eit.load", "with": {"file_path": path, "vendor": vendor}},
+            {"uses": "eit.load", "with": {"file_path": str(path), "vendor": vendor}},
             {
                 "uses": "eit.detect_rates",
                 "in": {"signal": "raw_eit"},
@@ -242,10 +252,15 @@ def _spec(path: str, vendor: str) -> dict[str, Any]:
 def m3resp_results() -> dict[str, Any]:
     """Run the m3resp EIT steps once for every test file."""
 
+    with sentec_with_stated_frequency():
+        return _run_m3resp_steps()
+
+
+def _run_m3resp_steps() -> dict[str, Any]:
     results = {}
     for dataset in DATASETS:
         entry = MANIFEST["inputs"][dataset]
-        path = os.path.join(REPO_ROOT, entry["file"])
+        path = REPO_ROOT / entry["file"]
         results[dataset] = run_workflow(
             _spec(path, entry["vendor"]), session=M3Session()
         )
@@ -275,7 +290,7 @@ def test_m3resp_ventilator_waveforms_from_the_eit_file_match_golden(
     """
 
     entry = MANIFEST["inputs"][dataset]
-    path = os.path.join(REPO_ROOT, entry["file"])
+    path = REPO_ROOT / entry["file"]
     golden = _golden(dataset, "reader")
     session = M3Session()
     if entry["vendor"] == "sentec":
@@ -295,7 +310,7 @@ def test_m3resp_ventilator_waveforms_from_the_eit_file_match_golden(
         assert unit == str(golden[f"continuous/{label}/unit"]), label
         assert_matches(row, golden[f"continuous/{label}/values"], f"{label}/values")
         assert_matches(
-            metadata["time"], golden[f"continuous/{label}/time"], f"{label}/time"
+            payload["time"], golden[f"continuous/{label}/time"], f"{label}/time"
         )
     assert len(metadata["labels"]) == 3
 
@@ -306,7 +321,7 @@ def test_m3resp_global_impedance_matches_golden(
 ) -> None:
     result = m3resp_results[dataset]
     golden = _golden(dataset, "global_impedance")
-    raw = result.value("raw_global_impedance")
+    raw = global_impedance(result.value("raw_eit"))
     assert_matches(raw.time, golden["raw/time"], "raw/time")
     assert_matches(raw.values, golden["raw/values"], "raw/values")
     filtered = result.value("global_impedance")
@@ -446,12 +461,17 @@ def test_m3resp_lung_space_masks_match_golden(
 def preprocess_results() -> dict[str, Any]:
     """Run ``session.preprocess_eit()`` once for every test file."""
 
+    with sentec_with_stated_frequency():
+        return _run_preprocess()
+
+
+def _run_preprocess() -> dict[str, Any]:
     settings = MANIFEST["settings"]
     results = {}
     for dataset in DATASETS:
         entry = MANIFEST["inputs"][dataset]
         session = M3Session()
-        session.load_eit(os.path.join(REPO_ROOT, entry["file"]), entry["vendor"])
+        session.load_eit(REPO_ROOT / entry["file"], entry["vendor"])
         results[dataset] = session.preprocess_eit(
             subject_type=settings["rate_detection"]["subject_type"],
             breath_min_duration_seconds=settings["breath_detection"][
@@ -538,7 +558,7 @@ def test_preprocess_gives_pixel_eeli_when_asked() -> None:
     dataset = DATASETS[0]
     entry = MANIFEST["inputs"][dataset]
     session = M3Session()
-    session.load_eit(os.path.join(REPO_ROOT, entry["file"]), entry["vendor"])
+    session.load_eit(REPO_ROOT / entry["file"], entry["vendor"])
 
     result = session.preprocess_eit(compute_pixel_eeli=True)
 

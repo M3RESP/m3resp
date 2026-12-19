@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import os
-import sys
 import warnings
 from pathlib import Path
 from typing import Any
@@ -356,25 +354,16 @@ def _snapshot(title, ylabel, before_time, before_values, after_time, after_value
     }
 
 
-def test_synchronization_comparison_uses_raw_sync_snapshots_when_available(
-    monkeypatch,
-):
+def test_synchronization_comparison_uses_raw_sync_snapshots_when_available():
     """Raw-sync path: traces come from the stored snapshots, and event markers
-    are moved onto the shared clock with ``shared_clock_shifts``, the same
-    shift the "after" snapshots were built with.
+    are moved onto the shared clock by the start time of their recording, the
+    same shift the "after" snapshots were built with.
     """
     plt = pytest.importorskip("matplotlib.pyplot")
 
-    # EMG starts 2 ms later on the shared clock. Patch the name where the
-    # plotting module looks it up, without hard-coding the module path.
-    plotting_module = sys.modules[plot_synchronization_comparison.__module__]
-    monkeypatch.setattr(
-        plotting_module,
-        "shared_clock_shifts",
-        lambda session: {"emg": -0.002, "eit": 0.0, "vent": 0.0},
-    )
-
     session = M3Session()
+    # EMG starts 2 ms earlier on the shared clock.
+    session.start_times["emg"] = -0.002
     session.processed["raw_synchronization"] = {
         # "after" = "before" shifted by -0.002 s and cropped to the overlap.
         "emg": _snapshot(
@@ -480,20 +469,10 @@ def test_synchronization_comparison_uses_raw_sync_snapshots_when_available(
 def test_emg_real_data_pipeline_uses_committed_poly5_sample():
 
     repo_root = Path(__file__).resolve().parents[1]
-    emg_path = os.path.join(
-        repo_root,
-        "tests",
-        "data",
-        "emg_data_synth_quiet_breathing.Poly5",
-    )
-    vent_path = os.path.join(
-        repo_root,
-        "tests",
-        "data",
-        "vent_data_synth_quiet_breathing.Poly5",
-    )
-    assert os.path.isfile(emg_path), f"missing fixture: {emg_path}"
-    assert os.path.isfile(vent_path), f"missing fixture: {vent_path}"
+    emg_path = repo_root / "tests" / "data" / "emg_data_synth_quiet_breathing.Poly5"
+    vent_path = repo_root / "tests" / "data" / "vent_data_synth_quiet_breathing.Poly5"
+    assert emg_path.is_file(), f"missing fixture: {emg_path}"
+    assert vent_path.is_file(), f"missing fixture: {vent_path}"
     session = M3Session()
 
     session.load_emg(emg_path, verbose=False)

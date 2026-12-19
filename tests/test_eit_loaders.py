@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Any
 
@@ -18,9 +17,7 @@ from m3resp.workflows.steps.eit import load, load_custom
 np = pytest.importorskip("numpy")
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DRAEGER_PATH = os.path.join(
-    REPO_ROOT, "tests", "data", "draeger_synthetic_draeger_20Hz.bin"
-)
+DRAEGER_PATH = REPO_ROOT / "tests" / "data" / "draeger_synthetic_draeger_20Hz.bin"
 
 
 def _read_draeger(path: str, vendor: Any = None, **kwargs: Any) -> Any:
@@ -34,7 +31,7 @@ def _failing_loader(*args: Any, **kwargs: Any) -> Any:
 def test_eit_load_needs_a_vendor():
     spec = {
         "name": "no-vendor",
-        "steps": [{"uses": "eit.load", "with": {"file_path": DRAEGER_PATH}}],
+        "steps": [{"uses": "eit.load", "with": {"file_path": str(DRAEGER_PATH)}}],
     }
 
     with pytest.raises(WorkflowSpecError, match="vendor"):
@@ -44,7 +41,7 @@ def test_eit_load_needs_a_vendor():
 def test_eit_load_reads_with_the_vendor_reader_when_a_custom_loader_is_set():
     session = M3Session(eit_loader=_failing_loader)
 
-    result = load(session, file_path=DRAEGER_PATH, vendor="draeger", max_frames=50)
+    result = load(session, file_path=DRAEGER_PATH, vendor="draeger", max_n_frames=50)
 
     assert result["raw_eit"].values.shape[0] == 50
 
@@ -61,15 +58,15 @@ def test_eit_load_custom_passes_its_options_to_the_loader():
 
     def loader(path: str, **kwargs: Any) -> Any:
         calls.append((path, kwargs))
-        return _read_draeger(path, max_frames=kwargs["max_frames"])
+        return _read_draeger(path, max_n_frames=kwargs["max_n_frames"])
 
     session = M3Session(eit_loader=loader)
 
     result = load_custom(
-        session, file_path=DRAEGER_PATH, loader_options={"max_frames": 20}
+        session, file_path=DRAEGER_PATH, loader_options={"max_n_frames": 20}
     )
 
-    assert calls == [(DRAEGER_PATH, {"vendor": None, "max_frames": 20})]
+    assert calls == [(str(DRAEGER_PATH), {"vendor": None, "max_n_frames": 20})]
     assert set(get_step("eit.load_custom").writes) <= set(result)
     assert result["raw_eit"].values.shape[0] == 20
 
@@ -81,20 +78,19 @@ def test_both_steps_give_the_same_outputs_for_the_same_file():
     from_vendor = load(vendor_session, file_path=DRAEGER_PATH, vendor="draeger")
     from_custom = load_custom(custom_session, file_path=DRAEGER_PATH)
 
+    assert set(from_vendor) == set(from_custom) == {"raw_eit"}
     np.testing.assert_array_equal(
         from_vendor["raw_eit"].values,
         from_custom["raw_eit"].values,
-    )
-    np.testing.assert_array_equal(
-        from_vendor["raw_global_impedance"].values,
-        from_custom["raw_global_impedance"].values,
     )
 
 
 def test_custom_loader_workflow_takes_the_loader_from_run_workflow():
     spec = {
         "name": "custom-eit",
-        "steps": [{"uses": "eit.load_custom", "with": {"file_path": DRAEGER_PATH}}],
+        "steps": [
+            {"uses": "eit.load_custom", "with": {"file_path": str(DRAEGER_PATH)}}
+        ],
     }
 
     result = run_workflow(spec, eit_loader=_read_draeger)

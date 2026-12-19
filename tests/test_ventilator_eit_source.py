@@ -226,9 +226,7 @@ def test_a_recording_gives_the_payload_of_its_file_data():
     expected = ventilator_payload_from_eit(file_data)
 
     np.testing.assert_array_equal(actual["array"], expected["array"])
-    np.testing.assert_array_equal(
-        actual["metadata"].pop("time"), expected["metadata"].pop("time")
-    )
+    np.testing.assert_array_equal(actual["time"], expected["time"])
     assert actual["metadata"] == expected["metadata"]
 
 

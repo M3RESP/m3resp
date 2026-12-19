@@ -17,6 +17,7 @@ from typing import Any
 
 import numpy as np
 
+from m3resp.data.breaths import check_breaths
 from m3resp.data.event_data import IntervalData
 from m3resp.data.events import BreathEvent, Interval
 from m3resp.data.pixel_breaths import PixelBreaths
@@ -112,27 +113,41 @@ def _check_impedance(signal: Signal, *, function: str) -> np.ndarray:
     return np.asarray(signal.values)
 
 
-def check_breaths(breaths: Sequence[Any], *, function: str) -> list[BreathEvent]:
-    """Return the breaths as a list, after a check of their type.
+def warn_for_breaths_without_duration(
+    breaths: Sequence[BreathEvent], *, function: str, consequence: str
+) -> None:
+    """Warn once when breaths have the same start and end time.
+
+    Such a breath has one time point, for example a breath of the default
+    EMG breath detection, which finds only the peak of the envelope.
 
     Args:
-        breaths (Sequence[Any]): The breaths.
+        breaths (Sequence[BreathEvent]): The breaths to check.
         function (str): Name of the calling function, for the message.
+        consequence (str): What the value of such a breath is, for the
+            message, for example ``"their TIV is 0"``.
 
-    Returns:
-        list[BreathEvent]: The same breaths, in the same order.
-
-    Raises:
-        TypeError: If an item is not a ``BreathEvent``.
+    Warns:
+        UserWarning: If one or more breaths have the same start and end
+            time. The message gives their number and, when they carry
+            ``metadata["boundaries_measured"] = False``, says so.
     """
 
-    checked = list(breaths)
-    for breath in checked:
-        if not isinstance(breath, BreathEvent):
-            raise TypeError(
-                f"{function} needs BreathEvent objects, got {type(breath).__name__}."
-            )
-    return checked
+    same = [breath for breath in breaths if breath.start_time == breath.end_time]
+    if not same:
+        return
+    message = (
+        f"{function}: {len(same)} of {len(breaths)} breaths have the same start "
+        f"and end time, so {consequence}."
+    )
+    if any(
+        (breath.metadata or {}).get("boundaries_measured") is False for breath in same
+    ):
+        message += (
+            " These breaths have no measured start and end "
+            '(metadata["boundaries_measured"] is False).'
+        )
+    warnings.warn(message, UserWarning, stacklevel=3)
 
 
 def check_pixel_breaths(

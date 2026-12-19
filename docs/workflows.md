@@ -87,7 +87,7 @@ steps:
   - uses: eit.detect_breaths
     in: { signal: global_impedance }
 
-  - uses: metric.interval_cv
+  - uses: metric.interval_durations
     in: { intervals: breath_intervals }
     out: { cv: breath_duration_cv }
 ```
@@ -221,10 +221,10 @@ Two steps load EIT data:
 
 | Step | Reads |
 |---|---|
-| `eit.load` | A Dräger, Sentec or Timpel file, with the M3Resp readers of `m3resp.eit.io`. `vendor` is required. `sample_frequency`, `first_frame` and `max_frames` are optional. |
+| `eit.load` | A Dräger, Sentec or Timpel file, with the M3Resp readers of `m3resp.eit.io`. `vendor` is required. `first_frame` and `max_n_frames` are optional. The sampling rate comes from the frame times (Dräger, Sentec) or is 50 Hz (Timpel). |
 | `eit.load_custom` | Any other file, with a loader that you write in Python. M3Resp calls it as `loader(file_path, vendor=None, **loader_options)`, and it returns an `m3resp.eit.io.EITFileData`. Any other return value gives a `TypeError`. |
 
-Both steps give the same results (`raw_eit` and `raw_global_impedance`), so the next steps work with both. Give the loader to the run, or to the session as `M3Session(eit_loader=my_loader)`:
+Both steps give the same result (`raw_eit`, the raw pixel impedance), so the next steps work with both. Give the loader to the run, or to the session as `M3Session(eit_loader=my_loader)`:
 
 ```python
 from m3resp.workflows import run_workflow
@@ -244,8 +244,8 @@ A device can split one recording into several files. The `file_path` of both ste
 - `eit.load` reads each file and joins them into one recording, in the order of the list.
 - Each file must start after the end of the file before it. If the files are in the wrong order or overlap, the workflow stops with an error that names the two files.
 - A pause between two files stays in the time axis and gives a warning with its length, because the filters and the breath detection run across the pause.
-- The files must come from the same device, with the same image size and sampling rate.
-- `first_frame` and `max_frames` work only with one file, because the reader would apply them to each file. To slice the joined recording, use `eit.slice_recording`.
+- The files must come from the same device, with the same image size. Their sampling rates may differ by at most 0.1 %, because a Dräger or Sentec file gets its sampling rate from its own frame times.
+- `first_frame` and `max_n_frames` work only with one file. To slice the joined recording, use `eit.slice_recording`.
 - `eit.load_custom` gives the list to the loader as it is.
 
 ### Ventilator channels

@@ -9,8 +9,8 @@ inspiration, start of expiration) to the next valley (end of expiration).
    (``remove_invalid_data``).
 2. Peaks above a moving average of the waveform and valleys below it are
    found, at least ``minimum_duration`` apart (``detect_peaks_and_valleys``).
-3. A first or last valley that can be cut off by the start or end of the
-   waveform is removed, together with the peaks before the first valley and
+3. First and last valleys that can be cut off by the start or end of the
+   waveform are removed, together with the peaks before the first valley and
    after the last valley (``remove_edge_cases``).
 4. Only the highest peak between two valleys and the lowest valley between
    two peaks are kept. Breaths with an amplitude below a fraction of the
@@ -36,7 +36,7 @@ Portions of this module are derived from eitprocessing.
 Modified for M3RESP:
     - The settings are the record `BreathDetectionSettings`; the calculation
       is the function `find_breaths`, with the waveform as a `Signal`. The
-      result is a list of `BreathEvent`s; the upstream middle time is
+      result is a list of `BreathEvent`s; the middle of a breath is
       `extremum_time`.
     - Each private method of `BreathDetection` is a function of this module.
       The moving average and the removal of double and small breaths use the
@@ -44,10 +44,11 @@ Modified for M3RESP:
       `remove_duplicate_extrema` and `remove_low_amplitude_peaks`.
     - The breaths are pairs of sample indices until the last step, so the
       removal near invalid data reads the indices of a breath directly.
-    - Bug fix: when the removal of the edge valleys leaves no valley, the
-      result has no breaths (eitprocessing raises an IndexError).
-    - An averaging window shorter than one sample is one sample long, as in
-      eitprocessing.
+    - When the removal of the edge valleys leaves no valley, the result has
+      no breaths.
+    - The removal of the edge valleys repeats until the first and the last
+      valley are real valleys.
+    - An averaging window shorter than one sample is one sample long.
     - Data of whole numbers is changed to floats before the invalid values
       are replaced.
     - Docstrings are reworded.
@@ -357,9 +358,12 @@ def remove_edge_cases(
 
     The first valley is removed when all data before it stays below the
     moving average at that valley: the real valley can lie before the start
-    of the data. The same holds for the last valley and the data after it.
-    Then the peaks before the first valley and after the last valley are
-    removed, so every peak lies between two valleys.
+    of the data. This check repeats on the new first valley until the data
+    before it goes above the moving average. Noisy data, such as unfiltered
+    impedance, can have several such valleys at an edge. The same holds for
+    the last valley and the data after it. Then the peaks before the first
+    valley and after the last valley are removed, so every peak lies
+    between two valleys.
 
     Args:
         data (np.ndarray): One value per sample.
@@ -372,9 +376,11 @@ def remove_edge_cases(
             indices. Both are empty when no valley is left.
     """
 
-    if np.max(data[: valley_indices[0]]) < moving_average[valley_indices[0]]:
+    while len(valley_indices) and (
+        np.max(data[: valley_indices[0]]) < moving_average[valley_indices[0]]
+    ):
         valley_indices = np.delete(valley_indices, 0)
-    if len(valley_indices) and (
+    while len(valley_indices) and (
         np.max(data[valley_indices[-1] :]) < moving_average[valley_indices[-1]]
     ):
         valley_indices = np.delete(valley_indices, -1)

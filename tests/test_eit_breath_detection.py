@@ -3,16 +3,18 @@
 ``find_breaths`` and each of its parts must give the numbers of
 eitprocessing 1.8.7: the golden files ``breaths.npz``, and the methods of
 ``BreathDetection`` on the same data (40 random waveforms and hand-made
-cases).
+cases). The ``BreathDetection`` of these tests removes the valleys at each
+edge in a loop, as m3resp does (``reference.eitprocessing._breath_detection``).
 """
 
 from __future__ import annotations
 
 import json
-import os
+from pathlib import Path
 
 import numpy as np
 import pytest
+from reference.eitprocessing._breath_detection import use_edge_valley_loop
 
 from m3resp.data import BreathEvent, Signal
 from m3resp.eit.processing.breath_detection import (
@@ -33,9 +35,9 @@ from m3resp.processing.peaks import (
 )
 from m3resp.processing.windows import moving_average
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GOLDEN_DIR = os.path.join(REPO_ROOT, "tests", "regression", "golden", "eit")
-with open(os.path.join(GOLDEN_DIR, "manifest.json"), encoding="utf-8") as _handle:
+REPO_ROOT = Path(__file__).resolve().parents[1]
+GOLDEN_DIR = REPO_ROOT / "tests" / "regression" / "golden" / "eit"
+with open(GOLDEN_DIR / "manifest.json", encoding="utf-8") as _handle:
     MANIFEST = json.load(_handle)
 DATASETS = sorted(MANIFEST["inputs"])
 RELATIVE_TOLERANCE = 1e-9
@@ -95,6 +97,11 @@ def _random_waveform(seed: int) -> Signal:
     )
 
 
+@pytest.fixture(autouse=True)
+def _edge_valley_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    use_edge_valley_loop(monkeypatch)
+
+
 def _upstream():
     """A default eitprocessing ``BreathDetection``."""
 
@@ -126,11 +133,11 @@ def _times(breaths: list[BreathEvent]) -> np.ndarray:
 
 @pytest.mark.parametrize("dataset", DATASETS)
 def test_breaths_match_golden(dataset: str) -> None:
-    with np.load(os.path.join(GOLDEN_DIR, dataset, "global_impedance.npz")) as data:
+    with np.load(GOLDEN_DIR / dataset / "global_impedance.npz") as data:
         values, time = data["filtered/values"], data["filtered/time"]
-    with np.load(os.path.join(GOLDEN_DIR, dataset, "reader.npz")) as data:
+    with np.load(GOLDEN_DIR / dataset / "reader.npz") as data:
         sample_frequency = float(data["sample_frequency"])
-    with np.load(os.path.join(GOLDEN_DIR, dataset, "breaths.npz")) as data:
+    with np.load(GOLDEN_DIR / dataset / "breaths.npz") as data:
         golden = data["breaths"]
     waveform = Signal(
         values=values,
@@ -365,6 +372,34 @@ def test_no_valley_left_gives_no_breaths() -> None:
     assert len(valleys) == 0
     with pytest.raises(IndexError):
         _upstream()._remove_edge_cases(data, np.array([3]), np.array([2, 4]), average)
+
+
+def test_several_valleys_at_the_end_are_removed() -> None:
+    # After the peak at index 4, the data stays below the moving average, so
+    # the valleys at 5 and 7 can both be cut off by the end of the data.
+    data = np.array([3.0, 0.0, 3.0, 0.0, 3.0, 0.0, 1.0, 0.0, 1.0, 0.0])
+    peaks, valleys = remove_edge_cases(
+        data,
+        peak_indices=np.array([2, 4, 6, 8]),
+        valley_indices=np.array([1, 3, 5, 7]),
+        moving_average=np.full(10, 1.5),
+    )
+    np.testing.assert_array_equal(valleys, [1, 3])
+    np.testing.assert_array_equal(peaks, [2])
+
+
+def test_several_valleys_at_the_start_are_removed() -> None:
+    # Before the peak at index 5, the data stays below the moving average, so
+    # the valleys at 2 and 4 can both be cut off by the start of the data.
+    data = np.array([0.0, 1.0, 0.0, 1.0, 0.0, 3.0, 0.0, 3.0, 0.0, 3.0])
+    peaks, valleys = remove_edge_cases(
+        data,
+        peak_indices=np.array([1, 3, 5, 7]),
+        valley_indices=np.array([2, 4, 6, 8]),
+        moving_average=np.full(10, 1.5),
+    )
+    np.testing.assert_array_equal(valleys, [6, 8])
+    np.testing.assert_array_equal(peaks, [7])
 
 
 def test_short_or_flat_data_gives_no_breaths() -> None:

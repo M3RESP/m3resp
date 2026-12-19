@@ -17,6 +17,7 @@ from typing import Any
 import numpy as np
 
 from m3resp.data.signals import Signal
+from m3resp.data.time_axis import warn_for_uneven_time_axis
 from m3resp.processing.captures import capture_value
 from m3resp.processing.filters import ButterworthFilterType, butterworth_filter
 
@@ -176,10 +177,14 @@ def butterworth_filter_pixels(
             otherwise present samples, or if the cutoffs are invalid.
 
     Warns:
-        UserWarning: If the order is above 10.
+        UserWarning: If the order is above 10, or if the time axis has gaps
+            or uneven steps (``warn_for_uneven_time_axis``).
     """
 
     check_eit_butterworth_order(order)
+    warn_for_uneven_time_axis(
+        pixel_impedance.time, function="butterworth_filter_pixels"
+    )
     filtered_pixels = filter_pixels_preserving_gaps(
         pixel_impedance.values,
         operation=operation,

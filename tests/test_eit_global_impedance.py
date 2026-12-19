@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
-import os
+from pathlib import Path
 
 import numpy as np
 import pytest
+from reference.eitprocessing._sentec import sentec_with_stated_frequency
 
 from m3resp.core.session import M3Session
 from m3resp.data import Signal
@@ -14,9 +15,9 @@ from m3resp.eit.io import read_eit_file
 from m3resp.eit.processing import global_impedance
 from m3resp.workflows import run_workflow
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GOLDEN_DIR = os.path.join(REPO_ROOT, "tests", "regression", "golden", "eit")
-with open(os.path.join(GOLDEN_DIR, "manifest.json"), encoding="utf-8") as _handle:
+REPO_ROOT = Path(__file__).resolve().parents[1]
+GOLDEN_DIR = REPO_ROOT / "tests" / "regression" / "golden" / "eit"
+with open(GOLDEN_DIR / "manifest.json", encoding="utf-8") as _handle:
     MANIFEST = json.load(_handle)
 DATASETS = sorted(MANIFEST["inputs"])
 #: Largest difference, as a part of the largest absolute golden value.
@@ -24,7 +25,7 @@ RELATIVE_TOLERANCE = 1e-9
 
 
 def _golden(dataset: str) -> dict[str, np.ndarray]:
-    with np.load(os.path.join(GOLDEN_DIR, dataset, "global_impedance.npz")) as data:
+    with np.load(GOLDEN_DIR / dataset / "global_impedance.npz") as data:
         return {key: data[key] for key in data.files}
 
 
@@ -36,9 +37,9 @@ def _assert_matches(actual: np.ndarray, expected: np.ndarray) -> None:
     )
 
 
-def _input(dataset: str) -> tuple[str, str]:
+def _input(dataset: str) -> tuple[Path, str]:
     entry = MANIFEST["inputs"][dataset]
-    return os.path.join(REPO_ROOT, entry["file"]), entry["vendor"]
+    return REPO_ROOT / entry["file"], entry["vendor"]
 
 
 @pytest.mark.parametrize("dataset", DATASETS)
@@ -61,7 +62,7 @@ def test_filtered_global_impedance_equals_eitprocessing(dataset):
     spec = {
         "name": "global-impedance",
         "steps": [
-            {"uses": "eit.load", "with": {"file_path": path, "vendor": vendor}},
+            {"uses": "eit.load", "with": {"file_path": str(path), "vendor": vendor}},
             {
                 "uses": "eit.detect_rates",
                 "in": {"signal": "raw_eit"},
@@ -78,7 +79,8 @@ def test_filtered_global_impedance_equals_eitprocessing(dataset):
             },
         ],
     }
-    filtered = run_workflow(spec, session=M3Session()).value("filtered_eit")
+    with sentec_with_stated_frequency():
+        filtered = run_workflow(spec, session=M3Session()).value("filtered_eit")
     upstream = signal_to_eit_data(filtered).get_summed_impedance()
 
     result = global_impedance(filtered)

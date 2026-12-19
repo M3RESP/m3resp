@@ -7,19 +7,20 @@
 from __future__ import annotations
 
 import json
-import os
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
+from reference.eitprocessing._sentec import sentec_with_stated_frequency
 
 from m3resp.data import Signal
 from m3resp.eit.io import read_eit_file
 from m3resp.eit.processing import mdn_filter
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GOLDEN_DIR = os.path.join(REPO_ROOT, "tests", "regression", "golden", "eit")
-with open(os.path.join(GOLDEN_DIR, "manifest.json"), encoding="utf-8") as _handle:
+REPO_ROOT = Path(__file__).resolve().parents[1]
+GOLDEN_DIR = REPO_ROOT / "tests" / "regression" / "golden" / "eit"
+with open(GOLDEN_DIR / "manifest.json", encoding="utf-8") as _handle:
     MANIFEST = json.load(_handle)
 DATASETS = sorted(MANIFEST["inputs"])
 MINUTE = 60
@@ -48,21 +49,26 @@ SETTINGS = {
 
 @pytest.fixture(scope="module")
 def images() -> dict[str, Signal]:
-    """The EIT images of the 3 test files, read by m3resp."""
+    """The EIT images of the 3 test files, read by m3resp.
 
-    return {
-        dataset: read_eit_file(
-            os.path.join(REPO_ROOT, MANIFEST["inputs"][dataset]["file"]),
-            MANIFEST["inputs"][dataset]["vendor"],
-        ).pixel_impedance
-        for dataset in DATASETS
-    }
+    The Sentec file is read with the sample frequency that it states, as in
+    the golden files.
+    """
+
+    with sentec_with_stated_frequency():
+        return {
+            dataset: read_eit_file(
+                REPO_ROOT / MANIFEST["inputs"][dataset]["file"],
+                MANIFEST["inputs"][dataset]["vendor"],
+            ).pixel_impedance
+            for dataset in DATASETS
+        }
 
 
 def _golden(dataset: str, name: str) -> dict[str, np.ndarray]:
     """Return all arrays of one golden ``.npz`` file."""
 
-    with np.load(os.path.join(GOLDEN_DIR, dataset, f"{name}.npz")) as data:
+    with np.load(GOLDEN_DIR / dataset / f"{name}.npz") as data:
         return {key: data[key] for key in data.files}
 
 

@@ -17,7 +17,7 @@ import m3resp.workflows.steps  # noqa: F401 - ensure built-in steps are register
 from m3resp.workflows.registry import describe_step, describe_steps
 
 MIGRATED_STEPS = [
-    "metric.interval_cv",
+    "metric.interval_durations",
     "sync.raw_modalities",
     "sync.estimate_offset",
     "sync.apply_estimated_offset",
