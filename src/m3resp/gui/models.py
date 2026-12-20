@@ -8,9 +8,11 @@ these classes.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from m3resp.gui.errors import ErrorResponse
 
 
 class HealthResponse(BaseModel):
@@ -238,3 +240,97 @@ class SignalTrace(BaseModel):
     time: list[float]
     values: list[float | None]
     downsampled: bool
+
+
+# Messages of the live connection (``/api/ws``). The service numbers its
+# events from 1 (``seq``); a gap in the numbers shows the tab that it lost
+# events.
+
+JobStatus = Literal["running", "done", "failed"]
+
+
+class LiveReady(BaseModel):
+    """First message of each live connection.
+
+    Attributes:
+        type (Literal["ready"]): Kind of message.
+        seq (int): Number of the last event before the connection opened.
+            The first event on this connection has number ``seq + 1``.
+    """
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    type: Literal["ready"] = "ready"
+    seq: int
+
+
+class JobEvent(BaseModel):
+    """Progress of a long job, for example the load of a recording.
+
+    Attributes:
+        type (Literal["job"]): Kind of message.
+        seq (int): Number of the event. The live connection sets it when it
+            sends the event.
+        job_id (str): Id of the job, from the call that started it.
+        status (JobStatus): ``"running"`` while the job works, ``"done"``
+            at its end, ``"failed"`` when an error stopped it.
+        fraction (float | None): Part of the job that is done, from 0 to 1.
+            None when the job cannot tell.
+        message (str): What the job does now, in plain language.
+        error (ErrorResponse | None): The error that stopped the job, when
+            ``status`` is ``"failed"``.
+    """
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    type: Literal["job"] = "job"
+    seq: int = 0
+    job_id: str
+    status: JobStatus
+    fraction: float | None = Field(default=None, ge=0.0, le=1.0)
+    message: str = ""
+    error: ErrorResponse | None = None
+
+
+class LivePong(BaseModel):
+    """Answer to a ``ping`` message of the tab.
+
+    Attributes:
+        type (Literal["pong"]): Kind of message.
+    """
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    type: Literal["pong"] = "pong"
+
+
+class LiveError(BaseModel):
+    """Answer to a message of the tab that the service cannot read.
+
+    Attributes:
+        type (Literal["error"]): Kind of message.
+        error (ErrorResponse): What was wrong with the message.
+    """
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    type: Literal["error"] = "error"
+    error: ErrorResponse
+
+
+LiveMessage = Annotated[
+    LiveReady | JobEvent | LivePong | LiveError, Field(discriminator="type")
+]
+"""A message from the service to the tab on the live connection."""
+
+
+class LivePing(BaseModel):
+    """Message of the tab that asks the service for a ``pong``.
+
+    Attributes:
+        type (Literal["ping"]): Kind of message.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["ping"]

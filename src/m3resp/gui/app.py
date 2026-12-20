@@ -20,7 +20,8 @@ from m3resp import __version__
 from m3resp.gui.demo import DEMO_RECORDING
 from m3resp.gui.demo import demo_signals as make_demo_signals
 from m3resp.gui.errors import ERROR_RESPONSES, add_error_handlers
-from m3resp.gui.routes import session, signals, system
+from m3resp.gui.live import LiveHub
+from m3resp.gui.routes import session, signals, system, workflows, ws
 from m3resp.gui.session_store import SessionStore, default_data_dir
 from m3resp.gui.signal_store import SignalStore
 
@@ -85,6 +86,7 @@ def create_app(
         default_data_dir() if data_dir is None else data_dir
     )
     app.state.signals = SignalStore()
+    app.state.live = LiveHub()
     if demo_signals:
         for signal in make_demo_signals():
             app.state.signals.add(DEMO_RECORDING, signal)
@@ -93,6 +95,11 @@ def create_app(
     app.include_router(system.router, prefix="/api", responses=ERROR_RESPONSES)
     app.include_router(session.router, prefix="/api", responses=ERROR_RESPONSES)
     app.include_router(signals.router, prefix="/api", responses=ERROR_RESPONSES)
+    app.include_router(
+        workflows.capabilities_router, prefix="/api", responses=ERROR_RESPONSES
+    )
+    app.include_router(workflows.graph_router, prefix="/api", responses=ERROR_RESPONSES)
+    app.include_router(ws.router, prefix="/api")
     _add_interface(app, Path(static_dir))
     return app
 

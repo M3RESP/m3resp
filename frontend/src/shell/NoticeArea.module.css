@@ -9,6 +9,10 @@
   gap: 8px;
   width: min(420px, calc(100vw - 32px));
 }
+/* The status region stays in the page; when empty it takes no gap. */
+.status:empty {
+  margin-bottom: -8px;
+}
 .notice {
   display: flex;
   gap: 10px;

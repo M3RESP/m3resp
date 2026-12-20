@@ -46,3 +46,14 @@ def test_write_schema_writes_the_same_text(tmp_path):
     path = write_schema(tmp_path / "openapi.json")
 
     assert path.read_text(encoding="utf-8") == schema_text()
+
+
+def test_messages_of_the_live_connection_are_in_the_schema():
+    from m3resp.gui.openapi import openapi_schema
+
+    classes = openapi_schema()["components"]["schemas"]
+
+    assert {"LiveMessage", "LivePing", "LiveReady", "JobEvent", "LiveError"} <= set(
+        classes
+    )
+    assert classes["LiveMessage"]["discriminator"]["propertyName"] == "type"

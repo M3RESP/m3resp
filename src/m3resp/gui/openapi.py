@@ -1,7 +1,9 @@
 """Write the description of all calls of the service (OpenAPI schema) to a file.
 
 The interface makes its TypeScript types and its call functions from this
-file. Run it after a change of a call or of a class in ``models.py``::
+file. The file also describes the messages of the live connection
+(``/api/ws``) as the classes ``LiveMessage`` and ``LivePing``. Run it after a
+change of a call or of a class in ``models.py``::
 
     python -m m3resp.gui.openapi frontend/openapi.json
 """
@@ -14,7 +16,12 @@ import os
 from pathlib import Path
 from typing import Any
 
+from pydantic import TypeAdapter
+
 from m3resp.gui.app import create_app
+from m3resp.gui.models import LiveMessage, LivePing
+
+_SCHEMA_REF = "#/components/schemas/{model}"
 
 
 def openapi_schema() -> dict[str, Any]:
@@ -24,7 +31,38 @@ def openapi_schema() -> dict[str, Any]:
         dict[str, Any]: The schema as a JSON-ready dictionary.
     """
 
-    return create_app("schema-only-token", data_dir=Path.cwd()).openapi()
+    schema = create_app("schema-only-token", data_dir=Path.cwd()).openapi()
+    _add_live_messages(schema["components"]["schemas"])
+    return schema
+
+
+def _add_live_messages(classes: dict[str, Any]) -> None:
+    """Add the messages of the live connection to the classes of the schema.
+
+    OpenAPI has no way to describe a WebSocket call, so the messages go in as
+    the classes ``LiveMessage`` (service to tab) and ``LivePing`` (tab to
+    service), with the classes that they use.
+    """
+
+    for name, message_type in (("LiveMessage", LiveMessage), ("LivePing", LivePing)):
+        message_schema = TypeAdapter(message_type).json_schema(
+            mode="serialization", ref_template=_SCHEMA_REF
+        )
+        for used_name, used_schema in message_schema.pop("$defs", {}).items():
+            present = classes.setdefault(used_name, used_schema)
+            if _fields(present) != _fields(used_schema):
+                raise ValueError(
+                    f"Two different classes have the name {used_name} in the schema."
+                )
+        classes[name] = message_schema
+
+
+def _fields(class_schema: dict[str, Any]) -> tuple[set[str], set[str]]:
+    """Return the field names and the required field names of a class schema."""
+
+    return set(class_schema.get("properties", {})), set(
+        class_schema.get("required", [])
+    )
 
 
 def schema_text() -> str:

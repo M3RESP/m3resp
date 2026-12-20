@@ -1,5 +1,6 @@
 // One place for every error, warning and note of the interface. Notes close
 // by themselves after a few seconds; errors and warnings stay until closed.
+// A lost live connection shows a warning until the connection is back.
 
 import { useEffect } from 'react';
 
@@ -46,11 +47,30 @@ function NoticeItem({ notice }: { notice: Notice }) {
   );
 }
 
+/** Shown while the live connection to the service is lost; it goes away by itself. */
+function ConnectionLostNotice() {
+  return (
+    <div className={classNames(styles.notice, styles.warning)}>
+      <div className={styles.text}>
+        The connection to the M3Resp service is lost. M3Resp tries to connect again.
+        <div className={styles.hint}>
+          Check that &quot;m3resp gui&quot; still runs. After a new start of M3Resp, open the
+          address that it shows.
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function NoticeArea() {
   const notices = useAppSelector((state) => state.notices.items);
-  if (notices.length === 0) return null;
+  const connectionLost = useAppSelector((state) => state.live.connection === 'lost');
   return (
     <div className={styles.area}>
+      {/* Screen readers read a status region only when it exists before its text. */}
+      <div className={styles.status} role="status">
+        {connectionLost && <ConnectionLostNotice />}
+      </div>
       {notices.map((notice) => (
         <NoticeItem key={notice.id} notice={notice} />
       ))}

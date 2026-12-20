@@ -1,9 +1,10 @@
-// The Redux store of the interface: the view state, the notices, and the
-// cache of the calls to the service.
+// The Redux store of the interface: the view state, the notices, the state of
+// the live connection, and the cache of the calls to the service.
 
 import { configureStore } from '@reduxjs/toolkit';
 
 import { serviceApi } from '../api/generated';
+import { liveSlice } from './liveSlice';
 import { noticesSlice, serviceErrorNotices } from './noticesSlice';
 import { uiSlice } from './uiSlice';
 
@@ -13,6 +14,7 @@ export function makeStore() {
       [serviceApi.reducerPath]: serviceApi.reducer,
       ui: uiSlice.reducer,
       notices: noticesSlice.reducer,
+      live: liveSlice.reducer,
     },
     middleware: (getDefaultMiddleware) =>
       getDefaultMiddleware().concat(serviceApi.middleware, serviceErrorNotices),

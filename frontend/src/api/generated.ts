@@ -1,11 +1,61 @@
 import { baseApi as api } from './base';
-export const addTagTypes = ['system', 'session', 'signals', 'signal_points'] as const;
+export const addTagTypes = [
+  'capabilities',
+  'graph',
+  'system',
+  'session',
+  'signals',
+  'signal_points',
+] as const;
 const injectedRtkApi = api
   .enhanceEndpoints({
     addTagTypes,
   })
   .injectEndpoints({
     endpoints: (build) => ({
+      readArtifactTypes: build.query<ReadArtifactTypesApiResponse, ReadArtifactTypesApiArg>({
+        query: () => ({ url: `/api/artifact-types` }),
+        providesTags: ['capabilities'],
+      }),
+      listCapabilities: build.query<ListCapabilitiesApiResponse, ListCapabilitiesApiArg>({
+        query: (queryArg) => ({
+          url: `/api/capabilities`,
+          params: {
+            prefix: queryArg.prefix,
+          },
+        }),
+        providesTags: ['capabilities'],
+      }),
+      readCapability: build.query<ReadCapabilityApiResponse, ReadCapabilityApiArg>({
+        query: (queryArg) => ({
+          url: `/api/capabilities/${queryArg.operationId}`,
+        }),
+        providesTags: ['capabilities'],
+      }),
+      compileGraph: build.mutation<CompileGraphApiResponse, CompileGraphApiArg>({
+        query: (queryArg) => ({
+          url: `/api/graph/compile`,
+          method: 'POST',
+          body: queryArg.compileGraphRequest,
+        }),
+        invalidatesTags: ['graph'],
+      }),
+      importWorkflow: build.mutation<ImportWorkflowApiResponse, ImportWorkflowApiArg>({
+        query: (queryArg) => ({
+          url: `/api/graph/import`,
+          method: 'POST',
+          body: queryArg.importWorkflowRequest,
+        }),
+        invalidatesTags: ['graph'],
+      }),
+      validateGraph: build.mutation<ValidateGraphApiResponse, ValidateGraphApiArg>({
+        query: (queryArg) => ({
+          url: `/api/graph/validate`,
+          method: 'POST',
+          body: queryArg.validateGraphRequest,
+        }),
+        invalidatesTags: ['graph'],
+      }),
       health: build.query<HealthApiResponse, HealthApiArg>({
         query: () => ({ url: `/api/health` }),
         providesTags: ['system'],
@@ -65,6 +115,28 @@ const injectedRtkApi = api
     overrideExisting: false,
   });
 export { injectedRtkApi as serviceApi };
+export type ReadArtifactTypesApiResponse = /** status 200 Successful Response */ ArtifactTypeRules;
+export type ReadArtifactTypesApiArg = void;
+export type ListCapabilitiesApiResponse = /** status 200 Successful Response */ StepCapability[];
+export type ListCapabilitiesApiArg = {
+  prefix?: string | null;
+};
+export type ReadCapabilityApiResponse = /** status 200 Successful Response */ StepCapability;
+export type ReadCapabilityApiArg = {
+  operationId: string;
+};
+export type CompileGraphApiResponse = /** status 200 Successful Response */ CompiledWorkflowView;
+export type CompileGraphApiArg = {
+  compileGraphRequest: CompileGraphRequest;
+};
+export type ImportWorkflowApiResponse = /** status 200 Successful Response */ WorkflowGraphView;
+export type ImportWorkflowApiArg = {
+  importWorkflowRequest: ImportWorkflowRequest;
+};
+export type ValidateGraphApiResponse = /** status 200 Successful Response */ ValidationResult;
+export type ValidateGraphApiArg = {
+  validateGraphRequest: ValidateGraphRequest;
+};
 export type HealthApiResponse = /** status 200 Successful Response */ HealthResponse;
 export type HealthApiArg = void;
 export type ReadSessionApiResponse = /** status 200 Successful Response */ SessionView;
@@ -99,9 +171,11 @@ export type ReadSignalApiArg = {
   /** End of the time range, in seconds. */
   end?: number | null;
 };
-export type HealthResponse = {
-  status: 'ok';
-  version: string;
+export type ArtifactTypeRules = {
+  accepted: {
+    [key: string]: string[];
+  };
+  any_type: string;
 };
 export type ErrorResponse = {
   code: string;
@@ -111,6 +185,168 @@ export type ErrorResponse = {
   recoverable: boolean;
   severity: 'error' | 'fatal';
   step_id: string | null;
+};
+export type StepArtifactView = {
+  artifact_type: string;
+  axes: string[] | null;
+  compatibility_only: boolean;
+  default_context_key: string | null;
+  description: string;
+  name: string;
+  public: boolean;
+  required: boolean;
+  shape_hint: string | null;
+  unit: string | null;
+};
+export type StepParameterView = {
+  advanced: boolean;
+  allow_list: boolean;
+  choices: unknown[] | null;
+  default: unknown;
+  description: string;
+  maximum: number | null;
+  minimum: number | null;
+  name: string;
+  path_kind: string | null;
+  required: boolean;
+  unit: string | null;
+  value_type: 'boolean' | 'integer' | 'number' | 'string' | 'path' | 'choice' | 'mapping' | 'list';
+};
+export type StepCapability = {
+  alternatives: string[];
+  capability: 'available' | 'missing_optional_dependency' | 'deprecated';
+  category: string | null;
+  deprecated_since: string | null;
+  description: string;
+  input_artifacts: StepArtifactView[];
+  modality: string | null;
+  name: string;
+  optional_packages: string[];
+  output_artifacts: StepArtifactView[];
+  parameters: StepParameterView[];
+  parameters_reviewed: boolean;
+  resource_profile: string | null;
+  summary: string;
+  version: string | null;
+};
+export type CompiledStepView = {
+  category: string | null;
+  id: string;
+  input_artifacts: StepArtifactView[];
+  input_bindings: {
+    [key: string]: string;
+  };
+  modality: string | null;
+  operation_id: string;
+  optional_packages: string[];
+  output_artifacts: StepArtifactView[];
+  output_bindings: {
+    [key: string]: string;
+  };
+  parameters: {
+    [key: string]: unknown;
+  };
+  position: number;
+  summary: string;
+};
+export type CompiledWorkflowView = {
+  name: string;
+  schema_version: number | null;
+  steps: CompiledStepView[];
+};
+export type GraphEdgeView = {
+  context_key: string;
+  kind: 'artifact' | 'session' | 'spec_input';
+  source_handle: string;
+  source_node: string;
+  target_handle: string;
+  target_node: string;
+};
+export type ExecutionSettings = {
+  error_policy: 'fail_fast';
+  seed: number | null;
+};
+export type ExperimentSettings = {
+  mode: string | null;
+  run_identifier: string | null;
+  selection: string;
+  subject_id: string | null;
+  timepoint: string | null;
+};
+export type GraphNodeView = {
+  id: string;
+  inputs: {
+    [key: string]: string;
+  };
+  operation_id: string;
+  outputs: {
+    [key: string]: string;
+  };
+  parameters: {
+    [key: string]: unknown;
+  };
+  position: number;
+  ui: {
+    [key: string]: unknown;
+  };
+};
+export type OutputSettings = {
+  checksums: boolean;
+  dir: string | null;
+  event_csvs: boolean;
+  figures: boolean;
+  mode: ('automatic' | 'explicit' | 'none') | null;
+  parameters_csv: boolean;
+  postprocessing: boolean;
+  structured_export: boolean;
+  summary_json: boolean;
+  timestamped: boolean;
+};
+export type WorkflowGraphView = {
+  description: string;
+  edges: GraphEdgeView[];
+  execution: ExecutionSettings;
+  experiment: ExperimentSettings;
+  inputs: {
+    [key: string]: unknown;
+  };
+  metadata: {
+    [key: string]: unknown;
+  };
+  name: string;
+  nodes: GraphNodeView[];
+  outputs: OutputSettings;
+  root: string;
+  schema_version: number | null;
+};
+export type CompileGraphRequest = {
+  graph: WorkflowGraphView;
+};
+export type ImportWorkflowRequest = {
+  path: string;
+};
+export type DiagnosticView = {
+  code: string;
+  document_path: string | null;
+  message: string;
+  operation_id: string | null;
+  severity: 'error' | 'warning' | 'info';
+  step_id: string | null;
+  step_position: number | null;
+  suggestion: string | null;
+};
+export type ValidationResult = {
+  is_valid: boolean;
+  readiness: DiagnosticView[];
+  structural: DiagnosticView[];
+};
+export type ValidateGraphRequest = {
+  graph: WorkflowGraphView;
+  readiness?: boolean;
+};
+export type HealthResponse = {
+  status: 'ok';
+  version: string;
 };
 export type SessionDetails = {
   body_position: ('supine' | 'prone' | 'semi_recumbent' | 'lateral' | 'dynamic' | 'other') | null;
@@ -172,6 +408,12 @@ export type SignalTrace = {
   values: (number | null)[];
 };
 export const {
+  useReadArtifactTypesQuery,
+  useListCapabilitiesQuery,
+  useReadCapabilityQuery,
+  useCompileGraphMutation,
+  useImportWorkflowMutation,
+  useValidateGraphMutation,
   useHealthQuery,
   useReadSessionQuery,
   useUpdateDetailsMutation,

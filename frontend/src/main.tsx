@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Provider } from 'react-redux';
 
+import { startLiveConnection } from './api/live';
 import { captureToken } from './api/token';
 import { App } from './App';
 import { makeStore } from './app/store';
@@ -16,6 +17,7 @@ if (root === null) {
 }
 
 const store = makeStore();
+startLiveConnection(store);
 
 createRoot(root).render(
   <StrictMode>

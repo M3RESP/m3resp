@@ -207,6 +207,10 @@ def spec_to_graph(spec: WorkflowSpec) -> WorkflowGraph:
         UnknownStepError: If a step names an unregistered operation.
     """
 
+    # Load the built-in steps, as describe_step() does, so that a new
+    # process that calls this function first finds them in the registry.
+    import m3resp.workflows.steps  # noqa: F401
+
     ui_block = spec.metadata.get(_UI_METADATA_KEY)
     nodes_ui = (
         ui_block.get(_UI_NODES_KEY, {})

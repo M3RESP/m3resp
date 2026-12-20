@@ -1,7 +1,8 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { liveClosed, liveMessageReceived } from './app/liveSlice';
 import { renderApp } from './test/render';
 import { fakeService, sessionView } from './test/service';
 
@@ -92,5 +93,23 @@ describe('App shell', () => {
     renderApp();
 
     expect(await screen.findByText('The M3Resp service does not answer.')).toBeInTheDocument();
+  });
+
+  it('warns while the live connection is lost', async () => {
+    fakeService({ 'GET /api/session': () => Response.json(sessionView()) });
+    const store = renderApp();
+    const warning = /connection to the M3Resp service is lost/;
+    await screen.findAllByRole('tab');
+    expect(screen.queryByText(warning)).not.toBeInTheDocument();
+
+    act(() => {
+      store.dispatch(liveClosed());
+    });
+    expect(screen.getByRole('status')).toHaveTextContent(warning);
+
+    act(() => {
+      store.dispatch(liveMessageReceived({ type: 'ready', seq: 0 }));
+    });
+    expect(screen.queryByText(warning)).not.toBeInTheDocument();
   });
 });

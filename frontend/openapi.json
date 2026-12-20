@@ -1,6 +1,270 @@
 {
   "components": {
     "schemas": {
+      "ArtifactTypeRules": {
+        "description": "Which output types fit which input types, for the links of the canvas.\n\nAn output fits an input when the two types are the same, when one of them\nis ``any_type``, or when ``accepted`` lists the output type under the\ninput type.\n\nAttributes:\n    any_type (str): The type of an input or output that takes any data.\n    accepted (dict[str, list[str]]): For each group type of an input, the\n        other types that it takes. For example, an input of type\n        ``\"signal\"`` also takes ``\"eit_pixel_signal\"``.",
+        "properties": {
+          "accepted": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Accepted",
+            "type": "object"
+          },
+          "any_type": {
+            "title": "Any Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "any_type",
+          "accepted"
+        ],
+        "title": "ArtifactTypeRules",
+        "type": "object"
+      },
+      "CompileGraphRequest": {
+        "additionalProperties": false,
+        "description": "Body of ``POST /api/graph/compile``.\n\nAttributes:\n    graph (WorkflowGraphView): The workflow to prepare for a run.",
+        "properties": {
+          "graph": {
+            "$ref": "#/components/schemas/WorkflowGraphView"
+          }
+        },
+        "required": [
+          "graph"
+        ],
+        "title": "CompileGraphRequest",
+        "type": "object"
+      },
+      "CompiledStepView": {
+        "additionalProperties": false,
+        "description": "One step of a workflow that is ready to run.\n\nAttributes:\n    id (str): Name of the step in the workflow.\n    position (int): Place in the run order, from 0.\n    operation_id (str): The step type, for example ``\"eit.load\"``.\n    summary (str): What the step does, in one line.\n    input_bindings (dict[str, str]): Input name to the shared value it reads.\n    output_bindings (dict[str, str]): Output name to the shared value it\n        writes.\n    parameters (dict[str, Any]): All settings, with the default values\n        filled in and the paths made full.\n    input_artifacts (list[StepArtifactView]): The data that the step reads.\n    output_artifacts (list[StepArtifactView]): The data that the step writes.\n    optional_packages (list[str]): Extra Python packages that the step needs.\n    modality (str | None): Modality of the step.\n    category (str | None): Group of the step.",
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "input_artifacts": {
+            "items": {
+              "$ref": "#/components/schemas/StepArtifactView"
+            },
+            "title": "Input Artifacts",
+            "type": "array"
+          },
+          "input_bindings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Input Bindings",
+            "type": "object"
+          },
+          "modality": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modality"
+          },
+          "operation_id": {
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "optional_packages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Optional Packages",
+            "type": "array"
+          },
+          "output_artifacts": {
+            "items": {
+              "$ref": "#/components/schemas/StepArtifactView"
+            },
+            "title": "Output Artifacts",
+            "type": "array"
+          },
+          "output_bindings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Output Bindings",
+            "type": "object"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "title": "Parameters",
+            "type": "object"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "position",
+          "operation_id",
+          "summary",
+          "input_bindings",
+          "output_bindings",
+          "parameters",
+          "input_artifacts",
+          "output_artifacts",
+          "optional_packages",
+          "modality",
+          "category"
+        ],
+        "title": "CompiledStepView",
+        "type": "object"
+      },
+      "CompiledWorkflowView": {
+        "additionalProperties": false,
+        "description": "Answer of ``POST /api/graph/compile``: the run plan of a workflow.\n\nAttributes:\n    name (str): Name of the workflow.\n    schema_version (int | None): Version of the file format.\n    steps (list[CompiledStepView]): The steps in run order.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "schema_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schema Version"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/CompiledStepView"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "schema_version",
+          "steps"
+        ],
+        "title": "CompiledWorkflowView",
+        "type": "object"
+      },
+      "DiagnosticView": {
+        "additionalProperties": false,
+        "description": "One problem or note that a check of a workflow found.\n\nAttributes:\n    severity (Literal[\"error\", \"warning\", \"info\"]): How serious it is.\n    code (str): Short fixed name of the problem.\n    message (str): What the problem is.\n    step_id (str | None): The step of the problem.\n    step_position (int | None): Place of that step in the run order.\n    operation_id (str | None): The step type, for example ``\"eit.load\"``.\n    document_path (str | None): Place of the problem in the workflow file.\n    suggestion (str | None): What the user can do.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "document_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Path"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "operation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operation Id"
+          },
+          "severity": {
+            "enum": [
+              "error",
+              "warning",
+              "info"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "step_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Id"
+          },
+          "step_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Position"
+          },
+          "suggestion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggestion"
+          }
+        },
+        "required": [
+          "severity",
+          "code",
+          "message",
+          "step_id",
+          "step_position",
+          "operation_id",
+          "document_path",
+          "suggestion"
+        ],
+        "title": "DiagnosticView",
+        "type": "object"
+      },
       "ErrorResponse": {
         "description": "The answer of the service when a call fails.\n\nAttributes:\n    code (str): Short fixed name of the error, for example\n        ``\"session_not_found\"``. The interface can act on it.\n    message (str): What went wrong, in plain language.\n    severity (Literal[\"error\", \"fatal\"]): ``\"fatal\"`` when the service\n        must start again; ``\"error\"`` otherwise.\n    recoverable (bool): True when the user can fix the cause, for\n        example with another file or another setting.\n    step_id (str | None): The workflow step of the error, when there is one.\n    hint (str | None): What the user can do next.\n    log_id (str | None): Id of the full trace in the log file.",
         "properties": {
@@ -72,6 +336,196 @@
         "title": "ErrorResponse",
         "type": "object"
       },
+      "ExecutionSettings": {
+        "additionalProperties": false,
+        "description": "The ``execution:`` part of a workflow file.\n\nAttributes:\n    error_policy (Literal[\"fail_fast\"]): The run stops at the first error.\n    seed (int | None): Seed of the random numbers of the run.",
+        "properties": {
+          "error_policy": {
+            "const": "fail_fast",
+            "title": "Error Policy",
+            "type": "string"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          }
+        },
+        "required": [
+          "error_policy",
+          "seed"
+        ],
+        "title": "ExecutionSettings",
+        "type": "object"
+      },
+      "ExperimentSettings": {
+        "additionalProperties": false,
+        "description": "The ``experiment:`` part of a workflow file, for the output file names.\n\nAttributes:\n    subject_id (str | None): First part of the output file names.\n    mode (str | None): Second part, for example ``\"PS\"``.\n    timepoint (str | None): Third part.\n    run_identifier (str | None): Name of the run.\n    selection (str): Label of the part of the recording that was analysed.",
+        "properties": {
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "run_identifier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Identifier"
+          },
+          "selection": {
+            "title": "Selection",
+            "type": "string"
+          },
+          "subject_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Id"
+          },
+          "timepoint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timepoint"
+          }
+        },
+        "required": [
+          "subject_id",
+          "mode",
+          "timepoint",
+          "run_identifier",
+          "selection"
+        ],
+        "title": "ExperimentSettings",
+        "type": "object"
+      },
+      "GraphEdgeView": {
+        "additionalProperties": false,
+        "description": "A link from the output of one step to the input of a later step.\n\nAttributes:\n    source_node (str): Id of the step that writes the data, or\n        ``\"spec_input:<name>\"`` for a value of the ``inputs:`` part of the\n        workflow file.\n    source_handle (str): Name of the output, or the shared session data\n        that the step writes.\n    target_node (str): Id of the step that reads the data.\n    target_handle (str): Name of the input, or the shared session data\n        that the step reads.\n    context_key (str): Name of the shared value that carries the data.\n    kind (Literal[\"artifact\", \"session\", \"spec_input\"]): ``\"artifact\"``\n        for data from step to step, ``\"session\"`` for data that the steps\n        share through the session, ``\"spec_input\"`` for a value of the\n        ``inputs:`` part.",
+        "properties": {
+          "context_key": {
+            "title": "Context Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "artifact",
+              "session",
+              "spec_input"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "source_handle": {
+            "title": "Source Handle",
+            "type": "string"
+          },
+          "source_node": {
+            "title": "Source Node",
+            "type": "string"
+          },
+          "target_handle": {
+            "title": "Target Handle",
+            "type": "string"
+          },
+          "target_node": {
+            "title": "Target Node",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_node",
+          "source_handle",
+          "target_node",
+          "target_handle",
+          "context_key",
+          "kind"
+        ],
+        "title": "GraphEdgeView",
+        "type": "object"
+      },
+      "GraphNodeView": {
+        "additionalProperties": false,
+        "description": "One step of a workflow, as a node of the canvas.\n\nAttributes:\n    id (str): Name of the step in the workflow, unique in the workflow.\n    operation_id (str): The step that it runs, for example ``\"eit.load\"``.\n    position (int): Place of the step in the run order, from 0.\n    inputs (dict[str, str]): The ``in:`` links of the workflow file:\n        input name to the name of a shared value.\n    parameters (dict[str, Any]): The ``with:`` settings of the workflow\n        file, as written there.\n    outputs (dict[str, str]): The ``out:`` names of the workflow file.\n    ui (dict[str, Any]): Place and look of the node on the canvas, kept\n        in the workflow file.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "inputs": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Inputs",
+            "type": "object"
+          },
+          "operation_id": {
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "outputs": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Outputs",
+            "type": "object"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "title": "Parameters",
+            "type": "object"
+          },
+          "position": {
+            "minimum": 0.0,
+            "title": "Position",
+            "type": "integer"
+          },
+          "ui": {
+            "additionalProperties": true,
+            "title": "Ui",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "operation_id",
+          "position",
+          "inputs",
+          "parameters",
+          "outputs",
+          "ui"
+        ],
+        "title": "GraphNodeView",
+        "type": "object"
+      },
       "HealthResponse": {
         "description": "Answer of ``GET /api/health``.\n\nAttributes:\n    status (Literal[\"ok\"]): ``\"ok\"`` while the service runs.\n    version (str): Version of the installed ``m3resp`` package.",
         "properties": {
@@ -92,6 +546,190 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "ImportWorkflowRequest": {
+        "additionalProperties": false,
+        "description": "Body of ``POST /api/graph/import``.\n\nAttributes:\n    path (str): Full path of a workflow file (YAML or JSON).",
+        "properties": {
+          "path": {
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "ImportWorkflowRequest",
+        "type": "object"
+      },
+      "JobEvent": {
+        "description": "Progress of a long job, for example the load of a recording.\n\nAttributes:\n    type (Literal[\"job\"]): Kind of message.\n    seq (int): Number of the event. The live connection sets it when it\n        sends the event.\n    job_id (str): Id of the job, from the call that started it.\n    status (JobStatus): ``\"running\"`` while the job works, ``\"done\"``\n        at its end, ``\"failed\"`` when an error stopped it.\n    fraction (float | None): Part of the job that is done, from 0 to 1.\n        None when the job cannot tell.\n    message (str): What the job does now, in plain language.\n    error (ErrorResponse | None): The error that stopped the job, when\n        ``status`` is ``\"failed\"``.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "fraction": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fraction"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "message": {
+            "default": "",
+            "title": "Message",
+            "type": "string"
+          },
+          "seq": {
+            "default": 0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "type": {
+            "const": "job",
+            "default": "job",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "seq",
+          "job_id",
+          "status",
+          "fraction",
+          "message",
+          "error"
+        ],
+        "title": "JobEvent",
+        "type": "object"
+      },
+      "LiveError": {
+        "description": "Answer to a message of the tab that the service cannot read.\n\nAttributes:\n    type (Literal[\"error\"]): Kind of message.\n    error (ErrorResponse): What was wrong with the message.",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorResponse"
+          },
+          "type": {
+            "const": "error",
+            "default": "error",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "error"
+        ],
+        "title": "LiveError",
+        "type": "object"
+      },
+      "LiveMessage": {
+        "discriminator": {
+          "mapping": {
+            "error": "#/components/schemas/LiveError",
+            "job": "#/components/schemas/JobEvent",
+            "pong": "#/components/schemas/LivePong",
+            "ready": "#/components/schemas/LiveReady"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/LiveReady"
+          },
+          {
+            "$ref": "#/components/schemas/JobEvent"
+          },
+          {
+            "$ref": "#/components/schemas/LivePong"
+          },
+          {
+            "$ref": "#/components/schemas/LiveError"
+          }
+        ]
+      },
+      "LivePing": {
+        "additionalProperties": false,
+        "description": "Message of the tab that asks the service for a ``pong``.\n\nAttributes:\n    type (Literal[\"ping\"]): Kind of message.",
+        "properties": {
+          "type": {
+            "const": "ping",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "LivePing",
+        "type": "object"
+      },
+      "LivePong": {
+        "description": "Answer to a ``ping`` message of the tab.\n\nAttributes:\n    type (Literal[\"pong\"]): Kind of message.",
+        "properties": {
+          "type": {
+            "const": "pong",
+            "default": "pong",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "LivePong",
+        "type": "object"
+      },
+      "LiveReady": {
+        "description": "First message of each live connection.\n\nAttributes:\n    type (Literal[\"ready\"]): Kind of message.\n    seq (int): Number of the last event before the connection opened.\n        The first event on this connection has number ``seq + 1``.",
+        "properties": {
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "type": {
+            "const": "ready",
+            "default": "ready",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "seq"
+        ],
+        "title": "LiveReady",
+        "type": "object"
+      },
       "LoadSessionRequest": {
         "description": "Body of ``POST /api/session/load``.\n\nAttributes:\n    folder (str): Session folder that holds ``session.json``.",
         "properties": {
@@ -104,6 +742,85 @@
           "folder"
         ],
         "title": "LoadSessionRequest",
+        "type": "object"
+      },
+      "OutputSettings": {
+        "additionalProperties": false,
+        "description": "The ``outputs:`` part of a workflow file: where and what a run writes.\n\nAttributes:\n    dir (str | None): Output folder, as a full path.\n    mode (Literal[\"automatic\", \"explicit\", \"none\"] | None): How the run\n        chooses the files that it writes.\n    timestamped (bool): Put the run in a folder named after its start time.\n    summary_json (bool): Write the summary of the run as JSON.\n    event_csvs (bool): Write the detected events as CSV files.\n    parameters_csv (bool): Write the parameters as a CSV file.\n    postprocessing (bool): Run the steps after the analysis.\n    structured_export (bool): Write the results in folders per type.\n    figures (bool): Draw the figures.\n    checksums (bool): Write a checksum of each output file.",
+        "properties": {
+          "checksums": {
+            "title": "Checksums",
+            "type": "boolean"
+          },
+          "dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dir"
+          },
+          "event_csvs": {
+            "title": "Event Csvs",
+            "type": "boolean"
+          },
+          "figures": {
+            "title": "Figures",
+            "type": "boolean"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "automatic",
+                  "explicit",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "parameters_csv": {
+            "title": "Parameters Csv",
+            "type": "boolean"
+          },
+          "postprocessing": {
+            "title": "Postprocessing",
+            "type": "boolean"
+          },
+          "structured_export": {
+            "title": "Structured Export",
+            "type": "boolean"
+          },
+          "summary_json": {
+            "title": "Summary Json",
+            "type": "boolean"
+          },
+          "timestamped": {
+            "title": "Timestamped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dir",
+          "mode",
+          "timestamped",
+          "summary_json",
+          "event_csvs",
+          "parameters_csv",
+          "postprocessing",
+          "structured_export",
+          "figures",
+          "checksums"
+        ],
+        "title": "OutputSettings",
         "type": "object"
       },
       "SaveSessionRequest": {
@@ -466,6 +1183,479 @@
         ],
         "title": "SignalTrace",
         "type": "object"
+      },
+      "StepArtifactView": {
+        "additionalProperties": false,
+        "description": "One input or output of a step.\n\nAttributes:\n    name (str): Name of the input or output.\n    artifact_type (str): Type of the data, for example\n        ``\"eit_pixel_signal\"``. Two steps can be linked when the type of\n        the output fits the type of the input (see\n        :class:`ArtifactTypeRules`).\n    required (bool): True when the step cannot run without this input.\n    default_context_key (str | None): Name of the shared value that the\n        step reads when the workflow names none.\n    description (str): What the data is.\n    unit (str | None): Unit of the values.\n    axes (list[str] | None): Names of the axes of an array.\n    shape_hint (str | None): Shape of an array, in words.\n    public (bool): True when the data is part of the results of the step.\n    compatibility_only (bool): True for a temporary object of an\n        outside package that the results leave out.",
+        "properties": {
+          "artifact_type": {
+            "title": "Artifact Type",
+            "type": "string"
+          },
+          "axes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Axes"
+          },
+          "compatibility_only": {
+            "title": "Compatibility Only",
+            "type": "boolean"
+          },
+          "default_context_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Context Key"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "public": {
+            "title": "Public",
+            "type": "boolean"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "shape_hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shape Hint"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "name",
+          "artifact_type",
+          "required",
+          "default_context_key",
+          "description",
+          "unit",
+          "axes",
+          "shape_hint",
+          "public",
+          "compatibility_only"
+        ],
+        "title": "StepArtifactView",
+        "type": "object"
+      },
+      "StepCapability": {
+        "additionalProperties": false,
+        "description": "A step that a workflow can use, as the step list of the engine gives it.\n\nAttributes:\n    name (str): Name of the step, for example ``\"eit.mdn_filter\"``.\n    summary (str): What the step does, in one line.\n    description (str): What the step does, in more words.\n    modality (str | None): ``\"eit\"``, ``\"emg\"``, ``\"ventilator\"``, or\n        None for a step of all modalities.\n    category (str | None): Group of the step, for example\n        ``\"preprocessing\"``.\n    parameters (list[StepParameterView]): The settings of the step.\n    parameters_reviewed (bool): True when the list of settings is complete.\n    input_artifacts (list[StepArtifactView]): The data that the step reads.\n    output_artifacts (list[StepArtifactView]): The data that the step writes.\n    alternatives (list[str]): Other steps that give the same kind of result.\n    optional_packages (list[str]): Extra Python packages that the step needs.\n    resource_profile (str | None): For example ``\"long_running\"``.\n    version (str | None): Version of the step.\n    deprecated_since (str | None): The M3Resp version that replaced the step.\n    capability (Literal[...]): ``\"available\"``,\n        ``\"missing_optional_dependency\"`` when a package is missing, or\n        ``\"deprecated\"``.",
+        "properties": {
+          "alternatives": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Alternatives",
+            "type": "array"
+          },
+          "capability": {
+            "enum": [
+              "available",
+              "missing_optional_dependency",
+              "deprecated"
+            ],
+            "title": "Capability",
+            "type": "string"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "deprecated_since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deprecated Since"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "input_artifacts": {
+            "items": {
+              "$ref": "#/components/schemas/StepArtifactView"
+            },
+            "title": "Input Artifacts",
+            "type": "array"
+          },
+          "modality": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modality"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "optional_packages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Optional Packages",
+            "type": "array"
+          },
+          "output_artifacts": {
+            "items": {
+              "$ref": "#/components/schemas/StepArtifactView"
+            },
+            "title": "Output Artifacts",
+            "type": "array"
+          },
+          "parameters": {
+            "items": {
+              "$ref": "#/components/schemas/StepParameterView"
+            },
+            "title": "Parameters",
+            "type": "array"
+          },
+          "parameters_reviewed": {
+            "title": "Parameters Reviewed",
+            "type": "boolean"
+          },
+          "resource_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Profile"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "name",
+          "summary",
+          "description",
+          "modality",
+          "category",
+          "parameters",
+          "parameters_reviewed",
+          "input_artifacts",
+          "output_artifacts",
+          "alternatives",
+          "optional_packages",
+          "resource_profile",
+          "version",
+          "deprecated_since",
+          "capability"
+        ],
+        "title": "StepCapability",
+        "type": "object"
+      },
+      "StepParameterView": {
+        "additionalProperties": false,
+        "description": "One setting of a step (a value under ``with:`` in a workflow file).\n\nAttributes:\n    name (str): Name of the setting.\n    value_type (Literal[...]): Kind of value: ``\"boolean\"``,\n        ``\"integer\"``, ``\"number\"``, ``\"string\"``, ``\"path\"``,\n        ``\"choice\"``, ``\"mapping\"`` or ``\"list\"``.\n    required (bool): True when the workflow must give a value.\n    default (Any): Value when the workflow gives none.\n    unit (str | None): Unit of the value, for example ``\"Hz\"``.\n    minimum (float | None): Lowest allowed value.\n    maximum (float | None): Highest allowed value.\n    choices (list[Any] | None): The allowed values of a ``\"choice\"``.\n    description (str): What the setting does.\n    path_kind (str | None): ``\"file\"`` or ``\"directory\"`` for a path.\n    allow_list (bool): True when a path setting also takes a list of paths.\n    advanced (bool): True for a setting that the form hides at first.",
+        "properties": {
+          "advanced": {
+            "title": "Advanced",
+            "type": "boolean"
+          },
+          "allow_list": {
+            "title": "Allow List",
+            "type": "boolean"
+          },
+          "choices": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Choices"
+          },
+          "default": {
+            "title": "Default"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "maximum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximum"
+          },
+          "minimum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path Kind"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "value_type": {
+            "enum": [
+              "boolean",
+              "integer",
+              "number",
+              "string",
+              "path",
+              "choice",
+              "mapping",
+              "list"
+            ],
+            "title": "Value Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "value_type",
+          "required",
+          "default",
+          "unit",
+          "minimum",
+          "maximum",
+          "choices",
+          "description",
+          "path_kind",
+          "allow_list",
+          "advanced"
+        ],
+        "title": "StepParameterView",
+        "type": "object"
+      },
+      "ValidateGraphRequest": {
+        "additionalProperties": false,
+        "description": "Body of ``POST /api/graph/validate``.\n\nAttributes:\n    graph (WorkflowGraphView): The workflow to check.\n    readiness (bool): Also check that the extra packages are installed and\n        that the input files exist.",
+        "properties": {
+          "graph": {
+            "$ref": "#/components/schemas/WorkflowGraphView"
+          },
+          "readiness": {
+            "default": false,
+            "title": "Readiness",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "graph"
+        ],
+        "title": "ValidateGraphRequest",
+        "type": "object"
+      },
+      "ValidationResult": {
+        "additionalProperties": false,
+        "description": "Answer of ``POST /api/graph/validate``.\n\nAttributes:\n    is_valid (bool): True when the workflow has no structural error.\n    structural (list[DiagnosticView]): Problems of the steps and links.\n    readiness (list[DiagnosticView]): Missing packages and input files.\n        Empty when the request did not ask for this check.",
+        "properties": {
+          "is_valid": {
+            "title": "Is Valid",
+            "type": "boolean"
+          },
+          "readiness": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosticView"
+            },
+            "title": "Readiness",
+            "type": "array"
+          },
+          "structural": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosticView"
+            },
+            "title": "Structural",
+            "type": "array"
+          }
+        },
+        "required": [
+          "is_valid",
+          "structural",
+          "readiness"
+        ],
+        "title": "ValidationResult",
+        "type": "object"
+      },
+      "WorkflowGraphView": {
+        "additionalProperties": false,
+        "description": "A workflow as steps (nodes) and links (edges), with its settings.\n\nThe nodes hold the full workflow: the service makes the workflow from the\nnodes in the order of ``position``. The edges show the links on the\ncanvas; the service makes them again from the nodes.\n\nAttributes:\n    name (str): Name of the workflow.\n    schema_version (int | None): Version of the file format.\n    description (str): What the workflow does.\n    inputs (dict[str, Any]): The ``inputs:`` part, for example the paths\n        of the recordings.\n    metadata (dict[str, Any]): Free notes of the workflow file.\n    execution (ExecutionSettings): The ``execution:`` part.\n    outputs (OutputSettings): The ``outputs:`` part.\n    experiment (ExperimentSettings): The ``experiment:`` part.\n    root (str): Folder against which relative paths of the workflow are\n        read: the folder of the workflow file.\n    nodes (list[GraphNodeView]): The steps.\n    edges (list[GraphEdgeView]): The links between the steps.",
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/GraphEdgeView"
+            },
+            "title": "Edges",
+            "type": "array"
+          },
+          "execution": {
+            "$ref": "#/components/schemas/ExecutionSettings"
+          },
+          "experiment": {
+            "$ref": "#/components/schemas/ExperimentSettings"
+          },
+          "inputs": {
+            "additionalProperties": true,
+            "title": "Inputs",
+            "type": "object"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/GraphNodeView"
+            },
+            "title": "Nodes",
+            "type": "array"
+          },
+          "outputs": {
+            "$ref": "#/components/schemas/OutputSettings"
+          },
+          "root": {
+            "title": "Root",
+            "type": "string"
+          },
+          "schema_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schema Version"
+          }
+        },
+        "required": [
+          "name",
+          "schema_version",
+          "description",
+          "inputs",
+          "metadata",
+          "execution",
+          "outputs",
+          "experiment",
+          "root",
+          "nodes",
+          "edges"
+        ],
+        "title": "WorkflowGraphView",
+        "type": "object"
       }
     }
   },
@@ -475,6 +1665,562 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/artifact-types": {
+      "get": {
+        "description": "Tell which output types fit which input types.\n\nThe canvas uses these rules to refuse a link between data types that do\nnot fit. The check of the workflow applies the same rules.\n\nReturns:\n    ArtifactTypeRules: The type that takes any data, and the types that\n    each group type of an input takes.",
+        "operationId": "read_artifact_types",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactTypeRules"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request cannot be done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The access key is missing or wrong"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The thing asked for does not exist"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request conflicts with data on disk"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Some values of the request are not valid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Read Artifact Types",
+        "tags": [
+          "capabilities"
+        ]
+      }
+    },
+    "/api/capabilities": {
+      "get": {
+        "description": "List the steps that a workflow can use, sorted by name.\n\nArgs:\n    prefix (str | None): Only the steps whose name starts with this text,\n        for example ``\"eit.\"``.\n\nReturns:\n    list[StepCapability]: The settings, inputs, outputs and state of\n    each step.",
+        "operationId": "list_capabilities",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "prefix",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Prefix"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StepCapability"
+                  },
+                  "title": "Response List Capabilities",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request cannot be done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The access key is missing or wrong"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The thing asked for does not exist"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request conflicts with data on disk"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Some values of the request are not valid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "List Capabilities",
+        "tags": [
+          "capabilities"
+        ]
+      }
+    },
+    "/api/capabilities/{operation_id}": {
+      "get": {
+        "description": "Describe one step.\n\nArgs:\n    operation_id (str): Name of the step, for example ``\"eit.load\"``. An\n        old name of a step gives the step with its new name.\n\nReturns:\n    StepCapability: The settings, inputs, outputs and state of the step.\n\nRaises:\n    ServiceError: Status 404 when no step has this name.",
+        "operationId": "read_capability",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "operation_id",
+            "required": true,
+            "schema": {
+              "title": "Operation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepCapability"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request cannot be done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The access key is missing or wrong"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The thing asked for does not exist"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request conflicts with data on disk"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Some values of the request are not valid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Read Capability",
+        "tags": [
+          "capabilities"
+        ]
+      }
+    },
+    "/api/graph/compile": {
+      "post": {
+        "description": "Make the run plan of a workflow graph.\n\nArgs:\n    body (CompileGraphRequest): The graph.\n\nReturns:\n    CompiledWorkflowView: The steps in run order, with all settings,\n    default values filled in and full paths.",
+        "operationId": "compile_graph",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompileGraphRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompiledWorkflowView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request cannot be done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The access key is missing or wrong"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The thing asked for does not exist"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request conflicts with data on disk"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Some values of the request are not valid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Compile Graph",
+        "tags": [
+          "graph"
+        ]
+      }
+    },
+    "/api/graph/import": {
+      "post": {
+        "description": "Open a workflow file as a graph of steps and links.\n\nArgs:\n    body (ImportWorkflowRequest): Full path of the workflow file.\n\nReturns:\n    WorkflowGraphView: The steps, the links between them and the settings\n    of the workflow. Relative paths of the workflow stay as written; they\n    are read against ``root``, the folder of the file.\n\nRaises:\n    ServiceError: Status 404 when the file does not exist, status 400\n        when it cannot be read, is larger than 5 MB, or is not a YAML or\n        JSON file of a workflow.",
+        "operationId": "import_workflow",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportWorkflowRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowGraphView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request cannot be done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The access key is missing or wrong"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The thing asked for does not exist"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request conflicts with data on disk"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Some values of the request are not valid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Import Workflow",
+        "tags": [
+          "graph"
+        ]
+      }
+    },
+    "/api/graph/validate": {
+      "post": {
+        "description": "Check the steps and links of a workflow graph.\n\nArgs:\n    body (ValidateGraphRequest): The graph, and whether to also check the\n        packages and input files.\n\nReturns:\n    ValidationResult: The problems found. A problem of a step names the\n    step, so the interface can select it on the canvas.",
+        "operationId": "validate_graph",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidateGraphRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request cannot be done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The access key is missing or wrong"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The thing asked for does not exist"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request conflicts with data on disk"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Some values of the request are not valid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Validate Graph",
+        "tags": [
+          "graph"
+        ]
+      }
+    },
     "/api/health": {
       "get": {
         "description": "Tell that the service runs, and its version.\n\nThis call needs no access key: the launcher calls it to know when the\nservice is ready. It returns no session data.\n\nReturns:\n    HealthResponse: Status ``\"ok\"`` and the ``m3resp`` version.",
