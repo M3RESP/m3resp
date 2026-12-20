@@ -1,0 +1,325 @@
+/* The canvas of 2 · Design: toolbar, message line, the dotted canvas, and
+   the steps and links on it. The node sizes match NODE_SIZE in diagram.ts. */
+.frame {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  flex-wrap: wrap;
+}
+.segment {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--r-ctl);
+  overflow: hidden;
+}
+.segmentButton {
+  appearance: none;
+  border: none;
+  background: var(--surface);
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  height: calc(var(--ctl-h) - 2px);
+  padding: 0 12px;
+  cursor: pointer;
+}
+.segmentButton + .segmentButton {
+  border-left: 1px solid var(--border);
+}
+.segmentButton[aria-pressed='true'] {
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 500;
+}
+.zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.zoomValue {
+  min-width: 44px;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.stats {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+.message {
+  min-height: 0;
+  font-size: var(--fs-xs);
+  color: var(--warn-ink);
+  background: color-mix(in srgb, var(--warn) 12%, var(--surface));
+  padding: 0 12px;
+}
+.message:not(:empty) {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.canvasBox {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  position: relative;
+}
+.canvas {
+  flex: 1;
+  min-height: 0;
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px);
+  background-size: 22px 22px;
+  cursor: default;
+}
+.panning .canvas,
+.panning .canvas * {
+  cursor: grab !important;
+}
+
+/* ---- links ---- */
+.link {
+  opacity: 0.85;
+}
+.sharedLink {
+  stroke-dasharray: 2 4;
+  opacity: 0.55;
+}
+
+/* ---- steps ---- */
+.node {
+  position: relative;
+  user-select: none;
+  cursor: grab;
+  --mod: var(--generic);
+  outline: none;
+}
+.eit {
+  --mod: var(--eit);
+}
+.emg {
+  --mod: var(--emg);
+}
+.vent {
+  --mod: var(--vent);
+}
+.icon {
+  display: block;
+  flex: none;
+  color: var(--mod);
+}
+
+/* compact: a circle with the name under it */
+.compact {
+  width: 132px;
+  height: 96px;
+}
+.ring {
+  position: absolute;
+  left: 36px;
+  top: 0;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  border: 2.5px solid var(--mod);
+  background: color-mix(in srgb, var(--mod) 12%, var(--surface));
+  box-shadow: var(--shadow);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: box-shadow 0.12s;
+}
+.compact:hover .ring {
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--mod) 22%, transparent),
+    var(--shadow);
+}
+.compact.selected .ring {
+  box-shadow:
+    0 0 0 4px var(--select-soft),
+    0 0 0 5.5px var(--select),
+    var(--shadow);
+}
+.compact:focus-visible .ring {
+  outline: 2px solid var(--accent);
+  outline-offset: 6px;
+}
+.label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 66px;
+  height: 30px;
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  line-height: 15px;
+  text-align: center;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.compact.selected .label {
+  color: var(--select-strong);
+}
+
+/* detailed: a card with one row per input and output */
+.card {
+  width: 208px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow);
+}
+.card:hover {
+  border-color: var(--accent);
+}
+.card.selected {
+  border-color: var(--select);
+  box-shadow:
+    0 0 0 3px var(--select-soft),
+    var(--shadow);
+}
+.card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.head {
+  position: relative;
+  height: 48px;
+  box-sizing: border-box;
+  padding: 7px 10px 6px 14px;
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--r-card) var(--r-card) 0 0;
+  background: color-mix(in srgb, var(--mod) 9%, var(--surface));
+  overflow: hidden;
+}
+.head::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--mod);
+}
+.headRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.stepId {
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.operation {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rows {
+  position: relative;
+  padding: 6px 0 8px;
+}
+.row {
+  display: flex;
+  justify-content: space-between;
+  height: 18px;
+}
+.rowIn,
+.rowOut {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 10px;
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+}
+.rowOut {
+  justify-content: flex-end;
+  text-align: right;
+}
+.rowIn span,
+.rowOut span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- dots: inputs hollow, outputs solid, in the colour of the data type ---- */
+.dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--port-color);
+  box-shadow: 0 0 0 1px var(--surface);
+  transform: translate(-50%, -50%);
+  cursor: crosshair;
+  z-index: 3;
+  transition:
+    transform 0.1s,
+    opacity 0.1s,
+    box-shadow 0.1s;
+}
+.dotIn {
+  background: var(--surface);
+  border: 2.5px solid var(--port-color);
+  box-shadow: none;
+}
+.rowIn .dot {
+  left: 0;
+  top: 50%;
+}
+.rowOut .dot {
+  left: 100%;
+  top: 50%;
+}
+.dot:hover {
+  box-shadow:
+    0 0 0 3px var(--accent-soft),
+    0 0 0 1px var(--accent);
+}
+/* a larger area that takes the mouse and shows the name of the data */
+.dotHit {
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+}
+.dotMatch {
+  transform: translate(-50%, -50%) scale(1.4);
+  box-shadow:
+    0 0 0 4px var(--accent-soft),
+    0 0 0 1px var(--accent);
+}
+.dotInvalid {
+  opacity: 0.2;
+}
+/* the shared-session point: the centre of the step, not drawn */
+.sharedDot {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  left: 50%;
+  top: 50%;
+  pointer-events: none;
+}

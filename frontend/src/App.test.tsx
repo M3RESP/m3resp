@@ -36,7 +36,11 @@ describe('App shell', () => {
     expect(check).toHaveAttribute('aria-selected', 'false');
 
     await user.click(screen.getByRole('tab', { name: '2 · Design' }));
-    expect(screen.getByRole('heading', { name: '2 · Design' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '2 · Design' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByLabelText('Workflow file')).toBeInTheDocument();
   });
 
   it('opens 3 · Check when the session says so', async () => {
