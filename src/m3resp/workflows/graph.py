@@ -10,6 +10,7 @@ arrows, boxes) in the other entries of metadata.ui.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -217,10 +218,10 @@ def spec_to_graph(spec: WorkflowSpec) -> WorkflowGraph:
     # process that calls this function first finds them in the registry.
     import m3resp.workflows.steps  # noqa: F401
 
-    metadata = dict(spec.metadata)
+    metadata = _with_text_keys(spec.metadata)
     ui: dict[str, Any] = {}
     if isinstance(metadata.get(_UI_METADATA_KEY), dict):
-        ui = dict(metadata.pop(_UI_METADATA_KEY))
+        ui = _with_text_keys(metadata.pop(_UI_METADATA_KEY))
     nodes_ui = ui.pop(_UI_NODES_KEY, {})
     if not isinstance(nodes_ui, dict):
         nodes_ui = {}
@@ -260,7 +261,13 @@ def spec_to_graph(spec: WorkflowSpec) -> WorkflowGraph:
 def _node_ui(saved: Any) -> dict[str, Any]:
     """Return the saved place and look of a step, or nothing for other content."""
 
-    return dict(saved) if isinstance(saved, dict) else {}
+    return _with_text_keys(saved) if isinstance(saved, dict) else {}
+
+
+def _with_text_keys(entries: Mapping[Any, Any]) -> dict[str, Any]:
+    """Copy entries of a workflow file; a name such as 1 becomes the text "1"."""
+
+    return {str(name): value for name, value in entries.items()}
 
 
 def graph_to_spec(graph: WorkflowGraph) -> WorkflowSpec:

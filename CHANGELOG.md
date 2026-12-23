@@ -64,7 +64,7 @@
 - 2 · Design changes a workflow on the canvas: add, link, move and remove steps with the mouse or the keyboard, undo and redo. "New" starts an empty workflow (`GET /api/graph/new`), and the interface asks before another workflow takes the place of unsaved changes.
 - 2 · Design can hold notes, arrows and named boxes. A closed box shows several steps as one card. The ready-made workflows open with their steps in boxes; their steps and settings are the same as before.
 - "Arrange" puts the steps in columns, with one band for each modality. It replaces the package `elkjs`.
-- `WorkflowGraph.ui` keeps every entry of `metadata.ui` in a workflow file, for example notes and boxes, when the graph is changed and written back.
+- `WorkflowGraph.ui` keeps the notes, arrows, boxes and other entries of `metadata.ui` in a workflow file when the graph is changed and written back. The place of a step that the workflow does not have is left out.
 - An input of a step can be `null` in a workflow file (`in: {baseline: null}`): the input then has no data. An optional input is left out; a required input is an error.
 - A workflow without steps gives the error `empty_workflow` in the checks.
 - A path that starts with `~` and an unknown user name, or that holds a null character, raises the new `InvalidPathError`.

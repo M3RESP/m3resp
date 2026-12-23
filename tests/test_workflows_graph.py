@@ -344,3 +344,18 @@ def test_picture_without_step_places_is_kept(_graph_test_steps):
     )
 
     assert graph_to_spec(spec_to_graph(spec)).metadata == {"ui": {"notes": []}}
+
+
+def test_picture_with_number_names_gets_text_names(_graph_test_steps):
+    spec = load_spec(
+        {
+            "name": "p",
+            "metadata": {"ui": {1: "a", "nodes": {"a": {2: 3}}}},
+            "steps": [{"uses": "graph_test.produce", "id": "a"}],
+        }
+    )
+
+    graph = spec_to_graph(spec)
+
+    assert graph.ui == {"1": "a"}
+    assert graph.nodes[0].ui == {"2": 3}
