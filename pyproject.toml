@@ -70,6 +70,8 @@ dev = [
   "pre-commit",
   "pytest>=9.1.1",
   "pytest-cov",
+  "pytest-testmon>=2.4",  # runs only the tests that use the changed code
+  "pytest-xdist>=3.9",  # runs the tests in several processes
   "ruff>=0.16,<0.17",
   "mypy>=2.4.0",
   "complexipy>8.2.0",

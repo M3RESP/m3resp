@@ -32,6 +32,28 @@ uv run mypy src         # types
 
 To make mypy pass, change the code. Keep the mypy settings as they are.
 
+## Run fewer tests while you work
+
+After an edit, run only the tests that use the changed code:
+
+```bash
+pytest --testmon --testmon-forceselect
+```
+
+`pytest-testmon` records which code each test runs, in the file `.testmondata`. The first run is a full run, because it makes this record. Always give both options: with `--testmon` alone, the `-m` filter in `pyproject.toml` makes pytest run every test.
+
+`pytest-testmon` follows Python code only. After a change in a data file, such as a workflow template or a JSON file, run the tests of that part by name, for example `pytest tests/test_workflow_templates.py`.
+
+To run all tests in 6 processes:
+
+```bash
+pytest -n 6 --dist worksteal
+```
+
+The pre-push hook runs this command. Each process loads its own recordings, so use a smaller number on a computer with little memory. To leave out the comparison tests, which are the slowest, add `-m "not reference and not real_data"`.
+
+For the web interface, run `npx vitest run --changed` in `frontend/`. It runs the tests that use the files with uncommitted changes.
+
 ## Test folders
 
 ```text

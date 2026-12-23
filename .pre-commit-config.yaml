@@ -27,7 +27,7 @@ repos:
 
       - id: pytest
         name: pytest
-        entry: python -m pytest -q
+        entry: python -m pytest -q -n 6 --dist worksteal
         language: system
         pass_filenames: false
         always_run: true

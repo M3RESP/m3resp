@@ -60,6 +60,8 @@ mypy src
 
 With uv: `uv run pytest` and `uv run mypy src`.
 
+While you work, `pytest --testmon --testmon-forceselect` runs only the tests that use the code you changed. The [testing page](docs/developer/testing.md) explains this command and how to run all tests in several processes.
+
 The tests that compare M3Resp with eitprocessing have the marker `reference`. Without eitprocessing, pytest skips them. To run them, install the `reference` option (`python -m pip install -e ".[all,dev,reference]"`) and run `pytest -m reference`.
 
 Write docstrings and comments as `AGENTS.md` describes. See the [testing page](docs/developer/testing.md) for the groups of tests.
