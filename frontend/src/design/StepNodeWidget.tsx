@@ -4,15 +4,11 @@
 //   right edge;
 // - detailed: a card with the step name and type in the head, and one row
 //   per input and output.
-// The step takes the keyboard focus with Tab. The arrow keys move it.
+// One thing on the canvas at a time takes the keyboard focus with Tab (see
+// useCanvasItem.ts); the canvas component handles the other keys.
 
 import { type DiagramEngine, PortWidget } from '@projectstorm/react-diagrams-core';
-import {
-  type CSSProperties,
-  type FocusEvent,
-  type KeyboardEvent,
-  useSyncExternalStore,
-} from 'react';
+import { type CSSProperties, useSyncExternalStore } from 'react';
 
 import { classNames } from '../components/classNames';
 import { typeColor } from './artifactTypes';
@@ -23,12 +19,10 @@ import {
   type PortSide,
   type StepNodeModel,
   type StepPortModel,
-} from './diagram';
+} from './models';
 import styles from './DesignCanvas.module.css';
 import { stepIconPath } from './stepIcons';
-
-/** Distance in px of one arrow-key move; Shift moves four times as far. */
-const KEY_STEP = 8;
+import { useCanvasItem } from './useCanvasItem';
 
 const MODALITY_CLASS: Record<string, string | undefined> = {
   eit: styles.eit,
@@ -40,40 +34,6 @@ function portTitle(port: StepPortModel): string {
   const kind = port.side === 'in' ? 'Input' : 'Output';
   const text = `${kind} ${port.artifactName} · ${port.artifactType}`;
   return port.description === '' ? text : `${text}\n${port.description}`;
-}
-
-/** Move the canvas so that the whole node is in view. */
-function revealNode(engine: DiagramEngine, node: StepNodeModel): void {
-  const canvas = engine.getCanvas();
-  if (!(canvas instanceof HTMLElement)) {
-    return;
-  }
-  // Focus scrolls a box with hidden overflow; the canvas places the steps itself.
-  canvas.scrollTop = 0;
-  canvas.scrollLeft = 0;
-  const model = engine.getModel();
-  const zoom = model.getZoomLevel() / 100;
-  const left = node.getX() * zoom + model.getOffsetX();
-  const top = node.getY() * zoom + model.getOffsetY();
-  const right = left + node.width * zoom;
-  const bottom = top + node.height * zoom;
-  if (left >= 0 && top >= 0 && right <= canvas.clientWidth && bottom <= canvas.clientHeight) {
-    return;
-  }
-  model.setOffset(
-    canvas.clientWidth / 2 - (node.getX() + node.width / 2) * zoom,
-    canvas.clientHeight / 2 - (node.getY() + node.height / 2) * zoom,
-  );
-  engine.repaintCanvas();
-}
-
-/** True when the element got the focus from the keyboard, not from a click. */
-function isKeyboardFocus(element: Element): boolean {
-  try {
-    return element.matches(':focus-visible');
-  } catch {
-    return true;
-  }
 }
 
 interface DotProps {
@@ -121,42 +81,7 @@ export function StepNodeWidget({ node, engine, store }: StepNodeWidgetProps) {
   const iconPath = stepIconPath(step.operation_id, capability?.category);
   const summary = capability?.summary ?? 'M3Resp has no step of this type.';
 
-  /** Keyboard focus selects the step and brings it into view. */
-  function onFocus(event: FocusEvent<HTMLDivElement>) {
-    if (!isKeyboardFocus(event.currentTarget)) {
-      return;
-    }
-    if (!selected) {
-      engine.getModel().clearSelection();
-      node.setSelected(true);
-      engine.repaintCanvas();
-    }
-    revealNode(engine, node);
-  }
-
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      node.setSelected(!selected);
-      engine.repaintCanvas();
-      return;
-    }
-    const distance = event.shiftKey ? KEY_STEP * 4 : KEY_STEP;
-    const moves: Record<string, [number, number]> = {
-      ArrowLeft: [-distance, 0],
-      ArrowRight: [distance, 0],
-      ArrowUp: [0, -distance],
-      ArrowDown: [0, distance],
-    };
-    const move = moves[event.key];
-    if (move === undefined) {
-      return;
-    }
-    event.preventDefault();
-    node.setPosition(node.getX() + move[0], node.getY() + move[1]);
-    revealNode(engine, node);
-    engine.repaintCanvas();
-  }
+  const item = useCanvasItem(node, engine, store);
 
   const icon = (size: number) => (
     <svg
@@ -178,13 +103,10 @@ export function StepNodeWidget({ node, engine, store }: StepNodeWidgetProps) {
   );
 
   const common = {
-    tabIndex: 0,
-    role: 'button',
-    'aria-pressed': selected,
+    ...item,
+    'data-step': step.id,
     'aria-label': `${step.id}: ${summary}`,
     'aria-roledescription': 'step',
-    onFocus,
-    onKeyDown,
   } as const;
 
   const sharedDots = shared.map((port) => (
@@ -246,7 +168,7 @@ export function StepNodeWidget({ node, engine, store }: StepNodeWidgetProps) {
         selected && styles.selected,
       )}
     >
-      <div className={styles.head}>
+      <div className={styles.head} title={`${step.id} · ${step.operation_id}`}>
         <div className={styles.headRow}>
           {icon(16)}
           <span className={styles.stepId}>{step.id}</span>

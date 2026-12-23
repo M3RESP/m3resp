@@ -25,6 +25,51 @@ inputs:
   emg_file:
   vent_file:
 
+# The boxes on the canvas of 2 · Design. A run does not use them.
+metadata:
+  ui:
+    groups:
+      - { id: loading, name: Loading, closed: true }
+      - { id: ecg_removal, name: EMG filter and ECG removal, closed: true }
+      - { id: emg_breaths, name: EMG breaths, closed: true }
+      - { id: emg_features, name: EMG breath features, closed: true }
+      - { id: ventilator, name: Ventilator breaths and Pocc, closed: true }
+      - { id: quality, name: Quality checks, closed: true }
+    nodes:
+      load: { group: loading }
+      load_ventilator: { group: loading }
+      preprocess: { group: ecg_removal }
+      ecg_detect_peaks: { group: ecg_removal }
+      ecg_gating: { group: ecg_removal }
+      envelope: { group: ecg_removal }
+      moving_baseline: { group: emg_breaths }
+      detect_breaths: { group: emg_breaths }
+      peak_indices: { group: emg_breaths }
+      onoffpeak_baseline_crossing: { group: emg_breaths }
+      time_to_peak: { group: emg_features }
+      pseudo_slope: { group: emg_features }
+      amplitude: { group: emg_features }
+      time_product: { group: emg_features }
+      area_under_baseline: { group: emg_features }
+      respiratory_rate: { group: emg_features }
+      ventilator_channels: { group: ventilator }
+      detect_ventilator_breath: { group: ventilator }
+      find_occluded_breaths: { group: ventilator }
+      ventilator_respiratory_rate: { group: ventilator }
+      pocc_intervals: { group: ventilator }
+      pocc_time_product: { group: ventilator }
+      pocc_quality: { group: ventilator }
+      detect_non_consecutive_manoeuvres: { group: ventilator }
+      normalize_ventilator_breaths: { group: ventilator }
+      snr_pseudo: { group: quality }
+      percentage_under_baseline: { group: quality }
+      detect_local_high_aub: { group: quality }
+      detect_extreme_time_products: { group: quality }
+      evaluate_bell_curve_error: { group: quality }
+      evaluate_event_timing: { group: quality }
+      evaluate_respiratory_rates: { group: quality }
+      interpeak_dist: { group: quality }
+
 steps:
   # -- Loading ---------------------------------------------------------------
   - id: load

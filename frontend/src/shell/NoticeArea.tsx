@@ -1,31 +1,63 @@
 // One place for every error, warning and note of the interface. Notes close
-// by themselves after a few seconds; errors and warnings stay until closed.
+// by themselves after a few seconds, but not while the mouse or the keyboard
+// focus is on them; errors and warnings stay until closed.
 // A lost live connection shows a warning until the connection is back.
 
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useAppDispatch, useAppSelector } from '../app/hooks';
 import { noticeClosed, type Notice } from '../app/noticesSlice';
 import { Button } from '../components/Button';
 import { classNames } from '../components/classNames';
 import { Icon } from '../components/Icon';
+import { undo } from '../design/edits';
+import { focusPage } from './focusPage';
 import styles from './NoticeArea.module.css';
 
 const NOTE_SECONDS = 6;
 
 function NoticeItem({ notice }: { notice: Notice }) {
   const dispatch = useAppDispatch();
+  const canUndo = useAppSelector(
+    (state) => notice.undoOf !== undefined && state.design.past.at(-1)?.id === notice.undoOf,
+  );
+
+  const element = useRef<HTMLDivElement>(null);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const inUse = hovered || focused;
+
+  /** Close the note; the keyboard focus goes back to the page. */
+  function close() {
+    if (element.current?.contains(document.activeElement) === true) {
+      focusPage();
+    }
+    dispatch(noticeClosed(notice.id));
+  }
 
   useEffect(() => {
-    if (notice.kind !== 'info') return;
+    if (notice.kind !== 'info' || inUse) return;
     const timer = window.setTimeout(() => dispatch(noticeClosed(notice.id)), NOTE_SECONDS * 1000);
     return () => {
       window.clearTimeout(timer);
     };
-  }, [dispatch, notice]);
+  }, [dispatch, notice, inUse]);
 
   return (
     <div
+      ref={element}
+      onMouseEnter={() => {
+        setHovered(true);
+      }}
+      onMouseLeave={() => {
+        setHovered(false);
+      }}
+      onFocus={() => {
+        setFocused(true);
+      }}
+      onBlur={() => {
+        setFocused(false);
+      }}
       className={classNames(styles.notice, notice.kind !== 'info' && styles[notice.kind])}
       role={notice.kind === 'error' ? 'alert' : 'status'}
     >
@@ -34,13 +66,17 @@ function NoticeItem({ notice }: { notice: Notice }) {
         {notice.hint != null && <div className={styles.hint}>{notice.hint}</div>}
         {notice.logId != null && <div className={styles.logId}>Log id: {notice.logId}</div>}
       </div>
-      <Button
-        kind="quiet"
-        iconOnly
-        aria-label="Close the message"
-        title="Close"
-        onClick={() => dispatch(noticeClosed(notice.id))}
-      >
+      {canUndo && (
+        <Button
+          onClick={() => {
+            void dispatch(undo(notice.undoOf));
+            close();
+          }}
+        >
+          Undo
+        </Button>
+      )}
+      <Button kind="quiet" iconOnly aria-label="Close the message" title="Close" onClick={close}>
         <Icon name="close" />
       </Button>
     </div>

@@ -1,14 +1,19 @@
-// The workflow that is open on 2 · Design. It stays in the store while the
-// user is on another tab, with the places of its steps and the zoom of the
-// canvas, so the canvas looks the same when the user comes back.
+// The workflow that is open on 2 · Design, with the places of its steps and
+// the history of its changes. It stays in the store while the user is on
+// another tab. The canvas, the palette and the toolbar all read it from here.
 
-import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import { createSlice, original, type PayloadAction } from '@reduxjs/toolkit';
 
 import type { WorkflowGraphView } from '../api/generated';
-import type { NodeView } from '../design/diagram';
+import type { NodeView } from '../design/models';
+import { type ItemPlaces, withPlaces } from '../design/picture';
 
-/** Where the open workflow came from: a workflow file, or a ready-made workflow. */
-export type WorkflowSource = { kind: 'file'; path: string } | { kind: 'template'; id: string };
+/**
+ * Where the open workflow came from: a workflow file, a ready-made workflow,
+ * or an empty canvas.
+ */
+export type WorkflowSource =
+  { kind: 'file'; path: string } | { kind: 'template'; id: string } | { kind: 'new' };
 
 /** Zoom, place and view of the canvas. */
 export interface CanvasView {
@@ -20,20 +25,96 @@ export interface CanvasView {
   offsetY: number;
 }
 
-/** Top-left corner of a step on the canvas, in px. */
-export interface StepPlace {
-  x: number;
-  y: number;
+/** One change in the history. */
+export interface HistoryEntry {
+  id: number;
+  /** What the change did, for example "Add mdn_filter". */
+  label: string;
+  /** The workflow on the other side of the change: before it for undo, after it for redo. */
+  workflow: WorkflowGraphView;
+  /** Changes in a row with the same key count as one, for example moves with the keys. */
+  mergeKey: string | null;
 }
 
-interface DesignState {
+/** The number of changes that the user can undo. */
+export const HISTORY_LENGTH = 100;
+
+export interface DesignState {
   workflow: WorkflowGraphView | null;
   source: WorkflowSource | null;
+  /** Grows by one each time a workflow opens. */
+  openCount: number;
+  /** The workflow as it was opened or saved. Another object in `workflow` has unsaved changes. */
+  saved: WorkflowGraphView | null;
+  past: HistoryEntry[];
+  future: HistoryEntry[];
+  nextChangeId: number;
   /** The canvas when the user last left the page; null shows all steps. */
   canvasView: CanvasView | null;
 }
 
-const initialState: DesignState = { workflow: null, source: null, canvasView: null };
+const initialState: DesignState = {
+  workflow: null,
+  source: null,
+  openCount: 0,
+  saved: null,
+  past: [],
+  future: [],
+  nextChangeId: 1,
+  canvasView: null,
+};
+
+interface ChangeDetails {
+  label: string;
+  mergeKey?: string;
+}
+
+/**
+ * Put a changed workflow in the store and add the change to the history.
+ *
+ * The workflows are compared and kept as the plain objects of `original`, so
+ * an undo gives back the same object as before the change.
+ */
+function record(
+  state: DesignState,
+  workflow: WorkflowGraphView,
+  { label, mergeKey }: ChangeDetails,
+): void {
+  const before = original(state).workflow;
+  if (before === null || before === workflow) {
+    return;
+  }
+  const last = state.past.at(-1);
+  const continues =
+    mergeKey !== undefined && last?.mergeKey === mergeKey && state.future.length === 0;
+  if (!continues) {
+    state.past.push({
+      id: state.nextChangeId,
+      label,
+      workflow: before,
+      mergeKey: mergeKey ?? null,
+    });
+    state.nextChangeId += 1;
+    if (state.past.length > HISTORY_LENGTH) {
+      state.past.shift();
+    }
+  }
+  state.future = [];
+  state.workflow = workflow;
+}
+
+/** Move the last entry of one list to the other list and show its workflow. */
+function step(state: DesignState, from: 'past' | 'future', to: 'past' | 'future'): void {
+  const before = original(state);
+  const entry = before[from].at(-1);
+  if (before.workflow === null || entry === undefined) {
+    return;
+  }
+  state[from].pop();
+  // A move with the keys after an undo or a redo is a change of its own.
+  state[to].push({ ...entry, workflow: before.workflow, mergeKey: null });
+  state.workflow = entry.workflow;
+}
 
 export const designSlice = createSlice({
   name: 'design',
@@ -44,30 +125,63 @@ export const designSlice = createSlice({
       action: PayloadAction<{ workflow: WorkflowGraphView; source: WorkflowSource }>,
     ) {
       state.workflow = action.payload.workflow;
+      state.saved = action.payload.workflow;
       state.source = action.payload.source;
+      state.openCount += 1;
+      state.past = [];
+      state.future = [];
       state.canvasView = null;
     },
+    /** The service made a change in the steps, links or settings. */
+    workflowChanged(state, action: PayloadAction<ChangeDetails & { workflow: WorkflowGraphView }>) {
+      record(state, action.payload.workflow, action.payload);
+    },
+    /** The user moved steps, notes, arrows or boxes. */
+    itemsMoved(state, action: PayloadAction<ChangeDetails & { places: ItemPlaces }>) {
+      const { workflow } = original(state);
+      if (workflow !== null) {
+        record(state, withPlaces(workflow, action.payload.places), action.payload);
+      }
+    },
     /**
-     * The user left the canvas. The places go into `ui.x` and `ui.y` of each
-     * step, where a saved workflow file keeps them too. A place of a step
-     * that is not in the workflow is left out.
+     * The canvas placed the steps of a workflow that came without places.
+     * This is no change of the user, so it is not in the history.
      */
-    canvasLeft(
-      state,
-      action: PayloadAction<{ places: Record<string, StepPlace>; view: CanvasView }>,
-    ) {
-      if (state.workflow === null) {
+    itemsPlaced(state, action: PayloadAction<ItemPlaces>) {
+      const before = original(state);
+      if (before.workflow === null) {
         return;
       }
-      for (const step of state.workflow.nodes) {
-        const place = action.payload.places[step.id];
-        if (place !== undefined && (step.ui.x !== place.x || step.ui.y !== place.y)) {
-          step.ui = { ...step.ui, x: place.x, y: place.y };
-        }
+      const placed = withPlaces(before.workflow, action.payload);
+      state.workflow = placed;
+      if (before.saved === before.workflow) {
+        state.saved = placed;
       }
-      state.canvasView = action.payload.view;
+    },
+    undone(state) {
+      step(state, 'past', 'future');
+    },
+    redone(state) {
+      step(state, 'future', 'past');
+    },
+    /** The user left the canvas. */
+    canvasLeft(state, action: PayloadAction<CanvasView>) {
+      state.canvasView = action.payload;
     },
   },
 });
 
-export const { workflowOpened, canvasLeft } = designSlice.actions;
+export const {
+  workflowOpened,
+  workflowChanged,
+  itemsMoved,
+  itemsPlaced,
+  undone,
+  redone,
+  canvasLeft,
+} = designSlice.actions;
+
+/** True when the open workflow differs from the one that was opened or saved. */
+export function hasUnsavedChanges(state: DesignState): boolean {
+  return state.workflow !== state.saved;
+}

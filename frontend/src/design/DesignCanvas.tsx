@@ -1,448 +1,825 @@
-// The canvas of 2 · Design: the steps of a workflow and the links between
-// them, drawn with react-diagrams.
+// The canvas of 2 · Design: the steps of the open workflow, the links between
+// them, and the notes, arrows and boxes, drawn with react-diagrams.
 //
-// Mouse and keys:
-// - Ctrl or Cmd + scroll zooms around the pointer; scroll alone moves the canvas;
-// - Space + drag, or a drag with the middle button, moves the canvas;
-// - a drag on the empty canvas selects the steps in a box;
-// - a drag from an output dot to an input dot makes a link; a link between
-//   types that do not fit is refused, and the reason shows above the canvas;
-// - Tab goes from step to step; the arrow keys move the focused step.
+// The workflow in the store is the only copy. A change goes to the service
+// (see edits.ts), and the canvas draws the workflow that comes back.
 //
-// When the canvas closes, for example when the user opens another tab, it
-// gives the places of the steps and its zoom to `onLeave`. With these places
-// in the graph and `savedView`, it opens again as the user left it.
+// Mouse:
+// - Ctrl or Cmd + scroll zooms; scroll alone, Space + drag, or a drag with
+//   the middle button moves the canvas;
+// - a drag on the empty canvas selects everything in a rectangle; Shift or
+//   Ctrl + click adds a thing to the selection;
+// - a drag from an output dot to an input dot, or to a step, makes a link; on
+//   the empty canvas, a list of the steps that take the data opens;
+// - a double click or a right click on the empty canvas opens the list of
+//   steps; a right click on a step, box, note, arrow or link opens its
+//   actions;
+// - a double click opens a closed box, or the text of a note or name.
+//
+// Keys:
+// - the arrow keys go from step to step along the links, and on to boxes,
+//   notes and arrows; with Shift they add it to the selection, with Alt they
+//   move the thing;
+// - Enter opens a closed box or the text of a note;
+// - Shift + F10 opens the actions; Delete removes what is
+//   selected; Ctrl + Z and Ctrl + Y undo and redo.
 
+import type { LinkModel } from '@projectstorm/react-diagrams-core';
+import { CanvasWidget } from '@projectstorm/react-canvas-core';
 import {
-  type AbstractReactFactory,
-  type BaseEvent,
-  type ListenerHandle,
-  CanvasWidget,
-  type LayerModel,
-  SelectionBoxLayerFactory,
-} from '@projectstorm/react-canvas-core';
-import {
-  DiagramEngine,
-  DiagramModel,
-  LinkLayerFactory,
-  type LinkModel,
-  NodeLayerFactory,
-} from '@projectstorm/react-diagrams-core';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+  type CSSProperties,
+  type DragEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  type Ref,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 
-import type { ArtifactTypeRules, StepCapability, WorkflowGraphView } from '../api/generated';
-import type { CanvasView, StepPlace } from '../app/designSlice';
-import { Button } from '../components/Button';
+import type {
+  ArtifactTypeRules,
+  GraphNodeView,
+  StepCapability,
+  WorkflowGraphView,
+} from '../api/generated';
+import { canvasLeft, type CanvasView, type HistoryEntry, itemsPlaced } from '../app/designSlice';
+import { useAppDispatch, useAppSelector } from '../app/hooks';
 import { classNames } from '../components/classNames';
-import { Icon } from '../components/Icon';
+import { arrangeWorkflow, isArranged, resizeWorkflow } from './arrange';
+import { makeEngine } from './canvasEngine';
 import { CanvasStore } from './canvasStore';
+import {
+  applyView,
+  canvasElement,
+  middleOfView,
+  revealNode,
+  showBoxes,
+  zoomAround,
+} from './canvasView';
+import { CanvasToolbar } from './CanvasToolbar';
+import { inputFor } from './choices';
 import styles from './DesignCanvas.module.css';
-import { buildDiagram, type BuiltDiagram, linkEnd, type NodeView } from './diagram';
-import { StepLinkFactory, StepNodeFactory, StepPortFactory } from './factories';
-import { WorkflowCanvasState } from './interaction';
-import { layoutSteps } from './layout';
+import { countLinks, WorkflowDiagram } from './diagram';
+import {
+  type ChangeOptions,
+  changeWorkflow,
+  type EditPart,
+  moveItems,
+  redo,
+  removeItems,
+  undo,
+} from './edits';
+import { FrameModel, ItemModel, type NodeView, StepLinkModel, stepSize } from './models';
+import { arrowsOf, itemsText, notesOf, settleMoves, stepsOf } from './moves';
+import { MODALITIES, modalityOf, shortStepName } from './palette';
+import {
+  type ItemPlaces,
+  itemKey,
+  placeForNew,
+  readArrows,
+  readNotes,
+  type SizeOf,
+} from './picture';
+import { PickList } from './PickList';
+import { type Direction, stepInDirection } from './placement';
+import { STEP_DRAG_TYPE } from './stepDrag';
+import { useSpaceKey, useWheel } from './useCanvasInput';
+import { type LinkFrom, useCanvasLists } from './useCanvasLists';
+import { useCanvasPicture } from './useCanvasPicture';
 
-/** Zoom limits, in percent. */
-const MIN_ZOOM = 20;
-const MAX_ZOOM = 200;
 const ZOOM_FACTOR = 1.2;
-const FIT_MARGIN = 40;
-/** Zoom change per px of wheel scroll: one mouse-wheel notch zooms about 20 %. */
-const WHEEL_ZOOM_RATE = 0.002;
+/** Distance in px of one move with the arrow keys; Shift moves four times as far. */
+const KEY_STEP = 8;
+/** Space between a step and the new step beside it, in px. */
+const BESIDE_GAP = 64;
 
-/** True for an element where Space types text or presses a control. */
-function keepsSpace(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-  return (
-    target.isContentEditable ||
-    ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(target.tagName) ||
-    target.getAttribute('role') === 'button'
-  );
-}
+/** Size of the step names in px, and their smallest size on the screen at a small zoom. */
+const NAME_SIZE = 12;
+const SMALLEST_NAME = 11;
 
-/** The event of a link that was added to or removed from the model. */
-type LinkUpdate = BaseEvent & { link: LinkModel; isCreated: boolean };
+const ARROWS: Partial<Record<string, { direction: Direction; dx: number; dy: number }>> = {
+  ArrowLeft: { direction: 'left', dx: -1, dy: 0 },
+  ArrowRight: { direction: 'right', dx: 1, dy: 0 },
+  ArrowUp: { direction: 'up', dx: 0, dy: -1 },
+  ArrowDown: { direction: 'down', dx: 0, dy: 1 },
+};
 
-function makeEngine(store: CanvasStore, isPanKeyDown: () => boolean): DiagramEngine {
-  const engine = new DiagramEngine({
-    registerDefaultDeleteItemsAction: false,
-    registerDefaultZoomCanvasAction: false,
-    registerDefaultPanAndZoomCanvasAction: false,
-  });
-  // The layers of steps, of links and of the selection box. Each layer
-  // factory takes one layer type, a narrower type than the list of layer
-  // factories states.
-  const layers = [new NodeLayerFactory(), new LinkLayerFactory(), new SelectionBoxLayerFactory()];
-  for (const layer of layers) {
-    engine
-      .getLayerFactories()
-      .registerFactory(layer as unknown as AbstractReactFactory<LayerModel>);
-  }
-  // A click on a link selects it; it adds no bend point.
-  engine.setMaxNumberPointsPerLink(0);
-  engine.getNodeFactories().registerFactory(new StepNodeFactory(store));
-  engine.getPortFactories().registerFactory(new StepPortFactory());
-  engine.getLinkFactories().registerFactory(new StepLinkFactory());
-  engine.getStateMachine().pushState(new WorkflowCanvasState(isPanKeyDown, store));
-  // The canvas draws at once; the steps of the graph come in an effect.
-  engine.setModel(new DiagramModel());
-  return engine;
-}
-
-/** Zoom to `percent` and keep the canvas point under (x, y) in its place. */
-function zoomAround(engine: DiagramEngine, percent: number, x: number, y: number): void {
-  const model = engine.getModel();
-  const before = model.getZoomLevel() / 100;
-  const after = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, percent)) / 100;
-  const pointX = (x - model.getOffsetX()) / before;
-  const pointY = (y - model.getOffsetY()) / before;
-  model.setZoomLevel(after * 100);
-  model.setOffset(x - pointX * after, y - pointY * after);
-  engine.repaintCanvas();
-}
-
-/** Apply a saved zoom and place to the canvas. */
-function applyView(engine: DiagramEngine, view: CanvasView): void {
-  const model = engine.getModel();
-  model.setZoomLevel(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, view.zoom)));
-  model.setOffset(view.offsetX, view.offsetY);
-  engine.repaintCanvas();
+/** What the page can ask the canvas to do. */
+export interface CanvasHandle {
+  /** Add a step beside the selected step, or else in the middle of the view. */
+  addStep: (operationId: string) => void;
 }
 
 interface DesignCanvasProps {
+  ref?: Ref<CanvasHandle>;
   graph: WorkflowGraphView;
+  /** The steps of M3Resp, by name. */
   capabilities: ReadonlyMap<string, StepCapability>;
   rules: ArtifactTypeRules;
-  /** The canvas as the user left it. It applies when every step of the graph has a place. */
+  /** The canvas as the user left it. It applies when every step has a place. */
   savedView?: CanvasView | null;
-  /** Gets the places of the steps and the view when the canvas closes. */
-  onLeave?: (places: Record<string, StepPlace>, view: CanvasView) => void;
 }
 
 export function DesignCanvas({
+  ref,
   graph,
   capabilities,
   rules,
   savedView = null,
-  onLeave,
 }: DesignCanvasProps) {
+  const dispatch = useAppDispatch();
+  const lastChange = useAppSelector((state) => state.design.past.at(-1)?.label ?? null);
+  const nextChange = useAppSelector((state) => state.design.future.at(-1)?.label ?? null);
+
   const [store] = useState(() => new CanvasStore(savedView?.nodeView));
-  // Read by the engine at each mouse press, outside React rendering.
-  const [panKey] = useState(() => ({ down: false }));
-  const [engine] = useState(() => makeEngine(store, () => panKey.down));
-  const wrapper = useRef<HTMLDivElement>(null);
-  const built = useRef<BuiltDiagram | null>(null);
-  // The diagram whose steps have their places on the screen: after the
-  // layout, the fit or the saved view. Only these places are worth keeping.
-  const shown = useRef<BuiltDiagram | null>(null);
-  // The newest props, read by the effects below without running them again.
-  const latest = useRef({ savedView, onLeave });
-  useEffect(() => {
-    latest.current = { savedView, onLeave };
+  const [diagram] = useState(() => {
+    const made = new WorkflowDiagram(capabilities, rules);
+    made.update(graph, store.getSnapshot().view);
+    return made;
   });
+  const [engine] = useState(() => makeEngine(diagram.model, store));
+  const box = useRef<HTMLDivElement>(null);
+  // True after the steps have their places on the screen. Only then the
+  // zoom and place of the canvas are worth keeping.
+  const shown = useRef(false);
+  const mounted = useRef(false);
+  /** A new thing to select as soon as it is on the canvas. */
+  const nextSelected = useRef<{ key: string; focus: boolean; add: boolean } | null>(null);
+  /** The id of a box to show as soon as it is open. */
+  const nextFrame = useRef<string | null>(null);
   const { view, message } = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const [zoom, setZoom] = useState(savedView?.zoom ?? 100);
-  const [layoutMs, setLayoutMs] = useState<number | null>(null);
-  const [panning, setPanning] = useState(false);
-  const diagram = useMemo(
-    () => buildDiagram(graph, capabilities, rules, store),
-    [graph, capabilities, rules, store],
+  const [announcement, setAnnouncement] = useState('');
+  const links = useMemo(() => countLinks(graph), [graph]);
+  const allSteps = useMemo(() => [...capabilities.values()], [capabilities]);
+
+  /** The size of the steps in a view. */
+  const sizeIn = useCallback(
+    (nodeView: NodeView): SizeOf =>
+      (step) =>
+        stepSize(capabilities.get(step.operation_id), nodeView),
+    [capabilities],
   );
-  // Changes when the user adds or removes a link, so the counts below update.
-  const [, setLinkChanges] = useState(0);
-  useEffect(() => {
-    const changed = () => {
-      setLinkChanges((count) => count + 1);
-    };
-    const watched: ListenerHandle[] = [];
-    const watch = (link: LinkModel) => {
-      watched.push(link.registerListener({ targetPortChanged: changed, entityRemoved: changed }));
-    };
-    diagram.model.getLinks().forEach(watch);
-    watched.push(
-      diagram.model.registerListener({
-        // The listener type of the library takes a plain event; the model
-        // sends the link and whether it was added.
-        linksUpdated: (event: BaseEvent) => {
-          const { link, isCreated } = event as LinkUpdate;
-          if (isCreated) {
-            watch(link);
-          }
-          changed();
-        },
-      }),
-    );
-    return () => {
-      for (const handle of watched) {
-        handle.deregister();
-      }
-    };
-  }, [diagram]);
-  // A link that the user still drags has no end yet and does not count.
-  const links = diagram.model.getLinks().filter((link) => linkEnd(link) !== null);
-  const sharedCount = links.filter((link) => link.isLocked()).length;
-  const stats = {
-    steps: diagram.nodes.size,
-    links: links.length - sharedCount,
-    shared: sharedCount,
-  };
-
-  const fit = useCallback(() => {
-    if (engine.getModel().getNodes().length > 0 && engine.getCanvas() instanceof HTMLElement) {
-      engine.zoomToFitNodes({ margin: FIT_MARGIN, maxZoom: 1 });
-      setZoom(Math.round(engine.getModel().getZoomLevel()));
-    }
-  }, [engine]);
-
-  /** Place every step with the automatic layout, then show all steps. */
-  const arrange = useCallback(
-    async (target: BuiltDiagram, nodeView: NodeView) => {
-      const started = performance.now();
-      const nodes = [...target.nodes.entries()].map(([id, node]) => ({
-        id,
-        ...node.size(nodeView),
-      }));
-      const links = graph.edges
-        .filter((edge) => target.nodes.has(edge.source_node) && target.nodes.has(edge.target_node))
-        .map((edge) => ({ source: edge.source_node, target: edge.target_node }));
-      let places: Map<string, { x: number; y: number }>;
-      try {
-        places = await layoutSteps(nodes, links);
-      } catch {
-        if (built.current === target) {
-          store.setMessage('The steps could not be arranged. Use Arrange to try again.');
-        }
-        return;
-      }
-      if (built.current !== target) {
-        return;
-      }
-      for (const [id, node] of target.nodes) {
-        const place = places.get(id);
-        if (place !== undefined) {
-          node.setPosition(place.x, place.y);
-        }
-      }
-      setLayoutMs(Math.round(performance.now() - started));
-      fit();
-      shown.current = target;
-    },
-    [graph.edges, fit, store],
+  const laneOf = useCallback(
+    (step: GraphNodeView) =>
+      MODALITIES.indexOf(modalityOf(capabilities.get(step.operation_id)?.modality)),
+    [capabilities],
   );
 
-  // A new graph: show its canvas model, and arrange it when the graph has
-  // no saved places. A graph with saved places shows the saved view, or
-  // else all its steps.
-  useEffect(() => {
-    built.current = diagram;
-    const nodeView = store.getSnapshot().view;
-    for (const node of diagram.nodes.values()) {
-      node.updateDimensions(node.size(nodeView));
-    }
-    engine.setModel(diagram.model);
-    const saved = latest.current.savedView;
-    if (diagram.placed && saved !== null) {
-      applyView(engine, saved);
-      shown.current = diagram;
-      requestAnimationFrame(() => {
-        setZoom(Math.round(engine.getModel().getZoomLevel()));
-      });
-    } else if (diagram.placed) {
-      requestAnimationFrame(() => {
-        fit();
-        shown.current = diagram;
-      });
-    } else {
-      void arrange(diagram, nodeView);
-    }
-  }, [diagram, store, engine, arrange, fit]);
-
-  // The canvas closes: give the places of the steps and the view to
-  // onLeave. A layout that still runs no longer places the steps.
-  useEffect(
-    () => () => {
-      const target = built.current;
-      built.current = null;
-      if (target === null || shown.current !== target) {
-        return;
-      }
-      const places: Record<string, StepPlace> = {};
-      for (const [id, node] of target.nodes) {
-        places[id] = { x: node.getX(), y: node.getY() };
-      }
-      const model = target.model;
-      latest.current.onLeave?.(places, {
-        nodeView: store.getSnapshot().view,
-        zoom: model.getZoomLevel(),
-        offsetX: model.getOffsetX(),
-        offsetY: model.getOffsetY(),
-      });
+  const showZoom = useCallback((percent: number) => {
+    setZoom(Math.round(percent));
+  }, []);
+  const setPanKey = useCallback(
+    (down: boolean) => {
+      store.setPanKey(down);
     },
     [store],
   );
+  const panning = useSpaceKey(setPanKey);
+  useWheel(box, engine, showZoom);
 
-  // Space held: a drag moves the canvas.
+  const fit = useCallback(() => {
+    const nodeView = store.getSnapshot().view;
+    showBoxes(engine, [
+      ...[...diagram.items.values()].map((item) => item.area(nodeView)),
+      ...[...diagram.frames.values()].map((frame) => frame.area),
+    ]);
+    showZoom(engine.getModel().getZoomLevel());
+  }, [diagram, engine, showZoom, store]);
+
+  /** Select the thing, or show the open box, that waits for it, when it is on the canvas. */
+  const showNext = useCallback(() => {
+    const next = nextSelected.current;
+    const item = next === null ? undefined : diagram.items.get(next.key);
+    if (next !== null && item !== undefined) {
+      nextSelected.current = null;
+      if (!next.add) {
+        engine.getModel().clearSelection();
+      }
+      item.setSelected(true);
+      revealNode(engine, item);
+      if (next.focus) {
+        store.focusItem(next.key);
+      }
+      engine.repaintCanvas();
+    }
+    const frame = nextFrame.current === null ? undefined : diagram.frames.get(nextFrame.current);
+    const canvas = canvasElement(engine);
+    if (frame !== undefined && canvas !== null) {
+      nextFrame.current = null;
+      const zoom = engine.getModel().getZoomLevel() / 100;
+      if (
+        frame.area.width * zoom > canvas.clientWidth ||
+        frame.area.height * zoom > canvas.clientHeight
+      ) {
+        showBoxes(engine, [frame.area]);
+        showZoom(engine.getModel().getZoomLevel());
+      } else {
+        revealNode(engine, frame);
+      }
+      const [first] = frame.steps;
+      if (first !== undefined) {
+        store.focusItem(first.key);
+      }
+    }
+  }, [diagram, engine, showZoom, store]);
+
+  const goTo = useCallback(
+    (key: string, focus = true, add = false) => {
+      nextSelected.current = { key, focus, add };
+      showNext();
+    },
+    [showNext],
+  );
+
+  const showFrame = useCallback(
+    (id: string) => {
+      nextFrame.current = id;
+      showNext();
+    },
+    [showNext],
+  );
+
+  /** Give the keyboard focus to a thing, or to the canvas when it is not there. */
+  const returnFocus = useCallback(
+    (key: string | null) => {
+      const frame = [...diagram.frames.values()].find(
+        (each) => itemKey('box', each.box.id) === key,
+      );
+      const target = frame?.steps[0]?.key ?? key;
+      if (target !== null && diagram.items.has(target)) {
+        store.focusItem(target);
+      } else {
+        box.current?.focus({ preventScroll: true });
+      }
+    },
+    [diagram, store],
+  );
+
+  // A changed workflow: draw the differences.
+  useLayoutEffect(() => {
+    const state = store.getSnapshot();
+    diagram.update(graph, state.view);
+    if (state.tabStop === null || !diagram.items.has(state.tabStop)) {
+      store.setTabStop(diagram.keys()[0] ?? null);
+    }
+    engine.repaintCanvas();
+    showNext();
+  }, [graph, diagram, engine, store, showNext]);
+
+  /** Give everything its new place, then show all. */
+  const place = useCallback(
+    (places: ItemPlaces): ItemPlaces => {
+      for (const [key, { x, y }] of Object.entries(places)) {
+        diagram.items.get(key)?.setPosition(x, y);
+      }
+      fit();
+      return places;
+    },
+    [diagram, fit],
+  );
+
+  // The canvas opens: show the saved view, or else all steps. A workflow
+  // without places is arranged first. The canvas closes: keep the view.
+  const opening = useRef({ savedView, graph, place, sizeIn, laneOf });
   useEffect(() => {
-    const down = (event: KeyboardEvent) => {
-      if (event.code !== 'Space' || keepsSpace(event.target)) {
-        return;
-      }
-      event.preventDefault();
-      if (!panKey.down) {
-        panKey.down = true;
-        setPanning(true);
-      }
-    };
-    const up = (event: KeyboardEvent) => {
-      if (event.code === 'Space') {
-        panKey.down = false;
-        setPanning(false);
-      }
-    };
-    const blur = () => {
-      panKey.down = false;
-      setPanning(false);
-    };
-    document.addEventListener('keydown', down);
-    document.addEventListener('keyup', up);
-    window.addEventListener('blur', blur);
+    mounted.current = true;
+    const { savedView: saved, graph: opened, place: placeItems, ...how } = opening.current;
+    const nodeView = store.getSnapshot().view;
+    diagram.setView(nodeView);
+    if (diagram.items.size === 0) {
+      shown.current = true;
+    } else if (!diagram.placed) {
+      dispatch(itemsPlaced(placeItems(arrangeWorkflow(opened, how.sizeIn(nodeView), how.laneOf))));
+      shown.current = true;
+    } else if (saved !== null) {
+      applyView(engine, saved);
+      shown.current = true;
+    } else {
+      requestAnimationFrame(() => {
+        if (mounted.current) {
+          fit();
+          shown.current = true;
+        }
+      });
+    }
     return () => {
-      document.removeEventListener('keydown', down);
-      document.removeEventListener('keyup', up);
-      window.removeEventListener('blur', blur);
+      mounted.current = false;
+      if (shown.current) {
+        const model = engine.getModel();
+        dispatch(
+          canvasLeft({
+            nodeView: store.getSnapshot().view,
+            zoom: model.getZoomLevel(),
+            offsetX: model.getOffsetX(),
+            offsetY: model.getOffsetY(),
+          }),
+        );
+      }
     };
-  }, [panKey]);
+  }, [diagram, dispatch, engine, fit, store]);
 
-  // Scroll: Ctrl or Cmd zooms, else the canvas moves. The listener is not
-  // passive, so the page itself does not zoom or scroll.
+  // ---- changes ----
+
+  /** Give the canvas the focus when the element with the focus is gone. */
+  const keepFocus = useCallback(() => {
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) {
+        box.current?.focus({ preventScroll: true });
+      }
+    });
+  }, []);
+
+  const change = useCallback(
+    async (label: string, parts: EditPart[], options?: ChangeOptions) => {
+      const results = await dispatch(changeWorkflow(label, parts, options));
+      if (results !== null) {
+        setAnnouncement(`Done: ${label}`);
+      }
+      return results;
+    },
+    [dispatch],
+  );
+
+  /** Undo or redo, and tell what changed. */
+  const travel = useCallback(
+    (action: typeof undo | typeof redo, word: string) => {
+      void dispatch(action()).then((entry: HistoryEntry | null) => {
+        if (entry !== null) {
+          setAnnouncement(`${word}: ${entry.label}`);
+          keepFocus();
+        }
+      });
+    },
+    [dispatch, keepFocus],
+  );
+
+  /**
+   * Add a step at the free place that is nearest to `centre`.
+   *
+   * @param from The data that the new step reads, or null.
+   * @param focus Give the new step the keyboard focus.
+   */
+  const addStep = useCallback(
+    async (
+      operationId: string,
+      centre: { x: number; y: number },
+      from: LinkFrom | null = null,
+      focus = true,
+    ) => {
+      const capability = capabilities.get(operationId);
+      const nodeView = store.getSnapshot().view;
+      const size = stepSize(capability, nodeView);
+      const wanted = {
+        x: Math.round(centre.x - size.width / 2),
+        y: Math.round(centre.y - size.height / 2),
+        ...size,
+      };
+      const parts: EditPart[] = [
+        // The free place comes from the workflow at the turn of this change,
+        // so two steps that are added quickly do not cover each other.
+        (workflow) => ({
+          kind: 'add_step',
+          operation_id: operationId,
+          ui: { ...placeForNew(workflow, wanted, sizeIn(nodeView)) },
+        }),
+      ];
+      const input =
+        from === null || capability === undefined
+          ? null
+          : inputFor(capability, from.artifactType, rules);
+      if (from !== null && input !== null) {
+        parts.push((_workflow, added) => ({
+          kind: 'link',
+          source: from.step,
+          output: from.output,
+          target: added?.new_step_id ?? '',
+          input,
+        }));
+      }
+      const results = await change(`Add ${shortStepName(operationId)}`, parts);
+      const id = results?.[0]?.new_step_id;
+      if (id != null) {
+        goTo(id, focus);
+      }
+    },
+    [capabilities, change, goTo, rules, sizeIn, store],
+  );
+
+  function selected(): ItemModel[] {
+    return [...diagram.items.values()].filter((item) => item.isSelected());
+  }
+
+  /** The middle of a new step beside a thing on the canvas. */
+  function besideNode(item: ItemModel): { x: number; y: number } {
+    const { x, y, width, height } = item.area(view);
+    return { x: x + width * 1.5 + BESIDE_GAP, y: y + height / 2 };
+  }
+
+  useImperativeHandle(ref, () => ({
+    addStep: (operationId) => {
+      const last = selected().at(-1);
+      const centre = last === undefined ? middleOfView(engine) : besideNode(last);
+      void addStep(operationId, centre, null, false);
+    },
+  }));
+
+  function remove(...args: Parameters<typeof removeItems>) {
+    void dispatch(removeItems(...args)).then((done) => {
+      if (done) {
+        keepFocus();
+      }
+    });
+  }
+
+  /** Remove everything that is selected as one change. The links of a removed step go with it. */
+  function removeSelection() {
+    const items = selected();
+    const steps = stepsOf(items);
+    const links = engine
+      .getModel()
+      .getLinks()
+      .filter((link): link is StepLinkModel => link instanceof StepLinkModel && link.isSelected())
+      .flatMap((link) => link.data)
+      .filter(({ source, target }) => !steps.includes(source) && !steps.includes(target));
+    const removal = { steps, links, notes: notesOf(items), arrows: arrowsOf(items) };
+    if (items.length + links.length > 0) {
+      remove(removal);
+    }
+  }
+
+  /** Move the selected things, or the thing with the focus, with the arrow keys. */
+  function moveWithKeys(focused: ItemModel, dx: number, dy: number) {
+    const chosen = selected();
+    const items = chosen.length > 0 ? chosen : [focused];
+    const places: ItemPlaces = {};
+    for (const item of items) {
+      item.setPosition(item.getX() + dx, item.getY() + dy);
+      places[item.key] = { x: item.getX(), y: item.getY() };
+    }
+    revealNode(engine, focused);
+    engine.repaintCanvas();
+    void dispatch(
+      moveItems(places, `Move ${itemsText(items)}`, `keys:${Object.keys(places).join('\u0000')}`),
+    );
+  }
+
+  const picture = useCanvasPicture({
+    diagram,
+    engine,
+    store,
+    sizeOf: sizeIn(view),
+    change,
+    goTo,
+    showFrame,
+    returnFocus,
+  });
+
+  const {
+    popup,
+    pick,
+    closeList,
+    inBox,
+    openStepList,
+    openStepListInMiddle,
+    openItemActions,
+    openBoxActions,
+    openLinkActions,
+    onLinkDrop,
+  } = useCanvasLists({
+    box,
+    diagram,
+    engine,
+    store,
+    steps: allSteps,
+    rules,
+    change,
+    addStep: (operationId, centre, from) => {
+      void addStep(operationId, centre, from);
+    },
+    removeSelection,
+    removeSteps: (steps) => {
+      remove({ steps });
+    },
+    selected,
+    selectedSteps: () => stepsOf(selected()),
+    returnFocus,
+    packSteps: (ids) => {
+      void picture.packSteps(ids);
+    },
+    toggleBox: (id) => {
+      void picture.toggleBox(id);
+    },
+    unpackBox: (id) => {
+      void picture.unpackBox(id);
+    },
+    takeStepOut: (id) => {
+      void picture.takeStepOut(id);
+    },
+    besideNode,
+  });
+
+  /** Keep the places of the moved things. */
+  function onMoved() {
+    const settled = settleMoves(diagram, view);
+    engine.repaintCanvas();
+    if (settled !== null) {
+      void dispatch(moveItems(settled.places, settled.label));
+    }
+  }
+
   useEffect(() => {
-    const element = wrapper.current;
-    if (element === null) {
+    store.setHandlers({ onMoved, onLinkDrop, ...picture.handlers });
+  });
+
+  // ---- mouse and keys of the whole canvas ----
+
+  /** The thing, open box or link of the canvas model under an event. */
+  function under(target: EventTarget): ItemModel | FrameModel | LinkModel | null {
+    if (!(target instanceof Element)) {
+      return null;
+    }
+    const key = target.closest<HTMLElement>('[data-item]')?.dataset.item;
+    if (key !== undefined) {
+      return diagram.items.get(key) ?? null;
+    }
+    const frame = target.closest<HTMLElement>('[data-frame]')?.dataset.frame;
+    if (frame !== undefined) {
+      return diagram.frames.get(frame) ?? null;
+    }
+    const linkId = target.closest<HTMLElement>('[data-linkid]')?.dataset.linkid;
+    return (
+      engine
+        .getModel()
+        .getLinks()
+        .find((link) => link.getID() === linkId) ?? null
+    );
+  }
+
+  function onContextMenu(event: MouseEvent<HTMLDivElement>) {
+    // A text field keeps the menu of the browser.
+    if (
+      event.target instanceof Element &&
+      event.target.closest('[role="dialog"], input, textarea') !== null
+    ) {
       return;
     }
-    const onWheel = (event: WheelEvent) => {
+    // The canvas library removes a link at a right click; this stops it.
+    event.preventDefault();
+    event.stopPropagation();
+    const at = inBox(event.clientX, event.clientY);
+    const model = under(event.target);
+    if (model instanceof ItemModel) {
+      if (!model.isSelected()) {
+        engine.getModel().clearSelection();
+        model.setSelected(true);
+        engine.repaintCanvas();
+      }
+      openItemActions(model, at);
+    } else if (model instanceof FrameModel) {
+      openBoxActions(model.box, at);
+    } else if (model === null) {
+      openStepList(at, engine.getRelativeMousePoint(event));
+    } else if (model instanceof StepLinkModel) {
+      openLinkActions(model, at);
+    }
+  }
+
+  function onDoubleClick(event: MouseEvent<HTMLDivElement>) {
+    if (
+      under(event.target) === null &&
+      event.target instanceof Element &&
+      event.target.closest('[role="dialog"]') === null
+    ) {
+      openStepList(inBox(event.clientX, event.clientY), engine.getRelativeMousePoint(event));
+    }
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const model = under(event.target);
+    const focused = model instanceof ItemModel ? model : null;
+    const arrow = ARROWS[event.key];
+    if (arrow !== undefined) {
       event.preventDefault();
-      const model = engine.getModel();
-      if (event.ctrlKey || event.metaKey) {
-        const box = element.getBoundingClientRect();
-        // A mouse wheel gives about 100 px per notch, a trackpad pinch many
-        // small steps: the zoom follows the size of each step.
-        const pixels = event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1);
-        const factor = Math.min(2, Math.max(0.5, Math.exp(-pixels * WHEEL_ZOOM_RATE)));
-        zoomAround(
-          engine,
-          model.getZoomLevel() * factor,
-          event.clientX - box.left,
-          event.clientY - box.top,
-        );
-        setZoom(Math.round(model.getZoomLevel()));
+      if (event.altKey) {
+        if (focused !== null) {
+          const distance = event.shiftKey ? KEY_STEP * 4 : KEY_STEP;
+          moveWithKeys(focused, arrow.dx * distance, arrow.dy * distance);
+        }
         return;
       }
-      const dx = event.shiftKey && event.deltaX === 0 ? event.deltaY : event.deltaX;
-      const dy = event.shiftKey && event.deltaX === 0 ? 0 : event.deltaY;
-      model.setOffset(model.getOffsetX() - dx, model.getOffsetY() - dy);
-      engine.repaintCanvas();
+      const places = new Map(
+        [...diagram.items].map(([key, item]) => [key, { x: item.getX(), y: item.getY() }]),
+      );
+      const next =
+        focused === null
+          ? store.getSnapshot().tabStop
+          : stepInDirection(focused.key, arrow.direction, places, diagram.itemLinks());
+      if (next !== null) {
+        goTo(next, true, event.shiftKey);
+      }
+      return;
+    }
+    if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      const next = diagram.keys().at(event.key === 'Home' ? 0 : -1);
+      if (next !== undefined) {
+        goTo(next);
+      }
+    } else if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault();
+      if (!event.repeat) {
+        removeSelection();
+      }
+    } else if (event.key === 'Enter' && focused === null) {
+      event.preventDefault();
+      openStepListInMiddle();
+    }
+  }
+
+  // Undo and redo work on the whole page, but a text field keeps its own.
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || (key !== 'z' && key !== 'y')) {
+        return;
+      }
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest('input, textarea, select, [contenteditable], [role="dialog"]') !== null
+      ) {
+        return;
+      }
+      event.preventDefault();
+      if (key === 'y' || event.shiftKey) {
+        travel(redo, 'Done again');
+      } else {
+        travel(undo, 'Undone');
+      }
     };
-    element.addEventListener('wheel', onWheel, { passive: false });
+    document.addEventListener('keydown', onKey);
     return () => {
-      element.removeEventListener('wheel', onWheel);
+      document.removeEventListener('keydown', onKey);
     };
-  }, [engine]);
+  }, [travel]);
+
+  function onDragOver(event: DragEvent<HTMLDivElement>) {
+    if (event.dataTransfer.types.includes(STEP_DRAG_TYPE)) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+    }
+  }
+
+  function onDrop(event: DragEvent<HTMLDivElement>) {
+    const operationId = event.dataTransfer.getData(STEP_DRAG_TYPE);
+    if (operationId !== '') {
+      event.preventDefault();
+      void addStep(operationId, engine.getRelativeMousePoint(event));
+    }
+  }
 
   function zoomBy(factor: number) {
-    const canvas = engine.getCanvas();
-    zoomAround(
-      engine,
-      engine.getModel().getZoomLevel() * factor,
-      canvas.clientWidth / 2,
-      canvas.clientHeight / 2,
-    );
-    setZoom(Math.round(engine.getModel().getZoomLevel()));
-  }
-
-  function changeView(next: NodeView) {
-    store.setView(next);
-    for (const node of diagram.nodes.values()) {
-      node.updateDimensions(node.size(next));
+    const canvas = canvasElement(engine);
+    if (canvas !== null) {
+      zoomAround(
+        engine,
+        engine.getModel().getZoomLevel() * factor,
+        canvas.clientWidth / 2,
+        canvas.clientHeight / 2,
+      );
+      showZoom(engine.getModel().getZoomLevel());
     }
-    void arrange(diagram, next);
   }
 
+  function arrange() {
+    void dispatch(moveItems(place(arrangeWorkflow(graph, sizeIn(view), laneOf)), 'Arrange'));
+  }
+
+  /**
+   * Show the steps as circles or as cards, which are larger. Steps that stand
+   * as Arrange put them are arranged again. Steps that the user moved keep
+   * their places to each other.
+   */
+  function changeView(next: NodeView) {
+    if (next === view) {
+      return;
+    }
+    const places = isArranged(graph, sizeIn(view), laneOf)
+      ? arrangeWorkflow(graph, sizeIn(next), laneOf)
+      : resizeWorkflow(graph, sizeIn(view), sizeIn(next));
+    store.setView(next);
+    diagram.setView(next);
+    void dispatch(
+      moveItems(place(places), next === 'compact' ? 'Show compact steps' : 'Show detailed steps'),
+    );
+  }
+
+  function clear() {
+    remove(
+      {
+        steps: graph.nodes.map((step) => step.id),
+        notes: readNotes(graph).map((note) => note.id),
+        arrows: readArrows(graph).map((each) => each.id),
+      },
+      'Clear',
+    );
+  }
+
+  const nameSize = Math.max(NAME_SIZE, Math.ceil((SMALLEST_NAME * 100) / zoom));
+  const empty = graph.nodes.length + readNotes(graph).length + readArrows(graph).length === 0;
   return (
     <div className={styles.frame}>
-      <div className={styles.toolbar} role="toolbar" aria-label="Canvas">
-        <div className={styles.segment} role="group" aria-label="View of the steps">
-          {(['compact', 'detailed'] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              className={styles.segmentButton}
-              aria-pressed={view === option}
-              onClick={() => {
-                changeView(option);
-              }}
-            >
-              {option === 'compact' ? 'Compact' : 'Detailed'}
-            </button>
-          ))}
-        </div>
-        <Button
-          onClick={() => {
-            void arrange(diagram, view);
-          }}
-        >
-          Arrange
-        </Button>
-        <div className={styles.zoom}>
-          <button
-            type="button"
-            className={styles.iconButton}
-            aria-label="Zoom out"
-            aria-disabled={zoom <= MIN_ZOOM}
-            onClick={() => {
-              zoomBy(1 / ZOOM_FACTOR);
-            }}
-          >
-            <Icon name="minus" />
-          </button>
-          <span className={styles.zoomValue}>{zoom}%</span>
-          <button
-            type="button"
-            className={styles.iconButton}
-            aria-label="Zoom in"
-            aria-disabled={zoom >= MAX_ZOOM}
-            onClick={() => {
-              zoomBy(ZOOM_FACTOR);
-            }}
-          >
-            <Icon name="plus" />
-          </button>
-          <Button onClick={fit}>Show all</Button>
-        </div>
-        <span className={styles.stats}>
-          {stats.steps} steps · {stats.links} links · {stats.shared} shared
-          {layoutMs !== null && ` · layout ${String(layoutMs)} ms`}
-        </span>
-      </div>
+      <CanvasToolbar
+        view={view}
+        zoom={zoom}
+        empty={empty}
+        lastChange={lastChange}
+        nextChange={nextChange}
+        counts={{ steps: graph.nodes.length, ...links }}
+        onAdd={openStepListInMiddle}
+        onNote={() => {
+          void picture.addNote();
+        }}
+        onArrow={() => {
+          void picture.addArrow();
+        }}
+        onPack={() => {
+          void picture.packSteps(stepsOf(selected()));
+        }}
+        onUndo={() => {
+          travel(undo, 'Undone');
+        }}
+        onRedo={() => {
+          travel(redo, 'Done again');
+        }}
+        onView={changeView}
+        onArrange={arrange}
+        onZoom={(direction) => {
+          zoomBy(direction === 'in' ? ZOOM_FACTOR : 1 / ZOOM_FACTOR);
+        }}
+        onShowAll={fit}
+        onClear={clear}
+      />
       <div className={styles.message} role="status">
         {message}
       </div>
+      <div className={styles.hidden} role="status">
+        {announcement}
+      </div>
       <div
-        ref={wrapper}
-        className={classNames(styles.canvasBox, panning && styles.panning)}
+        ref={box}
+        className={classNames(
+          styles.canvasBox,
+          panning && styles.panning,
+          nameSize > NAME_SIZE && styles.far,
+        )}
+        style={{ '--name-size': `${String(nameSize)}px` } as CSSProperties}
+        data-page-focus
         role="group"
         aria-label="Steps of the workflow"
+        tabIndex={empty ? 0 : -1}
+        onKeyDown={onKeyDown}
+        onContextMenuCapture={onContextMenu}
+        onDoubleClick={onDoubleClick}
+        onDragOver={onDragOver}
+        onDrop={onDrop}
         onScrollCapture={(event) => {
           // Focus can scroll the canvas box; the canvas places the steps itself.
-          if (event.target instanceof HTMLElement) {
+          if (
+            event.target instanceof HTMLElement &&
+            event.target.closest('[role="dialog"]') === null
+          ) {
             event.target.scrollTop = 0;
             event.target.scrollLeft = 0;
           }
         }}
       >
         <CanvasWidget engine={engine} className={styles.canvas} />
+        {empty && (
+          <p className={styles.emptyNote}>
+            Click a step in the palette or drag it here. A double click on the canvas opens a list
+            of all steps.
+          </p>
+        )}
+        {popup !== null && (
+          <PickList
+            key={popup.id}
+            title={popup.title}
+            items={popup.items}
+            empty={popup.empty}
+            searchable={popup.searchable}
+            x={popup.x}
+            y={popup.y}
+            onPick={pick}
+            onClose={closeList}
+          />
+        )}
       </div>
     </div>
   );

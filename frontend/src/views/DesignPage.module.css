@@ -64,3 +64,12 @@
   text-align: center;
   color: var(--text-dim);
 }
+.start {
+  flex: 1;
+  display: flex;
+}
+.unsaved {
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--warn-ink);
+}

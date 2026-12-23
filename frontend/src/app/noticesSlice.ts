@@ -17,6 +17,8 @@ export interface Notice {
   message: string;
   hint?: string | null;
   logId?: string | null;
+  /** Id of a change of the workflow. The note has an "Undo" button while it is the last change. */
+  undoOf?: number;
 }
 
 interface NoticesState {

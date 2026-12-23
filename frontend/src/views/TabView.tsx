@@ -21,6 +21,7 @@ export function TabView() {
       id={`view-${tab}`}
       role="tabpanel"
       aria-labelledby={`tab-${tab}`}
+      tabIndex={-1}
     >
       {tab === 'prepare' && <PreparePage />}
       {tab === 'design' && <DesignPage />}

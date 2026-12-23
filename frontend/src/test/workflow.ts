@@ -2,6 +2,8 @@
 
 import type {
   ArtifactTypeRules,
+  EditGraphRequest,
+  EditGraphResult,
   GraphEdgeView,
   GraphNodeView,
   StepArtifactView,
@@ -145,6 +147,7 @@ export function smallGraph(): WorkflowGraphView {
       selection: 'selected',
     },
     root: '/data',
+    ui: {},
     nodes: [
       node('load', 'eit.load', 0),
       node('filter', 'eit.mdn_filter', 1),
@@ -168,3 +171,49 @@ export const TEMPLATES: WorkflowTemplate[] = [
     step_count: 14,
   },
 ];
+
+/** A workflow without steps, as the service gives it for a new workflow. */
+export function newGraph(): WorkflowGraphView {
+  return { ...smallGraph(), name: 'New workflow', nodes: [], edges: [] };
+}
+
+/**
+ * Make a change as the service does, without its rules for the run order:
+ * a new step goes to the end and gets no links.
+ */
+export function editedGraph({ graph, edit }: EditGraphRequest): EditGraphResult {
+  let { nodes, edges } = graph;
+  let newStep: string | null = null;
+  switch (edit.kind) {
+    case 'add_step': {
+      const base = edit.operation_id.split('.')[1] ?? '';
+      newStep = nodes.some((step) => step.id === base) ? `${base}_2` : base;
+      nodes = [...nodes, { ...node(newStep, edit.operation_id, nodes.length), ui: edit.ui ?? {} }];
+      break;
+    }
+    case 'remove_steps':
+      nodes = nodes.filter((step) => !edit.step_ids.includes(step.id));
+      edges = edges.filter(
+        (each) =>
+          !edit.step_ids.includes(each.source_node) && !edit.step_ids.includes(each.target_node),
+      );
+      break;
+    case 'link':
+    case 'unlink':
+      edges = edges.filter(
+        (each) => each.target_node !== edit.target || each.target_handle !== edit.input,
+      );
+      if (edit.kind === 'link') {
+        edges = [...edges, edge(edit.source, edit.output, edit.target, edit.input)];
+      }
+      break;
+    default:
+      throw new Error(`The fake service cannot make the change ${edit.kind}.`);
+  }
+  return {
+    graph: { ...graph, nodes, edges },
+    validation: { is_valid: true, structural: [], readiness: [] },
+    new_step_id: newStep,
+    changed_links: [],
+  };
+}

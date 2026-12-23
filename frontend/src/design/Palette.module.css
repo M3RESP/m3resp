@@ -215,6 +215,20 @@
   gap: 2px;
 }
 
+/* a step is a button: a click adds it, and it can be dragged to the canvas */
+.step {
+  appearance: none;
+  box-sizing: border-box;
+  width: 100%;
+  border: none;
+  background: none;
+  font-family: inherit;
+  cursor: grab;
+}
+.step:hover {
+  background: var(--accent-soft);
+}
+
 /* a step as an icon with its name below */
 .tile {
   display: flex;
@@ -264,6 +278,7 @@
   color: var(--text);
 }
 .row {
+  text-align: left;
   flex-wrap: wrap;
   row-gap: 2px;
 }

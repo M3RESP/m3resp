@@ -1,6 +1,7 @@
 // The palette of 2 · Design, in the left side panel:
 // - Steps: the steps of M3Resp by modality and category (Operations), and
-//   the ready-made workflows (Workflows);
+//   the ready-made workflows (Workflows). A click adds a step to the canvas,
+//   and the user can also drag it there;
 // - Available data: the data that the steps of the open workflow make.
 // Each list has sections per modality; one section is open at a time, and
 // a search opens every section with a match.
@@ -27,6 +28,7 @@ import {
   unavailableReason,
 } from './palette';
 import styles from './Palette.module.css';
+import { STEP_DRAG_TYPE } from './stepDrag';
 import { categoryIconPath, stepIconPath } from './stepIcons';
 
 const MODALITY_CLASS: Record<Modality, string | undefined> = {
@@ -157,7 +159,13 @@ function SearchField({
 
 type StepsView = 'icons' | 'list';
 
-function OperationList({ steps, total }: { steps: StepCapability[]; total: number }) {
+interface OperationListProps {
+  steps: StepCapability[];
+  total: number;
+  onAdd: (operationId: string) => void;
+}
+
+function OperationList({ steps, total, onAdd }: OperationListProps) {
   const [view, setView] = useState<StepsView>('icons');
   const list = useSearchList();
   const { query } = list;
@@ -213,28 +221,42 @@ function OperationList({ steps, total }: { steps: StepCapability[]; total: numbe
                     {category.steps.map((step) => {
                       const reason = unavailableReason(step);
                       return (
-                        <li
-                          key={step.name}
-                          className={classNames(
-                            view === 'icons' ? styles.tile : styles.row,
-                            reason !== null && styles.unavailable,
-                          )}
-                          title={reason === null ? step.summary : `${step.summary}\n${reason}`}
-                        >
-                          {view === 'icons' ? (
-                            <>
-                              <span className={styles.stepIcon}>
-                                <LineIcon path={stepIconPath(step.name, step.category)} size={18} />
-                              </span>
-                              <span className={styles.tileName}>{shortStepName(step.name)}</span>
-                            </>
-                          ) : (
-                            <>
-                              <span className={styles.rowName}>{shortStepName(step.name)}</span>
-                              <span className={styles.rowSummary}>{step.summary}</span>
-                            </>
-                          )}
-                          {reason !== null && <span className={styles.missing}>{reason}</span>}
+                        <li key={step.name}>
+                          <button
+                            type="button"
+                            className={classNames(
+                              styles.step,
+                              view === 'icons' ? styles.tile : styles.row,
+                              reason !== null && styles.unavailable,
+                            )}
+                            title={reason === null ? step.summary : `${step.summary}\n${reason}`}
+                            draggable
+                            onDragStart={(event) => {
+                              event.dataTransfer.setData(STEP_DRAG_TYPE, step.name);
+                              event.dataTransfer.effectAllowed = 'copy';
+                            }}
+                            onClick={() => {
+                              onAdd(step.name);
+                            }}
+                          >
+                            {view === 'icons' ? (
+                              <>
+                                <span className={styles.stepIcon}>
+                                  <LineIcon
+                                    path={stepIconPath(step.name, step.category)}
+                                    size={18}
+                                  />
+                                </span>
+                                <span className={styles.tileName}>{shortStepName(step.name)}</span>
+                              </>
+                            ) : (
+                              <>
+                                <span className={styles.rowName}>{shortStepName(step.name)}</span>
+                                <span className={styles.rowSummary}>{step.summary}</span>
+                              </>
+                            )}
+                            {reason !== null && <span className={styles.missing}>{reason}</span>}
+                          </button>
                         </li>
                       );
                     })}
@@ -322,9 +344,10 @@ interface StepsPartProps {
   steps: StepCapability[];
   total: number;
   templates: TemplateListProps;
+  onAdd: (operationId: string) => void;
 }
 
-function StepsPart({ steps, total, templates }: StepsPartProps) {
+function StepsPart({ steps, total, templates, onAdd }: StepsPartProps) {
   const baseId = useId();
   const [tab, setTab] = useState<StepTab>('operations');
 
@@ -369,7 +392,7 @@ function StepsPart({ steps, total, templates }: StepsPartProps) {
           hidden={tab !== item.id}
         >
           {item.id === 'operations' ? (
-            <OperationList steps={steps} total={total} />
+            <OperationList steps={steps} total={total} onAdd={onAdd} />
           ) : (
             <TemplateList {...templates} />
           )}
@@ -456,6 +479,7 @@ interface PaletteProps {
   /** The ready-made workflow that is opening, or null. */
   openingTemplate: string | null;
   onOpenTemplate: (id: string) => void;
+  onAddStep: (operationId: string) => void;
 }
 
 export function Palette({
@@ -465,6 +489,7 @@ export function Palette({
   source,
   openingTemplate,
   onOpenTemplate,
+  onAddStep,
 }: PaletteProps) {
   const dataCount = useMemo(
     () =>
@@ -490,6 +515,7 @@ export function Palette({
             <StepsPart
               steps={steps}
               total={stepCount}
+              onAdd={onAddStep}
               templates={{ source, opening: openingTemplate, onOpen: onOpenTemplate }}
             />
           ),

@@ -33,6 +33,69 @@ inputs:
   # that the clocks started together. 1 · Prepare finds these offsets.
   clock_offsets: { eit: 0.0, emg: 0.0, vent: 0.0 }
 
+# The boxes on the canvas of 2 · Design. A run does not use them.
+metadata:
+  ui:
+    groups:
+      - { id: loading, name: Loading and synchronization, closed: true }
+      - { id: eit_breaths, name: EIT filter and breaths, closed: true }
+      - { id: eit_parameters, name: TIV and EELI, closed: true }
+      - { id: lung_regions, name: Lung regions, closed: true }
+      - { id: ecg_removal, name: EMG filter and ECG removal, closed: true }
+      - { id: emg_breaths, name: EMG breaths, closed: true }
+      - { id: emg_features, name: EMG breath features, closed: true }
+      - { id: ventilator, name: Ventilator breaths and Pocc, closed: true }
+      - { id: quality, name: Quality checks, closed: true }
+    nodes:
+      load_eit: { group: loading }
+      load_emg: { group: loading }
+      load_ventilator: { group: loading }
+      sync_raw: { group: loading }
+      detect_rates: { group: eit_breaths }
+      mdn_filter: { group: eit_breaths }
+      global_impedance: { group: eit_breaths }
+      detect_breaths_eit: { group: eit_breaths }
+      normalize_breaths: { group: eit_breaths }
+      continuous_tiv: { group: eit_parameters }
+      eeli: { group: eit_parameters }
+      pixel_breaths: { group: eit_parameters }
+      pixel_tiv: { group: eit_parameters }
+      roi_tiv_lungspace: { group: lung_regions }
+      roi_amplitude_lungspace: { group: lung_regions }
+      roi_watershed: { group: lung_regions }
+      roi_filter_by_size: { group: lung_regions }
+      preprocess: { group: ecg_removal }
+      ecg_detect_peaks: { group: ecg_removal }
+      ecg_gating: { group: ecg_removal }
+      envelope: { group: ecg_removal }
+      slopesum_baseline: { group: emg_breaths }
+      detect_breaths_emg: { group: emg_breaths }
+      peak_indices: { group: emg_breaths }
+      onoffpeak_baseline_crossing: { group: emg_breaths }
+      time_to_peak: { group: emg_features }
+      pseudo_slope: { group: emg_features }
+      amplitude: { group: emg_features }
+      time_product: { group: emg_features }
+      area_under_baseline: { group: emg_features }
+      respiratory_rate: { group: emg_features }
+      ventilator_channels: { group: ventilator }
+      detect_ventilator_breath: { group: ventilator }
+      find_occluded_breaths: { group: ventilator }
+      ventilator_respiratory_rate: { group: ventilator }
+      pocc_intervals: { group: ventilator }
+      pocc_time_product: { group: ventilator }
+      pocc_quality: { group: ventilator }
+      detect_non_consecutive_manoeuvres: { group: ventilator }
+      normalize_ventilator_breaths: { group: ventilator }
+      snr_pseudo: { group: quality }
+      percentage_under_baseline: { group: quality }
+      detect_local_high_aub: { group: quality }
+      detect_extreme_time_products: { group: quality }
+      evaluate_bell_curve_error: { group: quality }
+      evaluate_event_timing: { group: quality }
+      evaluate_respiratory_rates: { group: quality }
+      interpeak_dist: { group: quality }
+
 steps:
   # -- Loading -----------------------------------------------------------------
   - id: load_eit

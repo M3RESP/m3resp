@@ -94,3 +94,17 @@ def test_template_has_empty_recordings_and_passes_the_check(template_id, tmp_pat
     assert template.description
     report = WorkflowService().validate_workflow(template)
     assert report["is_valid"], report["structural"]
+
+
+@pytest.mark.parametrize("template_id", sorted(EXAMPLE_OF_TEMPLATE))
+def test_the_boxes_of_a_template_hold_its_steps(template_id, tmp_path):
+    template = load_spec(template_files()[template_id], root=tmp_path)
+
+    picture = template.metadata["ui"]
+    boxes = {box["id"]: box for box in picture["groups"]}
+    assert len(boxes) == len(picture["groups"])
+    assert all(box["name"] and box["closed"] is True for box in boxes.values())
+
+    box_of_step = {name: node["group"] for name, node in picture["nodes"].items()}
+    assert set(box_of_step) <= {step.id for step in template.steps}
+    assert set(box_of_step.values()) == set(boxes)

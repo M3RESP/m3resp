@@ -67,6 +67,47 @@ The service is thin: it turns a call of the interface into a call of the engine,
 
 Every failed call answers with the same JSON fields: `code` (a short fixed name such as `session_not_found`), `message` and `hint` in plain language, `severity`, `recoverable`, `step_id` and `log_id`. The interface shows the message and the hint in the message area at the bottom right.
 
+## Change a workflow
+
+2 · Design changes a workflow through one call, `POST /api/graph/edit`. The request holds the workflow graph and one change: `add_step`, `remove_steps`, `link`, `unlink`, `set_parameters`, `rename_step` or `set_workflow`. The answer holds the new graph, its problems, the id of a new step, and the inputs that now get their data from another step. A change that cannot be made answers with status 409 and the code `edit_refused`.
+
+The rules are in `m3resp.workflows.graph_edit`, so Python code can use the same functions:
+
+- Data links by name and by the order of the steps: an input reads the data that the latest earlier step wrote under this name. `add_step` and `link` therefore also choose the place of a step in the order.
+- An output of a new step whose name is in use gets a number, for example `baseline_2`.
+- A new link to a step that runs earlier than its source changes the order. The steps that depend on it move along.
+- A change is refused when another step would get different data by it. Session data is the exception: for example, the breath detection reads the latest processed EMG, so it follows an envelope step that moves behind the ECG removal. The answer lists such changes.
+
+`GET /api/graph/new` gives a workflow without steps. The button "New" uses it.
+
+In the front end, `design/edits.ts` sends the changes one after the other, because each change starts from the workflow of the answer before. The store (`app/designSlice.ts`) keeps the open workflow, the workflow as it was opened, and the last 100 changes for undo and redo. A change of the picture (places, notes, arrows and boxes), undo and redo stay in the store and make no call.
+
+The canvas (`design/DesignCanvas.tsx`) draws the workflow of the store. After a change, `design/diagram.ts` adds, removes and renews only the steps and links that are different, so the zoom, the selection and the keyboard focus stay.
+
+A workflow file keeps the picture under `metadata.ui`: `nodes` with the place of each step, `notes`, `arrows` and `groups` (the boxes). A step in a box has the id of the box as `group` in its entry. The picture has no effect on a run. `WorkflowGraph.ui` holds the entries other than `nodes`, also those that the interface does not know. The functions that read and change the picture are in `design/picture.ts`.
+
+- A box has a name and holds steps. A closed box shows as one card, with one line for all links to the same step or box. An open box shows as a frame around its steps. When a box opens, the steps to the right of it and below it make space.
+- A step that is dropped inside the frame of an open box joins the box.
+- The ready-made workflows open with their steps in closed boxes.
+
+"Arrange" (`design/arrange.ts`) puts each step to the right of the steps that it reads data from. EIT, EMG, ventilator and general steps each get their own band. Of the orders that it tries within a column, it takes the one with the fewest crossing links. The result is the same each time. Notes and arrows keep their places.
+
+| To do this | With the mouse | With the keyboard |
+|---|---|---|
+| Add a step | Click or drag it from the palette; double-click the empty canvas | "Add a step" in the toolbar |
+| Link two steps | Drag from an output dot to an input dot or to a step | Shift + F10 on the step, "Link to…" |
+| Add a step with a link | Drag from an output dot to the empty canvas | Shift + F10, "Add a step after this…" |
+| Remove a link | Click it and press Delete, or right-click it | Shift + F10, "Remove a link…" |
+| Select more steps | Shift + click, or draw a rectangle around them | Shift + arrow keys |
+| Remove steps, notes or arrows | Select them, then press Delete | Delete |
+| Move a step, note, arrow or box | Drag it; drag an open box at its name | Alt + arrow keys |
+| Go to another step | Click it | Arrow keys; they follow the links |
+| Write a note, draw an arrow | "Note" and "Arrow" in the toolbar; double-click a note to change its text | "Note" and "Arrow" in the toolbar; Enter on a note |
+| Put steps into a box | Select them, then "Pack" in the toolbar | Shift + F10, "Pack … steps into a box" |
+| Open or close a box | "Open" or "Close" on the box | Enter on a closed box; Shift + F10 on a step, "Close …" |
+| Rename a box, or take it away | Right-click it | Shift + F10 on the closed box |
+| Undo, redo | Toolbar | Ctrl + Z, Ctrl + Y |
+
 ## Signal plots
 
 The signal plots draw with uPlot. A plot gets at most two points per pixel column of the time range, the smallest and the largest value (`m3resp.visualization.downsample_min_max`). The call is `GET /api/signals/{modality}/{recording}/{signal}?width=&start=&end=`. A 30-minute EMG recording at 2048 Hz has 3.7 million samples, and a plot 1500 pixels wide gets 3000 points. Spikes and artefacts stay visible. When the time range has at most two samples per column, the answer holds all samples. `GET /api/signals` lists the signals of the open session.

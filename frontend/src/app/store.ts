@@ -20,7 +20,12 @@ export function makeStore() {
       design: designSlice.reducer,
     },
     middleware: (getDefaultMiddleware) =>
-      getDefaultMiddleware().concat(serviceApi.middleware, serviceErrorNotices),
+      getDefaultMiddleware({
+        // The checks of the development mode read the whole store at each
+        // action. The history holds up to 200 workflows that never change.
+        immutableCheck: { ignoredPaths: ['design.past', 'design.future'] },
+        serializableCheck: { ignoredPaths: ['design.past', 'design.future'] },
+      }).concat(serviceApi.middleware, serviceErrorNotices),
   });
 }
 

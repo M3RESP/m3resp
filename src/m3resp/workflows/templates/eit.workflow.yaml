@@ -26,6 +26,28 @@ inputs:
   eit_file:
   eit_vendor:
 
+# The boxes on the canvas of 2 · Design. A run does not use them.
+metadata:
+  ui:
+    groups:
+      - { id: filter_breaths, name: Filter and breaths, closed: true }
+      - { id: parameters, name: TIV and EELI, closed: true }
+      - { id: lung_regions, name: Lung regions, closed: true }
+    nodes:
+      detect_rates: { group: filter_breaths }
+      mdn_filter: { group: filter_breaths }
+      global_impedance: { group: filter_breaths }
+      detect_breaths: { group: filter_breaths }
+      normalize_breaths: { group: filter_breaths }
+      continuous_tiv: { group: parameters }
+      eeli: { group: parameters }
+      pixel_breaths: { group: parameters }
+      pixel_tiv: { group: parameters }
+      roi_tiv_lungspace: { group: lung_regions }
+      roi_amplitude_lungspace: { group: lung_regions }
+      roi_watershed: { group: lung_regions }
+      roi_filter_by_size: { group: lung_regions }
+
 steps:
   - id: load
     uses: eit.load

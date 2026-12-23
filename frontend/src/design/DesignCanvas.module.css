@@ -1,5 +1,5 @@
 /* The canvas of 2 · Design: toolbar, message line, the dotted canvas, and
-   the steps and links on it. The node sizes match NODE_SIZE in diagram.ts. */
+   the steps and links on it. The node sizes match NODE_SIZE in models.ts. */
 .frame {
   flex: 1;
   min-height: 0;
@@ -74,6 +74,10 @@
   min-height: 0;
   display: flex;
   position: relative;
+  outline: none;
+}
+.canvasBox:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 .canvas {
   flex: 1;
@@ -89,8 +93,14 @@
 }
 
 /* ---- links ---- */
+/* The layer of the links lets the mouse through; only the lines take it. */
+.link,
+.sharedLink {
+  pointer-events: stroke;
+}
 .link {
   opacity: 0.85;
+  cursor: pointer;
 }
 .sharedLink {
   stroke-dasharray: 2 4;
@@ -103,6 +113,9 @@
   user-select: none;
   cursor: grab;
   --mod: var(--generic);
+  outline: none;
+}
+.node:focus-visible {
   outline: none;
 }
 .eit {
@@ -163,11 +176,20 @@
   top: 66px;
   height: 30px;
   overflow: hidden;
-  font-size: var(--fs-xs);
+  font-size: var(--name-size);
   line-height: 15px;
   text-align: center;
   color: var(--text);
   overflow-wrap: anywhere;
+}
+/* zoomed out: larger names on one line, so they stay readable on the screen */
+.far .label {
+  left: -32px;
+  right: -32px;
+  height: auto;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .compact.selected .label {
   color: var(--select-strong);
@@ -218,8 +240,15 @@
   align-items: center;
   gap: 6px;
 }
+.far .stepId {
+  line-height: 1;
+}
+.far .operation,
+.far .head .icon {
+  display: none;
+}
 .stepId {
-  font-size: var(--fs-xs);
+  font-size: min(var(--name-size), 34px);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -322,4 +351,37 @@
   left: 50%;
   top: 50%;
   pointer-events: none;
+}
+
+/* the name of the data on its link, in the detailed view */
+.linkName {
+  font-size: var(--fs-xs);
+  fill: var(--text-dim);
+  stroke: var(--bg);
+  stroke-width: 4px;
+  paint-order: stroke;
+  text-anchor: middle;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* the hint on a canvas without steps */
+.emptyNote {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+  max-width: 420px;
+  text-align: center;
+  color: var(--text-dim);
+  pointer-events: none;
+}
+
+/* text for screen readers only */
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
