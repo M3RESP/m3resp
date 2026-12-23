@@ -64,7 +64,8 @@ def create_app(
             to. A call to any other host name gets status 400, which protects
             the service from web pages that use a false host name.
         data_dir (str | os.PathLike[str] | None): Folder for the saved
-            sessions. None gives :func:`~m3resp.gui.session_store.default_data_dir`.
+            sessions and the results of the ready-made workflows. None gives
+            :func:`~m3resp.gui.session_store.default_data_dir`.
         demo_signals (bool): Put the synthetic signals of
             :mod:`m3resp.gui.demo` in the first session, to check the
             signal plots.
@@ -82,9 +83,10 @@ def create_app(
         generate_unique_id_function=_call_name,
     )
     app.state.token = token
-    app.state.sessions = SessionStore(
+    app.state.data_dir = Path(
         default_data_dir() if data_dir is None else data_dir
-    )
+    ).expanduser()
+    app.state.sessions = SessionStore(app.state.data_dir)
     app.state.signals = SignalStore()
     app.state.live = LiveHub()
     if demo_signals:
@@ -99,6 +101,9 @@ def create_app(
         workflows.capabilities_router, prefix="/api", responses=ERROR_RESPONSES
     )
     app.include_router(workflows.graph_router, prefix="/api", responses=ERROR_RESPONSES)
+    app.include_router(
+        workflows.templates_router, prefix="/api", responses=ERROR_RESPONSES
+    )
     app.include_router(ws.router, prefix="/api")
     _add_interface(app, Path(static_dir))
     return app

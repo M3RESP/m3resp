@@ -145,7 +145,10 @@ def _build_parser() -> argparse.ArgumentParser:
     gui_parser.add_argument(
         "--data-dir",
         default=None,
-        help="Folder for the saved sessions and the log file (default ~/M3Resp)",
+        help=(
+            "Folder for the saved sessions, the log file and the results of "
+            "the ready-made workflows (default ~/M3Resp)"
+        ),
     )
 
     return parser

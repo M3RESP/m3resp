@@ -1656,6 +1656,44 @@
         ],
         "title": "WorkflowGraphView",
         "type": "object"
+      },
+      "WorkflowTemplate": {
+        "description": "A ready-made workflow that the user can open as a start.\n\nAttributes:\n    id (str): Short name of the workflow, for example ``\"eit\"``. Open it\n        with ``GET /api/workflows/templates/{id}``.\n    name (str): Name of the workflow, as in the workflow file.\n    description (str): What the workflow does.\n    modalities (list[str]): The modalities that the steps read, in the\n        order ``\"eit\"``, ``\"emg\"``, ``\"ventilator\"``.\n    step_count (int): Number of steps.",
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "modalities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Modalities",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "step_count": {
+            "minimum": 1.0,
+            "title": "Step Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "modalities",
+          "step_count"
+        ],
+        "title": "WorkflowTemplate",
+        "type": "object"
       }
     }
   },
@@ -3079,6 +3117,185 @@
         "summary": "Read Signal",
         "tags": [
           "signal_points"
+        ]
+      }
+    },
+    "/api/workflows/templates": {
+      "get": {
+        "description": "List the ready-made workflows that the user can open as a start.\n\nReturns:\n    list[WorkflowTemplate]: Name, description, modalities and number of\n    steps of each ready-made workflow, sorted by id.",
+        "operationId": "list_workflow_templates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WorkflowTemplate"
+                  },
+                  "title": "Response List Workflow Templates",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request cannot be done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The access key is missing or wrong"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The thing asked for does not exist"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request conflicts with data on disk"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Some values of the request are not valid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "List Workflow Templates",
+        "tags": [
+          "workflows"
+        ]
+      }
+    },
+    "/api/workflows/templates/{template_id}": {
+      "get": {
+        "description": "Open a ready-made workflow as a graph of steps and links.\n\nArgs:\n    template_id (str): Short name of the workflow, for example ``\"eit\"``.\n\nReturns:\n    WorkflowGraphView: The steps, the links between them and the settings\n    of the workflow. ``root`` is the M3Resp data folder, so the results go\n    to a folder in it.\n\nRaises:\n    ServiceError: Status 404 when no ready-made workflow has this name.",
+        "operationId": "open_workflow_template",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "title": "Template Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowGraphView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request cannot be done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The access key is missing or wrong"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The thing asked for does not exist"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request conflicts with data on disk"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Some values of the request are not valid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Open Workflow Template",
+        "tags": [
+          "workflows"
         ]
       }
     }

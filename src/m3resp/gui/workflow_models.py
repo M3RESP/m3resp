@@ -311,6 +311,26 @@ class WorkflowGraphView(BaseModel):
     edges: list[GraphEdgeView]
 
 
+class WorkflowTemplate(BaseModel):
+    """A ready-made workflow that the user can open as a start.
+
+    Attributes:
+        id (str): Short name of the workflow, for example ``"eit"``. Open it
+            with ``GET /api/workflows/templates/{id}``.
+        name (str): Name of the workflow, as in the workflow file.
+        description (str): What the workflow does.
+        modalities (list[str]): The modalities that the steps read, in the
+            order ``"eit"``, ``"emg"``, ``"ventilator"``.
+        step_count (int): Number of steps.
+    """
+
+    id: str
+    name: str
+    description: str
+    modalities: list[str]
+    step_count: int = Field(ge=1)
+
+
 class ImportWorkflowRequest(BaseModel):
     """Body of ``POST /api/graph/import``.
 

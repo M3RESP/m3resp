@@ -1,8 +1,8 @@
 """Calls for 2 · Design: the steps that a workflow can use, and workflow graphs.
 
 A workflow graph is a workflow file as steps (nodes) and links (edges). The
-interface opens a workflow file as a graph, changes the graph, and sends it
-back to be checked. The service turns the graph into a workflow with the
+interface opens a workflow file, or a ready-made workflow, as a graph,
+changes the graph, and sends it back to be checked. The service turns the graph into a workflow with the
 same functions that write and read workflow files, so the checks give the
 same answer as ``m3resp validate`` on the saved file.
 """
@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Annotated
 
 import yaml
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
 
 from m3resp.core.exceptions import UnknownStepError
 from m3resp.gui.access import require_token
@@ -28,6 +28,7 @@ from m3resp.gui.workflow_models import (
     ValidateGraphRequest,
     ValidationResult,
     WorkflowGraphView,
+    WorkflowTemplate,
 )
 from m3resp.workflows.graph import (
     GraphNode,
@@ -45,6 +46,7 @@ from m3resp.workflows.spec import (
     load_spec,
     spec_to_dict,
 )
+from m3resp.workflows.templates import template_files
 
 capabilities_router = APIRouter(
     tags=["capabilities"], dependencies=[Depends(require_token)]
@@ -52,6 +54,14 @@ capabilities_router = APIRouter(
 graph_router = APIRouter(
     prefix="/graph", tags=["graph"], dependencies=[Depends(require_token)]
 )
+templates_router = APIRouter(
+    prefix="/workflows/templates",
+    tags=["workflows"],
+    dependencies=[Depends(require_token)],
+)
+
+# Order of the modalities in the summary of a ready-made workflow.
+MODALITY_ORDER = ("eit", "emg", "ventilator")
 
 _service = WorkflowService()
 
@@ -211,6 +221,76 @@ def compile_graph(body: CompileGraphRequest) -> CompiledWorkflowView:
     return CompiledWorkflowView.model_validate(
         _service.compile_workflow(_workflow_spec(body.graph))
     )
+
+
+@templates_router.get("")
+def list_workflow_templates(request: Request) -> list[WorkflowTemplate]:
+    """List the ready-made workflows that the user can open as a start.
+
+    Returns:
+        list[WorkflowTemplate]: Name, description, modalities and number of
+        steps of each ready-made workflow, sorted by id.
+    """
+
+    modality_of = {
+        step["name"]: step["modality"] for step in _service.list_capabilities()
+    }
+    templates = []
+    for template_id in template_files():
+        spec = _template_spec(template_id, request)
+        used = {modality_of.get(step.uses) for step in spec.steps}
+        templates.append(
+            WorkflowTemplate(
+                id=template_id,
+                name=spec.name,
+                description=spec.description,
+                modalities=[name for name in MODALITY_ORDER if name in used],
+                step_count=len(spec.steps),
+            )
+        )
+    return templates
+
+
+@templates_router.get("/{template_id}")
+def open_workflow_template(template_id: str, request: Request) -> WorkflowGraphView:
+    """Open a ready-made workflow as a graph of steps and links.
+
+    Args:
+        template_id (str): Short name of the workflow, for example ``"eit"``.
+
+    Returns:
+        WorkflowGraphView: The steps, the links between them and the settings
+        of the workflow. ``root`` is the M3Resp data folder, so the results go
+        to a folder in it.
+
+    Raises:
+        ServiceError: Status 404 when no ready-made workflow has this name.
+    """
+
+    if template_id not in template_files():
+        raise ServiceError(
+            "unknown_template",
+            f"M3Resp has no ready-made workflow named '{template_id}'.",
+            status_code=status.HTTP_404_NOT_FOUND,
+            hint="Choose a workflow from the list of ready-made workflows.",
+        )
+    spec = _template_spec(template_id, request)
+    return WorkflowGraphView.model_validate(spec_to_graph(spec).as_dict())
+
+
+def _template_spec(template_id: str, request: Request) -> WorkflowSpec:
+    """Read a ready-made workflow, with its relative paths in the data folder.
+
+    Args:
+        template_id (str): Short name of the workflow, for example ``"eit"``.
+        request (Request): The call, to find the data folder of the service.
+
+    Returns:
+        WorkflowSpec: The workflow.
+    """
+
+    data_dir: Path = request.app.state.data_dir
+    return load_spec(template_files()[template_id], root=data_dir)
 
 
 def _workflow_spec(view: WorkflowGraphView) -> WorkflowSpec:

@@ -255,3 +255,59 @@ def test_an_unknown_step_is_a_problem_for_validate_and_an_error_for_compile(
     assert step_id in {item["step_id"] for item in checked.json()["structural"]}
     assert compiled.status_code == 400
     assert compiled.json()["code"] == "unknown_step"
+
+
+def test_workflow_templates_list_the_ready_made_workflows(client):
+    answer = client.get("/api/workflows/templates")
+
+    assert answer.status_code == 200
+    templates = {template["id"]: template for template in answer.json()}
+    assert list(templates) == ["eit", "emg", "multimodal"]
+    assert templates["eit"]["modalities"] == ["eit"]
+    assert templates["emg"]["modalities"] == ["emg", "ventilator"]
+    assert templates["multimodal"]["modalities"] == ["eit", "emg", "ventilator"]
+    assert templates["multimodal"]["name"] == "multimodal-full"
+    assert templates["multimodal"]["step_count"] == 48
+    assert all(template["description"] for template in templates.values())
+
+
+def test_open_workflow_template_reads_paths_in_the_data_folder(client, data_dir):
+    answer = client.get("/api/workflows/templates/eit")
+
+    assert answer.status_code == 200, answer.text
+    graph = answer.json()
+    assert Path(graph["root"]) == data_dir.resolve()
+    assert Path(graph["outputs"]["dir"]) == data_dir.resolve() / "results" / "eit-full"
+    assert graph["inputs"] == {"eit_file": None, "eit_vendor": None}
+    multimodal = client.get("/api/workflows/templates/multimodal").json()
+    assert multimodal["inputs"]["clock_offsets"] == {
+        "eit": 0.0,
+        "emg": 0.0,
+        "vent": 0.0,
+    }
+    assert len(graph["nodes"]) == 14
+
+
+def test_opened_workflow_template_passes_the_check(client):
+    for template_id in ("eit", "emg", "multimodal"):
+        graph = client.get(f"/api/workflows/templates/{template_id}").json()
+
+        answer = client.post("/api/graph/validate", json={"graph": graph})
+
+        assert answer.status_code == 200, template_id
+        assert answer.json()["is_valid"] is True, template_id
+        assert answer.json()["structural"] == [], template_id
+
+
+def test_unknown_workflow_template_is_not_found(client):
+    answer = client.get("/api/workflows/templates/no_such_workflow")
+
+    assert answer.status_code == 404
+    assert answer.json()["code"] == "unknown_template"
+    assert "no_such_workflow" in answer.json()["message"]
+
+
+def test_workflow_templates_need_the_access_key(client):
+    for path in ("/api/workflows/templates", "/api/workflows/templates/eit"):
+        answer = client.get(path, headers={"X-M3Resp-Token": "wrong"})
+        assert answer.status_code == 401, path

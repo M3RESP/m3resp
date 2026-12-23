@@ -6,6 +6,7 @@ export const addTagTypes = [
   'session',
   'signals',
   'signal_points',
+  'workflows',
 ] as const;
 const injectedRtkApi = api
   .enhanceEndpoints({
@@ -111,6 +112,22 @@ const injectedRtkApi = api
         }),
         providesTags: ['signal_points'],
       }),
+      listWorkflowTemplates: build.query<
+        ListWorkflowTemplatesApiResponse,
+        ListWorkflowTemplatesApiArg
+      >({
+        query: () => ({ url: `/api/workflows/templates` }),
+        providesTags: ['workflows'],
+      }),
+      openWorkflowTemplate: build.query<
+        OpenWorkflowTemplateApiResponse,
+        OpenWorkflowTemplateApiArg
+      >({
+        query: (queryArg) => ({
+          url: `/api/workflows/templates/${queryArg.templateId}`,
+        }),
+        providesTags: ['workflows'],
+      }),
     }),
     overrideExisting: false,
   });
@@ -170,6 +187,14 @@ export type ReadSignalApiArg = {
   start?: number | null;
   /** End of the time range, in seconds. */
   end?: number | null;
+};
+export type ListWorkflowTemplatesApiResponse =
+  /** status 200 Successful Response */ WorkflowTemplate[];
+export type ListWorkflowTemplatesApiArg = void;
+export type OpenWorkflowTemplateApiResponse =
+  /** status 200 Successful Response */ WorkflowGraphView;
+export type OpenWorkflowTemplateApiArg = {
+  templateId: string;
 };
 export type ArtifactTypeRules = {
   accepted: {
@@ -407,6 +432,13 @@ export type SignalTrace = {
   time: number[];
   values: (number | null)[];
 };
+export type WorkflowTemplate = {
+  description: string;
+  id: string;
+  modalities: string[];
+  name: string;
+  step_count: number;
+};
 export const {
   useReadArtifactTypesQuery,
   useListCapabilitiesQuery,
@@ -423,4 +455,6 @@ export const {
   useListSavedSessionsQuery,
   useListSignalsQuery,
   useReadSignalQuery,
+  useListWorkflowTemplatesQuery,
+  useOpenWorkflowTemplateQuery,
 } = injectedRtkApi;

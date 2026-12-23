@@ -1,0 +1,92 @@
+# EIT analysis
+#
+# A ready-made workflow that the interface offers as a start: a full EIT
+# analysis with loading, rates, cardiac filter, breaths, TIV, EELI, pixel
+# breaths and lung regions.
+#
+# Before a run, give the path of the recording and the device maker (draeger,
+# sentec or timpel) under `inputs:`. Relative paths are read against the
+# M3Resp data folder.
+
+schema_version: 1
+name: eit-full
+description: "Full EIT analysis: filter, breaths, TIV, EELI, pixel breaths and lung regions."
+
+outputs:
+  dir: results/eit-full
+  mode: automatic
+  timestamped: true
+  summary_json: true
+  event_csvs: true
+  parameters_csv: false
+  structured_export: true
+  figures: true
+
+inputs:
+  eit_file:
+  eit_vendor:
+
+steps:
+  - id: load
+    uses: eit.load
+    with: { file_path: "@eit_file", vendor: "@eit_vendor" }
+
+  - id: detect_rates
+    uses: eit.detect_rates
+    in:  { signal: raw_eit }
+    with: { subject_type: adult, capture: true }
+
+  - id: mdn_filter
+    uses: eit.mdn_filter
+    in:  { signal: raw_eit }
+
+  - id: global_impedance
+    uses: eit.global_impedance
+    in:  { signal: filtered_eit }
+
+  - id: detect_breaths
+    uses: eit.detect_breaths
+    in:  { signal: global_impedance }
+    with: { min_duration_s: 0.6666666667 }
+
+  - id: normalize_breaths
+    uses: eit.normalize_breaths
+    in:  { breath_intervals: breath_intervals }
+
+  - id: continuous_tiv
+    uses: eit.continuous_tiv
+    in:  { signal: global_impedance }
+
+  - id: eeli
+    uses: eit.eeli
+    in:  { signal: global_impedance }
+
+  - id: pixel_breaths
+    uses: eit.pixel_breaths
+    in:  { eit_data: filtered_eit, timing_data: global_impedance }
+    with: { phase_correction_mode: "negative amplitude" }
+
+  - id: pixel_tiv
+    uses: eit.pixel_tiv
+    in:  { eit_data: filtered_eit, signal: global_impedance }
+    with: { tiv_timing: continuous }
+
+  - id: roi_tiv_lungspace
+    uses: eit.roi_tiv_lungspace
+    in:  { eit_data: filtered_eit, timing_data: global_impedance }
+    with: { threshold: 0.15 }
+
+  - id: roi_amplitude_lungspace
+    uses: eit.roi_amplitude_lungspace
+    in:  { eit_data: filtered_eit, timing_data: global_impedance }
+    with: { threshold: 0.15 }
+
+  - id: roi_watershed
+    uses: eit.roi_watershed
+    in:  { eit_data: filtered_eit, timing_data: global_impedance }
+    with: { threshold_fraction: 0.15 }
+
+  - id: roi_filter_by_size
+    uses: eit.roi_filter_by_size
+    in:  { mask: watershed_lungspace_result }
+    with: { min_region_size: 10, connectivity: 1 }
