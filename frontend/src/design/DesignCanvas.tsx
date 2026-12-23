@@ -8,6 +8,10 @@
 // - a drag from an output dot to an input dot makes a link; a link between
 //   types that do not fit is refused, and the reason shows above the canvas;
 // - Tab goes from step to step; the arrow keys move the focused step.
+//
+// When the canvas closes, for example when the user opens another tab, it
+// gives the places of the steps and its zoom to `onLeave`. With these places
+// in the graph and `savedView`, it opens again as the user left it.
 
 import {
   type AbstractReactFactory,
@@ -27,6 +31,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import type { ArtifactTypeRules, StepCapability, WorkflowGraphView } from '../api/generated';
+import type { CanvasView, StepPlace } from '../app/designSlice';
 import { Button } from '../components/Button';
 import { classNames } from '../components/classNames';
 import { Icon } from '../components/Icon';
@@ -98,21 +103,47 @@ function zoomAround(engine: DiagramEngine, percent: number, x: number, y: number
   engine.repaintCanvas();
 }
 
+/** Apply a saved zoom and place to the canvas. */
+function applyView(engine: DiagramEngine, view: CanvasView): void {
+  const model = engine.getModel();
+  model.setZoomLevel(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, view.zoom)));
+  model.setOffset(view.offsetX, view.offsetY);
+  engine.repaintCanvas();
+}
+
 interface DesignCanvasProps {
   graph: WorkflowGraphView;
   capabilities: ReadonlyMap<string, StepCapability>;
   rules: ArtifactTypeRules;
+  /** The canvas as the user left it. It applies when every step of the graph has a place. */
+  savedView?: CanvasView | null;
+  /** Gets the places of the steps and the view when the canvas closes. */
+  onLeave?: (places: Record<string, StepPlace>, view: CanvasView) => void;
 }
 
-export function DesignCanvas({ graph, capabilities, rules }: DesignCanvasProps) {
-  const [store] = useState(() => new CanvasStore());
+export function DesignCanvas({
+  graph,
+  capabilities,
+  rules,
+  savedView = null,
+  onLeave,
+}: DesignCanvasProps) {
+  const [store] = useState(() => new CanvasStore(savedView?.nodeView));
   // Read by the engine at each mouse press, outside React rendering.
   const [panKey] = useState(() => ({ down: false }));
   const [engine] = useState(() => makeEngine(store, () => panKey.down));
   const wrapper = useRef<HTMLDivElement>(null);
   const built = useRef<BuiltDiagram | null>(null);
+  // The diagram whose steps have their places on the screen: after the
+  // layout, the fit or the saved view. Only these places are worth keeping.
+  const shown = useRef<BuiltDiagram | null>(null);
+  // The newest props, read by the effects below without running them again.
+  const latest = useRef({ savedView, onLeave });
+  useEffect(() => {
+    latest.current = { savedView, onLeave };
+  });
   const { view, message } = useSyncExternalStore(store.subscribe, store.getSnapshot);
-  const [zoom, setZoom] = useState(100);
+  const [zoom, setZoom] = useState(savedView?.zoom ?? 100);
   const [layoutMs, setLayoutMs] = useState<number | null>(null);
   const [panning, setPanning] = useState(false);
   const diagram = useMemo(
@@ -196,12 +227,14 @@ export function DesignCanvas({ graph, capabilities, rules }: DesignCanvasProps) 
       }
       setLayoutMs(Math.round(performance.now() - started));
       fit();
+      shown.current = target;
     },
     [graph.edges, fit, store],
   );
 
   // A new graph: show its canvas model, and arrange it when the graph has
-  // no saved places.
+  // no saved places. A graph with saved places shows the saved view, or
+  // else all its steps.
   useEffect(() => {
     built.current = diagram;
     const nodeView = store.getSnapshot().view;
@@ -209,12 +242,46 @@ export function DesignCanvas({ graph, capabilities, rules }: DesignCanvasProps) 
       node.updateDimensions(node.size(nodeView));
     }
     engine.setModel(diagram.model);
-    if (diagram.placed) {
-      requestAnimationFrame(fit);
+    const saved = latest.current.savedView;
+    if (diagram.placed && saved !== null) {
+      applyView(engine, saved);
+      shown.current = diagram;
+      requestAnimationFrame(() => {
+        setZoom(Math.round(engine.getModel().getZoomLevel()));
+      });
+    } else if (diagram.placed) {
+      requestAnimationFrame(() => {
+        fit();
+        shown.current = diagram;
+      });
     } else {
       void arrange(diagram, nodeView);
     }
   }, [diagram, store, engine, arrange, fit]);
+
+  // The canvas closes: give the places of the steps and the view to
+  // onLeave. A layout that still runs no longer places the steps.
+  useEffect(
+    () => () => {
+      const target = built.current;
+      built.current = null;
+      if (target === null || shown.current !== target) {
+        return;
+      }
+      const places: Record<string, StepPlace> = {};
+      for (const [id, node] of target.nodes) {
+        places[id] = { x: node.getX(), y: node.getY() };
+      }
+      const model = target.model;
+      latest.current.onLeave?.(places, {
+        nodeView: store.getSnapshot().view,
+        zoom: model.getZoomLevel(),
+        offsetX: model.getOffsetX(),
+        offsetY: model.getOffsetY(),
+      });
+    },
+    [store],
+  );
 
   // Space held: a drag moves the canvas.
   useEffect(() => {

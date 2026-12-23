@@ -15,8 +15,12 @@ export interface CanvasState {
 }
 
 export class CanvasStore {
-  private state: CanvasState = { view: 'compact', connectingFrom: null, message: null };
+  private state: CanvasState;
   private readonly listeners = new Set<() => void>();
+
+  constructor(view: NodeView = 'compact') {
+    this.state = { view, connectingFrom: null, message: null };
+  }
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);

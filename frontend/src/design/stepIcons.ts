@@ -101,3 +101,8 @@ export function stepIconPath(operationId: string, category: string | null | unde
   const shortName = operationId.slice(operationId.indexOf('.') + 1);
   return STEP_ICONS[shortName] ?? CATEGORY_ICONS[category ?? 'other'] ?? CATEGORY_ICONS.other ?? '';
 }
+
+/** The icon path of a step category. */
+export function categoryIconPath(category: string): string {
+  return CATEGORY_ICONS[category] ?? CATEGORY_ICONS.other ?? '';
+}

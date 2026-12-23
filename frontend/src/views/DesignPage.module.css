@@ -1,10 +1,22 @@
-/* 2 · Design: the bar that opens a workflow file, and the canvas under it. */
+/* 2 · Design: the palette at the left; at the right the bar that opens a
+   workflow file, and the canvas under it. */
 .page {
   flex: 1;
   min-height: 0;
   min-width: 0;
   display: flex;
+}
+.main {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
   flex-direction: column;
+}
+.panelNote {
+  margin: 12px;
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
 }
 .openBar {
   display: flex;

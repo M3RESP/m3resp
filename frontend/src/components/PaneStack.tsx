@@ -20,6 +20,8 @@ export interface Pane {
   closed?: boolean;
   /** True: the part takes the height of its content until the first change of a size. */
   fit?: boolean;
+  /** Share of the panel height before the first change of a size; the default is 50. */
+  share?: number;
   content: ReactNode;
 }
 
@@ -107,7 +109,7 @@ export function PaneStack({ panes }: { panes: Pane[] }) {
     if (shares !== null) {
       return `${String(shares[pane.id] ?? REOPEN_SHARE)} 1 0`;
     }
-    return pane.fit ? 'none' : `${String(START_SHARE)} 1 0`;
+    return pane.fit ? 'none' : `${String(pane.share ?? START_SHARE)} 1 0`;
   }
 
   /** Share of the part above a bar, in percent, for screen readers. Unknown before the first change. */

@@ -7,6 +7,7 @@ import type {
   StepArtifactView,
   StepCapability,
   WorkflowGraphView,
+  WorkflowTemplate,
 } from '../api/generated';
 
 export const RULES: ArtifactTypeRules = {
@@ -157,3 +158,13 @@ export function smallGraph(): WorkflowGraphView {
     ],
   };
 }
+
+export const TEMPLATES: WorkflowTemplate[] = [
+  {
+    id: 'eit',
+    name: 'eit-full',
+    description: 'Full EIT analysis.',
+    modalities: ['eit'],
+    step_count: 14,
+  },
+];
