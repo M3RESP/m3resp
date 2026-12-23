@@ -18,7 +18,7 @@ from m3resp.core.exceptions import UnknownStepError
 from m3resp.workflows.compiler import compile_workflow
 from m3resp.workflows.graph import GraphNode, graph_to_spec, spec_to_graph
 from m3resp.workflows.registry import STEP_REGISTRY, register_step
-from m3resp.workflows.spec import load_spec
+from m3resp.workflows.spec import dump_spec, load_spec
 
 EXAMPLE_SPECS = sorted(Path("examples").glob("**/*.workflow.yaml"))
 
@@ -306,3 +306,41 @@ def test_graph_to_spec_omits_metadata_ui_when_no_node_has_ui(_graph_test_steps):
     )
     rebuilt = graph_to_spec(spec_to_graph(spec))
     assert "ui" not in rebuilt.metadata
+
+
+def test_notes_arrows_and_boxes_come_back_the_same(_graph_test_steps, tmp_path):
+    ui = {
+        "nodes": {"a": {"x": 1.5, "y": -2, "group": "g"}},
+        "notes": [{"id": "n", "text": "Check: 7.5 s\nµV", "x": 0, "y": 0}],
+        "arrows": [{"id": "r", "x1": 0, "y1": 0, "x2": 9, "y2": 9}],
+        "groups": [{"id": "g", "name": "Loading", "closed": True}],
+        "unknown": 3,
+    }
+    spec = load_spec(
+        {
+            "name": "p",
+            "metadata": {"site": "A", "ui": ui},
+            "steps": [{"uses": "graph_test.produce", "id": "a"}],
+        }
+    )
+
+    graph = spec_to_graph(spec)
+    path = dump_spec(graph_to_spec(graph), tmp_path / "p.workflow.yaml")
+    again = load_spec(path)
+
+    assert graph.ui == {key: value for key, value in ui.items() if key != "nodes"}
+    assert graph.metadata == {"site": "A"}
+    assert again.metadata == {"site": "A", "ui": ui}
+    assert spec_to_graph(again).ui == graph.ui
+
+
+def test_picture_without_step_places_is_kept(_graph_test_steps):
+    spec = load_spec(
+        {
+            "name": "p",
+            "metadata": {"ui": {"notes": []}},
+            "steps": [{"uses": "graph_test.produce", "id": "a"}],
+        }
+    )
+
+    assert graph_to_spec(spec_to_graph(spec)).metadata == {"ui": {"notes": []}}

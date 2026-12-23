@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from m3resp.core.exceptions import UnknownStepError, WorkflowSpecError
@@ -13,11 +14,10 @@ from m3resp.workflows.context import (
 )
 from m3resp.workflows.diagnostics import Diagnostic
 from m3resp.workflows.registry import (
-    ACCEPTED_ARTIFACT_TYPES,
-    ANY_ARTIFACT_TYPE,
     StepArtifact,
     StepDefinition,
     StepParameter,
+    artifact_types_fit,
     get_step,
 )
 from m3resp.workflows.session_deps import find_session_dependency_conflicts
@@ -27,7 +27,11 @@ from ._shared import _ensure_steps_registered
 
 
 def _is_number(value: Any) -> bool:
-    return isinstance(value, int | float) and not isinstance(value, bool)
+    """Whether the value is a number; "not a number" and infinity do not count."""
+
+    if isinstance(value, float):
+        return math.isfinite(value)
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def _is_number_or_mapping_of_numbers(value: Any) -> bool:
@@ -61,7 +65,8 @@ _PARAM_TYPE_CHECKS: dict[str, Any] = {
 }
 
 
-_RESERVED_ENGINE_KEYS = frozenset(
+#: Context keys that the engine fills in before the first step.
+RESERVED_ENGINE_KEYS = frozenset(
     (
         SESSION_KEY,
         "_spec_outputs",
@@ -136,6 +141,16 @@ def collect_diagnostics(
     # so an undeclared key is simply skipped, never flagged.
     produced_artifact_type: dict[str, str] = {SESSION_KEY: "m3session"}
 
+    if not spec.steps:
+        diagnostics.append(
+            Diagnostic(
+                severity="error",
+                code="empty_workflow",
+                message="The workflow has no steps.",
+                suggestion="Add a step.",
+            )
+        )
+
     for position, step_spec in enumerate(spec.steps):
         step_label = f"step #{position} '{step_spec.uses}'"
 
@@ -165,7 +180,7 @@ def collect_diagnostics(
             )
         )
         diagnostics.extend(
-            _check_static_parameters(
+            check_static_parameters(
                 step_spec, definition, spec.inputs, position, step_label
             )
         )
@@ -283,7 +298,7 @@ def _check_bindings(
 
     for name in definition.writes:
         output_context_key = step_spec.outputs.get(name, name)
-        if output_context_key in _RESERVED_ENGINE_KEYS:
+        if output_context_key in RESERVED_ENGINE_KEYS:
             diagnostics.append(
                 Diagnostic(
                     severity="error",
@@ -327,8 +342,8 @@ def _check_bindings(
                     severity="error",
                     code="missing_binding",
                     message=(
-                        f"{step_label} requires an explicit 'in: {{{param}: ...}}' "
-                        "binding — this parameter has no default context key."
+                        f"{step_label} has no data for its required input "
+                        f"'{param}'. Name the data with 'in: {{{param}: ...}}'."
                     ),
                     step_id=step_spec.id,
                     step_position=position,
@@ -448,11 +463,7 @@ def _check_artifact_type_compatibility(
     producer_type = produced_artifact_type.get(context_key)
     if producer_type is None:
         return []
-    if ANY_ARTIFACT_TYPE in (consumer_type, producer_type):
-        return []
-    if consumer_type == producer_type:
-        return []
-    if producer_type in ACCEPTED_ARTIFACT_TYPES.get(consumer_type, frozenset()):
+    if artifact_types_fit(producer_type, consumer_type):
         return []
     return [
         Diagnostic(
@@ -506,7 +517,7 @@ def _check_mutually_exclusive_parameters(
     return diagnostics
 
 
-def _check_static_parameters(
+def check_static_parameters(
     step_spec: StepSpec,
     definition: StepDefinition,
     spec_inputs: dict[str, Any],

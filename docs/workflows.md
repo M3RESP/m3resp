@@ -98,7 +98,7 @@ steps:
 |---|---|
 | `uses` | The name of the step, for example `eit.detect_breaths` |
 | `id` | An optional fixed name of this step in the file (see {ref}`workflow-step-ids`) |
-| `in` | Which result each input of the step reads: `{input name: result name}`. Without `in`, the step reads its default result. |
+| `in` | Which result each input of the step reads: `{input name: result name}`. Without `in`, the step reads its default result. `null` gives the input no data, for example `in: {baseline: null}` for `emg.detect_breaths`; a required input cannot be `null`. |
 | `with` | The {term}`settings <setting>` of the step |
 | `out` | New names for the results of the step: `{result name: new name}`. Use it to run the same step twice and keep both results. |
 
@@ -116,7 +116,7 @@ M3Resp reads a relative file path in a step (for example `file_path` of `eit.loa
 | `inputs` | Values that the steps use with `@name`, for example file paths |
 | `outputs` | The results folder and the result files (see {ref}`workflow-outputs`) |
 | `experiment` | Study details for the file names of `export.rotarc_result`: `subject_id`, `mode`, `timepoint`, `run_identifier`, `selection` (default `"selected"`) |
-| `metadata` | Free notes about the study, the site or the session, as a dictionary |
+| `metadata` | Free notes about the study, the site or the session, as a dictionary. The entry `ui` holds the picture of the workflow in the interface: the places of the steps, notes, arrows and boxes. It has no effect on a run |
 | `execution` | `error_policy` (only `fail_fast`) and `seed`. M3Resp records the seed, but no step uses it. |
 | `steps` | The list of steps |
 

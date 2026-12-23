@@ -8,7 +8,7 @@ FastAPI checks every answer of the engine against its class.
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -159,8 +159,9 @@ class GraphNodeView(BaseModel):
         id (str): Name of the step in the workflow, unique in the workflow.
         operation_id (str): The step that it runs, for example ``"eit.load"``.
         position (int): Place of the step in the run order, from 0.
-        inputs (dict[str, str]): The ``in:`` links of the workflow file:
-            input name to the name of a shared value.
+        inputs (dict[str, str | None]): The ``in:`` links of the workflow
+            file: input name to the name of a shared value. None gives the
+            input no data.
         parameters (dict[str, Any]): The ``with:`` settings of the workflow
             file, as written there.
         outputs (dict[str, str]): The ``out:`` names of the workflow file.
@@ -173,7 +174,7 @@ class GraphNodeView(BaseModel):
     id: str
     operation_id: str
     position: int = Field(ge=0)
-    inputs: dict[str, str]
+    inputs: dict[str, str | None]
     parameters: dict[str, Any]
     outputs: dict[str, str]
     ui: dict[str, Any]
@@ -294,6 +295,8 @@ class WorkflowGraphView(BaseModel):
             read: the folder of the workflow file.
         nodes (list[GraphNodeView]): The steps.
         edges (list[GraphEdgeView]): The links between the steps.
+        ui (dict[str, Any]): The rest of the picture on the canvas: notes,
+            arrows and boxes. A run does not use them.
     """
 
     model_config = _ENGINE_FIELDS
@@ -309,6 +312,7 @@ class WorkflowGraphView(BaseModel):
     root: str
     nodes: list[GraphNodeView]
     edges: list[GraphEdgeView]
+    ui: dict[str, Any]
 
 
 class WorkflowTemplate(BaseModel):
@@ -411,6 +415,198 @@ class ValidationResult(BaseModel):
     is_valid: bool
     structural: list[DiagnosticView]
     readiness: list[DiagnosticView]
+
+
+class AddStepEdit(BaseModel):
+    """Add a step with its default settings.
+
+    Attributes:
+        kind (Literal["add_step"]): Kind of change.
+        operation_id (str): The step to add, for example ``"eit.load"``.
+        after (str | None): Id of the step that it must follow in the run
+            order. None: the service chooses the place.
+        ui (dict[str, Any]): Place and look of the step on the canvas.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["add_step"]
+    operation_id: str
+    after: str | None = None
+    ui: dict[str, Any] = Field(default_factory=dict)
+
+
+class RemoveStepsEdit(BaseModel):
+    """Remove steps.
+
+    Attributes:
+        kind (Literal["remove_steps"]): Kind of change.
+        step_ids (list[str]): Ids of the steps.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["remove_steps"]
+    step_ids: list[str] = Field(min_length=1)
+
+
+class LinkEdit(BaseModel):
+    """Give the output of one step to the input of another step.
+
+    Attributes:
+        kind (Literal["link"]): Kind of change.
+        source (str): Id of the step that gives the data.
+        output (str): Name of its output.
+        target (str): Id of the step that reads the data.
+        input (str): Name of its input. An earlier link of it is replaced.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["link"]
+    source: str
+    output: str
+    target: str
+    input: str
+
+
+class UnlinkEdit(BaseModel):
+    """Give an input no data.
+
+    Attributes:
+        kind (Literal["unlink"]): Kind of change.
+        target (str): Id of the step that reads the data.
+        input (str): Name of its input.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["unlink"]
+    target: str
+    input: str
+
+
+class SetParametersEdit(BaseModel):
+    """Change settings of a step.
+
+    Attributes:
+        kind (Literal["set_parameters"]): Kind of change.
+        step_id (str): Id of the step.
+        values (dict[str, Any]): New values by name of the setting.
+        reset (list[str]): Settings that go back to their default value.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["set_parameters"]
+    step_id: str
+    values: dict[str, Any] = Field(default_factory=dict)
+    reset: list[str] = Field(default_factory=list)
+
+
+class RenameStepEdit(BaseModel):
+    """Give a step another id.
+
+    Attributes:
+        kind (Literal["rename_step"]): Kind of change.
+        step_id (str): Present id of the step.
+        new_id (str): New id.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["rename_step"]
+    step_id: str
+    new_id: str
+
+
+class SetWorkflowEdit(BaseModel):
+    """Change the settings of the workflow itself. None keeps the present value.
+
+    Attributes:
+        kind (Literal["set_workflow"]): Kind of change.
+        name (str | None): Name of the workflow.
+        description (str | None): What the workflow does.
+        inputs (dict[str, Any] | None): All workflow inputs, for example the
+            paths of the recordings.
+        execution (ExecutionSettings | None): The ``execution:`` part.
+        outputs (OutputSettings | None): The ``outputs:`` part.
+        experiment (ExperimentSettings | None): The ``experiment:`` part.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["set_workflow"]
+    name: str | None = None
+    description: str | None = None
+    inputs: dict[str, Any] | None = None
+    execution: ExecutionSettings | None = None
+    outputs: OutputSettings | None = None
+    experiment: ExperimentSettings | None = None
+
+
+WorkflowEdit = Annotated[
+    AddStepEdit
+    | RemoveStepsEdit
+    | LinkEdit
+    | UnlinkEdit
+    | SetParametersEdit
+    | RenameStepEdit
+    | SetWorkflowEdit,
+    Field(discriminator="kind"),
+]
+
+
+class EditGraphRequest(BaseModel):
+    """Body of ``POST /api/graph/edit``.
+
+    Attributes:
+        graph (WorkflowGraphView): The workflow to change. It may have no steps.
+        edit (WorkflowEdit): The change.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    graph: WorkflowGraphView
+    edit: WorkflowEdit
+
+
+class LinkChangeView(BaseModel):
+    """An input, or shared session data, that comes from another step than before.
+
+    Attributes:
+        step_id (str): The step that reads the data.
+        input (str): Name of the input, or of the session data.
+        before (str | None): The step that gave the data; None for no data.
+        after (str | None): The step that gives the data now; None for no data.
+    """
+
+    model_config = _ENGINE_FIELDS
+
+    step_id: str
+    input: str
+    before: str | None
+    after: str | None
+
+
+class EditGraphResult(BaseModel):
+    """Answer of ``POST /api/graph/edit``.
+
+    Attributes:
+        graph (WorkflowGraphView): The changed workflow, with its links.
+        validation (ValidationResult): The problems of the changed workflow,
+            without the check of packages and input files.
+        new_step_id (str | None): Id of the step that ``add_step`` added.
+        changed_links (list[LinkChangeView]): The data that the other steps
+            now read from another step. Empty after ``rename_step``.
+    """
+
+    model_config = _ENGINE_FIELDS
+
+    graph: WorkflowGraphView
+    validation: ValidationResult
+    new_step_id: str | None
+    changed_links: list[LinkChangeView]
 
 
 class CompiledStepView(BaseModel):

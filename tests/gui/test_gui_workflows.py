@@ -87,6 +87,7 @@ def test_calls_need_the_access_key(client):
     assert client.get("/api/capabilities").status_code == 401
     answer = client.post("/api/graph/import", json={"path": str(EXAMPLE)})
     assert answer.status_code == 401
+    assert client.post("/api/graph/edit", json={}).status_code == 401
 
 
 def test_import_gives_every_step_and_link(graph):
@@ -311,3 +312,239 @@ def test_workflow_templates_need_the_access_key(client):
     for path in ("/api/workflows/templates", "/api/workflows/templates/eit"):
         answer = client.get(path, headers={"X-M3Resp-Token": "wrong"})
         assert answer.status_code == 401, path
+
+
+# --------------------------------------------------------------------------- #
+# Changes of a graph                                                          #
+# --------------------------------------------------------------------------- #
+
+
+def _edit(client, graph, **edit):
+    return client.post("/api/graph/edit", json={"graph": graph, "edit": edit})
+
+
+def test_edit_builds_a_workflow_from_an_empty_canvas(client, graph):
+    empty = {**graph, "nodes": [], "edges": [], "inputs": {}}
+
+    answer = _edit(
+        client, empty, kind="add_step", operation_id="eit.load", ui={"x": 5, "y": 7}
+    )
+    assert answer.status_code == 200, answer.text
+    first = answer.json()
+    assert first["new_step_id"] == "load"
+    assert first["graph"]["nodes"][0]["ui"] == {"x": 5, "y": 7}
+    codes = {problem["code"] for problem in first["validation"]["structural"]}
+    assert codes == {"missing_required_parameter"}
+
+    second = _edit(
+        client, first["graph"], kind="add_step", operation_id="eit.mdn_filter"
+    ).json()
+    linked = _edit(
+        client,
+        second["graph"],
+        kind="link",
+        source="load",
+        output="raw_eit",
+        target=second["new_step_id"],
+        input="signal",
+    ).json()
+    assert linked["changed_links"] == [
+        {"step_id": "mdn_filter", "input": "signal", "before": None, "after": "load"}
+    ]
+
+
+def test_edit_that_removes_all_steps_reports_an_empty_workflow(client, graph):
+    ids = [node["id"] for node in graph["nodes"]]
+
+    answer = _edit(client, graph, kind="remove_steps", step_ids=ids)
+
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["graph"]["nodes"] == []
+    assert answer.json()["validation"]["is_valid"] is False
+
+
+def test_edit_of_links_settings_and_names(client, graph):
+    unlinked = _edit(
+        client, graph, kind="unlink", target="detect_breaths_emg", input="baseline"
+    ).json()
+    step = next(
+        node
+        for node in unlinked["graph"]["nodes"]
+        if node["id"] == "detect_breaths_emg"
+    )
+    assert step["inputs"]["baseline"] is None
+    assert unlinked["validation"]["is_valid"] is True
+
+    changed = _edit(
+        client,
+        unlinked["graph"],
+        kind="set_parameters",
+        step_id="envelope",
+        values={"window_seconds": 0.5},
+        reset=["method"],
+    ).json()
+    renamed = _edit(
+        client, changed["graph"], kind="rename_step", step_id="envelope", new_id="rms"
+    ).json()
+    step = next(node for node in renamed["graph"]["nodes"] if node["id"] == "rms")
+    assert step["parameters"] == {"window_seconds": 0.5}
+    assert renamed["changed_links"] == []
+
+
+def test_edit_of_the_workflow_settings(client, graph):
+    outputs = {**graph["outputs"], "dir": "my_results", "figures": False}
+
+    answer = _edit(
+        client,
+        graph,
+        kind="set_workflow",
+        name="Patient 1",
+        execution={"error_policy": "fail_fast", "seed": 4},
+        outputs=outputs,
+    )
+
+    assert answer.status_code == 200, answer.text
+    changed = answer.json()["graph"]
+    assert changed["name"] == "Patient 1"
+    assert changed["execution"]["seed"] == 4
+    assert changed["outputs"]["dir"] == str(Path(graph["root"]) / "my_results")
+    assert changed["inputs"] == graph["inputs"]
+    assert changed["experiment"] == graph["experiment"]
+
+
+def test_refused_edit_names_the_step(client, graph):
+    answer = _edit(
+        client,
+        graph,
+        kind="link",
+        source="load_eit",
+        output="raw_eit",
+        target="time_product",
+        input="baseline",
+    )
+
+    assert answer.status_code == 409
+    assert answer.json()["code"] == "edit_refused"
+    assert answer.json()["step_id"] == "time_product"
+    assert "does not fit" in answer.json()["message"]
+
+
+def test_edit_of_an_unknown_kind_is_not_valid(client, graph):
+    assert _edit(client, graph, kind="explode").status_code == 422
+
+
+def test_edit_keeps_everything_that_it_does_not_change(client, graph):
+    """Places, notes, inputs without data and relative paths come back as sent."""
+
+    graph["metadata"] = {**graph["metadata"], "author": "A. Researcher"}
+    graph["nodes"][0]["ui"] = {"x": 1.5, "y": -2}
+    sent = _edit(
+        client, graph, kind="unlink", target="detect_breaths_emg", input="baseline"
+    ).json()["graph"]
+
+    answer = _edit(client, sent, kind="set_workflow")
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["graph"] == sent
+
+    settings = {
+        "description": "One patient",
+        "inputs": {**sent["inputs"], "extra": 1},
+        "experiment": {**sent["experiment"], "subject_id": "P01"},
+    }
+    changed = _edit(client, sent, kind="set_workflow", **settings).json()["graph"]
+    assert changed == {**sent, **settings}
+
+
+def test_edit_adds_a_step_after_a_chosen_step_and_removes_it_again(client, graph):
+    added = _edit(
+        client, graph, kind="add_step", operation_id="eit.eeli", after="load_eit"
+    ).json()
+    order = [node["id"] for node in added["graph"]["nodes"]]
+    assert order.index(added["new_step_id"]) == order.index("load_eit") + 1
+
+    removed = _edit(
+        client, added["graph"], kind="remove_steps", step_ids=[added["new_step_id"]]
+    ).json()
+    assert removed["graph"] == graph
+
+
+def test_edit_with_an_unknown_step_type(client, graph):
+    answer = _edit(client, graph, kind="add_step", operation_id="eit.no_such_step")
+
+    assert answer.status_code == 400
+    assert answer.json()["code"] == "unknown_step"
+
+
+@pytest.mark.parametrize("name", ["~no_such_user/results", "a\0b"])
+def test_a_folder_name_that_cannot_exist_is_refused(client, graph, name):
+    bad_root = {**graph, "root": name}
+    bad_outputs = {**graph["outputs"], "dir": name}
+
+    answers = [
+        _edit(client, graph, kind="set_workflow", outputs=bad_outputs),
+        _edit(client, bad_root, kind="set_workflow"),
+        client.post("/api/graph/validate", json={"graph": bad_root}),
+        client.post("/api/graph/compile", json={"graph": bad_root}),
+        client.post("/api/graph/import", json={"path": name}),
+    ]
+
+    assert {(a.status_code, a.json()["code"]) for a in answers} == {
+        (400, "invalid_path")
+    }
+
+
+def test_edit_refuses_text_that_cannot_be_saved(client, graph):
+    edit = {"kind": "rename_step", "step_id": "envelope", "new_id": "\ud800"}
+
+    answer = client.post(
+        "/api/graph/edit",
+        content=json.dumps({"graph": graph, "edit": edit}),
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert answer.status_code == 422
+    assert answer.json()["code"] == "invalid_request"
+
+
+def test_settings_of_an_empty_canvas_are_checked(client, graph):
+    outputs = {**graph["outputs"], "mode": "automatic", "dir": None}
+    empty = {**graph, "nodes": [], "edges": [], "outputs": outputs}
+
+    answer = _edit(client, empty, kind="add_step", operation_id="eit.load")
+
+    assert answer.status_code == 400
+    assert "outputs.dir" in answer.json()["message"]
+
+
+def test_place_of_a_step_with_other_content_is_left_out(client, graph):
+    for node in graph["nodes"]:
+        node["ui"] = {}
+    graph["metadata"] = {"ui": {"nodes": {"load_eit": 5}}}
+
+    answer = _edit(client, graph, kind="set_workflow")
+
+    assert answer.status_code == 200, answer.text
+    assert all(node["ui"] == {} for node in answer.json()["graph"]["nodes"])
+
+
+def test_an_edit_keeps_the_notes_and_boxes(client, graph):
+    graph["ui"] = {"notes": [{"id": "n", "text": "Check"}], "groups": []}
+
+    answer = _edit(client, graph, kind="add_step", operation_id="eit.load")
+
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["graph"]["ui"] == graph["ui"]
+
+
+def test_new_workflow_has_no_steps_and_takes_the_first_one(client, data_dir):
+    answer = client.get("/api/graph/new")
+
+    assert answer.status_code == 200, answer.text
+    new = answer.json()
+    assert new["nodes"] == []
+    assert new["root"] == str(data_dir)
+    assert new["schema_version"] == 1
+    added = _edit(client, new, kind="add_step", operation_id="emg.load")
+    assert added.status_code == 200, added.text
+    assert [node["id"] for node in added.json()["graph"]["nodes"]] == ["load"]
+    assert added.json()["graph"]["name"] == new["name"]

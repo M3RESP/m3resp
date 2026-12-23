@@ -26,7 +26,7 @@ from pydantic import (
 )
 
 from m3resp.core.exceptions import WorkflowSpecError
-from m3resp.core.path_helper import resolve_optional_path
+from m3resp.core.path_helper import expand_path, resolve_optional_path
 
 #: Supported integer workflow format versions.
 _SUPPORTED_SCHEMA_VERSIONS = (1,)
@@ -106,7 +106,8 @@ class StepSpec:
         id: Unique step ID. Parsing retains explicit IDs or generates
             ``step_{position:03d}_{operation}``, with dots replaced by underscores.
             Reordering changes generated IDs.
-        inputs: Function-argument names mapped to context keys (``in:``).
+        inputs: Function-argument names mapped to context keys (``in:``). None
+            gives the input no data.
         params: Static settings (``with:``), which may contain ``@name``
             references to workflow inputs.
         outputs: Returned output names mapped to context keys (``out:``).
@@ -115,7 +116,8 @@ class StepSpec:
     uses: str
     id: str
     #: parameter name -> context key, overriding the step's default ``reads``.
-    inputs: dict[str, str] = field(default_factory=dict)
+    #: None: the input has no data.
+    inputs: dict[str, str | None] = field(default_factory=dict)
     #: static parameters (``@name`` values reference workflow inputs).
     params: dict[str, Any] = field(default_factory=dict)
     #: natural output name -> context key to store it under.
@@ -191,12 +193,12 @@ def load_spec(
     if isinstance(spec, WorkflowSpec):
         return spec
 
-    resolved_root: Path | None = Path(root).expanduser().resolve() if root else None
+    resolved_root: Path | None = expand_path(root).resolve() if root else None
 
     if isinstance(spec, dict):
         return _parse_spec(spec, root=resolved_root or Path.cwd())
 
-    path = Path(spec).expanduser().resolve()
+    path = expand_path(spec).resolve()
     text = path.read_text(encoding="utf-8")
     if path.suffix.lower() == ".json":
         raw = json.loads(text)
@@ -303,7 +305,7 @@ def dump_spec(
         OSError: If the destination cannot be written.
     """
 
-    target = Path(path).expanduser().resolve()
+    target = expand_path(path).resolve()
     resolved_format = format or ("json" if target.suffix.lower() == ".json" else "yaml")
     payload = spec_to_dict(spec)
     if resolved_format == "json":
@@ -326,7 +328,7 @@ class _StepDocument(BaseModel):
 
     id: str | None = None
     uses: str
-    in_: dict[str, str] = Field(default_factory=dict, alias="in")
+    in_: dict[str, str | None] = Field(default_factory=dict, alias="in")
     with_: dict[str, Any] = Field(default_factory=dict, alias="with")
     out: dict[str, str] = Field(default_factory=dict)
 
@@ -645,7 +647,7 @@ def _parse_legacy_execution(raw: Any) -> SpecExecutionConfig:
 
 def _parse_legacy_step(
     index: int, item: Any
-) -> tuple[str | None, str, dict[str, str], dict[str, Any], dict[str, str]]:
+) -> tuple[str | None, str, dict[str, str | None], dict[str, Any], dict[str, str]]:
     """Read an unversioned step's ID, operation, inputs, parameters and outputs."""
 
     if not isinstance(item, dict):
@@ -659,10 +661,28 @@ def _parse_legacy_step(
     return (
         item.get("id"),
         uses,
-        _str_mapping(item.get("in", {}), f"step '{uses}' 'in'"),
+        _input_mapping(item.get("in", {}), f"step '{uses}' 'in'"),
         dict(item.get("with", {}) or {}),
         _str_mapping(item.get("out", {}), f"step '{uses}' 'out'"),
     )
+
+
+def _input_mapping(value: Any, label: str) -> dict[str, str | None]:
+    """Read an ``in:`` mapping like `_str_mapping`, with None kept for "no data".
+
+    Args:
+        value (Any): The mapping from the file.
+        label (str): Name of the mapping for an error message.
+
+    Returns:
+        dict[str, str | None]: Names of the data by input.
+    """
+
+    names: dict[str, str | None] = dict(_str_mapping(value, label))
+    for key in names:
+        if value.get(key, "") is None:
+            names[key] = None
+    return names
 
 
 def _str_mapping(value: Any, label: str) -> dict[str, str]:

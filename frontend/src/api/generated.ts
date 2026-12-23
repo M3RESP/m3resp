@@ -41,6 +41,14 @@ const injectedRtkApi = api
         }),
         invalidatesTags: ['graph'],
       }),
+      editGraph: build.mutation<EditGraphApiResponse, EditGraphApiArg>({
+        query: (queryArg) => ({
+          url: `/api/graph/edit`,
+          method: 'POST',
+          body: queryArg.editGraphRequest,
+        }),
+        invalidatesTags: ['graph'],
+      }),
       importWorkflow: build.mutation<ImportWorkflowApiResponse, ImportWorkflowApiArg>({
         query: (queryArg) => ({
           url: `/api/graph/import`,
@@ -48,6 +56,10 @@ const injectedRtkApi = api
           body: queryArg.importWorkflowRequest,
         }),
         invalidatesTags: ['graph'],
+      }),
+      newWorkflow: build.query<NewWorkflowApiResponse, NewWorkflowApiArg>({
+        query: () => ({ url: `/api/graph/new` }),
+        providesTags: ['graph'],
       }),
       validateGraph: build.mutation<ValidateGraphApiResponse, ValidateGraphApiArg>({
         query: (queryArg) => ({
@@ -146,10 +158,16 @@ export type CompileGraphApiResponse = /** status 200 Successful Response */ Comp
 export type CompileGraphApiArg = {
   compileGraphRequest: CompileGraphRequest;
 };
+export type EditGraphApiResponse = /** status 200 Successful Response */ EditGraphResult;
+export type EditGraphApiArg = {
+  editGraphRequest: EditGraphRequest;
+};
 export type ImportWorkflowApiResponse = /** status 200 Successful Response */ WorkflowGraphView;
 export type ImportWorkflowApiArg = {
   importWorkflowRequest: ImportWorkflowRequest;
 };
+export type NewWorkflowApiResponse = /** status 200 Successful Response */ WorkflowGraphView;
+export type NewWorkflowApiArg = void;
 export type ValidateGraphApiResponse = /** status 200 Successful Response */ ValidationResult;
 export type ValidateGraphApiArg = {
   validateGraphRequest: ValidateGraphRequest;
@@ -301,7 +319,7 @@ export type ExperimentSettings = {
 export type GraphNodeView = {
   id: string;
   inputs: {
-    [key: string]: string;
+    [key: string]: string | null;
   };
   operation_id: string;
   outputs: {
@@ -343,12 +361,18 @@ export type WorkflowGraphView = {
   outputs: OutputSettings;
   root: string;
   schema_version: number | null;
+  ui: {
+    [key: string]: unknown;
+  };
 };
 export type CompileGraphRequest = {
   graph: WorkflowGraphView;
 };
-export type ImportWorkflowRequest = {
-  path: string;
+export type LinkChangeView = {
+  after: string | null;
+  before: string | null;
+  input: string;
+  step_id: string;
 };
 export type DiagnosticView = {
   code: string;
@@ -364,6 +388,88 @@ export type ValidationResult = {
   is_valid: boolean;
   readiness: DiagnosticView[];
   structural: DiagnosticView[];
+};
+export type EditGraphResult = {
+  changed_links: LinkChangeView[];
+  graph: WorkflowGraphView;
+  new_step_id: string | null;
+  validation: ValidationResult;
+};
+export type AddStepEdit = {
+  after?: string | null;
+  kind: 'add_step';
+  operation_id: string;
+  ui?: {
+    [key: string]: unknown;
+  };
+};
+export type LinkEdit = {
+  input: string;
+  kind: 'link';
+  output: string;
+  source: string;
+  target: string;
+};
+export type RemoveStepsEdit = {
+  kind: 'remove_steps';
+  step_ids: string[];
+};
+export type RenameStepEdit = {
+  kind: 'rename_step';
+  new_id: string;
+  step_id: string;
+};
+export type SetParametersEdit = {
+  kind: 'set_parameters';
+  reset?: string[];
+  step_id: string;
+  values?: {
+    [key: string]: unknown;
+  };
+};
+export type SetWorkflowEdit = {
+  description?: string | null;
+  execution?: ExecutionSettings | null;
+  experiment?: ExperimentSettings | null;
+  inputs?: {
+    [key: string]: unknown;
+  } | null;
+  kind: 'set_workflow';
+  name?: string | null;
+  outputs?: OutputSettings | null;
+};
+export type UnlinkEdit = {
+  input: string;
+  kind: 'unlink';
+  target: string;
+};
+export type EditGraphRequest = {
+  edit:
+    | ({
+        kind: 'add_step';
+      } & AddStepEdit)
+    | ({
+        kind: 'link';
+      } & LinkEdit)
+    | ({
+        kind: 'remove_steps';
+      } & RemoveStepsEdit)
+    | ({
+        kind: 'rename_step';
+      } & RenameStepEdit)
+    | ({
+        kind: 'set_parameters';
+      } & SetParametersEdit)
+    | ({
+        kind: 'set_workflow';
+      } & SetWorkflowEdit)
+    | ({
+        kind: 'unlink';
+      } & UnlinkEdit);
+  graph: WorkflowGraphView;
+};
+export type ImportWorkflowRequest = {
+  path: string;
 };
 export type ValidateGraphRequest = {
   graph: WorkflowGraphView;
@@ -444,7 +550,9 @@ export const {
   useListCapabilitiesQuery,
   useReadCapabilityQuery,
   useCompileGraphMutation,
+  useEditGraphMutation,
   useImportWorkflowMutation,
+  useNewWorkflowQuery,
   useValidateGraphMutation,
   useHealthQuery,
   useReadSessionQuery,

@@ -580,6 +580,7 @@ _ENVELOPE_SETTINGS = ("envelope_window_seconds", "envelope_method", "compute_env
     category="preprocessing",
     modality="emg",
     optional_packages=_RESURFEMG,
+    session_reads=("session.raw.emg",),
     session_writes=("session.processed.emg", "session.signals"),
     alternatives=("emg.select_channel",),
     input_artifacts=(_SESSION_ARTIFACT,),

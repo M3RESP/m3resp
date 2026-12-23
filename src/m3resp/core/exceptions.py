@@ -36,6 +36,10 @@ class UnresolvedChannelError(M3RespError, LookupError):
     """
 
 
+class InvalidPathError(M3RespError, ValueError):
+    """Raised when a text cannot be the name of a file or folder."""
+
+
 class WorkflowError(M3RespError):
     """Base exception for declarative workflow errors."""
 
@@ -46,6 +50,19 @@ class UnknownStepError(WorkflowError):
 
 class WorkflowSpecError(WorkflowError):
     """Raised when a workflow spec is malformed or fails static validation."""
+
+
+class WorkflowEditError(WorkflowError):
+    """Raised when a change of a workflow graph cannot be made.
+
+    Args:
+        message (str): Why the change cannot be made.
+        step_id (str | None): The step that stands in the way, or None.
+    """
+
+    def __init__(self, message: str, *, step_id: str | None = None) -> None:
+        self.step_id = step_id
+        super().__init__(message)
 
 
 class StepMetadataError(WorkflowError):

@@ -1,6 +1,40 @@
 {
   "components": {
     "schemas": {
+      "AddStepEdit": {
+        "additionalProperties": false,
+        "description": "Add a step with its default settings.\n\nAttributes:\n    kind (Literal[\"add_step\"]): Kind of change.\n    operation_id (str): The step to add, for example ``\"eit.load\"``.\n    after (str | None): Id of the step that it must follow in the run\n        order. None: the service chooses the place.\n    ui (dict[str, Any]): Place and look of the step on the canvas.",
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "kind": {
+            "const": "add_step",
+            "title": "Kind",
+            "type": "string"
+          },
+          "operation_id": {
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "ui": {
+            "additionalProperties": true,
+            "title": "Ui",
+            "type": "object"
+          }
+        },
+        "required": ["kind", "operation_id"],
+        "title": "AddStepEdit",
+        "type": "object"
+      },
       "ArtifactTypeRules": {
         "description": "Which output types fit which input types, for the links of the canvas.\n\nAn output fits an input when the two types are the same, when one of them\nis ``any_type``, or when ``accepted`` lists the output type under the\ninput type.\n\nAttributes:\n    any_type (str): The type of an input or output that takes any data.\n    accepted (dict[str, list[str]]): For each group type of an input, the\n        other types that it takes. For example, an input of type\n        ``\"signal\"`` also takes ``\"eit_pixel_signal\"``.",
         "properties": {
@@ -19,10 +53,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "any_type",
-          "accepted"
-        ],
+        "required": ["any_type", "accepted"],
         "title": "ArtifactTypeRules",
         "type": "object"
       },
@@ -34,9 +65,7 @@
             "$ref": "#/components/schemas/WorkflowGraphView"
           }
         },
-        "required": [
-          "graph"
-        ],
+        "required": ["graph"],
         "title": "CompileGraphRequest",
         "type": "object"
       },
@@ -167,11 +196,7 @@
             "type": "array"
           }
         },
-        "required": [
-          "name",
-          "schema_version",
-          "steps"
-        ],
+        "required": ["name", "schema_version", "steps"],
         "title": "CompiledWorkflowView",
         "type": "object"
       },
@@ -210,11 +235,7 @@
             "title": "Operation Id"
           },
           "severity": {
-            "enum": [
-              "error",
-              "warning",
-              "info"
-            ],
+            "enum": ["error", "warning", "info"],
             "title": "Severity",
             "type": "string"
           },
@@ -265,6 +286,89 @@
         "title": "DiagnosticView",
         "type": "object"
       },
+      "EditGraphRequest": {
+        "additionalProperties": false,
+        "description": "Body of ``POST /api/graph/edit``.\n\nAttributes:\n    graph (WorkflowGraphView): The workflow to change. It may have no steps.\n    edit (WorkflowEdit): The change.",
+        "properties": {
+          "edit": {
+            "discriminator": {
+              "mapping": {
+                "add_step": "#/components/schemas/AddStepEdit",
+                "link": "#/components/schemas/LinkEdit",
+                "remove_steps": "#/components/schemas/RemoveStepsEdit",
+                "rename_step": "#/components/schemas/RenameStepEdit",
+                "set_parameters": "#/components/schemas/SetParametersEdit",
+                "set_workflow": "#/components/schemas/SetWorkflowEdit",
+                "unlink": "#/components/schemas/UnlinkEdit"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AddStepEdit"
+              },
+              {
+                "$ref": "#/components/schemas/RemoveStepsEdit"
+              },
+              {
+                "$ref": "#/components/schemas/LinkEdit"
+              },
+              {
+                "$ref": "#/components/schemas/UnlinkEdit"
+              },
+              {
+                "$ref": "#/components/schemas/SetParametersEdit"
+              },
+              {
+                "$ref": "#/components/schemas/RenameStepEdit"
+              },
+              {
+                "$ref": "#/components/schemas/SetWorkflowEdit"
+              }
+            ],
+            "title": "Edit"
+          },
+          "graph": {
+            "$ref": "#/components/schemas/WorkflowGraphView"
+          }
+        },
+        "required": ["graph", "edit"],
+        "title": "EditGraphRequest",
+        "type": "object"
+      },
+      "EditGraphResult": {
+        "additionalProperties": false,
+        "description": "Answer of ``POST /api/graph/edit``.\n\nAttributes:\n    graph (WorkflowGraphView): The changed workflow, with its links.\n    validation (ValidationResult): The problems of the changed workflow,\n        without the check of packages and input files.\n    new_step_id (str | None): Id of the step that ``add_step`` added.\n    changed_links (list[LinkChangeView]): The data that the other steps\n        now read from another step. Empty after ``rename_step``.",
+        "properties": {
+          "changed_links": {
+            "items": {
+              "$ref": "#/components/schemas/LinkChangeView"
+            },
+            "title": "Changed Links",
+            "type": "array"
+          },
+          "graph": {
+            "$ref": "#/components/schemas/WorkflowGraphView"
+          },
+          "new_step_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Step Id"
+          },
+          "validation": {
+            "$ref": "#/components/schemas/ValidationResult"
+          }
+        },
+        "required": ["graph", "validation", "new_step_id", "changed_links"],
+        "title": "EditGraphResult",
+        "type": "object"
+      },
       "ErrorResponse": {
         "description": "The answer of the service when a call fails.\n\nAttributes:\n    code (str): Short fixed name of the error, for example\n        ``\"session_not_found\"``. The interface can act on it.\n    message (str): What went wrong, in plain language.\n    severity (Literal[\"error\", \"fatal\"]): ``\"fatal\"`` when the service\n        must start again; ``\"error\"`` otherwise.\n    recoverable (bool): True when the user can fix the cause, for\n        example with another file or another setting.\n    step_id (str | None): The workflow step of the error, when there is one.\n    hint (str | None): What the user can do next.\n    log_id (str | None): Id of the full trace in the log file.",
         "properties": {
@@ -305,10 +409,7 @@
           },
           "severity": {
             "default": "error",
-            "enum": [
-              "error",
-              "fatal"
-            ],
+            "enum": ["error", "fatal"],
             "title": "Severity",
             "type": "string"
           },
@@ -324,15 +425,7 @@
             "title": "Step Id"
           }
         },
-        "required": [
-          "code",
-          "message",
-          "severity",
-          "recoverable",
-          "step_id",
-          "hint",
-          "log_id"
-        ],
+        "required": ["code", "message", "severity", "recoverable", "step_id", "hint", "log_id"],
         "title": "ErrorResponse",
         "type": "object"
       },
@@ -357,10 +450,7 @@
             "title": "Seed"
           }
         },
-        "required": [
-          "error_policy",
-          "seed"
-        ],
+        "required": ["error_policy", "seed"],
         "title": "ExecutionSettings",
         "type": "object"
       },
@@ -417,13 +507,7 @@
             "title": "Timepoint"
           }
         },
-        "required": [
-          "subject_id",
-          "mode",
-          "timepoint",
-          "run_identifier",
-          "selection"
-        ],
+        "required": ["subject_id", "mode", "timepoint", "run_identifier", "selection"],
         "title": "ExperimentSettings",
         "type": "object"
       },
@@ -436,11 +520,7 @@
             "type": "string"
           },
           "kind": {
-            "enum": [
-              "artifact",
-              "session",
-              "spec_input"
-            ],
+            "enum": ["artifact", "session", "spec_input"],
             "title": "Kind",
             "type": "string"
           },
@@ -474,7 +554,7 @@
       },
       "GraphNodeView": {
         "additionalProperties": false,
-        "description": "One step of a workflow, as a node of the canvas.\n\nAttributes:\n    id (str): Name of the step in the workflow, unique in the workflow.\n    operation_id (str): The step that it runs, for example ``\"eit.load\"``.\n    position (int): Place of the step in the run order, from 0.\n    inputs (dict[str, str]): The ``in:`` links of the workflow file:\n        input name to the name of a shared value.\n    parameters (dict[str, Any]): The ``with:`` settings of the workflow\n        file, as written there.\n    outputs (dict[str, str]): The ``out:`` names of the workflow file.\n    ui (dict[str, Any]): Place and look of the node on the canvas, kept\n        in the workflow file.",
+        "description": "One step of a workflow, as a node of the canvas.\n\nAttributes:\n    id (str): Name of the step in the workflow, unique in the workflow.\n    operation_id (str): The step that it runs, for example ``\"eit.load\"``.\n    position (int): Place of the step in the run order, from 0.\n    inputs (dict[str, str | None]): The ``in:`` links of the workflow\n        file: input name to the name of a shared value. None gives the\n        input no data.\n    parameters (dict[str, Any]): The ``with:`` settings of the workflow\n        file, as written there.\n    outputs (dict[str, str]): The ``out:`` names of the workflow file.\n    ui (dict[str, Any]): Place and look of the node on the canvas, kept\n        in the workflow file.",
         "properties": {
           "id": {
             "title": "Id",
@@ -482,7 +562,14 @@
           },
           "inputs": {
             "additionalProperties": {
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "title": "Inputs",
             "type": "object"
@@ -514,15 +601,7 @@
             "type": "object"
           }
         },
-        "required": [
-          "id",
-          "operation_id",
-          "position",
-          "inputs",
-          "parameters",
-          "outputs",
-          "ui"
-        ],
+        "required": ["id", "operation_id", "position", "inputs", "parameters", "outputs", "ui"],
         "title": "GraphNodeView",
         "type": "object"
       },
@@ -539,10 +618,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "status",
-          "version"
-        ],
+        "required": ["status", "version"],
         "title": "HealthResponse",
         "type": "object"
       },
@@ -556,9 +632,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "path"
-        ],
+        "required": ["path"],
         "title": "ImportWorkflowRequest",
         "type": "object"
       },
@@ -605,11 +679,7 @@
             "type": "integer"
           },
           "status": {
-            "enum": [
-              "running",
-              "done",
-              "failed"
-            ],
+            "enum": ["running", "done", "failed"],
             "title": "Status",
             "type": "string"
           },
@@ -620,16 +690,77 @@
             "type": "string"
           }
         },
-        "required": [
-          "type",
-          "seq",
-          "job_id",
-          "status",
-          "fraction",
-          "message",
-          "error"
-        ],
+        "required": ["type", "seq", "job_id", "status", "fraction", "message", "error"],
         "title": "JobEvent",
+        "type": "object"
+      },
+      "LinkChangeView": {
+        "additionalProperties": false,
+        "description": "An input, or shared session data, that comes from another step than before.\n\nAttributes:\n    step_id (str): The step that reads the data.\n    input (str): Name of the input, or of the session data.\n    before (str | None): The step that gave the data; None for no data.\n    after (str | None): The step that gives the data now; None for no data.",
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "input": {
+            "title": "Input",
+            "type": "string"
+          },
+          "step_id": {
+            "title": "Step Id",
+            "type": "string"
+          }
+        },
+        "required": ["step_id", "input", "before", "after"],
+        "title": "LinkChangeView",
+        "type": "object"
+      },
+      "LinkEdit": {
+        "additionalProperties": false,
+        "description": "Give the output of one step to the input of another step.\n\nAttributes:\n    kind (Literal[\"link\"]): Kind of change.\n    source (str): Id of the step that gives the data.\n    output (str): Name of its output.\n    target (str): Id of the step that reads the data.\n    input (str): Name of its input. An earlier link of it is replaced.",
+        "properties": {
+          "input": {
+            "title": "Input",
+            "type": "string"
+          },
+          "kind": {
+            "const": "link",
+            "title": "Kind",
+            "type": "string"
+          },
+          "output": {
+            "title": "Output",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": ["kind", "source", "output", "target", "input"],
+        "title": "LinkEdit",
         "type": "object"
       },
       "LiveError": {
@@ -645,10 +776,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "type",
-          "error"
-        ],
+        "required": ["type", "error"],
         "title": "LiveError",
         "type": "object"
       },
@@ -687,9 +815,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "type"
-        ],
+        "required": ["type"],
         "title": "LivePing",
         "type": "object"
       },
@@ -703,9 +829,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "type"
-        ],
+        "required": ["type"],
         "title": "LivePong",
         "type": "object"
       },
@@ -723,10 +847,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "type",
-          "seq"
-        ],
+        "required": ["type", "seq"],
         "title": "LiveReady",
         "type": "object"
       },
@@ -738,9 +859,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "folder"
-        ],
+        "required": ["folder"],
         "title": "LoadSessionRequest",
         "type": "object"
       },
@@ -774,11 +893,7 @@
           "mode": {
             "anyOf": [
               {
-                "enum": [
-                  "automatic",
-                  "explicit",
-                  "none"
-                ],
+                "enum": ["automatic", "explicit", "none"],
                 "type": "string"
               },
               {
@@ -821,6 +936,50 @@
           "checksums"
         ],
         "title": "OutputSettings",
+        "type": "object"
+      },
+      "RemoveStepsEdit": {
+        "additionalProperties": false,
+        "description": "Remove steps.\n\nAttributes:\n    kind (Literal[\"remove_steps\"]): Kind of change.\n    step_ids (list[str]): Ids of the steps.",
+        "properties": {
+          "kind": {
+            "const": "remove_steps",
+            "title": "Kind",
+            "type": "string"
+          },
+          "step_ids": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Step Ids",
+            "type": "array"
+          }
+        },
+        "required": ["kind", "step_ids"],
+        "title": "RemoveStepsEdit",
+        "type": "object"
+      },
+      "RenameStepEdit": {
+        "additionalProperties": false,
+        "description": "Give a step another id.\n\nAttributes:\n    kind (Literal[\"rename_step\"]): Kind of change.\n    step_id (str): Present id of the step.\n    new_id (str): New id.",
+        "properties": {
+          "kind": {
+            "const": "rename_step",
+            "title": "Kind",
+            "type": "string"
+          },
+          "new_id": {
+            "title": "New Id",
+            "type": "string"
+          },
+          "step_id": {
+            "title": "Step Id",
+            "type": "string"
+          }
+        },
+        "required": ["kind", "step_id", "new_id"],
+        "title": "RenameStepEdit",
         "type": "object"
       },
       "SaveSessionRequest": {
@@ -869,12 +1028,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "id",
-          "folder",
-          "saved",
-          "subject_id"
-        ],
+        "required": ["id", "folder", "saved", "subject_id"],
         "title": "SavedSession",
         "type": "object"
       },
@@ -885,14 +1039,7 @@
           "body_position": {
             "anyOf": [
               {
-                "enum": [
-                  "supine",
-                  "prone",
-                  "semi_recumbent",
-                  "lateral",
-                  "dynamic",
-                  "other"
-                ],
+                "enum": ["supine", "prone", "semi_recumbent", "lateral", "dynamic", "other"],
                 "type": "string"
               },
               {
@@ -916,12 +1063,7 @@
           "session_state": {
             "anyOf": [
               {
-                "enum": [
-                  "baseline",
-                  "intervention",
-                  "recovery",
-                  "other"
-                ],
+                "enum": ["baseline", "intervention", "recovery", "other"],
                 "type": "string"
               },
               {
@@ -935,10 +1077,7 @@
             "type": "string"
           },
           "subject_type": {
-            "enum": [
-              "adult",
-              "neonate"
-            ],
+            "enum": ["adult", "neonate"],
             "title": "Subject Type",
             "type": "string"
           },
@@ -1003,15 +1142,7 @@
             "$ref": "#/components/schemas/SessionStages"
           }
         },
-        "required": [
-          "format",
-          "format_version",
-          "id",
-          "created",
-          "saved",
-          "details",
-          "stages"
-        ],
+        "required": ["format", "format_version", "id", "created", "saved", "details", "stages"],
         "title": "SessionRecord",
         "type": "object"
       },
@@ -1030,10 +1161,7 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "check_open",
-          "results_open"
-        ],
+        "required": ["check_open", "results_open"],
         "title": "SessionStages",
         "type": "object"
       },
@@ -1059,12 +1187,116 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "session",
-          "folder",
-          "unsaved_changes"
-        ],
+        "required": ["session", "folder", "unsaved_changes"],
         "title": "SessionView",
+        "type": "object"
+      },
+      "SetParametersEdit": {
+        "additionalProperties": false,
+        "description": "Change settings of a step.\n\nAttributes:\n    kind (Literal[\"set_parameters\"]): Kind of change.\n    step_id (str): Id of the step.\n    values (dict[str, Any]): New values by name of the setting.\n    reset (list[str]): Settings that go back to their default value.",
+        "properties": {
+          "kind": {
+            "const": "set_parameters",
+            "title": "Kind",
+            "type": "string"
+          },
+          "reset": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reset",
+            "type": "array"
+          },
+          "step_id": {
+            "title": "Step Id",
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": true,
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": ["kind", "step_id"],
+        "title": "SetParametersEdit",
+        "type": "object"
+      },
+      "SetWorkflowEdit": {
+        "additionalProperties": false,
+        "description": "Change the settings of the workflow itself. None keeps the present value.\n\nAttributes:\n    kind (Literal[\"set_workflow\"]): Kind of change.\n    name (str | None): Name of the workflow.\n    description (str | None): What the workflow does.\n    inputs (dict[str, Any] | None): All workflow inputs, for example the\n        paths of the recordings.\n    execution (ExecutionSettings | None): The ``execution:`` part.\n    outputs (OutputSettings | None): The ``outputs:`` part.\n    experiment (ExperimentSettings | None): The ``experiment:`` part.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "execution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExecutionSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "experiment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExperimentSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "inputs": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inputs"
+          },
+          "kind": {
+            "const": "set_workflow",
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "outputs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutputSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["kind"],
+        "title": "SetWorkflowEdit",
         "type": "object"
       },
       "SignalInfo": {
@@ -1079,11 +1311,7 @@
             "type": "string"
           },
           "modality": {
-            "enum": [
-              "eit",
-              "emg",
-              "ventilator"
-            ],
+            "enum": ["eit", "emg", "ventilator"],
             "title": "Modality",
             "type": "string"
           },
@@ -1173,14 +1401,7 @@
             "type": "array"
           }
         },
-        "required": [
-          "info",
-          "start",
-          "end",
-          "time",
-          "values",
-          "downsampled"
-        ],
+        "required": ["info", "start", "end", "time", "values", "downsampled"],
         "title": "SignalTrace",
         "type": "object"
       },
@@ -1287,11 +1508,7 @@
             "type": "array"
           },
           "capability": {
-            "enum": [
-              "available",
-              "missing_optional_dependency",
-              "deprecated"
-            ],
+            "enum": ["available", "missing_optional_dependency", "deprecated"],
             "title": "Capability",
             "type": "string"
           },
@@ -1499,16 +1716,7 @@
             "title": "Unit"
           },
           "value_type": {
-            "enum": [
-              "boolean",
-              "integer",
-              "number",
-              "string",
-              "path",
-              "choice",
-              "mapping",
-              "list"
-            ],
+            "enum": ["boolean", "integer", "number", "string", "path", "choice", "mapping", "list"],
             "title": "Value Type",
             "type": "string"
           }
@@ -1530,6 +1738,28 @@
         "title": "StepParameterView",
         "type": "object"
       },
+      "UnlinkEdit": {
+        "additionalProperties": false,
+        "description": "Give an input no data.\n\nAttributes:\n    kind (Literal[\"unlink\"]): Kind of change.\n    target (str): Id of the step that reads the data.\n    input (str): Name of its input.",
+        "properties": {
+          "input": {
+            "title": "Input",
+            "type": "string"
+          },
+          "kind": {
+            "const": "unlink",
+            "title": "Kind",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": ["kind", "target", "input"],
+        "title": "UnlinkEdit",
+        "type": "object"
+      },
       "ValidateGraphRequest": {
         "additionalProperties": false,
         "description": "Body of ``POST /api/graph/validate``.\n\nAttributes:\n    graph (WorkflowGraphView): The workflow to check.\n    readiness (bool): Also check that the extra packages are installed and\n        that the input files exist.",
@@ -1543,9 +1773,7 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "graph"
-        ],
+        "required": ["graph"],
         "title": "ValidateGraphRequest",
         "type": "object"
       },
@@ -1572,17 +1800,13 @@
             "type": "array"
           }
         },
-        "required": [
-          "is_valid",
-          "structural",
-          "readiness"
-        ],
+        "required": ["is_valid", "structural", "readiness"],
         "title": "ValidationResult",
         "type": "object"
       },
       "WorkflowGraphView": {
         "additionalProperties": false,
-        "description": "A workflow as steps (nodes) and links (edges), with its settings.\n\nThe nodes hold the full workflow: the service makes the workflow from the\nnodes in the order of ``position``. The edges show the links on the\ncanvas; the service makes them again from the nodes.\n\nAttributes:\n    name (str): Name of the workflow.\n    schema_version (int | None): Version of the file format.\n    description (str): What the workflow does.\n    inputs (dict[str, Any]): The ``inputs:`` part, for example the paths\n        of the recordings.\n    metadata (dict[str, Any]): Free notes of the workflow file.\n    execution (ExecutionSettings): The ``execution:`` part.\n    outputs (OutputSettings): The ``outputs:`` part.\n    experiment (ExperimentSettings): The ``experiment:`` part.\n    root (str): Folder against which relative paths of the workflow are\n        read: the folder of the workflow file.\n    nodes (list[GraphNodeView]): The steps.\n    edges (list[GraphEdgeView]): The links between the steps.",
+        "description": "A workflow as steps (nodes) and links (edges), with its settings.\n\nThe nodes hold the full workflow: the service makes the workflow from the\nnodes in the order of ``position``. The edges show the links on the\ncanvas; the service makes them again from the nodes.\n\nAttributes:\n    name (str): Name of the workflow.\n    schema_version (int | None): Version of the file format.\n    description (str): What the workflow does.\n    inputs (dict[str, Any]): The ``inputs:`` part, for example the paths\n        of the recordings.\n    metadata (dict[str, Any]): Free notes of the workflow file.\n    execution (ExecutionSettings): The ``execution:`` part.\n    outputs (OutputSettings): The ``outputs:`` part.\n    experiment (ExperimentSettings): The ``experiment:`` part.\n    root (str): Folder against which relative paths of the workflow are\n        read: the folder of the workflow file.\n    nodes (list[GraphNodeView]): The steps.\n    edges (list[GraphEdgeView]): The links between the steps.\n    ui (dict[str, Any]): The rest of the picture on the canvas: notes,\n        arrows and boxes. A run does not use them.",
         "properties": {
           "description": {
             "title": "Description",
@@ -1639,6 +1863,11 @@
               }
             ],
             "title": "Schema Version"
+          },
+          "ui": {
+            "additionalProperties": true,
+            "title": "Ui",
+            "type": "object"
           }
         },
         "required": [
@@ -1652,7 +1881,8 @@
           "experiment",
           "root",
           "nodes",
-          "edges"
+          "edges",
+          "ui"
         ],
         "title": "WorkflowGraphView",
         "type": "object"
@@ -1685,13 +1915,7 @@
             "type": "integer"
           }
         },
-        "required": [
-          "id",
-          "name",
-          "description",
-          "modalities",
-          "step_count"
-        ],
+        "required": ["id", "name", "description", "modalities", "step_count"],
         "title": "WorkflowTemplate",
         "type": "object"
       }
@@ -1756,7 +1980,7 @@
                 }
               }
             },
-            "description": "The request conflicts with data on disk"
+            "description": "The request conflicts with data on disk or in the workflow"
           },
           "422": {
             "content": {
@@ -1780,9 +2004,7 @@
           }
         },
         "summary": "Read Artifact Types",
-        "tags": [
-          "capabilities"
-        ]
+        "tags": ["capabilities"]
       }
     },
     "/api/capabilities": {
@@ -1861,7 +2083,7 @@
                 }
               }
             },
-            "description": "The request conflicts with data on disk"
+            "description": "The request conflicts with data on disk or in the workflow"
           },
           "422": {
             "content": {
@@ -1885,9 +2107,7 @@
           }
         },
         "summary": "List Capabilities",
-        "tags": [
-          "capabilities"
-        ]
+        "tags": ["capabilities"]
       }
     },
     "/api/capabilities/{operation_id}": {
@@ -1954,7 +2174,7 @@
                 }
               }
             },
-            "description": "The request conflicts with data on disk"
+            "description": "The request conflicts with data on disk or in the workflow"
           },
           "422": {
             "content": {
@@ -1978,9 +2198,7 @@
           }
         },
         "summary": "Read Capability",
-        "tags": [
-          "capabilities"
-        ]
+        "tags": ["capabilities"]
       }
     },
     "/api/graph/compile": {
@@ -2046,7 +2264,7 @@
                 }
               }
             },
-            "description": "The request conflicts with data on disk"
+            "description": "The request conflicts with data on disk or in the workflow"
           },
           "422": {
             "content": {
@@ -2070,9 +2288,97 @@
           }
         },
         "summary": "Compile Graph",
-        "tags": [
-          "graph"
-        ]
+        "tags": ["graph"]
+      }
+    },
+    "/api/graph/edit": {
+      "post": {
+        "description": "Make one change in a workflow graph.\n\nArgs:\n    body (EditGraphRequest): The graph and the change.\n\nReturns:\n    EditGraphResult: The changed graph, its problems, the id of a new\n    step, and the data that other steps now read from another step.\n\nRaises:\n    ServiceError: Status 409 when the change cannot be made, for example\n        a link between data types that do not fit.",
+        "operationId": "edit_graph",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditGraphRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditGraphResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request cannot be done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The access key is missing or wrong"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The thing asked for does not exist"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request conflicts with data on disk or in the workflow"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Some values of the request are not valid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Edit Graph",
+        "tags": ["graph"]
       }
     },
     "/api/graph/import": {
@@ -2138,7 +2444,7 @@
                 }
               }
             },
-            "description": "The request conflicts with data on disk"
+            "description": "The request conflicts with data on disk or in the workflow"
           },
           "422": {
             "content": {
@@ -2162,9 +2468,87 @@
           }
         },
         "summary": "Import Workflow",
-        "tags": [
-          "graph"
-        ]
+        "tags": ["graph"]
+      }
+    },
+    "/api/graph/new": {
+      "get": {
+        "description": "Give a workflow without steps, as the start of a new one.\n\nReturns:\n    WorkflowGraphView: The workflow with its default settings. ``root`` is\n    the M3Resp data folder.",
+        "operationId": "new_workflow",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowGraphView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request cannot be done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The access key is missing or wrong"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The thing asked for does not exist"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request conflicts with data on disk or in the workflow"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Some values of the request are not valid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "New Workflow",
+        "tags": ["graph"]
       }
     },
     "/api/graph/validate": {
@@ -2230,7 +2614,7 @@
                 }
               }
             },
-            "description": "The request conflicts with data on disk"
+            "description": "The request conflicts with data on disk or in the workflow"
           },
           "422": {
             "content": {
@@ -2254,9 +2638,7 @@
           }
         },
         "summary": "Validate Graph",
-        "tags": [
-          "graph"
-        ]
+        "tags": ["graph"]
       }
     },
     "/api/health": {
@@ -2312,7 +2694,7 @@
                 }
               }
             },
-            "description": "The request conflicts with data on disk"
+            "description": "The request conflicts with data on disk or in the workflow"
           },
           "422": {
             "content": {
@@ -2336,9 +2718,7 @@
           }
         },
         "summary": "Health",
-        "tags": [
-          "system"
-        ]
+        "tags": ["system"]
       }
     },
     "/api/session": {
@@ -2394,7 +2774,7 @@
                 }
               }
             },
-            "description": "The request conflicts with data on disk"
+            "description": "The request conflicts with data on disk or in the workflow"
           },
           "422": {
             "content": {
@@ -2418,9 +2798,7 @@
           }
         },
         "summary": "Read Session",
-        "tags": [
-          "session"
-        ]
+        "tags": ["session"]
       }
     },
     "/api/session/details": {
@@ -2486,7 +2864,7 @@
                 }
               }
             },
-            "description": "The request conflicts with data on disk"
+            "description": "The request conflicts with data on disk or in the workflow"
           },
           "422": {
             "content": {
@@ -2510,9 +2888,7 @@
           }
         },
         "summary": "Update Details",
-        "tags": [
-          "session"
-        ]
+        "tags": ["session"]
       }
     },
     "/api/session/load": {
@@ -2578,7 +2954,7 @@
                 }
               }
             },
-            "description": "The request conflicts with data on disk"
+            "description": "The request conflicts with data on disk or in the workflow"
           },
           "422": {
             "content": {
@@ -2602,10 +2978,7 @@
           }
         },
         "summary": "Load Session",
-        "tags": [
-          "session",
-          "signals"
-        ]
+        "tags": ["session", "signals"]
       }
     },
     "/api/session/new": {
@@ -2661,7 +3034,7 @@
                 }
               }
             },
-            "description": "The request conflicts with data on disk"
+            "description": "The request conflicts with data on disk or in the workflow"
           },
           "422": {
             "content": {
@@ -2685,10 +3058,7 @@
           }
         },
         "summary": "New Session",
-        "tags": [
-          "session",
-          "signals"
-        ]
+        "tags": ["session", "signals"]
       }
     },
     "/api/session/save": {
@@ -2754,7 +3124,7 @@
                 }
               }
             },
-            "description": "The request conflicts with data on disk"
+            "description": "The request conflicts with data on disk or in the workflow"
           },
           "422": {
             "content": {
@@ -2778,9 +3148,7 @@
           }
         },
         "summary": "Save Session",
-        "tags": [
-          "session"
-        ]
+        "tags": ["session"]
       }
     },
     "/api/session/saved": {
@@ -2840,7 +3208,7 @@
                 }
               }
             },
-            "description": "The request conflicts with data on disk"
+            "description": "The request conflicts with data on disk or in the workflow"
           },
           "422": {
             "content": {
@@ -2864,9 +3232,7 @@
           }
         },
         "summary": "List Saved Sessions",
-        "tags": [
-          "session"
-        ]
+        "tags": ["session"]
       }
     },
     "/api/signals": {
@@ -2926,7 +3292,7 @@
                 }
               }
             },
-            "description": "The request conflicts with data on disk"
+            "description": "The request conflicts with data on disk or in the workflow"
           },
           "422": {
             "content": {
@@ -2950,9 +3316,7 @@
           }
         },
         "summary": "List Signals",
-        "tags": [
-          "signals"
-        ]
+        "tags": ["signals"]
       }
     },
     "/api/signals/{modality}/{recording}/{signal}": {
@@ -2965,11 +3329,7 @@
             "name": "modality",
             "required": true,
             "schema": {
-              "enum": [
-                "eit",
-                "emg",
-                "ventilator"
-              ],
+              "enum": ["eit", "emg", "ventilator"],
               "title": "Modality",
               "type": "string"
             }
@@ -3091,7 +3451,7 @@
                 }
               }
             },
-            "description": "The request conflicts with data on disk"
+            "description": "The request conflicts with data on disk or in the workflow"
           },
           "422": {
             "content": {
@@ -3115,9 +3475,7 @@
           }
         },
         "summary": "Read Signal",
-        "tags": [
-          "signal_points"
-        ]
+        "tags": ["signal_points"]
       }
     },
     "/api/workflows/templates": {
@@ -3177,7 +3535,7 @@
                 }
               }
             },
-            "description": "The request conflicts with data on disk"
+            "description": "The request conflicts with data on disk or in the workflow"
           },
           "422": {
             "content": {
@@ -3201,9 +3559,7 @@
           }
         },
         "summary": "List Workflow Templates",
-        "tags": [
-          "workflows"
-        ]
+        "tags": ["workflows"]
       }
     },
     "/api/workflows/templates/{template_id}": {
@@ -3270,7 +3626,7 @@
                 }
               }
             },
-            "description": "The request conflicts with data on disk"
+            "description": "The request conflicts with data on disk or in the workflow"
           },
           "422": {
             "content": {
@@ -3294,9 +3650,7 @@
           }
         },
         "summary": "Open Workflow Template",
-        "tags": [
-          "workflows"
-        ]
+        "tags": ["workflows"]
       }
     }
   }

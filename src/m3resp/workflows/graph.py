@@ -3,8 +3,9 @@
 Nodes store the raw step bindings and parameters used to reconstruct a spec.
 Edges describe connections from the most recent preceding output or matching
 session writer. Graph edits should update node bindings before recomputing
-edges. Session dependencies use dotted resource names. Layout settings are
-stored in metadata.ui.nodes.
+edges. Session dependencies use dotted resource names. The places of the
+steps are stored in metadata.ui.nodes, and the rest of the picture (notes,
+arrows, boxes) in the other entries of metadata.ui.
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ EdgeKind = Literal["artifact", "session", "spec_input"]
 
 #: Prefix for the synthetic ``source_node`` id of a ``"spec_input"`` edge,
 #: since a declared workflow input has no corresponding ``GraphNode``.
-_SPEC_INPUT_NODE_PREFIX = "spec_input:"
+SPEC_INPUT_NODE_PREFIX = "spec_input:"
 
 #: Where per-node canvas UI state (e.g. ``{"x": 120, "y": 40}``) round-trips
 #: through a spec's free-form ``metadata`` block. Canvas coordinates belong
@@ -59,7 +60,8 @@ class GraphNode:
     id: str
     operation_id: str
     position: int
-    inputs: dict[str, str] = field(default_factory=dict)
+    #: An input bound to None has no data.
+    inputs: dict[str, str | None] = field(default_factory=dict)
     parameters: dict[str, Any] = field(default_factory=dict)
     outputs: dict[str, str] = field(default_factory=dict)
     #: Opaque canvas state (position, collapsed, ...). Round-tripped through
@@ -118,8 +120,9 @@ class WorkflowGraph:
 
     Nodes hold raw inputs, parameters and outputs; graph_to_spec rebuilds
     steps from those fields in position order. Edges describe connections for
-    display. Per-node layout settings come from metadata.ui.nodes; remaining
-    metadata and workflow settings are retained.
+    display. Per-node layout settings come from metadata.ui.nodes, and ui holds
+    the other entries of metadata.ui, for example notes, arrows and boxes. A run
+    does not use them. Remaining metadata and workflow settings are retained.
     """
 
     name: str
@@ -133,6 +136,7 @@ class WorkflowGraph:
     root: Path
     nodes: tuple[GraphNode, ...] = ()
     edges: tuple[GraphEdge, ...] = ()
+    ui: dict[str, Any] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
         """Return workflow settings, nodes and edges as a dictionary.
@@ -173,6 +177,7 @@ class WorkflowGraph:
             "root": str(self.root),
             "nodes": [node.as_dict() for node in self.nodes],
             "edges": [edge.as_dict() for edge in self.edges],
+            "ui": dict(self.ui),
         }
 
 
@@ -198,7 +203,8 @@ def spec_to_graph(spec: WorkflowSpec) -> WorkflowGraph:
 
     Returns:
         WorkflowGraph: Nodes in spec order with their inputs, parameters,
-            outputs and layout settings. Edges link artifact values to the
+            outputs and layout settings, and the other picture settings in
+            ui. Edges link artifact values to the
             latest preceding producer, declared workflow inputs to consumers,
             and session resources to the latest matching writer. The shared
             session context key is omitted from artifact edges.
@@ -211,15 +217,13 @@ def spec_to_graph(spec: WorkflowSpec) -> WorkflowGraph:
     # process that calls this function first finds them in the registry.
     import m3resp.workflows.steps  # noqa: F401
 
-    ui_block = spec.metadata.get(_UI_METADATA_KEY)
-    nodes_ui = (
-        ui_block.get(_UI_NODES_KEY, {})
-        if isinstance(ui_block, dict) and isinstance(ui_block.get(_UI_NODES_KEY), dict)
-        else {}
-    )
-    metadata = {
-        key: value for key, value in spec.metadata.items() if key != _UI_METADATA_KEY
-    }
+    metadata = dict(spec.metadata)
+    ui: dict[str, Any] = {}
+    if isinstance(metadata.get(_UI_METADATA_KEY), dict):
+        ui = dict(metadata.pop(_UI_METADATA_KEY))
+    nodes_ui = ui.pop(_UI_NODES_KEY, {})
+    if not isinstance(nodes_ui, dict):
+        nodes_ui = {}
 
     steps = _resolve_steps_or_raise(spec)
 
@@ -231,7 +235,7 @@ def spec_to_graph(spec: WorkflowSpec) -> WorkflowGraph:
             inputs=dict(step_spec.inputs),
             parameters=dict(step_spec.params),
             outputs=dict(step_spec.outputs),
-            ui=dict(nodes_ui.get(step_spec.id, {})),
+            ui=_node_ui(nodes_ui.get(step_spec.id)),
         )
         for position, step_spec, _definition in steps
     )
@@ -249,7 +253,14 @@ def spec_to_graph(spec: WorkflowSpec) -> WorkflowGraph:
         root=spec.root,
         nodes=nodes,
         edges=edges,
+        ui=ui,
     )
+
+
+def _node_ui(saved: Any) -> dict[str, Any]:
+    """Return the saved place and look of a step, or nothing for other content."""
+
+    return dict(saved) if isinstance(saved, dict) else {}
 
 
 def graph_to_spec(graph: WorkflowGraph) -> WorkflowSpec:
@@ -260,8 +271,9 @@ def graph_to_spec(graph: WorkflowGraph) -> WorkflowSpec:
 
     Returns:
         WorkflowSpec: Steps sorted by node position, reconstructed from each
-            node's inputs, parameters and outputs. Layout settings are copied
-            to metadata.ui.nodes. Changing edges alone does not change the spec.
+            node's inputs, parameters and outputs. The places of the steps go
+            to metadata.ui.nodes, and the entries of graph.ui to metadata.ui.
+            Changing edges alone does not change the spec.
     """
 
     ordered_nodes = sorted(graph.nodes, key=lambda node: node.position)
@@ -277,9 +289,12 @@ def graph_to_spec(graph: WorkflowGraph) -> WorkflowSpec:
     )
 
     nodes_ui = {node.id: dict(node.ui) for node in graph.nodes if node.ui}
-    metadata = dict(graph.metadata)
+    ui = dict(graph.ui)
     if nodes_ui:
-        metadata[_UI_METADATA_KEY] = {_UI_NODES_KEY: nodes_ui}
+        ui[_UI_NODES_KEY] = nodes_ui
+    metadata = dict(graph.metadata)
+    if ui:
+        metadata[_UI_METADATA_KEY] = ui
 
     return WorkflowSpec(
         name=graph.name,
@@ -325,7 +340,7 @@ def _build_edges(
             elif context_key in spec.inputs:
                 edges.append(
                     GraphEdge(
-                        source_node=f"{_SPEC_INPUT_NODE_PREFIX}{context_key}",
+                        source_node=f"{SPEC_INPUT_NODE_PREFIX}{context_key}",
                         source_handle=context_key,
                         target_node=step_spec.id,
                         target_handle=param,

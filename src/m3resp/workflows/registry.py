@@ -86,6 +86,28 @@ ACCEPTED_ARTIFACT_TYPES: Mapping[str, frozenset[str]] = {
 }
 
 
+def artifact_types_fit(output_type: str, input_type: str) -> bool:
+    """Whether an input of ``input_type`` takes an output of ``output_type``.
+
+    The two fit when they are equal, when one of them is
+    :data:`ANY_ARTIFACT_TYPE`, or when :data:`ACCEPTED_ARTIFACT_TYPES` lists
+    the output type for the input type.
+
+    Args:
+        output_type (str): Type of the data that a step gives.
+        input_type (str): Type of the data that a step takes.
+
+    Returns:
+        bool: True when the two steps can be linked.
+    """
+
+    return (
+        output_type == input_type
+        or ANY_ARTIFACT_TYPE in (output_type, input_type)
+        or output_type in ACCEPTED_ARTIFACT_TYPES.get(input_type, frozenset())
+    )
+
+
 @dataclass(frozen=True)
 class StepParameter:
     """Describes one static (``with:``) parameter for GUI/discovery use."""

@@ -10,7 +10,8 @@ from typing import Any
 
 import pytest
 
-from m3resp.core.exceptions import WorkflowSpecError
+from m3resp.core.exceptions import InvalidPathError, WorkflowSpecError
+from m3resp.core.path_helper import expand_path
 from m3resp.workflows.context import WorkflowContext
 from m3resp.workflows.engine import run_workflow, validate_spec
 from m3resp.workflows.registry import STEP_REGISTRY, StepParameter, register_step
@@ -191,3 +192,11 @@ def test_path_resolution_defaults_to_cwd_for_dict_specs_without_root(
     spec = load_spec(raw)
     result = run_workflow(spec)
     assert result.value("resolved_path") == str((Path.cwd() / "relative.txt").resolve())
+
+
+@pytest.mark.parametrize("name", ["~no_such_user/a", "a\0b"])
+def test_a_path_that_cannot_exist_gives_a_clear_error(name):
+    with pytest.raises(InvalidPathError):
+        expand_path(name)
+    assert expand_path("~/a") == Path.home() / "a"
+    assert expand_path("a/b") == Path("a/b")

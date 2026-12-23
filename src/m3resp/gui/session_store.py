@@ -16,6 +16,7 @@ from pathlib import Path
 from fastapi import status
 from pydantic import ValidationError
 
+from m3resp.core.path_helper import expand_path
 from m3resp.gui.errors import ServiceError
 from m3resp.gui.models import (
     SESSION_FORMAT,
@@ -239,7 +240,7 @@ class SessionStore:
 
 
 def _absolute_folder(folder: str | os.PathLike[str]) -> Path:
-    path = Path(folder).expanduser()
+    path = expand_path(folder)
     if not path.is_absolute():
         raise ServiceError(
             "folder_not_absolute",

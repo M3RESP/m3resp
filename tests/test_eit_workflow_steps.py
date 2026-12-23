@@ -1100,7 +1100,7 @@ def test_validation_rejects_mdn_filter_without_explicit_signal_binding():
         ],
     }
 
-    with pytest.raises(WorkflowSpecError, match="explicit 'in:"):
+    with pytest.raises(WorkflowSpecError, match="no data for its required input"):
         from m3resp.workflows.engine import validate_spec
 
         validate_spec(load_spec(spec))

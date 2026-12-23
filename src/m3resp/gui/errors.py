@@ -17,9 +17,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from loguru import logger
 from pydantic import BaseModel, ConfigDict
+from pydantic_core import PydanticSerializationError
 from starlette.exceptions import HTTPException
 
 from m3resp.core.exceptions import (
+    InvalidPathError,
     MissingModalityDataError,
     OptionalDependencyError,
     UnknownStepError,
@@ -99,6 +101,7 @@ _ENGINE_ERRORS: tuple[tuple[type[Exception], str, str | None], ...] = (
         "invalid_workflow",
         "Check the steps and settings of the workflow.",
     ),
+    (InvalidPathError, "invalid_path", "Check the name of the file or folder."),
     (UnknownStepError, "unknown_step", "Check the name of the step in the workflow."),
     (
         OptionalDependencyError,
@@ -119,7 +122,7 @@ ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
         (400, "The request cannot be done"),
         (401, "The access key is missing or wrong"),
         (404, "The thing asked for does not exist"),
-        (409, "The request conflicts with data on disk"),
+        (409, "The request conflicts with data on disk or in the workflow"),
         (422, "Some values of the request are not valid"),
         (500, "Unexpected error"),
     )
@@ -168,6 +171,19 @@ def add_error_handlers(app: FastAPI) -> None:
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             ErrorResponse(
                 code="invalid_request", message=f"Some values are not valid: {problems}"
+            ),
+        )
+
+    @app.exception_handler(PydanticSerializationError)
+    async def unwritable_answer(
+        request: Request, exc: PydanticSerializationError
+    ) -> JSONResponse:
+        return _answer(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            ErrorResponse(
+                code="invalid_request",
+                message="Some text of the request holds characters that cannot be saved.",
+                hint="Type the text again.",
             ),
         )
 
