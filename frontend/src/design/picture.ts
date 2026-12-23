@@ -4,11 +4,12 @@
 //
 // - `ui.notes`:  { id, text, x, y, width, height }
 // - `ui.arrows`: { id, x1, y1, x2, y2 }; the head is at (x2, y2)
-// - `ui.groups`: { id, name, closed, x, y }; a box around the steps whose own
-//   `ui.group` holds its id
+// - `ui.groups`: { id, name, closed, x, y, space }; a box around the steps
+//   whose own `ui.group` holds its id
 //
-// All places are in px on the canvas. Entries that M3Resp cannot read stay in
-// the file and do not show. Every function gives a changed copy.
+// All places are in px on the canvas. Entries that M3Resp cannot read, and a
+// second entry with the same id, stay in the file and do not show. Every
+// function gives a changed copy.
 
 import type { GraphNodeView, WorkflowGraphView } from '../api/generated';
 import { type Box, freePlace, overlaps, type Place, type Size } from './placement';
@@ -34,6 +35,8 @@ export interface StepBox {
   /** Place of the closed box, and of the frame of the open box. */
   x?: number;
   y?: number;
+  /** How far each thing moved to make space for the open box, by its key. */
+  space?: Record<string, Place>;
 }
 
 type PictureUi = WorkflowGraphView['ui'];
@@ -58,11 +61,30 @@ export type ItemPlaces = Record<string, Place & { group?: string }>;
 
 // ---- read ----
 
-function entries(ui: PictureUi, name: string): object[] {
-  const list: unknown = ui[name];
-  return Array.isArray(list)
-    ? list.filter((entry): entry is object => typeof entry === 'object' && entry !== null)
-    : [];
+type ListName = 'notes' | 'arrows' | 'groups';
+
+/** All entries of a list in the workflow file. */
+function entries(ui: PictureUi, name: ListName): unknown[] {
+  const list: unknown = ui[name] ?? [];
+  return Array.isArray(list) ? list : [list];
+}
+
+/** The entries that M3Resp can read, the first one for each id, and the others. */
+function split<Entry extends { id: string }>(
+  workflow: WorkflowGraphView,
+  name: ListName,
+  canRead: (entry: object) => entry is Entry,
+): { known: Entry[]; others: unknown[] } {
+  const known = new Map<string, Entry>();
+  const others: unknown[] = [];
+  for (const entry of entries(workflow.ui, name)) {
+    if (typeof entry === 'object' && entry !== null && canRead(entry) && !known.has(entry.id)) {
+      known.set(entry.id, entry);
+    } else {
+      others.push(entry);
+    }
+  }
+  return { known: [...known.values()], others };
 }
 
 function hasNumbers(entry: Record<string, unknown>, names: string[]): boolean {
@@ -83,25 +105,31 @@ function isArrow(entry: object): entry is Arrow {
   return typeof fields.id === 'string' && hasNumbers(fields, ['x1', 'y1', 'x2', 'y2']);
 }
 
-function isBox(entry: object): entry is StepBox {
+/** A box as the file keeps it; without `closed`, it is open. */
+type SavedBox = Omit<StepBox, 'closed'> & { closed?: boolean };
+
+function isBox(entry: object): entry is SavedBox {
   const fields = entry as Record<string, unknown>;
   return (
     typeof fields.id === 'string' &&
     typeof fields.name === 'string' &&
-    typeof fields.closed === 'boolean'
+    ['boolean', 'undefined'].includes(typeof fields.closed)
   );
 }
 
 export function readNotes(workflow: WorkflowGraphView): Note[] {
-  return entries(workflow.ui, 'notes').filter(isNote);
+  return split(workflow, 'notes', isNote).known;
 }
 
 export function readArrows(workflow: WorkflowGraphView): Arrow[] {
-  return entries(workflow.ui, 'arrows').filter(isArrow);
+  return split(workflow, 'arrows', isArrow).known;
 }
 
 export function readBoxes(workflow: WorkflowGraphView): StepBox[] {
-  return entries(workflow.ui, 'groups').filter(isBox);
+  return split(workflow, 'groups', isBox).known.map((box) => ({
+    ...box,
+    closed: box.closed ?? false,
+  }));
 }
 
 /** The place of a step that the workflow keeps, or null when it has none. */
@@ -154,18 +182,13 @@ export function arrowArea({ x1, y1, x2, y2 }: Arrow): Box {
 
 // ---- change ----
 
-/** Write the entries of one list. Entries that `known` refuses stay in the list. */
+/** Write the entries of one list, after the entries that M3Resp cannot read. */
 function withList(
   workflow: WorkflowGraphView,
-  name: 'notes' | 'arrows' | 'groups',
-  known: (entry: object) => boolean,
+  name: ListName,
+  others: unknown[],
   next: object[],
 ): WorkflowGraphView {
-  const list: unknown = workflow.ui[name];
-  const present: unknown[] = Array.isArray(list) ? list : [];
-  const others = present.filter(
-    (entry) => typeof entry !== 'object' || entry === null || !known(entry),
-  );
   return { ...workflow, ui: { ...workflow.ui, [name]: [...others, ...next] } };
 }
 
@@ -173,27 +196,40 @@ export function withNotes(
   workflow: WorkflowGraphView,
   change: (notes: Note[]) => Note[],
 ): WorkflowGraphView {
-  return withList(workflow, 'notes', isNote, change(readNotes(workflow)));
+  const { others } = split(workflow, 'notes', isNote);
+  return withList(workflow, 'notes', others, change(readNotes(workflow)));
 }
 
 export function withArrows(
   workflow: WorkflowGraphView,
   change: (arrows: Arrow[]) => Arrow[],
 ): WorkflowGraphView {
-  return withList(workflow, 'arrows', isArrow, change(readArrows(workflow)));
+  const { others } = split(workflow, 'arrows', isArrow);
+  return withList(workflow, 'arrows', others, change(readArrows(workflow)));
 }
 
 export function withBoxes(
   workflow: WorkflowGraphView,
   change: (boxes: StepBox[]) => StepBox[],
 ): WorkflowGraphView {
-  return withList(workflow, 'groups', isBox, change(readBoxes(workflow)));
+  const { others } = split(workflow, 'groups', isBox);
+  return withList(workflow, 'groups', others, change(readBoxes(workflow)));
 }
 
-/** An id that no entry of the list has, for example "2". */
-export function freeId(taken: { id: string }[]): string {
-  let number = taken.length + 1;
-  while (taken.some((entry) => entry.id === String(number))) {
+/** An id that nothing in the list has, for example "2". A box also needs one that no step names. */
+export function freeId(workflow: WorkflowGraphView, name: ListName): string {
+  const taken = new Set(
+    entries(workflow.ui, name).map((entry) =>
+      typeof entry === 'object' && entry !== null && 'id' in entry ? String(entry.id) : '',
+    ),
+  );
+  let number = taken.size + 1;
+  if (name === 'groups') {
+    for (const step of workflow.nodes) {
+      taken.add(String(step.ui.group));
+    }
+  }
+  while (taken.has(String(number))) {
     number += 1;
   }
   return String(number);
@@ -203,9 +239,28 @@ export function freeId(taken: { id: string }[]): string {
  * The workflow with new places; the same object when no place differs.
  *
  * The steps in a closed box move with the box, except steps that get a place
- * of their own.
+ * of their own. A thing with a new place keeps it when an open box closes.
  */
 export function withPlaces(workflow: WorkflowGraphView, places: ItemPlaces): WorkflowGraphView {
+  const next = placed(workflow, places);
+  if (next === workflow || !readBoxes(workflow).some((box) => box.space !== undefined)) {
+    return next;
+  }
+  const settled = new Set(Object.keys(places));
+  for (const { box, steps } of boxesWithSteps(workflow)) {
+    if (steps.every((step) => settled.has(step.id))) {
+      settled.add(itemKey('box', box.id));
+    }
+  }
+  return withBoxes(next, (boxes) =>
+    boxes.map(({ space, ...box }) => {
+      const left = Object.entries(space ?? {}).filter(([key]) => !settled.has(key));
+      return left.length === 0 ? box : { ...box, space: Object.fromEntries(left) };
+    }),
+  );
+}
+
+function placed(workflow: WorkflowGraphView, places: ItemPlaces): WorkflowGraphView {
   const shifts = new Map<string, Place>();
   for (const box of readBoxes(workflow)) {
     const next = places[itemKey('box', box.id)];
@@ -296,6 +351,8 @@ export type SizeOf = (step: GraphNodeView) => Size;
 
 /** Things that move together: a step, a box with its steps, a note, an arrow. */
 interface Unit {
+  /** The key of the step, box, note or arrow. */
+  key: string;
   /** The places of the things now, by key. */
   places: ItemPlaces;
   area: Box;
@@ -305,8 +362,8 @@ function stepArea(step: GraphNodeView, sizeOf: SizeOf): Box {
   return { ...(savedPlace(step) ?? { x: 0, y: 0 }), ...sizeOf(step) };
 }
 
-/** Everything on the canvas, except one box and its steps. */
-function unitsWithout(workflow: WorkflowGraphView, boxId: string, sizeOf: SizeOf): Unit[] {
+/** Everything on the canvas, except one box and its steps. Null leaves nothing out. */
+function unitsWithout(workflow: WorkflowGraphView, boxId: string | null, sizeOf: SizeOf): Unit[] {
   const units: Unit[] = [];
   const inBox = new Set<string>();
   for (const { box, steps } of boxesWithSteps(workflow)) {
@@ -319,12 +376,14 @@ function unitsWithout(workflow: WorkflowGraphView, boxId: string, sizeOf: SizeOf
     if (box.closed) {
       const place = { x: box.x ?? 0, y: box.y ?? 0 };
       units.push({
+        key: itemKey('box', box.id),
         places: { [itemKey('box', box.id)]: place },
         area: { ...place, ...BOX_SIZE },
       });
     } else {
       const areas = steps.map((step) => [step.id, stepArea(step, sizeOf)] as const);
       units.push({
+        key: itemKey('box', box.id),
         places: Object.fromEntries(areas.map(([id, { x, y }]) => [id, { x, y }])),
         area: frameAround(areas.map(([, area]) => area)),
       });
@@ -333,15 +392,17 @@ function unitsWithout(workflow: WorkflowGraphView, boxId: string, sizeOf: SizeOf
   for (const step of workflow.nodes) {
     if (!inBox.has(step.id)) {
       const area = stepArea(step, sizeOf);
-      units.push({ places: { [step.id]: { x: area.x, y: area.y } }, area });
+      units.push({ key: step.id, places: { [step.id]: { x: area.x, y: area.y } }, area });
     }
   }
   for (const { id, x, y, width, height } of readNotes(workflow)) {
-    units.push({ places: { [itemKey('note', id)]: { x, y } }, area: { x, y, width, height } });
+    const key = itemKey('note', id);
+    units.push({ key, places: { [key]: { x, y } }, area: { x, y, width, height } });
   }
   for (const arrow of readArrows(workflow)) {
     const area = arrowArea(arrow);
-    units.push({ places: { [itemKey('arrow', arrow.id)]: { x: area.x, y: area.y } }, area });
+    const key = itemKey('arrow', arrow.id);
+    units.push({ key, places: { [key]: { x: area.x, y: area.y } }, area });
   }
   return units;
 }
@@ -367,11 +428,31 @@ export function placeForNew(
         x >= frame.x && y >= frame.y && x <= frame.x + frame.width && y <= frame.y + frame.height
       );
     });
-  const taken = unitsWithout(workflow, target?.box.id ?? '', sizeOf)
-    .filter((unit) => !Object.keys(unit.places).some((key) => key.startsWith(itemKey('arrow', ''))))
+  const taken = unitsWithout(workflow, target?.box.id ?? null, sizeOf)
+    .filter((unit) => !unit.key.startsWith(itemKey('arrow', '')))
     .map((unit) => unit.area);
   const place = freePlace(wanted, [...taken, ...(target?.areas ?? [])]);
   return target === undefined ? place : { ...place, group: target.box.id };
+}
+
+/** The steps and boxes, without notes and arrows, which can lie anywhere. */
+function solid(units: Unit[]): Unit[] {
+  return units.filter(
+    ({ key }) => !key.startsWith(itemKey('note', '')) && !key.startsWith(itemKey('arrow', '')),
+  );
+}
+
+/** The pairs of steps and boxes that cover each other. */
+function coveredPairs(units: Unit[]): Set<string> {
+  const all = solid(units);
+  return new Set(
+    all.flatMap((a, index) =>
+      all
+        .slice(index + 1)
+        .filter((b) => overlaps(a.area, b.area))
+        .map((b) => JSON.stringify([a.key, b.key].sort())),
+    ),
+  );
 }
 
 /**
@@ -390,35 +471,87 @@ export function setClosed(
   if (found === undefined || found.box.closed === closed) {
     return workflow;
   }
-  const { box, steps } = found;
-  const frame = frameAround(steps.map((step) => stepArea(step, sizeOf)));
-  const corner = closed ? { x: frame.x, y: frame.y } : { x: box.x ?? frame.x, y: box.y ?? frame.y };
-  const before = closed ? { ...frame, ...corner } : { ...corner, ...BOX_SIZE };
-  const after = closed ? BOX_SIZE : frame;
-  const [wider, higher] = [after.width - before.width, after.height - before.height];
+  return closed ? closeBox(workflow, found, sizeOf) : openBox(workflow, found, sizeOf);
+}
 
+type BoxAndSteps = ReturnType<typeof boxesWithSteps>[number];
+
+function openBox(
+  workflow: WorkflowGraphView,
+  { box, steps }: BoxAndSteps,
+  sizeOf: SizeOf,
+): WorkflowGraphView {
+  const frame = frameAround(steps.map((step) => stepArea(step, sizeOf)));
+  const corner = { x: box.x ?? frame.x, y: box.y ?? frame.y };
+  const wider = Math.max(0, frame.width - BOX_SIZE.width);
+  const higher = Math.max(0, frame.height - BOX_SIZE.height);
+  const space: Record<string, Place> = {};
   const places: ItemPlaces = {};
-  for (const unit of unitsWithout(workflow, boxId, sizeOf)) {
-    const dx = unit.area.x >= before.x + before.width ? wider : 0;
-    const dy = unit.area.y >= before.y + before.height ? higher : 0;
-    for (const [key, place] of Object.entries(unit.places)) {
-      places[key] = { x: place.x + dx, y: place.y + dy };
+  for (const { key, area, places: present } of unitsWithout(workflow, box.id, sizeOf)) {
+    const x = area.x >= corner.x + BOX_SIZE.width ? wider : 0;
+    const y = area.y >= corner.y + BOX_SIZE.height ? higher : 0;
+    if (x !== 0 || y !== 0) {
+      space[key] = { x, y };
+      Object.assign(places, shifted(present, x, y));
     }
   }
   for (const step of steps) {
     const area = stepArea(step, sizeOf);
     places[step.id] = { x: area.x + corner.x - frame.x, y: area.y + corner.y - frame.y };
   }
-  return withBoxes(withPlaces(workflow, places), (boxes) =>
-    boxes.map((each) => (each.id === boxId ? { ...each, ...corner, closed } : each)),
+  return withBoxes(placed(workflow, places), (boxes) =>
+    boxes.map((each) => (each.id === box.id ? { ...each, ...corner, closed: false, space } : each)),
   );
+}
+
+function shifted(places: ItemPlaces, dx: number, dy: number): ItemPlaces {
+  return Object.fromEntries(
+    Object.entries(places).map(([key, { x, y }]) => [key, { x: x + dx, y: y + dy }]),
+  );
+}
+
+/**
+ * Close a box. When something would cover another thing after it came back,
+ * for example because the user moved a step in between, all other things stay.
+ */
+function closeBox(
+  workflow: WorkflowGraphView,
+  { box, steps }: BoxAndSteps,
+  sizeOf: SizeOf,
+): WorkflowGraphView {
+  const { x, y } = frameAround(steps.map((step) => stepArea(step, sizeOf)));
+  const others = unitsWithout(workflow, box.id, sizeOf);
+  const closedBox: StepBox = { ...box, x, y, closed: true };
+  delete closedBox.space;
+  const closed = withBoxes(workflow, (boxes) =>
+    boxes.map((each) => (each.id === box.id ? closedBox : each)),
+  );
+  const back: ItemPlaces = {};
+  for (const { key, places } of others) {
+    const moved = box.space?.[key];
+    if (Number.isFinite(moved?.x) && Number.isFinite(moved?.y)) {
+      Object.assign(back, shifted(places, -(moved?.x ?? 0), -(moved?.y ?? 0)));
+    }
+  }
+  // Things that cover each other already do not count, but the closed box is new.
+  const before = coveredPairs(others);
+  const next = placed(closed, back);
+  if ([...coveredPairs(unitsWithout(next, null, sizeOf))].every((pair) => before.has(pair))) {
+    return next;
+  }
+  const area = { x, y, ...BOX_SIZE };
+  const taken = solid(others).map((unit) => unit.area);
+  return taken.some((other) => overlaps(area, other))
+    ? withPlaces(closed, { [itemKey('box', box.id)]: freePlace(area, taken) })
+    : closed;
 }
 
 /**
  * Put steps into a new closed box.
  *
- * Steps of another box leave it, and a box without steps goes away. When the
- * new box would cover something, it goes to the nearest free place.
+ * Steps of another box leave it, and a box without steps goes away. The other
+ * things stay. When the new box would cover a step or a box, it goes to the
+ * nearest free place.
  */
 export function pack(
   workflow: WorkflowGraphView,
@@ -427,28 +560,30 @@ export function pack(
   name: string,
   sizeOf: SizeOf,
 ): WorkflowGraphView {
-  const nodes = workflow.nodes.map((step) =>
+  // The steps of a closed box first get their space beside the other steps.
+  const opened = boxesWithSteps(workflow)
+    .filter(({ steps }) => steps.some((step) => stepIds.includes(step.id)))
+    .reduce((next, { box }) => setClosed(next, box.id, false, sizeOf), workflow);
+  const nodes = opened.nodes.map((step) =>
     stepIds.includes(step.id) ? { ...step, ui: { ...step.ui, group: boxId } } : step,
   );
   const used = new Set(nodes.map((step) => step.ui.group));
-  const packed = setClosed(
-    withBoxes({ ...workflow, nodes }, (boxes) => [
+  // The new box closes, so it gives back the space of the boxes that go away.
+  const space: Record<string, Place> = {};
+  for (const box of readBoxes(opened).filter(({ id }) => !used.has(id))) {
+    for (const [key, { x, y }] of Object.entries(box.space ?? {})) {
+      space[key] = { x: x + (space[key]?.x ?? 0), y: y + (space[key]?.y ?? 0) };
+    }
+  }
+  return setClosed(
+    withBoxes({ ...opened, nodes }, (boxes) => [
       ...boxes.filter((box) => used.has(box.id)),
-      { id: boxId, name, closed: false },
+      { id: boxId, name, closed: false, space },
     ]),
     boxId,
     true,
     sizeOf,
   );
-  const box = readBoxes(packed).find((each) => each.id === boxId);
-  if (box?.x === undefined || box.y === undefined) {
-    return packed;
-  }
-  const area = { x: box.x, y: box.y, ...BOX_SIZE };
-  const others = unitsWithout(packed, boxId, sizeOf).map((unit) => unit.area);
-  return others.some((other) => overlaps(area, other))
-    ? withPlaces(packed, { [itemKey('box', boxId)]: freePlace(area, others) })
-    : packed;
 }
 
 /** Take a box away; its steps stay on the canvas. */

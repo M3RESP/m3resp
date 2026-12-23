@@ -2,7 +2,7 @@
 // change nothing in what the workflow calculates.
 
 import type { DiagramEngine } from '@projectstorm/react-diagrams-core';
-import { useRef } from 'react';
+import { nanoid } from '@reduxjs/toolkit';
 
 import type { WorkflowGraphView } from '../api/generated';
 import type { CanvasStore, EditedText } from './canvasStore';
@@ -16,9 +16,6 @@ import {
   type Note,
   pack,
   placeForNew,
-  readArrows,
-  readBoxes,
-  readNotes,
   setClosed,
   type SizeOf,
   takeOut,
@@ -56,14 +53,6 @@ export function useCanvasPicture({
   showFrame,
   returnFocus,
 }: PictureOptions) {
-  const newItems = useRef(0);
-
-  /** A key that is the same for a new thing and for its first text. */
-  function newMergeKey(): string {
-    newItems.current += 1;
-    return `new:${String(newItems.current)}`;
-  }
-
   /** Make a change of the picture only. Gives true when something changed. */
   async function draw(
     label: string,
@@ -85,12 +74,13 @@ export function useCanvasPicture({
   /** Add an empty note in the middle of the view and let the user write in it. */
   async function addNote() {
     const area = middle(NEW_NOTE);
-    const mergeKey = newMergeKey();
+    // The new thing and its first text count as one change.
+    const mergeKey = nanoid();
     let id = '';
     const done = await draw(
       'Add a note',
       (workflow) => {
-        id = freeId(readNotes(workflow));
+        id = freeId(workflow, 'notes');
         const { x, y } = placeForNew(workflow, area, sizeOf);
         return withNotes(workflow, (notes) => [...notes, { id, text: '', ...NEW_NOTE, x, y }]);
       },
@@ -106,7 +96,7 @@ export function useCanvasPicture({
     const area = middle(NEW_ARROW);
     let id = '';
     const done = await draw('Add an arrow', (workflow) => {
-      id = freeId(readArrows(workflow));
+      id = freeId(workflow, 'arrows');
       const { x, y } = placeForNew(workflow, area, sizeOf);
       return withArrows(workflow, (arrows) => [
         ...arrows,
@@ -124,12 +114,13 @@ export function useCanvasPicture({
       store.setMessage('Select two or more steps first. Then Pack puts them into a box.');
       return;
     }
-    const mergeKey = newMergeKey();
+    // The new thing and its first text count as one change.
+    const mergeKey = nanoid();
     let id = '';
     const done = await draw(
       `Pack ${String(ids.length)} steps`,
       (workflow) => {
-        id = freeId(readBoxes(workflow));
+        id = freeId(workflow, 'groups');
         return pack(workflow, ids, id, `Box ${id}`, sizeOf);
       },
       mergeKey,

@@ -12,9 +12,17 @@ import {
   serviceApi,
   type WorkflowGraphView,
 } from '../api/generated';
-import { type HistoryEntry, redone, itemsMoved, undone, workflowChanged } from '../app/designSlice';
+import {
+  type HistoryEntry,
+  itemsMoved,
+  redone,
+  undone,
+  viewChanged,
+  workflowChanged,
+} from '../app/designSlice';
 import { noticeAdded } from '../app/noticesSlice';
 import type { AppDispatch, RootState } from '../app/store';
+import type { NodeView } from './models';
 import { type ItemPlaces, readArrows, readNotes, withArrows, withNotes } from './picture';
 
 export type WorkflowEdit = EditGraphRequest['edit'];
@@ -248,6 +256,25 @@ export function moveItems(places: ItemPlaces, label: string, mergeKey?: string) 
       }
     });
   };
+}
+
+/**
+ * Show the steps as circles or as cards.
+ *
+ * @param placesFor The places of everything in the new view.
+ */
+export function changeNodeView(
+  nodeView: NodeView,
+  placesFor: (workflow: WorkflowGraphView) => ItemPlaces,
+) {
+  return (dispatch: AppDispatch, getState: GetState): Promise<void> =>
+    inLine(getState, () => {
+      const { workflow } = getState().design;
+      if (workflow !== null) {
+        const label = nodeView === 'compact' ? 'Show compact steps' : 'Show detailed steps';
+        dispatch(viewChanged({ nodeView, places: placesFor(workflow), label }));
+      }
+    });
 }
 
 /** Wait for the changes in line. Gives the design state after them. */

@@ -15,9 +15,8 @@ import { type ItemPlaces, withPlaces } from '../design/picture';
 export type WorkflowSource =
   { kind: 'file'; path: string } | { kind: 'template'; id: string } | { kind: 'new' };
 
-/** Zoom, place and view of the canvas. */
+/** Zoom and place of the canvas. */
 export interface CanvasView {
-  nodeView: NodeView;
   /** Zoom in percent. */
   zoom: number;
   /** Place of the canvas origin on the screen, in px. */
@@ -32,6 +31,8 @@ export interface HistoryEntry {
   label: string;
   /** The workflow on the other side of the change: before it for undo, after it for redo. */
   workflow: WorkflowGraphView;
+  /** The view of the steps that belongs to the places in this workflow. */
+  nodeView: NodeView;
   /** Changes in a row with the same key count as one, for example moves with the keys. */
   mergeKey: string | null;
 }
@@ -41,6 +42,8 @@ export const HISTORY_LENGTH = 100;
 
 export interface DesignState {
   workflow: WorkflowGraphView | null;
+  /** Circles or cards. The steps have other sizes, and so other places, in each view. */
+  nodeView: NodeView;
   source: WorkflowSource | null;
   /** Grows by one each time a workflow opens. */
   openCount: number;
@@ -55,6 +58,7 @@ export interface DesignState {
 
 const initialState: DesignState = {
   workflow: null,
+  nodeView: 'compact',
   source: null,
   openCount: 0,
   saved: null,
@@ -79,9 +83,10 @@ function record(
   state: DesignState,
   workflow: WorkflowGraphView,
   { label, mergeKey }: ChangeDetails,
+  nodeView = state.nodeView,
 ): void {
   const before = original(state).workflow;
-  if (before === null || before === workflow) {
+  if (before === null || (before === workflow && nodeView === state.nodeView)) {
     return;
   }
   const last = state.past.at(-1);
@@ -92,6 +97,7 @@ function record(
       id: state.nextChangeId,
       label,
       workflow: before,
+      nodeView: state.nodeView,
       mergeKey: mergeKey ?? null,
     });
     state.nextChangeId += 1;
@@ -101,6 +107,7 @@ function record(
   }
   state.future = [];
   state.workflow = workflow;
+  state.nodeView = nodeView;
 }
 
 /** Move the last entry of one list to the other list and show its workflow. */
@@ -112,8 +119,14 @@ function step(state: DesignState, from: 'past' | 'future', to: 'past' | 'future'
   }
   state[from].pop();
   // A move with the keys after an undo or a redo is a change of its own.
-  state[to].push({ ...entry, workflow: before.workflow, mergeKey: null });
+  state[to].push({
+    ...entry,
+    workflow: before.workflow,
+    nodeView: before.nodeView,
+    mergeKey: null,
+  });
   state.workflow = entry.workflow;
+  state.nodeView = entry.nodeView;
 }
 
 export const designSlice = createSlice({
@@ -126,6 +139,7 @@ export const designSlice = createSlice({
     ) {
       state.workflow = action.payload.workflow;
       state.saved = action.payload.workflow;
+      state.nodeView = 'compact';
       state.source = action.payload.source;
       state.openCount += 1;
       state.past = [];
@@ -142,6 +156,27 @@ export const designSlice = createSlice({
       if (workflow !== null) {
         record(state, withPlaces(workflow, action.payload.places), action.payload);
       }
+    },
+    /**
+     * The user chose circles or cards. When the last change was the change to
+     * the present view, everything goes back to its place of before.
+     */
+    viewChanged(
+      state,
+      action: PayloadAction<ChangeDetails & { nodeView: NodeView; places: ItemPlaces }>,
+    ) {
+      const { workflow, past, nodeView: present } = original(state);
+      const { nodeView, places } = action.payload;
+      if (workflow === null || nodeView === present) {
+        return;
+      }
+      const last = past.at(-1);
+      record(
+        state,
+        last?.nodeView === nodeView ? last.workflow : withPlaces(workflow, places),
+        action.payload,
+        nodeView,
+      );
     },
     /**
      * The canvas placed the steps of a workflow that came without places.
@@ -176,6 +211,7 @@ export const {
   workflowChanged,
   itemsMoved,
   itemsPlaced,
+  viewChanged,
   undone,
   redone,
   canvasLeft,

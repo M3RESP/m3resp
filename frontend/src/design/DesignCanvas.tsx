@@ -51,7 +51,7 @@ import type {
 import { canvasLeft, type CanvasView, type HistoryEntry, itemsPlaced } from '../app/designSlice';
 import { useAppDispatch, useAppSelector } from '../app/hooks';
 import { classNames } from '../components/classNames';
-import { arrangeWorkflow, isArranged, resizeWorkflow } from './arrange';
+import { arrangeWorkflow, isArranged, placeMissing, resizeWorkflow } from './arrange';
 import { makeEngine } from './canvasEngine';
 import { CanvasStore } from './canvasStore';
 import {
@@ -67,6 +67,7 @@ import { inputFor } from './choices';
 import styles from './DesignCanvas.module.css';
 import { countLinks, WorkflowDiagram } from './diagram';
 import {
+  changeNodeView,
   type ChangeOptions,
   changeWorkflow,
   type EditPart,
@@ -76,7 +77,7 @@ import {
   undo,
 } from './edits';
 import { FrameModel, ItemModel, type NodeView, StepLinkModel, stepSize } from './models';
-import { arrowsOf, itemsText, notesOf, settleMoves, stepsOf } from './moves';
+import { arrowsOf, moveByKey, notesOf, settleMoves, stepsOf } from './moves';
 import { MODALITIES, modalityOf, shortStepName } from './palette';
 import {
   type ItemPlaces,
@@ -136,8 +137,9 @@ export function DesignCanvas({
   const dispatch = useAppDispatch();
   const lastChange = useAppSelector((state) => state.design.past.at(-1)?.label ?? null);
   const nextChange = useAppSelector((state) => state.design.future.at(-1)?.label ?? null);
+  const nodeView = useAppSelector((state) => state.design.nodeView);
 
-  const [store] = useState(() => new CanvasStore(savedView?.nodeView));
+  const [store] = useState(() => new CanvasStore(nodeView));
   const [diagram] = useState(() => {
     const made = new WorkflowDiagram(capabilities, rules);
     made.update(graph, store.getSnapshot().view);
@@ -153,7 +155,7 @@ export function DesignCanvas({
   const nextSelected = useRef<{ key: string; focus: boolean; add: boolean } | null>(null);
   /** The id of a box to show as soon as it is open. */
   const nextFrame = useRef<string | null>(null);
-  const { view, message } = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const { message } = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const [zoom, setZoom] = useState(savedView?.zoom ?? 100);
   const [announcement, setAnnouncement] = useState('');
   const links = useMemo(() => countLinks(graph), [graph]);
@@ -161,9 +163,9 @@ export function DesignCanvas({
 
   /** The size of the steps in a view. */
   const sizeIn = useCallback(
-    (nodeView: NodeView): SizeOf =>
+    (view: NodeView): SizeOf =>
       (step) =>
-        stepSize(capabilities.get(step.operation_id), nodeView),
+        stepSize(capabilities.get(step.operation_id), view),
     [capabilities],
   );
   const laneOf = useCallback(
@@ -185,9 +187,9 @@ export function DesignCanvas({
   useWheel(box, engine, showZoom);
 
   const fit = useCallback(() => {
-    const nodeView = store.getSnapshot().view;
+    const { view } = store.getSnapshot();
     showBoxes(engine, [
-      ...[...diagram.items.values()].map((item) => item.area(nodeView)),
+      ...[...diagram.items.values()].map((item) => item.area(view)),
       ...[...diagram.frames.values()].map((frame) => frame.area),
     ]);
     showZoom(engine.getModel().getZoomLevel());
@@ -262,16 +264,25 @@ export function DesignCanvas({
     [diagram, store],
   );
 
-  // A changed workflow: draw the differences.
+  // A changed workflow or view: draw the differences.
   useLayoutEffect(() => {
     const state = store.getSnapshot();
-    diagram.update(graph, state.view);
+    diagram.update(graph, nodeView);
+    if (state.view !== nodeView) {
+      store.setView(nodeView);
+      diagram.setView(nodeView);
+      requestAnimationFrame(() => {
+        if (mounted.current) {
+          fit();
+        }
+      });
+    }
     if (state.tabStop === null || !diagram.items.has(state.tabStop)) {
       store.setTabStop(diagram.keys()[0] ?? null);
     }
     engine.repaintCanvas();
     showNext();
-  }, [graph, diagram, engine, store, showNext]);
+  }, [graph, nodeView, diagram, engine, fit, store, showNext]);
 
   /** Give everything its new place, then show all. */
   const place = useCallback(
@@ -286,17 +297,17 @@ export function DesignCanvas({
   );
 
   // The canvas opens: show the saved view, or else all steps. A workflow
-  // without places is arranged first. The canvas closes: keep the view.
+  // without places is arranged first, and a single step without a place gets one. The canvas closes: keep the view.
   const opening = useRef({ savedView, graph, place, sizeIn, laneOf });
   useEffect(() => {
     mounted.current = true;
     const { savedView: saved, graph: opened, place: placeItems, ...how } = opening.current;
-    const nodeView = store.getSnapshot().view;
-    diagram.setView(nodeView);
+    const { view } = store.getSnapshot();
+    diagram.setView(view);
     if (diagram.items.size === 0) {
       shown.current = true;
     } else if (!diagram.placed) {
-      dispatch(itemsPlaced(placeItems(arrangeWorkflow(opened, how.sizeIn(nodeView), how.laneOf))));
+      dispatch(itemsPlaced(placeItems(placeMissing(opened, how.sizeIn(view), how.laneOf))));
       shown.current = true;
     } else if (saved !== null) {
       applyView(engine, saved);
@@ -315,7 +326,6 @@ export function DesignCanvas({
         const model = engine.getModel();
         dispatch(
           canvasLeft({
-            nodeView: store.getSnapshot().view,
             zoom: model.getZoomLevel(),
             offsetX: model.getOffsetX(),
             offsetY: model.getOffsetY(),
@@ -374,8 +384,8 @@ export function DesignCanvas({
       focus = true,
     ) => {
       const capability = capabilities.get(operationId);
-      const nodeView = store.getSnapshot().view;
-      const size = stepSize(capability, nodeView);
+      const { view } = store.getSnapshot();
+      const size = stepSize(capability, view);
       const wanted = {
         x: Math.round(centre.x - size.width / 2),
         y: Math.round(centre.y - size.height / 2),
@@ -387,7 +397,7 @@ export function DesignCanvas({
         (workflow) => ({
           kind: 'add_step',
           operation_id: operationId,
-          ui: { ...placeForNew(workflow, wanted, sizeIn(nodeView)) },
+          ui: { ...placeForNew(workflow, wanted, sizeIn(view)) },
         }),
       ];
       const input =
@@ -418,7 +428,7 @@ export function DesignCanvas({
 
   /** The middle of a new step beside a thing on the canvas. */
   function besideNode(item: ItemModel): { x: number; y: number } {
-    const { x, y, width, height } = item.area(view);
+    const { x, y, width, height } = item.area(nodeView);
     return { x: x + width * 1.5 + BESIDE_GAP, y: y + height / 2 };
   }
 
@@ -458,15 +468,18 @@ export function DesignCanvas({
   function moveWithKeys(focused: ItemModel, dx: number, dy: number) {
     const chosen = selected();
     const items = chosen.length > 0 ? chosen : [focused];
-    const places: ItemPlaces = {};
+    const moved = moveByKey(diagram, items, { x: dx, y: dy }, nodeView);
+    if (moved === null) {
+      return;
+    }
     for (const item of items) {
-      item.setPosition(item.getX() + dx, item.getY() + dy);
-      places[item.key] = { x: item.getX(), y: item.getY() };
+      const { x, y } = moved.places[item.key] ?? { x: item.getX(), y: item.getY() };
+      item.setPosition(x, y);
     }
     revealNode(engine, focused);
     engine.repaintCanvas();
     void dispatch(
-      moveItems(places, `Move ${itemsText(items)}`, `keys:${Object.keys(places).join('\u0000')}`),
+      moveItems(moved.places, moved.label, `keys:${Object.keys(moved.places).join('\u0000')}`),
     );
   }
 
@@ -474,7 +487,7 @@ export function DesignCanvas({
     diagram,
     engine,
     store,
-    sizeOf: sizeIn(view),
+    sizeOf: sizeIn(nodeView),
     change,
     goTo,
     showFrame,
@@ -527,7 +540,7 @@ export function DesignCanvas({
 
   /** Keep the places of the moved things. */
   function onMoved() {
-    const settled = settleMoves(diagram, view);
+    const settled = settleMoves(diagram, nodeView);
     engine.repaintCanvas();
     if (settled !== null) {
       void dispatch(moveItems(settled.places, settled.label));
@@ -698,7 +711,7 @@ export function DesignCanvas({
   }
 
   function arrange() {
-    void dispatch(moveItems(place(arrangeWorkflow(graph, sizeIn(view), laneOf)), 'Arrange'));
+    void dispatch(moveItems(place(arrangeWorkflow(graph, sizeIn(nodeView), laneOf)), 'Arrange'));
   }
 
   /**
@@ -707,16 +720,15 @@ export function DesignCanvas({
    * their places to each other.
    */
   function changeView(next: NodeView) {
-    if (next === view) {
+    if (next === nodeView) {
       return;
     }
-    const places = isArranged(graph, sizeIn(view), laneOf)
-      ? arrangeWorkflow(graph, sizeIn(next), laneOf)
-      : resizeWorkflow(graph, sizeIn(view), sizeIn(next));
-    store.setView(next);
-    diagram.setView(next);
     void dispatch(
-      moveItems(place(places), next === 'compact' ? 'Show compact steps' : 'Show detailed steps'),
+      changeNodeView(next, (workflow) =>
+        isArranged(workflow, sizeIn(nodeView), laneOf)
+          ? arrangeWorkflow(workflow, sizeIn(next), laneOf)
+          : resizeWorkflow(workflow, sizeIn(nodeView), sizeIn(next)),
+      ),
     );
   }
 
@@ -736,7 +748,7 @@ export function DesignCanvas({
   return (
     <div className={styles.frame}>
       <CanvasToolbar
-        view={view}
+        view={nodeView}
         zoom={zoom}
         empty={empty}
         lastChange={lastChange}

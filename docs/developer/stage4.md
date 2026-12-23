@@ -69,11 +69,11 @@ Every failed call answers with the same JSON fields: `code` (a short fixed name 
 
 ## Change a workflow
 
-2 · Design changes a workflow through one call, `POST /api/graph/edit`. The request holds the workflow graph and one change: `add_step`, `remove_steps`, `link`, `unlink`, `set_parameters`, `rename_step` or `set_workflow`. The answer holds the new graph, its problems, the id of a new step, and the inputs that now get their data from another step. A change that cannot be made answers with status 409 and the code `edit_refused`.
+2 · Design changes a workflow through one call, `POST /api/graph/edit`. The request holds the workflow graph and one change: `add_step`, `remove_steps`, `link`, `unlink`, `set_parameters`, `rename_step` or `set_workflow`. The answer holds the new graph, its problems, the id of a new step, and the inputs that now get their data from another step. If a change is not possible, the call answers with status 409 and the code `edit_refused`.
 
 The rules are in `m3resp.workflows.graph_edit`, so Python code can use the same functions:
 
-- Data links by name and by the order of the steps: an input reads the data that the latest earlier step wrote under this name. `add_step` and `link` therefore also choose the place of a step in the order.
+- The name of the data and the order of the steps make the links: an input reads the data that the latest earlier step wrote under this name. `add_step` and `link` therefore also choose the place of a step in the order.
 - An output of a new step whose name is in use gets a number, for example `baseline_2`.
 - A new link to a step that runs earlier than its source changes the order. The steps that depend on it move along.
 - A change is refused when another step would get different data by it. Session data is the exception: for example, the breath detection reads the latest processed EMG, so it follows an envelope step that moves behind the ECG removal. The answer lists such changes.
@@ -86,11 +86,13 @@ The canvas (`design/DesignCanvas.tsx`) draws the workflow of the store. After a 
 
 A workflow file keeps the picture under `metadata.ui`: `nodes` with the place of each step, `notes`, `arrows` and `groups` (the boxes). A step in a box has the id of the box as `group` in its entry. The picture has no effect on a run. `WorkflowGraph.ui` holds the entries other than `nodes`, also those that the interface does not know. The functions that read and change the picture are in `design/picture.ts`.
 
-- A box has a name and holds steps. A closed box shows as one card, with one line for all links to the same step or box. An open box shows as a frame around its steps. When a box opens, the steps to the right of it and below it make space.
+- A box has a name and holds steps. A closed box shows as one card, with one line for all links to the same step or box. An open box shows as a frame around its steps. When a box opens, the steps to the right of it and below it make space. The entry `space` of the box holds how far each of them moved, and they go back when the box closes. A step that the user moved in between keeps its new place. If one of these steps would cover another step when it goes back, all of them stay where they are.
 - A step that is dropped inside the frame of an open box joins the box.
 - The ready-made workflows open with their steps in closed boxes.
+- A step without a place in the file gets one when the workflow opens. The other steps keep their places.
+- Of two notes, arrows or boxes with the same id, the canvas shows the first one. The other one stays in the file.
 
-"Arrange" (`design/arrange.ts`) puts each step to the right of the steps that it reads data from. EIT, EMG, ventilator and general steps each get their own band. Of the orders that it tries within a column, it takes the one with the fewest crossing links. The result is the same each time. Notes and arrows keep their places.
+"Arrange" (`design/arrange.ts`) puts each step to the right of the steps that it reads data from. EIT, EMG, ventilator and general steps each get their own band. Within a column, it looks for the order with few crossing links, few links behind a step, and a small picture height. The result is the same each time. Notes and arrows keep their places.
 
 | To do this | With the mouse | With the keyboard |
 |---|---|---|
@@ -100,7 +102,7 @@ A workflow file keeps the picture under `metadata.ui`: `nodes` with the place of
 | Remove a link | Click it and press Delete, or right-click it | Shift + F10, "Remove a link…" |
 | Select more steps | Shift + click, or draw a rectangle around them | Shift + arrow keys |
 | Remove steps, notes or arrows | Select them, then press Delete | Delete |
-| Move a step, note, arrow or box | Drag it; drag an open box at its name | Alt + arrow keys |
+| Move a step, note, arrow or box | Drag it; drag an open box at its name | Alt + arrow keys; a step goes over the steps in its way |
 | Go to another step | Click it | Arrow keys; they follow the links |
 | Write a note, draw an arrow | "Note" and "Arrow" in the toolbar; double-click a note to change its text | "Note" and "Arrow" in the toolbar; Enter on a note |
 | Put steps into a box | Select them, then "Pack" in the toolbar | Shift + F10, "Pack … steps into a box" |

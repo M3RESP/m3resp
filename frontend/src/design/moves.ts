@@ -13,7 +13,7 @@ import {
   StepNodeModel,
 } from './models';
 import type { ItemPlaces } from './picture';
-import { type Box, freePlace } from './placement';
+import { type Box, freePlace, overlaps, type Place } from './placement';
 
 /** The ids of the steps, and of the steps in the closed boxes, among things on the canvas. */
 export function stepsOf(items: ItemModel[]): string[] {
@@ -60,6 +60,79 @@ function holds(frame: FrameModel, area: Box): boolean {
   const x = area.x + area.width / 2 - frame.area.x;
   const y = area.y + area.height / 2 - frame.area.y;
   return x >= 0 && y >= 0 && x <= frame.area.width && y <= frame.area.height;
+}
+
+/** The number of moves with a key that look for a free place behind a step. */
+const KEY_ROUNDS = 400;
+
+/**
+ * Move things with a key, in one direction.
+ *
+ * Where a step or a box would cover another one, the things go on to the
+ * first free place behind it. A step whose middle comes inside the frame of an
+ * open box joins the box.
+ *
+ * @param by The distance of one move.
+ * @returns The new places, by key, and what the change does; null when there
+ *   is no free place in this direction.
+ */
+export function moveByKey(
+  diagram: WorkflowDiagram,
+  items: ItemModel[],
+  by: Place,
+  view: NodeView,
+): { places: ItemPlaces; label: string } | null {
+  const isSolid = (item: ItemModel) => item instanceof StepNodeModel || item instanceof BoxModel;
+  const others = [...diagram.items.values()]
+    .filter((item) => isSolid(item) && !items.includes(item))
+    .map((item) => item.area(view));
+  const frames = [...diagram.frames.values()];
+  const whole = frames.filter((frame) => frame.steps.every((step) => items.includes(step)));
+  const standing = frames.filter((frame) => !whole.includes(frame));
+  const moved = items.filter(isSolid).map((item) => ({
+    item,
+    area: item.area(view),
+    own: item instanceof StepNodeModel ? item.frame : null,
+  }));
+
+  for (let round = 1; round <= KEY_ROUNDS; round += 1) {
+    const at = (area: Box): Box => ({
+      ...area,
+      x: area.x + round * by.x,
+      y: area.y + round * by.y,
+    });
+    const joins = new Map<ItemModel, FrameModel>();
+    const free =
+      whole.every((frame) => {
+        const area = at(frame.area);
+        return ![...others, ...standing.map((each) => each.area)].some((other) =>
+          overlaps(area, other),
+        );
+      }) &&
+      moved.every(({ item, area: start, own }) => {
+        const area = at(start);
+        const met = standing.filter((frame) => frame !== own && overlaps(area, frame.area));
+        const target = item instanceof StepNodeModel && met.find((frame) => holds(frame, area));
+        if (target) {
+          joins.set(item, target);
+        }
+        return (
+          met.every((frame) => frame === target) && !others.some((other) => overlaps(area, other))
+        );
+      });
+    if (free) {
+      const places: ItemPlaces = {};
+      for (const item of items) {
+        const { x, y } = at(item.area(view));
+        const group = joins.get(item)?.box.id;
+        places[item.key] = group === undefined ? { x, y } : { x, y, group };
+      }
+      const [joined] = joins.values();
+      const label = `Move ${itemsText(items)}`;
+      return { places, label: joined === undefined ? label : `${label} into ${joined.box.name}` };
+    }
+  }
+  return null;
 }
 
 /**

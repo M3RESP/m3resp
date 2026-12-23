@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { WorkflowGraphView } from '../api/generated';
 import { smallGraph } from '../test/workflow';
 import {
+  BOX_SIZE,
+  frameAround,
   freeId,
   pack,
   placeForNew,
@@ -16,6 +18,7 @@ import {
   withPlaces,
   withText,
 } from './picture';
+import { overlaps } from './placement';
 
 const sizeOf = () => ({ width: 132, height: 96 });
 
@@ -52,8 +55,25 @@ describe('notes', () => {
   });
 
   it('gives a new entry an id that is free', () => {
-    expect(freeId([])).toBe('1');
-    expect(freeId([{ id: '2' }])).toBe('3');
+    expect(freeId(row(), 'notes')).toBe('1');
+    expect(freeId(row({ notes: [{ id: '2' }] }), 'notes')).toBe('3');
+  });
+
+  it('gives a new box an id that no entry and no step has', () => {
+    const graph = row({ groups: [{ id: 2, title: 'other program' }] });
+    const [load, ...others] = graph.nodes;
+    const nodes = [{ ...load, ui: { group: '3' } } as (typeof graph.nodes)[number], ...others];
+    expect(freeId({ ...graph, nodes }, 'groups')).toBe('4');
+  });
+
+  it('shows the first of two notes with the same id and keeps the other one', () => {
+    const second = { ...NOTE, text: 'Second' };
+    const graph = row({ notes: [NOTE, second] });
+    expect(readNotes(graph)).toEqual([NOTE]);
+    expect(withText(graph, '#note:1', 'Done').ui.notes).toEqual([
+      second,
+      { ...NOTE, text: 'Done' },
+    ]);
   });
 });
 
@@ -108,6 +128,82 @@ describe('boxes', () => {
     );
 
     expect(placeOf(setClosed(opened, '1', true, sizeOf), 'breaths')).toEqual(closedAt);
+  });
+
+  it('gives the old places back in any order of opening and closing', () => {
+    const graph = row();
+    const nodes = ['a', 'b', 'c', 'd', 'e', 'f'].flatMap((id, index) =>
+      graph.nodes.slice(0, 1).map((step) => ({
+        ...step,
+        id,
+        position: index,
+        // Two boxes above each other, the lower one further right, and two free steps.
+        ui:
+          [
+            { x: 0, y: 0, group: '1' },
+            { x: 300, y: 0, group: '1' },
+            { x: 100, y: 100, group: '2' },
+            { x: 100, y: 400, group: '2' },
+            { x: 320, y: 110 },
+            { x: 210, y: 220 },
+          ][index] ?? {},
+      })),
+    );
+    const start = {
+      ...graph,
+      nodes,
+      ui: {
+        groups: [
+          { id: '1', name: 'A', closed: true, x: 0, y: 0 },
+          { id: '2', name: 'B', closed: true, x: 100, y: 100 },
+        ],
+      },
+    };
+    const places = (each: WorkflowGraphView) => [
+      readBoxes(each).map(({ x, y }) => ({ x, y })),
+      placeOf(each, 'e'),
+      placeOf(each, 'f'),
+    ];
+    const both = setClosed(setClosed(start, '1', false, sizeOf), '2', false, sizeOf);
+
+    for (const order of [
+      ['1', '2'],
+      ['2', '1'],
+    ]) {
+      const closed = order.reduce((each, id) => setClosed(each, id, true, sizeOf), both);
+      expect(places(closed)).toEqual(places(start));
+    }
+  });
+
+  it('leaves a moved step where it is, and covers nothing, when the box closes', () => {
+    const packed = pack(row(), ['load', 'filter'], '1', 'Read', sizeOf);
+    const opened = setClosed(packed, '1', false, sizeOf);
+    const moved = withPlaces(opened, { breaths: { x: 900, y: 40 } });
+
+    expect(placeOf(setClosed(moved, '1', true, sizeOf), 'breaths')).toEqual({ x: 900, y: 40 });
+  });
+
+  it('leaves the other steps where they are when it packs steps around them', () => {
+    const graph = row();
+    const packed = pack(graph, ['load', 'breaths'], '1', 'Ends', sizeOf);
+    expect(placeOf(packed, 'filter')).toEqual(placeOf(graph, 'filter'));
+
+    // The box stands clear of the step between.
+    const [box] = readBoxes(packed);
+    const [x, y] = [box?.x ?? 0, box?.y ?? 0];
+    expect(x + 200 <= 200 || x >= 332 || y + 76 <= 0 || y >= 96).toBe(true);
+  });
+
+  it('stands clear of an open box that some of its steps come from', () => {
+    const all = pack(row(), ['load', 'filter', 'breaths'], '1', 'All', sizeOf);
+    const opened = setClosed(all, '1', false, sizeOf);
+
+    const packed = pack(opened, ['load', 'breaths'], '2', 'Ends', sizeOf);
+
+    const box = readBoxes(packed).find(({ id }) => id === '2');
+    const left = placeOf(packed, 'filter');
+    const frame = frameAround([{ x: left?.x ?? 0, y: left?.y ?? 0, ...sizeOf() }]);
+    expect(overlaps({ x: box?.x ?? 0, y: box?.y ?? 0, ...BOX_SIZE }, frame)).toBe(false);
   });
 
   it('goes away without its steps, and gives a step back', () => {

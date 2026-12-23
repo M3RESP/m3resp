@@ -512,6 +512,29 @@ describe('2 · Design changes', () => {
     });
   });
 
+  it('undoes a change of the view together with the places', async () => {
+    const { store } = startService();
+    const user = await openSmall();
+    const before = store.getState().design.workflow;
+    await user.click(screen.getByRole('button', { name: 'Detailed' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Detailed' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Undo: Show detailed steps' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Compact' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    });
+    expect(store.getState().design.workflow).toBe(before);
+  });
+
   it('closes a list with Escape and gives the focus back to the step', async () => {
     startService();
     const user = await openSmall();

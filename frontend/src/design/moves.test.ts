@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { capabilityMap, RULES, smallGraph } from '../test/workflow';
 import { WorkflowDiagram } from './diagram';
-import { settleMoves } from './moves';
+import { moveByKey, settleMoves } from './moves';
 
 /** load alone, and an open box with filter and breaths to the right of it. */
 function build() {
@@ -62,5 +62,41 @@ describe('settleMoves', () => {
       places: { '#note:1': { x: 10, y: 5 } },
       label: 'Move 1 note',
     });
+  });
+});
+
+describe('moveByKey', () => {
+  function press(diagram: WorkflowDiagram, key: string, x: number) {
+    const item = diagram.items.get(key);
+    const moved = item && moveByKey(diagram, [item], { x, y: 0 }, 'compact');
+    const place = moved?.places[key];
+    if (place !== undefined) {
+      item?.setPosition(place.x, place.y);
+    }
+    return moved;
+  }
+
+  it('moves a step by one distance on free canvas', () => {
+    expect(press(build(), 'load', -8)).toEqual({
+      places: { load: { x: -8, y: 0 } },
+      label: 'Move load',
+    });
+  });
+
+  it('goes over a step in the way, and never covers it', () => {
+    const diagram = build();
+    const before = diagram.nodes.get('breaths')?.getX() ?? 0;
+    for (let count = 0; count < 30; count += 1) {
+      press(diagram, 'filter', 32);
+      const x = diagram.nodes.get('filter')?.getX() ?? 0;
+      expect(Math.abs(x - before)).toBeGreaterThanOrEqual(132);
+    }
+    expect(diagram.nodes.get('filter')?.getX()).toBeGreaterThan(before);
+  });
+
+  it('puts a step that comes inside the frame of an open box into the box', () => {
+    const diagram = build();
+    const labels = Array.from({ length: 12 }, () => press(diagram, 'load', 32)?.label);
+    expect(labels).toContain('Move load into Clean');
   });
 });

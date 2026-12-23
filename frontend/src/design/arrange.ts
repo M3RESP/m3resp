@@ -3,8 +3,8 @@
 // The steps stand in columns from left to right: a step is always to the
 // right of the steps that it gets data from. Each modality has its own lane,
 // a horizontal band: EIT, EMG, ventilator and general steps, from top to
-// bottom. Inside a lane, the order of the steps in a column is the one with
-// the fewest crossing links that a few passes over the columns find.
+// bottom. Inside a lane, a few passes over the columns look for the order with
+// few crossing links, few links behind a step, and a low picture.
 
 import type { GraphNodeView, WorkflowGraphView } from '../api/generated';
 import {
@@ -20,7 +20,17 @@ import {
   savedPlace,
   type SizeOf,
 } from './picture';
-import { COLUMN_GAP, growth, type Place, type Resized, resizeSteps, STEP_GAP } from './placement';
+import {
+  type Box,
+  COLUMN_GAP,
+  freePlace,
+  growth,
+  type Place,
+  type Resized,
+  resizeSteps,
+  type Size,
+  STEP_GAP,
+} from './placement';
 
 export interface ArrangeStep {
   id: string;
@@ -389,6 +399,78 @@ export function arrangeWorkflow(
     for (const [id, place] of inner) {
       places[id] = { x: place.x + corner.x - frame.x, y: place.y + corner.y - frame.y };
     }
+  }
+  return places;
+}
+
+/**
+ * Places for the steps and closed boxes that have none, for example a step
+ * that was written into the file by hand. Everything else keeps its place.
+ *
+ * A new place has the same distance to the nearest neighbour as in the
+ * picture that Arrange would make. Without any places, this is that picture.
+ */
+export function placeMissing(
+  workflow: WorkflowGraphView,
+  sizeOf: SizeOf,
+  laneOf: LaneOf,
+): ItemPlaces {
+  const arranged = arrangeWorkflow(workflow, sizeOf, laneOf);
+  const goal = (key: string): Place => arranged[key] ?? { x: 0, y: 0 };
+  const boxes = boxesWithSteps(workflow);
+  const closed = boxes.filter(({ box }) => box.closed);
+  const areaOf = (step: GraphNodeView): Box[] => {
+    const place = savedPlace(step);
+    return place === null ? [] : [{ ...place, ...sizeOf(step) }];
+  };
+  const frames = boxes
+    .filter(({ box }) => !box.closed)
+    .map(({ box, steps }) => ({ id: box.id, areas: steps.flatMap(areaOf) }))
+    .filter(({ areas }) => areas.length > 0)
+    .map(({ id, areas }) => ({ id, area: frameAround(areas) }));
+
+  const places: ItemPlaces = {};
+  /** Place the things that share the canvas, or the inside of one closed box. */
+  const fill = (things: { key: string; size: Size; area: Box | undefined; box?: unknown }[]) => {
+    const standing = things.flatMap(({ key, area }) => (area === undefined ? [] : [{ key, area }]));
+    for (const { key, size, area, box } of things) {
+      if (area !== undefined) {
+        continue;
+      }
+      const { x, y } = goal(key);
+      const distance = (other: string) => Math.hypot(goal(other).x - x, goal(other).y - y);
+      const [near] = [...standing].sort((a, b) => distance(a.key) - distance(b.key));
+      const wanted = {
+        x: x + (near === undefined ? 0 : near.area.x - goal(near.key).x),
+        y: y + (near === undefined ? 0 : near.area.y - goal(near.key).y),
+        ...size,
+      };
+      const place = freePlace(wanted, [
+        ...standing.map((other) => other.area),
+        ...frames.filter(({ id }) => id !== box).map((frame) => frame.area),
+      ]);
+      places[key] = place;
+      standing.push({ key, area: { ...wanted, ...place } });
+    }
+  };
+
+  const thing = (step: GraphNodeView) => ({
+    key: step.id,
+    size: sizeOf(step),
+    area: areaOf(step)[0],
+    box: step.ui.group,
+  });
+  const hidden = new Set(closed.flatMap(({ steps }) => steps));
+  fill([
+    ...workflow.nodes.filter((step) => !hidden.has(step)).map(thing),
+    ...closed.map(({ box: { id, x, y } }) => ({
+      key: itemKey('box', id),
+      size: BOX_SIZE,
+      area: x === undefined || y === undefined ? undefined : { x, y, ...BOX_SIZE },
+    })),
+  ]);
+  for (const { steps } of closed) {
+    fill(steps.map(thing));
   }
   return places;
 }

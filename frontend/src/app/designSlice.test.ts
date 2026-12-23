@@ -12,11 +12,12 @@ import {
   itemsMoved,
   itemsPlaced,
   undone,
+  viewChanged,
   workflowChanged,
   workflowOpened,
 } from './designSlice';
 
-const VIEW = { nodeView: 'detailed' as const, zoom: 80, offsetX: 12, offsetY: -30 };
+const VIEW = { zoom: 80, offsetX: 12, offsetY: -30 };
 
 type Action = Parameters<typeof designSlice.reducer>[1];
 
@@ -82,6 +83,35 @@ describe('designSlice', () => {
     // A drag, and a move after an undo, are changes of their own.
     expect(after(state, move(4)).past).toHaveLength(2);
     expect(after(state, move(4, 'keys'), undone(), move(5, 'keys')).past).toHaveLength(1);
+  });
+
+  it('keeps the view of the steps together with their places', () => {
+    const show = (nodeView: 'compact' | 'detailed', x: number) =>
+      viewChanged({ nodeView, places: { load: { x, y: 0 } }, label: `Show ${nodeView}` });
+    const start = opened();
+    const detailed = after(start, show('detailed', 10));
+    expect(detailed.nodeView).toBe('detailed');
+
+    const back = after(detailed, undone());
+    expect([back.nodeView, back.workflow]).toEqual(['compact', start.workflow]);
+    expect(after(back, redone()).nodeView).toBe('detailed');
+
+    // Nothing changed in between, so everything goes back to its place.
+    expect(after(detailed, show('compact', 5)).workflow).toBe(start.workflow);
+    expect(after(detailed, named('a'), show('compact', 5)).workflow?.nodes[0]?.ui).toEqual({
+      x: 5,
+      y: 0,
+    });
+  });
+
+  it('does not bring removed steps back when the view of an empty canvas changes', () => {
+    const empty = workflowChanged({ workflow: { ...smallGraph(), nodes: [] }, label: 'Clear' });
+    const show = (nodeView: 'compact' | 'detailed') =>
+      viewChanged({ nodeView, places: {}, label: 'Show' });
+
+    const state = after(opened(), empty, show('detailed'), show('compact'));
+
+    expect(state.workflow?.nodes).toEqual([]);
   });
 
   it('does not count a move to the same place', () => {

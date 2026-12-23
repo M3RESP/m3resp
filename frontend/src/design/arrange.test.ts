@@ -7,6 +7,7 @@ import {
   type ArrangeStep,
   arrangeWorkflow,
   isArranged,
+  placeMissing,
   resizeWorkflow,
 } from './arrange';
 import { withPlaces } from './picture';
@@ -129,6 +130,20 @@ describe('arrangeWorkflow', () => {
     const arranged = withPlaces(graph, arrangeWorkflow(graph, small, lane));
     expect(isArranged(arranged, small, lane)).toBe(true);
     expect(isArranged(withPlaces(arranged, { load: { x: 1, y: 2 } }), small, lane)).toBe(false);
+  });
+
+  it('gives a place only to the steps and boxes that have none', () => {
+    const graph = boxed(true);
+    const all = arrangeWorkflow(graph, small, lane);
+    expect(placeMissing(graph, small, lane)).toEqual(all);
+
+    // Everything 500 px further down, and breaths and the box without a place.
+    const down = (key: string) => ({ x: all[key]?.x ?? 0, y: (all[key]?.y ?? 0) + 500 });
+    const partly = withPlaces(graph, { load: down('load'), filter: down('filter') });
+    expect(placeMissing(partly, small, lane)).toEqual({
+      breaths: down('breaths'),
+      '#box:1': down('#box:1'),
+    });
   });
 
   it('keeps the order of the steps when they get larger', () => {
